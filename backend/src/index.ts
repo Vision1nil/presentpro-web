@@ -4,12 +4,17 @@ import express from "express";
 import multer from "multer";
 import { z } from "zod";
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { env } from "./env";
-import { createSupabaseAdminClient } from "./supabase";
+import { env } from "./env.js";
+import { createSupabaseAdminClient } from "./supabase.js";
+import { healthRouter, v1Router } from "./routes/index.js";
+import { errorHandler, authMiddleware, transcriptionLimiter, coachLimiter, defaultLimiter } from "./middleware/index.js";
 
-const app = express();
+export const app = express();
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: "10mb" }));
+
+// Apply default rate limiting to all routes
+app.use(defaultLimiter);
 
 // Multer for file uploads (audio transcription)
 const upload = multer({
@@ -17,50 +22,59 @@ const upload = multer({
   limits: { fileSize: 25 * 1024 * 1024 }, // 25MB max (Whisper limit)
 });
 
-app.get("/health", (_req, res) => {
-  res.json({ ok: true });
-});
+// Mount health router
+app.use("/health", healthRouter);
 
-app.get("/v1/version", (_req, res) => {
-  res.json({ name: "presentpro-web-backend", phase: 1 });
-});
+// Mount v1 router (sessions, version)
+app.use("/v1", v1Router);
 
 // Minimal (optional) endpoint: aggregates by user_id using the server key.
 // Phase 1 frontend reads insights directly via RLS; this exists mainly to prove
 // the backend is runnable and ready for Phase 2 endpoints.
-app.get("/v1/insights/:userId", async (req, res) => {
-  const schema = z.object({ userId: z.string().uuid() });
-  const parsed = schema.safeParse(req.params);
-  if (!parsed.success) return res.status(400).json({ error: "Invalid userId" });
+app.get("/v1/insights/:userId", async (req, res, next) => {
+  try {
+    const schema = z.object({ userId: z.string().uuid() });
+    const parsed = schema.safeParse(req.params);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid userId" });
+      return;
+    }
 
-  const supabase = createSupabaseAdminClient();
-  if (!supabase) {
-    return res.status(501).json({
-      error:
-        "Backend not configured for Supabase admin access. Set SUPABASE_URL and SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY)."
-    });
+    const supabase = createSupabaseAdminClient();
+    if (!supabase) {
+      res.status(501).json({
+        error:
+          "Backend not configured for Supabase admin access. Set SUPABASE_URL and SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY)."
+      });
+      return;
+    }
+
+    const { userId } = parsed.data;
+    const { data, error } = await supabase
+      .from("practice_sessions")
+      .select("duration_seconds, created_at")
+      .eq("user_id", userId);
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    const totalSessions = data?.length ?? 0;
+    const totalSeconds = (data ?? []).reduce(
+      (sum, row) => sum + (row.duration_seconds ?? 0),
+      0
+    );
+    const lastPracticedAt =
+      (data ?? [])
+        .map((r) => r.created_at as string | null)
+        .filter(Boolean)
+        .sort()
+        .at(-1) ?? null;
+
+    res.json({ totalSessions, totalSeconds, lastPracticedAt });
+  } catch (err) {
+    next(err);
   }
-
-  const { userId } = parsed.data;
-  const { data, error } = await supabase
-    .from("practice_sessions")
-    .select("duration_seconds, created_at")
-    .eq("user_id", userId);
-
-  if (error) return res.status(500).json({ error: error.message });
-  const totalSessions = data?.length ?? 0;
-  const totalSeconds = (data ?? []).reduce(
-    (sum, row) => sum + (row.duration_seconds ?? 0),
-    0
-  );
-  const lastPracticedAt =
-    (data ?? [])
-      .map((r) => r.created_at as string | null)
-      .filter(Boolean)
-      .sort()
-      .at(-1) ?? null;
-
-  res.json({ totalSessions, totalSeconds, lastPracticedAt });
 });
 
 // ============================================================================
@@ -78,20 +92,22 @@ const TranscriptResponseSchema = z.object({
   tokens: z.array(TranscriptTokenSchema),
 });
 
-app.post("/v1/transcribe", upload.single("audio"), async (req, res) => {
-  const e = env();
-  const apiKey = e.GEMINI_API_KEY;
-  if (!apiKey) {
-    return res.status(501).json({
-      error: "Transcription not configured. Set GEMINI_API_KEY environment variable.",
-    });
-  }
-
-  if (!req.file) {
-    return res.status(400).json({ error: "No audio file provided" });
-  }
-
+app.post("/v1/transcribe", authMiddleware, transcriptionLimiter, upload.single("audio"), async (req, res, next) => {
   try {
+    const e = env();
+    const apiKey = e.GEMINI_API_KEY;
+    if (!apiKey) {
+      res.status(501).json({
+        error: "Transcription not configured. Set GEMINI_API_KEY environment variable.",
+      });
+      return;
+    }
+
+    if (!req.file) {
+      res.status(400).json({ error: "No audio file provided" });
+      return;
+    }
+
     const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({
       model: e.GEMINI_TRANSCRIBE_MODEL ?? "gemini-2.0-flash",
@@ -131,9 +147,7 @@ app.post("/v1/transcribe", upload.single("audio"), async (req, res) => {
     res.json(response);
   } catch (error) {
     console.error("[Transcribe] Error:", error);
-    return res.status(500).json({
-      error: error instanceof Error ? error.message : "Transcription failed",
-    });
+    next(error);
   }
 });
 
@@ -161,26 +175,28 @@ const CoachNotesRequestSchema = z.object({
   subject: z.string().optional(),
 });
 
-app.post("/v1/coach-notes", async (req, res) => {
-  const e = env();
-  const apiKey = e.GEMINI_API_KEY;
-  if (!apiKey) {
-    return res.status(501).json({
-      error: "Coach notes not configured. Set GEMINI_API_KEY environment variable.",
-    });
-  }
-
-  const parsed = CoachNotesRequestSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({
-      error: "Invalid request body",
-      details: parsed.error.issues,
-    });
-  }
-
-  const { sessionId, userId, transcript, durationSeconds, speechStats, postureStats, subject } = parsed.data;
-
+app.post("/v1/coach-notes", authMiddleware, coachLimiter, async (req, res, next) => {
   try {
+    const e = env();
+    const apiKey = e.GEMINI_API_KEY;
+    if (!apiKey) {
+      res.status(501).json({
+        error: "Coach notes not configured. Set GEMINI_API_KEY environment variable.",
+      });
+      return;
+    }
+
+    const parsed = CoachNotesRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: "Invalid request body",
+        details: parsed.error.issues,
+      });
+      return;
+    }
+
+    const { transcript, durationSeconds, speechStats, postureStats, subject } = parsed.data;
+
     const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({
       model: e.GEMINI_COACH_MODEL ?? "gemini-3-flash-preview",
@@ -245,14 +261,18 @@ Please provide:
     });
   } catch (error) {
     console.error("[CoachNotes] Error:", error);
-    return res.status(500).json({
-      error: error instanceof Error ? error.message : "Coach notes generation failed",
-    });
+    next(error);
   }
 });
 
-const port = env().PORT;
-app.listen(port, () => {
-  // eslint-disable-next-line no-console
-  console.log(`presentpro-web-backend listening on http://localhost:${port}`);
-});
+// Error handler must be last
+app.use(errorHandler);
+
+// Only start server if not in test environment
+if (process.env.NODE_ENV !== 'test') {
+  const port = env().PORT;
+  app.listen(port, () => {
+    // eslint-disable-next-line no-console
+    console.log(`presentpro-web-backend listening on http://localhost:${port}`);
+  });
+}
