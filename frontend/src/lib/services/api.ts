@@ -117,3 +117,28 @@ export async function extractPdfText(file: File): Promise<PdfExtractResponse> {
 
   return response.json();
 }
+
+/**
+ * Generate a session label from the prompt
+ */
+export async function generateSessionLabel(prompt: string): Promise<string> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/v1/generate-session-label`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ prompt }),
+    });
+
+    if (!response.ok) {
+      throw new Error("Failed to generate label");
+    }
+
+    const data = await response.json();
+    return data.label || "Practice Session";
+  } catch (error) {
+    console.error("Label generation error:", error);
+    return "Practice Session";
+  }
+}
