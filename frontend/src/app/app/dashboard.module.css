@@ -1,0 +1,141 @@
+.header {
+  display: grid;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--pp-font-display), ui-serif, Georgia, serif;
+  font-size: 42px;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+}
+
+.subtitle {
+  margin: 0;
+  color: rgba(13, 13, 13, 0.70);
+  max-width: 80ch;
+}
+
+.grid {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.actionsCard {
+  padding: 18px;
+}
+
+.actionsTitle {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(13, 13, 13, 0.45);
+}
+
+.buttonGrid {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .buttonGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tile {
+  border-radius: 18px;
+  border: 1px solid rgba(13, 13, 13, 0.10);
+  background: #ffffff;
+  padding: 14px;
+  text-decoration: none;
+  box-shadow: 0 10px 24px rgba(13, 13, 13, 0.06);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.tile:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 34px rgba(13, 13, 13, 0.09);
+}
+
+.tileTitle {
+  font-weight: 850;
+  letter-spacing: -0.01em;
+}
+
+.tileDesc {
+  margin-top: 6px;
+  color: rgba(13, 13, 13, 0.70);
+  font-size: 13px;
+}
+
+.primaryTile {
+  border-color: rgba(2, 138, 61, 0.22);
+  background: rgba(116, 192, 68, 0.06);
+}
+
+.insightsCard {
+  padding: 18px;
+}
+
+.insightsTitle {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(13, 13, 13, 0.45);
+}
+
+.insightsGrid {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.metric {
+  border-radius: 16px;
+  border: 1px solid rgba(13, 13, 13, 0.10);
+  background: rgba(13, 13, 13, 0.02);
+  padding: 12px;
+}
+
+.metricLabel {
+  font-size: 12px;
+  font-weight: 750;
+  color: rgba(13, 13, 13, 0.58);
+}
+
+.metricValue {
+  margin-top: 6px;
+  font-family: var(--pp-font-display), ui-serif, Georgia, serif;
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+
+.empty {
+  margin-top: 12px;
+  border-radius: 16px;
+  border: 1px dashed rgba(13, 13, 13, 0.20);
+  padding: 14px;
+  color: rgba(13, 13, 13, 0.72);
+  font-size: 14px;
+}
+
+.emptyCta {
+  margin-top: 10px;
+}
+

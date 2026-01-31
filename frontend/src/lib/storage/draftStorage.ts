@@ -1,0 +1,148 @@
+/**
+ * Draft Storage
+ * Handles localStorage-based state handoff between setup → session → transcript pages.
+ * Implements TTL-based expiration for drafts.
+ */
+
+import type {
+  SelfPracticeDraft,
+  CompletedSessionContext,
+  PracticeSubject,
+  DecaCluster,
+} from '../types/practice';
+
+const DRAFT_KEY = 'presentpro_practice_draft';
+const SESSION_KEY = 'presentpro_completed_session';
+const DRAFT_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+
+/**
+ * Generate a unique draft ID
+ */
+function generateDraftId(): string {
+  return `draft_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+}
+
+/**
+ * Create and save a new practice draft
+ */
+export function saveDraft(params: {
+  mode: PracticeSubject;
+  decaCluster?: DecaCluster;
+  subject?: string;
+  targetDurationSeconds: number;
+}): SelfPracticeDraft {
+  const now = Date.now();
+  const draft: SelfPracticeDraft = {
+    draftId: generateDraftId(),
+    mode: params.mode,
+    decaCluster: params.decaCluster,
+    subject: params.subject,
+    targetDurationSeconds: params.targetDurationSeconds,
+    createdAt: now,
+    expiresAt: now + DRAFT_TTL_MS,
+  };
+
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+  }
+
+  return draft;
+}
+
+/**
+ * Get the current draft if valid (not expired)
+ */
+export function getDraft(): SelfPracticeDraft | null {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const stored = localStorage.getItem(DRAFT_KEY);
+    if (!stored) return null;
+
+    const draft: SelfPracticeDraft = JSON.parse(stored);
+
+    // Check expiration
+    if (Date.now() > draft.expiresAt) {
+      clearDraft();
+      return null;
+    }
+
+    return draft;
+  } catch {
+    clearDraft();
+    return null;
+  }
+}
+
+/**
+ * Clear the current draft
+ */
+export function clearDraft(): void {
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(DRAFT_KEY);
+  }
+}
+
+/**
+ * Save completed session context for transcript page
+ */
+export function saveCompletedSession(params: {
+  sessionId: string;
+  draftId: string;
+  actualDurationSeconds: number;
+  mode?: PracticeSubject;
+  subject?: string;
+  decaCluster?: DecaCluster;
+  postureStats?: CompletedSessionContext["postureStats"];
+}): CompletedSessionContext {
+  const context: CompletedSessionContext = {
+    sessionId: params.sessionId,
+    draftId: params.draftId,
+    actualDurationSeconds: params.actualDurationSeconds,
+    completedAt: Date.now(),
+    mode: params.mode,
+    subject: params.subject,
+    decaCluster: params.decaCluster,
+    postureStats: params.postureStats,
+  };
+
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(context));
+  }
+
+  return context;
+}
+
+/**
+ * Get completed session context
+ */
+export function getCompletedSession(): CompletedSessionContext | null {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const stored = localStorage.getItem(SESSION_KEY);
+    if (!stored) return null;
+
+    return JSON.parse(stored);
+  } catch {
+    clearCompletedSession();
+    return null;
+  }
+}
+
+/**
+ * Clear completed session context
+ */
+export function clearCompletedSession(): void {
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(SESSION_KEY);
+  }
+}
+
+/**
+ * Clear all practice-related storage
+ */
+export function clearAllPracticeStorage(): void {
+  clearDraft();
+  clearCompletedSession();
+}

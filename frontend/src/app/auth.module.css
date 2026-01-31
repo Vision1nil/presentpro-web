@@ -1,0 +1,85 @@
+.wrap {
+  min-height: calc(100vh - 64px);
+  display: grid;
+  place-items: center;
+  padding: 34px 0 70px 0;
+}
+
+.panel {
+  width: min(520px, 100%);
+  border-radius: 22px;
+  border: 1px solid rgba(13, 13, 13, 0.10);
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--pp-shadow);
+  overflow: hidden;
+}
+
+.header {
+  padding: 22px 22px 0 22px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--pp-font-display), ui-serif, Georgia, serif;
+  font-size: 34px;
+  letter-spacing: -0.04em;
+}
+
+.subtitle {
+  margin: 10px 0 0 0;
+  color: rgba(13, 13, 13, 0.70);
+  font-size: 14px;
+}
+
+.body {
+  padding: 18px 22px 22px 22px;
+}
+
+.form {
+  display: grid;
+  gap: 14px;
+}
+
+.row {
+  display: grid;
+  gap: 6px;
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.note {
+  margin-top: 14px;
+  font-size: 13px;
+  color: rgba(13, 13, 13, 0.68);
+}
+
+.bannerError {
+  margin-top: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(180, 35, 24, 0.22);
+  background: rgba(180, 35, 24, 0.06);
+  padding: 10px 12px;
+  color: rgba(180, 35, 24, 0.96);
+  font-weight: 650;
+  font-size: 13px;
+}
+
+.bannerSuccess {
+  margin-top: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(2, 138, 61, 0.22);
+  background: rgba(2, 138, 61, 0.06);
+  padding: 10px 12px;
+  color: rgba(2, 138, 61, 0.92);
+  font-weight: 650;
+  font-size: 13px;
+}
+

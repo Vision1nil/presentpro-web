@@ -1,0 +1,542 @@
+"use client";
+
+import { useEffect, useRef, useState, useCallback } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import type { BodyPose, SessionPhase, SelfPracticeDraft, PostureState, FramingHint } from "@/lib/types/practice";
+import { getDraft, saveCompletedSession, clearDraft } from "@/lib/storage/draftStorage";
+import { saveSessionAudio } from "@/lib/storage/audioStorage";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { CameraServiceImpl } from "@/lib/services/CameraService";
+import { VisionServiceImpl } from "@/lib/services/VisionService";
+import { SpeechServiceImpl } from "@/lib/services/SpeechService";
+import { getSessionRecorder } from "@/lib/services/SessionRecorder";
+import { drawPose, getFramingHint } from "@/lib/utils/poseDrawing";
+import { evaluatePosture, getPostureFeedback } from "@/lib/utils/gestureRules";
+import styles from "./session.module.css";
+
+const COUNTDOWN_SECONDS = 5;
+
+async function tryCreatePracticeSessionRow(params: {
+  mode: string;
+  durationSeconds: number;
+  subject?: string;
+  decaCluster?: string;
+}): Promise<string | null> {
+  try {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return null;
+
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) return null;
+
+    const { data, error } = await supabase
+      .from("practice_sessions")
+      .insert({
+        mode: params.mode,
+        duration_seconds: params.durationSeconds,
+        subject: params.subject ?? null,
+        deca_cluster: params.decaCluster ?? null
+      })
+      .select("id")
+      .single();
+
+    if (error) {
+      console.warn("[Session] Failed to insert practice_sessions row:", error);
+      return null;
+    }
+
+    return data?.id ?? null;
+  } catch (error) {
+    console.warn("[Session] Failed to insert practice_sessions row:", error);
+    return null;
+  }
+}
+
+export default function SessionPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const draftIdParam = searchParams.get("draftId");
+
+  // Refs
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const cameraRef = useRef<CameraServiceImpl | null>(null);
+  const visionRef = useRef<VisionServiceImpl | null>(null);
+  const speechRef = useRef<SpeechServiceImpl | null>(null);
+  const sessionStartTimeRef = useRef<number | null>(null);
+  const sessionRecorderRef = useRef(getSessionRecorder());
+
+  // State
+  const [draft, setDraft] = useState<SelfPracticeDraft | null>(null);
+  const [phase, setPhase] = useState<SessionPhase>({ type: "idle" });
+  const [currentPose, setCurrentPose] = useState<BodyPose | null>(null);
+  const [framingHint, setFramingHint] = useState<string | null>(null);
+  const [postureFeedback, setPostureFeedback] = useState<string | null>(null);
+  const [currentPosture, setCurrentPosture] = useState<PostureState>("unknown");
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [showSkeleton, setShowSkeleton] = useState(true);
+  const [showDebug, setShowDebug] = useState(false);
+  const [perfStats, setPerfStats] = useState({ fps: 0, processingTime: 0 });
+
+  // Validate draft and load on mount
+  useEffect(() => {
+    const loadedDraft = getDraft();
+
+    if (!loadedDraft || (draftIdParam && loadedDraft.draftId !== draftIdParam)) {
+      // No valid draft - redirect to setup
+      router.replace("/app/self-practice/setup");
+      return;
+    }
+
+    setDraft(loadedDraft);
+    setPhase({ type: "initializing" });
+  }, [draftIdParam, router]);
+
+  // Track if component is mounted (using ref so it persists across effect runs)
+  const isMountedRef = useRef(true);
+  const initStartedRef = useRef(false);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // Initialize services when draft is loaded
+  useEffect(() => {
+    if (!draft || phase.type !== "initializing" || initStartedRef.current) return;
+
+    initStartedRef.current = true;
+
+    const waitForVideoRef = (): Promise<HTMLVideoElement> => {
+      return new Promise((resolve, reject) => {
+        const maxAttempts = 50; // 5 seconds max
+        let attempts = 0;
+
+        const check = () => {
+          if (videoRef.current) {
+            resolve(videoRef.current);
+          } else if (attempts >= maxAttempts) {
+            reject(new Error("Video element not available"));
+          } else {
+            attempts++;
+            setTimeout(check, 100);
+          }
+        };
+        check();
+      });
+    };
+
+    const initServices = async () => {
+      try {
+        console.log("[Session] Starting initialization...");
+
+        // Wait for video element to be available
+        console.log("[Session] Waiting for video element...");
+        const videoElement = await waitForVideoRef();
+        console.log("[Session] Video element ready");
+
+        if (!isMountedRef.current) return;
+
+        // Initialize vision service first (loads MediaPipe)
+        console.log("[Session] Initializing vision service...");
+        const vision = new VisionServiceImpl();
+        visionRef.current = vision;
+
+        let poseCallbackCount = 0;
+        vision.onPoseUpdate = (pose) => {
+          if (!isMountedRef.current) return;
+          poseCallbackCount++;
+          if (poseCallbackCount <= 3 || poseCallbackCount % 60 === 0) {
+            console.log("[Session] onPoseUpdate #", poseCallbackCount, "pose:", pose ? `${pose.landmarks.length} landmarks` : "null");
+          }
+          setCurrentPose(pose);
+
+          if (pose && canvasRef.current && videoRef.current) {
+            const hint = getFramingHint(
+              pose,
+              videoRef.current.videoWidth,
+              videoRef.current.videoHeight
+            );
+            sessionRecorderRef.current.recordFramingHint(hint);
+            setFramingHint(hint !== "none" ? getFramingHintText(hint) : null);
+
+            // Evaluate posture and update state (with debouncing in recorder)
+            const postureState = evaluatePosture(pose);
+            const postureChanged = sessionRecorderRef.current.recordPostureChange(postureState);
+            if (postureChanged) {
+              setCurrentPosture(postureState);
+              setPostureFeedback(getPostureFeedback(postureState));
+            }
+          } else {
+            sessionRecorderRef.current.recordFramingHint("none");
+            setFramingHint(null);
+          }
+        };
+
+        vision.onError = (error) => {
+          console.error("[Session] Vision error:", error);
+        };
+
+        await vision.initialize();
+        console.log("[Session] Vision service ready");
+
+        if (!isMountedRef.current) return;
+
+        // Initialize camera
+        console.log("[Session] Starting camera...");
+        const camera = new CameraServiceImpl();
+        cameraRef.current = camera;
+
+        camera.onFrame = (video, timestamp) => {
+          if (visionRef.current) {
+            visionRef.current.process(video, timestamp);
+
+            // Update perf stats
+            const stats = visionRef.current.getPerformanceStats();
+            setPerfStats({
+              fps: stats.adaptedFPS,
+              processingTime: Math.round(stats.avgProcessingTime),
+            });
+          }
+        };
+
+        await camera.start();
+        console.log("[Session] Camera started, attaching to video element...");
+
+        camera.attachToVideo(videoElement);
+        console.log("[Session] Camera attached to video");
+
+        // Initialize speech service
+        const speech = new SpeechServiceImpl();
+        speechRef.current = speech;
+
+        // Start countdown
+        if (isMountedRef.current) {
+          console.log("[Session] Initialization complete, starting countdown");
+          setPhase({ type: "countdown", remaining: COUNTDOWN_SECONDS });
+        }
+      } catch (error) {
+        console.error("[Session] Init error:", error);
+        if (isMountedRef.current) {
+          setPhase({
+            type: "error",
+            message: error instanceof Error ? error.message : "Failed to initialize",
+          });
+        }
+      }
+    };
+
+    initServices();
+  }, [draft, phase.type]);
+
+  // Countdown timer
+  useEffect(() => {
+    if (phase.type !== "countdown") return;
+
+    if (phase.remaining <= 0) {
+      // Start the session
+      sessionStartTimeRef.current = Date.now();
+      setPhase({ type: "running" });
+
+      // Start session recorder
+      if (draft) {
+        sessionRecorderRef.current.startSession({
+          subject: draft.mode,
+          prompt: draft.subject || "",
+          durationSeconds: draft.targetDurationSeconds,
+          decaCluster: draft.decaCluster,
+        });
+      }
+
+      // Start speech recording
+      speechRef.current?.startRecording().catch(console.error);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setPhase({ type: "countdown", remaining: phase.remaining - 1 });
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [phase, draft]);
+
+  // Session timer
+  useEffect(() => {
+    if (phase.type !== "running") return;
+
+    const timer = setInterval(() => {
+      if (sessionStartTimeRef.current) {
+        const elapsed = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
+        setElapsedSeconds(elapsed);
+
+        // Auto-end if target duration reached
+        if (draft && elapsed >= draft.targetDurationSeconds) {
+          handleEndSession();
+        }
+      }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase.type, draft]);
+
+  // Draw pose on canvas
+  const poseCountRef = useRef(0);
+  useEffect(() => {
+    if (!showSkeleton || !currentPose || !canvasRef.current || !videoRef.current) {
+      if (canvasRef.current) {
+        const ctx = canvasRef.current.getContext("2d");
+        if (ctx) {
+          ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+        }
+      }
+      return;
+    }
+
+    poseCountRef.current++;
+    if (poseCountRef.current <= 5 || poseCountRef.current % 30 === 0) {
+      console.log("[Session] Drawing pose #", poseCountRef.current, "landmarks:", currentPose.landmarks.length);
+    }
+
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    // Match canvas size to video
+    const video = videoRef.current;
+    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+      console.log("[Session] Resizing canvas to", video.videoWidth, "x", video.videoHeight);
+      canvas.width = video.videoWidth || 1280;
+      canvas.height = video.videoHeight || 720;
+    }
+
+    drawPose(ctx, currentPose, canvas.width, canvas.height);
+  }, [currentPose, showSkeleton]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      cameraRef.current?.stop();
+      visionRef.current?.dispose();
+      speechRef.current?.reset();
+    };
+  }, []);
+
+  const handleEndSession = useCallback(async () => {
+    if (phase.type !== "running" || !draft) return;
+
+    setPhase({ type: "finalizing" });
+
+    // Stop services
+    cameraRef.current?.stop();
+    visionRef.current?.reset();
+    speechRef.current?.stopRecording();
+
+    // Calculate actual duration
+    const actualDuration = sessionStartTimeRef.current
+      ? Math.floor((Date.now() - sessionStartTimeRef.current) / 1000)
+      : 0;
+
+    // End session recording
+    const sessionRecord = sessionRecorderRef.current.endSession();
+
+    // Save completed session context
+    const actualDurationSeconds = Math.max(0, actualDuration);
+    const persistedSessionId =
+      (await tryCreatePracticeSessionRow({
+        mode: draft.mode,
+        durationSeconds: actualDurationSeconds,
+        subject: draft.subject,
+        decaCluster: draft.decaCluster
+      })) ?? null;
+
+    const sessionId = persistedSessionId ?? `session_${Date.now()}`;
+    saveCompletedSession({
+      sessionId,
+      draftId: draft.draftId,
+      actualDurationSeconds,
+      mode: draft.mode,
+      subject: draft.subject,
+      decaCluster: draft.decaCluster,
+      postureStats: {
+        goodSeconds: sessionRecord.aggregates.postureBreakdownSeconds.good,
+        armsCrossedSeconds: sessionRecord.aggregates.postureBreakdownSeconds.armsCrossed,
+        handsHiddenSeconds: sessionRecord.aggregates.postureBreakdownSeconds.handsHidden,
+        slouchingSeconds: sessionRecord.aggregates.postureBreakdownSeconds.slouching,
+        unknownSeconds: sessionRecord.aggregates.postureBreakdownSeconds.unknown,
+        framingHintCount: sessionRecord.aggregates.framingHintCount
+      },
+    });
+
+    // Save audio blob for transcription
+    const audioBlob = speechRef.current?.getAudioBlob();
+    if (audioBlob) {
+      try {
+        await saveSessionAudio(sessionId, audioBlob);
+        console.log("[Session] Audio saved for transcription");
+      } catch (error) {
+        console.error("[Session] Failed to save audio:", error);
+      }
+    }
+
+    // Clear the draft
+    clearDraft();
+
+    // Navigate to transcript
+    router.push(`/app/self-practice/transcript?sessionId=${sessionId}`);
+  }, [phase.type, draft, router]);
+
+  const handleRetry = useCallback(() => {
+    setPhase({ type: "initializing" });
+  }, []);
+
+  const formatTime = (seconds: number): string => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
+  };
+
+  const getFramingHintText = (hint: FramingHint): string => {
+    switch (hint) {
+      case "moveBack":
+        return "Move back a bit";
+      case "moveCloser":
+        return "Move closer";
+      case "centerYourself":
+        return "Center yourself";
+      default:
+        return "";
+    }
+  };
+
+  const targetDuration = draft?.targetDurationSeconds ?? 300;
+  const remainingSeconds = Math.max(0, targetDuration - elapsedSeconds);
+
+  const isLoading = phase.type === "idle" || phase.type === "initializing";
+  const isError = phase.type === "error";
+  const showSession = !isLoading && !isError;
+
+  return (
+    <div className={styles.container}>
+      {/* Loading overlay */}
+      {isLoading && (
+        <div className={styles.loadingState}>
+          <div className={styles.spinner} />
+          <div className={styles.loadingText}>
+            {phase.type === "idle" ? "Loading session..." : "Initializing camera and AI..."}
+          </div>
+          <div className={styles.loadingSubtext}>
+            This may take a few seconds while we load the pose detection model
+          </div>
+        </div>
+      )}
+
+      {/* Error state */}
+      {isError && (
+        <div className={styles.errorState}>
+          <div className={styles.errorIcon}>!</div>
+          <h2 className={styles.errorTitle}>Something went wrong</h2>
+          <p className={styles.errorMessage}>{phase.message}</p>
+          <button className={styles.retryBtn} onClick={handleRetry}>
+            Try Again
+          </button>
+        </div>
+      )}
+
+      {/* Session header - only show when session is active */}
+      {showSession && (
+        <header className={styles.header}>
+          <div className={styles.sessionInfo}>
+            {phase.type === "countdown" ? (
+              <div className={`${styles.statusBadge} ${styles.countdown}`}>
+                Get Ready
+              </div>
+            ) : (
+              <div className={`${styles.statusBadge} ${styles.recording}`}>
+                <span className={styles.recordDot} />
+                Recording
+              </div>
+            )}
+            {draft?.subject && (
+              <span className={styles.topicLabel}>{draft.subject}</span>
+            )}
+          </div>
+
+          <div className={styles.timer}>
+            <span className={styles.timerValue}>{formatTime(remainingSeconds)}</span>
+            <span className={styles.timerTotal}>/ {formatTime(targetDuration)}</span>
+          </div>
+        </header>
+      )}
+
+      {/* Video container - ALWAYS rendered so ref is available, but hidden during loading */}
+      <div
+        className={styles.videoContainer}
+        style={isLoading || isError ? { position: "absolute", opacity: 0, pointerEvents: "none" } : undefined}
+      >
+        <video
+          ref={videoRef}
+          className={styles.video}
+          autoPlay
+          playsInline
+          muted
+        />
+        <canvas ref={canvasRef} className={styles.canvas} />
+
+        {phase.type === "countdown" && (
+          <div className={styles.countdownOverlay}>
+            <div key={phase.remaining} className={styles.countdownNumber}>
+              {phase.remaining}
+            </div>
+            <div className={styles.countdownLabel}>Starting soon...</div>
+          </div>
+        )}
+
+        {framingHint && phase.type === "running" && (
+          <div className={styles.framingHint}>{framingHint}</div>
+        )}
+
+        {postureFeedback && phase.type === "running" && !framingHint && (
+          <div className={styles.postureFeedback}>{postureFeedback}</div>
+        )}
+
+        {showDebug && showSession && (
+          <div className={styles.perfStats}>
+            FPS: {perfStats.fps} | Processing: {perfStats.processingTime}ms | Posture: {currentPosture}
+          </div>
+        )}
+      </div>
+
+      {/* Controls - only show when session is active */}
+      {showSession && (
+        <div className={styles.controls}>
+          <button
+            className={`${styles.toggleBtn} ${showSkeleton ? styles.active : ""}`}
+            onClick={() => setShowSkeleton(!showSkeleton)}
+          >
+            {showSkeleton ? "Skeleton On" : "Skeleton Off"}
+          </button>
+
+          <button
+            className={styles.endBtn}
+            onClick={handleEndSession}
+            disabled={phase.type !== "running"}
+          >
+            End Session
+          </button>
+
+          <button
+            className={`${styles.toggleBtn} ${showDebug ? styles.active : ""}`}
+            onClick={() => setShowDebug(!showDebug)}
+          >
+            Debug
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

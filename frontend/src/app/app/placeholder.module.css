@@ -1,0 +1,35 @@
+.wrap {
+  display: grid;
+  gap: 14px;
+  max-width: 860px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--pp-font-display), ui-serif, Georgia, serif;
+  font-size: 40px;
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+}
+
+.sub {
+  margin: 0;
+  color: rgba(13, 13, 13, 0.70);
+  max-width: 75ch;
+}
+
+.card {
+  border-radius: var(--pp-radius);
+  border: 1px solid rgba(13, 13, 13, 0.10);
+  background: #ffffff;
+  box-shadow: var(--pp-shadow-soft);
+  padding: 18px;
+}
+
+.list {
+  margin: 10px 0 0 0;
+  padding-left: 18px;
+  color: rgba(13, 13, 13, 0.72);
+  font-size: 14px;
+}
+

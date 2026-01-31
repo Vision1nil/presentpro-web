@@ -1,0 +1,758 @@
+"use client";
+
+import { useEffect, useState, useCallback } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats } from "@/lib/types/practice";
+import { getCompletedSession, clearCompletedSession } from "@/lib/storage/draftStorage";
+import { getSessionAudio, deleteSessionAudio } from "@/lib/storage/audioStorage";
+import { transcribeAudio, getCoachNotes, checkHealth } from "@/lib/services/api";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { isUuid } from "@/lib/utils/isUuid";
+import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
+import styles from "./transcript.module.css";
+
+type TranscriptState =
+  | { status: "idle" }
+  | { status: "transcribing" }
+  | { status: "analyzing" }
+  | { status: "complete"; transcript: TranscriptResult; stats: PracticeSpeechStats }
+  | { status: "error"; message: string }
+  | { status: "unavailable" }; // Backend not configured
+
+type CoachNotesState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "complete"; notes: string }
+  | { status: "error"; message: string };
+
+type SavedCoachNote = {
+  id: string;
+  notes: string;
+  createdAt: string | null;
+};
+
+type CoachSaveState =
+  | { status: "idle" }
+  | { status: "saving" }
+  | { status: "saved" }
+  | { status: "error"; message: string };
+
+async function tryUpdatePracticeSessionSpeechStats(
+  sessionId: string,
+  stats: PracticeSpeechStats
+): Promise<boolean> {
+  try {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return false;
+
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) return false;
+
+    const { error } = await supabase
+      .from("practice_sessions")
+      .update({
+        word_count: stats.wordCount,
+        filler_word_count: stats.fillerWordCount,
+        filler_events: stats.fillerEvents,
+        weak_language_count: stats.weakLanguageCount,
+        weak_language_events: stats.weakLanguageEvents,
+        avg_wpm: stats.averageWPM,
+        wpm_series: stats.wpmSeries
+      })
+      .eq("id", sessionId);
+
+    if (error) {
+      console.warn("[Transcript] Failed to update practice_sessions speech stats:", error);
+      return false;
+    }
+
+    return true;
+  } catch (error) {
+    console.warn("[Transcript] Failed to update practice_sessions speech stats:", error);
+    return false;
+  }
+}
+
+async function tryLoadLatestCoachNote(sessionId: string): Promise<SavedCoachNote | null> {
+  try {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return null;
+
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) return null;
+
+    const { data, error } = await supabase
+      .from("llm_coach_notes")
+      .select("id, notes, created_at")
+      .eq("session_id", sessionId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) return null;
+    if (!data) return null;
+
+    return {
+      id: String((data as { id: string }).id),
+      notes: String((data as { notes: string }).notes),
+      createdAt: (data as { created_at: string | null }).created_at ?? null
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function trySaveCoachNote(sessionId: string, notes: string): Promise<SavedCoachNote | null> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    throw new Error("Supabase is not configured in this environment.");
+  }
+
+  const {
+    data: { user }
+  } = await supabase.auth.getUser();
+  if (!user) {
+    throw new Error("You must be signed in to save coach notes.");
+  }
+
+  const { data, error } = await supabase
+    .from("llm_coach_notes")
+    .insert({
+      session_id: sessionId,
+      user_id: user.id,
+      notes
+    })
+    .select("id, notes, created_at")
+    .single();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return {
+    id: String((data as { id: string }).id),
+    notes: String((data as { notes: string }).notes),
+    createdAt: (data as { created_at: string | null }).created_at ?? null
+  };
+}
+
+async function tryDeleteCoachNote(noteId: string): Promise<void> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    throw new Error("Supabase is not configured in this environment.");
+  }
+
+  const {
+    data: { user }
+  } = await supabase.auth.getUser();
+  if (!user) {
+    throw new Error("You must be signed in to delete coach notes.");
+  }
+
+  const { error } = await supabase.from("llm_coach_notes").delete().eq("id", noteId);
+  if (error) throw new Error(error.message);
+}
+
+export default function TranscriptPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const sessionIdParam = searchParams.get("sessionId");
+
+  const [session, setSession] = useState<CompletedSessionContext | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [hasAudio, setHasAudio] = useState(false);
+  const [transcriptState, setTranscriptState] = useState<TranscriptState>({ status: "idle" });
+  const [coachNotesState, setCoachNotesState] = useState<CoachNotesState>({ status: "idle" });
+  const [cloudStatsSaved, setCloudStatsSaved] = useState<boolean | null>(null);
+  const [savedCoachNote, setSavedCoachNote] = useState<SavedCoachNote | null>(null);
+  const [coachSaveState, setCoachSaveState] = useState<CoachSaveState>({ status: "idle" });
+  const [coachReviewOpen, setCoachReviewOpen] = useState(false);
+
+  // Validate session context on mount and auto-transcribe
+  useEffect(() => {
+    const loadSessionAndTranscribe = async () => {
+      const loadedSession = getCompletedSession();
+
+      if (!loadedSession || (sessionIdParam && loadedSession.sessionId !== sessionIdParam)) {
+        router.replace("/app/self-practice/setup");
+        return;
+      }
+
+      setSession(loadedSession);
+
+      // Check if audio is available
+      let audioAvailable = false;
+      try {
+        const audio = await getSessionAudio(loadedSession.sessionId);
+        audioAvailable = !!audio;
+        setHasAudio(audioAvailable);
+      } catch {
+        setHasAudio(false);
+      }
+
+      setIsLoading(false);
+
+      // Auto-transcribe if audio is available
+      if (audioAvailable) {
+        setTranscriptState({ status: "transcribing" });
+
+        try {
+          const isHealthy = await checkHealth();
+          if (!isHealthy) {
+            setTranscriptState({ status: "unavailable" });
+            return;
+          }
+
+          const audioBlob = await getSessionAudio(loadedSession.sessionId);
+          if (!audioBlob) {
+            setTranscriptState({ status: "error", message: "No audio recording found" });
+            return;
+          }
+
+          const transcript = await transcribeAudio(audioBlob);
+          setTranscriptState({ status: "analyzing" });
+
+          const stats = analyzeTranscript(transcript.tokens, loadedSession.actualDurationSeconds);
+          setTranscriptState({ status: "complete", transcript, stats });
+
+          if (isUuid(loadedSession.sessionId)) {
+            const saved = await tryUpdatePracticeSessionSpeechStats(loadedSession.sessionId, stats);
+            setCloudStatsSaved(saved);
+          } else {
+            setCloudStatsSaved(false);
+          }
+
+          await deleteSessionAudio(loadedSession.sessionId);
+        } catch (error) {
+          console.error("[Transcript] Error:", error);
+          setTranscriptState({
+            status: "error",
+            message: error instanceof Error ? error.message : "Transcription failed",
+          });
+        }
+      }
+    };
+
+    loadSessionAndTranscribe();
+  }, [sessionIdParam, router]);
+
+  useEffect(() => {
+    const loadSavedCoachNote = async () => {
+      if (!session) return;
+      if (!isUuid(session.sessionId)) return;
+      const note = await tryLoadLatestCoachNote(session.sessionId);
+      if (note) {
+        setSavedCoachNote(note);
+        setCoachSaveState({ status: "saved" });
+      }
+    };
+    loadSavedCoachNote();
+  }, [session]);
+
+  // Request coach notes
+  const handleOpenCoachReview = useCallback(() => {
+    if (!session || transcriptState.status !== "complete") return;
+    setCoachReviewOpen(true);
+  }, [session, transcriptState.status]);
+
+  const handleGenerateCoachNotes = useCallback(async () => {
+    if (!session || transcriptState.status !== "complete") return;
+
+    setCoachNotesState({ status: "loading" });
+    setCoachReviewOpen(false);
+
+    try {
+      const response = await getCoachNotes({
+        sessionId: session.sessionId,
+        transcript: transcriptState.transcript.fullText,
+        durationSeconds: session.actualDurationSeconds,
+        subject: session.subject ?? undefined,
+        speechStats: {
+          wordCount: transcriptState.stats.wordCount,
+          fillerWordCount: transcriptState.stats.fillerWordCount,
+          weakLanguageCount: transcriptState.stats.weakLanguageCount,
+          averageWPM: transcriptState.stats.averageWPM
+        },
+        postureStats: session.postureStats
+          ? {
+              goodSeconds: session.postureStats.goodSeconds,
+              armsCrossedSeconds: session.postureStats.armsCrossedSeconds,
+              handsHiddenSeconds: session.postureStats.handsHiddenSeconds,
+              slouchingSeconds: session.postureStats.slouchingSeconds
+            }
+          : undefined
+      });
+
+      setCoachNotesState({ status: "complete", notes: response.notes });
+      setCoachSaveState({ status: "idle" });
+    } catch (error) {
+      console.error("[CoachNotes] Error:", error);
+      setCoachNotesState({
+        status: "error",
+        message: error instanceof Error ? error.message : "Failed to get coach notes"
+      });
+    }
+  }, [session, transcriptState]);
+
+  const handleSaveCoachNotes = useCallback(async () => {
+    if (!session || coachNotesState.status !== "complete") return;
+    if (!isUuid(session.sessionId)) {
+      setCoachSaveState({ status: "error", message: "This session isn’t synced to your account yet." });
+      return;
+    }
+
+    setCoachSaveState({ status: "saving" });
+    try {
+      const saved = await trySaveCoachNote(session.sessionId, coachNotesState.notes);
+      if (saved) {
+        setSavedCoachNote(saved);
+        setCoachSaveState({ status: "saved" });
+      } else {
+        setCoachSaveState({ status: "error", message: "Failed to save coach notes." });
+      }
+    } catch (error) {
+      setCoachSaveState({
+        status: "error",
+        message: error instanceof Error ? error.message : "Failed to save coach notes"
+      });
+    }
+  }, [coachNotesState, session]);
+
+  const handleDeleteSavedCoachNotes = useCallback(async () => {
+    if (!savedCoachNote) return;
+    setCoachSaveState({ status: "saving" });
+    try {
+      await tryDeleteCoachNote(savedCoachNote.id);
+      setSavedCoachNote(null);
+      setCoachSaveState({ status: "idle" });
+    } catch (error) {
+      setCoachSaveState({
+        status: "error",
+        message: error instanceof Error ? error.message : "Failed to delete coach notes"
+      });
+    }
+  }, [savedCoachNote]);
+
+  const handleNewSession = () => {
+    clearCompletedSession();
+    router.push("/app/self-practice/setup");
+  };
+
+  const formatDuration = (seconds: number): string => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    if (mins === 0) return `${secs}s`;
+    return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+  };
+
+  const formatDateTime = (timestamp: number): string => {
+    return new Date(timestamp).toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.placeholder}>
+          <div className={styles.placeholderIcon}>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <polyline points="12 6 12 12 16 14"/>
+            </svg>
+          </div>
+          <h2 className={styles.placeholderTitle}>Loading session...</h2>
+        </div>
+      </div>
+    );
+  }
+
+  if (!session) return null;
+
+  const isCloudSession = isUuid(session.sessionId);
+  const hasTranscript = transcriptState.status === "complete";
+  const stats = hasTranscript ? transcriptState.stats : null;
+  const transcriptPreview =
+    hasTranscript ? transcriptState.transcript.fullText.slice(0, 800) : "";
+
+  return (
+    <div className={styles.container}>
+      <header className={styles.header}>
+        <div className={styles.badge}>
+          <svg className={styles.badgeIcon} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+          Session Complete
+        </div>
+        <h1 className={styles.title}>Great job practicing!</h1>
+        <p className={styles.subtitle}>
+          {hasTranscript
+            ? "Here's your transcript and speech analysis."
+            : "Review your session and get AI-powered feedback."}
+        </p>
+        {!isCloudSession && (
+          <p className={styles.cloudNote}>
+            This session is saved locally only (not synced to your account).
+          </p>
+        )}
+        {isCloudSession && cloudStatsSaved === false && hasTranscript && (
+          <p className={styles.cloudNote}>
+            We couldn&apos;t save speech stats to your account. Your analysis is shown locally.
+          </p>
+        )}
+      </header>
+
+      {/* Stats Grid */}
+      <div className={styles.statsGrid}>
+        <div className={styles.statCard}>
+          <div className={styles.statValue}>
+            {formatDuration(session.actualDurationSeconds)}
+          </div>
+          <div className={styles.statLabel}>Duration</div>
+        </div>
+        <div className={styles.statCard}>
+          <div className={styles.statValue}>{stats?.wordCount ?? "—"}</div>
+          <div className={styles.statLabel}>Words</div>
+        </div>
+        <div className={styles.statCard}>
+          <div className={styles.statValue}>{stats?.averageWPM ?? "—"}</div>
+          <div className={styles.statLabel}>Avg WPM</div>
+        </div>
+        <div className={styles.statCard}>
+          <div className={styles.statValue}>{stats?.fillerWordCount ?? "—"}</div>
+          <div className={styles.statLabel}>Filler Words</div>
+        </div>
+      </div>
+
+      {/* Transcript Card */}
+      <div className={styles.card}>
+        <div className={styles.cardHeader}>
+          <h2 className={styles.cardTitle}>
+            <svg className={styles.cardTitleIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+              <polyline points="10 9 9 9 8 9"/>
+            </svg>
+            Transcript
+          </h2>
+        </div>
+        <div className={styles.cardBody}>
+          {/* Idle state - no audio available */}
+          {transcriptState.status === "idle" && !hasAudio && (
+            <div className={styles.placeholder}>
+              <div className={styles.placeholderIcon}>
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                  <line x1="12" y1="19" x2="12" y2="23"/>
+                  <line x1="8" y1="23" x2="16" y2="23"/>
+                </svg>
+              </div>
+              <h3 className={styles.placeholderTitle}>No audio available</h3>
+              <p className={styles.placeholderText}>
+                Audio recording was not saved for this session.
+              </p>
+            </div>
+          )}
+
+          {/* Transcribing state */}
+          {(transcriptState.status === "transcribing" || transcriptState.status === "analyzing") && (
+            <div className={styles.placeholder}>
+              <div className={styles.spinner} />
+              <h3 className={styles.placeholderTitle}>
+                {transcriptState.status === "transcribing" ? "Transcribing audio..." : "Analyzing speech..."}
+              </h3>
+              <p className={styles.placeholderText}>
+                This may take a moment depending on the length of your recording.
+              </p>
+            </div>
+          )}
+
+          {/* Error state */}
+          {transcriptState.status === "error" && (
+            <div className={styles.placeholder}>
+              <div className={styles.placeholderIcon} style={{ background: "rgba(244, 67, 54, 0.1)", color: "#f44336" }}>
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="12" y1="8" x2="12" y2="12"/>
+                  <line x1="12" y1="16" x2="12.01" y2="16"/>
+                </svg>
+              </div>
+              <h3 className={styles.placeholderTitle}>Transcription failed</h3>
+              <p className={styles.placeholderText}>{transcriptState.message}</p>
+            </div>
+          )}
+
+          {/* Unavailable state */}
+          {transcriptState.status === "unavailable" && (
+            <div className={styles.placeholder}>
+              <div className={styles.placeholderIcon}>
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                  <line x1="12" y1="19" x2="12" y2="23"/>
+                  <line x1="8" y1="23" x2="16" y2="23"/>
+                </svg>
+              </div>
+              <h3 className={styles.placeholderTitle}>Transcription unavailable</h3>
+              <p className={styles.placeholderText}>
+                The transcription service is not configured. Please contact support or try again later.
+              </p>
+            </div>
+          )}
+
+          {/* Transcript display */}
+          {hasTranscript && (
+            <div className={styles.transcriptContent}>
+              <p className={styles.transcriptText}>
+                {transcriptState.transcript.fullText}
+              </p>
+
+              {/* Speech analysis details */}
+              {stats && (stats.fillerWordCount > 0 || stats.weakLanguageCount > 0) && (
+                <div className={styles.analysisSection}>
+                  {stats.fillerWordCount > 0 && (
+                    <div className={styles.analysisItem}>
+                      <span className={styles.analysisLabel}>Filler words detected:</span>
+                      <span className={styles.analysisTags}>
+                        {[...new Set(stats.fillerEvents.map(e => e.text))].map((word, i) => (
+                          <span key={i} className={styles.tag}>{word}</span>
+                        ))}
+                      </span>
+                    </div>
+                  )}
+                  {stats.weakLanguageCount > 0 && (
+                    <div className={styles.analysisItem}>
+                      <span className={styles.analysisLabel}>Weak language:</span>
+                      <span className={styles.analysisTags}>
+                        {[...new Set(stats.weakLanguageEvents.map(e => e.text))].slice(0, 5).map((phrase, i) => (
+                          <span key={i} className={styles.tag}>{phrase}</span>
+                        ))}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Coach Notes Card - only show after transcription */}
+      {hasTranscript && (
+        <div className={styles.card} style={{ marginTop: 24 }}>
+          <div className={styles.cardHeader}>
+            <h2 className={styles.cardTitle}>
+              <svg className={styles.cardTitleIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              </svg>
+              AI Coach Notes
+            </h2>
+          </div>
+          <div className={styles.cardBody}>
+            {coachNotesState.status === "idle" && (
+              <div className={styles.placeholder}>
+                <p className={styles.placeholderText}>
+                  Get personalized feedback on your presentation.
+                  Your transcript will be sent to our AI service for analysis.
+                </p>
+                <button className={styles.primaryBtn} onClick={handleOpenCoachReview} style={{ marginTop: 16 }}>
+                  Generate Coach Notes
+                </button>
+                {savedCoachNote && (
+                  <p className={styles.cloudNote} style={{ marginTop: 14 }}>
+                    You have saved coach notes for this session.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {coachNotesState.status === "loading" && (
+              <div className={styles.placeholder}>
+                <div className={styles.spinner} />
+                <h3 className={styles.placeholderTitle}>Generating feedback...</h3>
+              </div>
+            )}
+
+            {coachNotesState.status === "error" && (
+              <div className={styles.placeholder}>
+                <p className={styles.placeholderText} style={{ color: "#f44336" }}>
+                  {coachNotesState.message}
+                </p>
+                <button className={styles.retryBtn} onClick={handleOpenCoachReview}>
+                  Try Again
+                </button>
+              </div>
+            )}
+
+            {coachNotesState.status === "complete" && (
+              <>
+                <div className={styles.coachNotes}>
+                  {coachNotesState.notes.split("\n").map((line, i) => (
+                    <p key={i}>{line}</p>
+                  ))}
+                </div>
+                <div className={styles.actions} style={{ marginTop: 16 }}>
+                  <button className={styles.secondaryBtn} onClick={handleOpenCoachReview}>
+                    Generate New
+                  </button>
+                  <button
+                    className={styles.primaryBtn}
+                    onClick={handleSaveCoachNotes}
+                    disabled={!isCloudSession || coachSaveState.status === "saving"}
+                  >
+                    {coachSaveState.status === "saving" ? "Saving..." : "Save Notes"}
+                  </button>
+                </div>
+                {coachSaveState.status === "error" && (
+                  <p className={styles.cloudNote} style={{ color: "#f44336" }}>
+                    {coachSaveState.message}
+                  </p>
+                )}
+                {coachSaveState.status === "saved" && savedCoachNote && (
+                  <div className={styles.comingSoon} style={{ marginTop: 16 }}>
+                    <h3 className={styles.comingSoonTitle}>Saved to your account</h3>
+                    <div className={styles.actions} style={{ marginTop: 12 }}>
+                      <button className={styles.secondaryBtn} onClick={handleDeleteSavedCoachNotes}>
+                        Delete Saved Notes
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {coachNotesState.status !== "complete" && savedCoachNote && (
+              <div className={styles.comingSoon} style={{ marginTop: 16 }}>
+                <h3 className={styles.comingSoonTitle}>Saved coach notes</h3>
+                <div className={styles.coachNotes} style={{ marginTop: 12 }}>
+                  {savedCoachNote.notes.split("\n").map((line, i) => (
+                    <p key={i}>{line}</p>
+                  ))}
+                </div>
+                <div className={styles.actions} style={{ marginTop: 12 }}>
+                  <button className={styles.secondaryBtn} onClick={handleDeleteSavedCoachNotes}>
+                    Delete Saved Notes
+                  </button>
+                </div>
+                {coachSaveState.status === "error" && (
+                  <p className={styles.cloudNote} style={{ color: "#f44336" }}>
+                    {coachSaveState.message}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {coachReviewOpen && hasTranscript && (
+        <div className={styles.modalOverlay} role="dialog" aria-modal="true">
+          <div className={styles.modal}>
+            <div className={styles.modalHeader}>
+              <h3 className={styles.modalTitle}>Review payload</h3>
+              <button className={styles.modalClose} onClick={() => setCoachReviewOpen(false)} aria-label="Close">
+                ×
+              </button>
+            </div>
+            <div className={styles.modalBody}>
+              <p className={styles.modalText}>
+                We’ll send the following to the AI coach (post-session only). Nothing is sent during your recording.
+              </p>
+              <div className={styles.payloadGrid}>
+                <div className={styles.payloadItem}>
+                  <div className={styles.payloadLabel}>Duration</div>
+                  <div className={styles.payloadValue}>{formatDuration(session.actualDurationSeconds)}</div>
+                </div>
+                <div className={styles.payloadItem}>
+                  <div className={styles.payloadLabel}>Words / Avg WPM</div>
+                  <div className={styles.payloadValue}>
+                    {stats?.wordCount ?? "—"} / {stats?.averageWPM ?? "—"}
+                  </div>
+                </div>
+                <div className={styles.payloadItem}>
+                  <div className={styles.payloadLabel}>Filler / Weak language</div>
+                  <div className={styles.payloadValue}>
+                    {stats?.fillerWordCount ?? "—"} / {stats?.weakLanguageCount ?? "—"}
+                  </div>
+                </div>
+              </div>
+
+              <div className={styles.payloadBlock}>
+                <div className={styles.payloadLabel}>Transcript (preview)</div>
+                <pre className={styles.payloadPre}>
+{transcriptPreview}{transcriptState.transcript.fullText.length > 800 ? "\n…(truncated)" : ""}
+                </pre>
+              </div>
+            </div>
+            <div className={styles.modalActions}>
+              <button className={styles.secondaryBtn} onClick={() => setCoachReviewOpen(false)}>
+                Cancel
+              </button>
+              <button className={styles.primaryBtn} onClick={handleGenerateCoachNotes}>
+                Send to AI & Generate
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Session Details Card */}
+      <div className={styles.card} style={{ marginTop: 24 }}>
+        <div className={styles.cardHeader}>
+          <h2 className={styles.cardTitle}>
+            <svg className={styles.cardTitleIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="20" x2="18" y2="10"/>
+              <line x1="12" y1="20" x2="12" y2="4"/>
+              <line x1="6" y1="20" x2="6" y2="14"/>
+            </svg>
+            Session Details
+          </h2>
+        </div>
+        <div className={styles.cardBody}>
+          <div className={styles.detailsGrid}>
+            <div className={styles.detailRow}>
+              <span className={styles.detailLabel}>Session ID</span>
+              <span className={styles.detailValue}>
+                {session.sessionId.slice(0, 16)}...
+              </span>
+            </div>
+            <div className={styles.detailRow}>
+              <span className={styles.detailLabel}>Completed At</span>
+              <span className={styles.detailValue}>
+                {formatDateTime(session.completedAt)}
+              </span>
+            </div>
+            <div className={styles.detailRow}>
+              <span className={styles.detailLabel}>Actual Duration</span>
+              <span className={styles.detailValue}>
+                {formatDuration(session.actualDurationSeconds)}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className={styles.actions}>
+        <button className={styles.primaryBtn} onClick={handleNewSession}>
+          Practice Again
+        </button>
+        <Link href="/app" className={styles.secondaryBtn}>
+          Back to Dashboard
+        </Link>
+      </div>
+    </div>
+  );
+}

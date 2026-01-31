@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+ensure_env_file() {
+  local dir="$1"
+  local example="$2"
+  local target="$3"
+  if [[ ! -f "${dir}/${target}" ]]; then
+    if [[ -f "${dir}/${example}" ]]; then
+      cp "${dir}/${example}" "${dir}/${target}"
+      echo "Created ${dir}/${target} from ${example}"
+    else
+      echo "Missing ${dir}/${example}; cannot create ${dir}/${target}" >&2
+      exit 1
+    fi
+  fi
+}
+
+echo "==> PresentPro Web: setup"
+
+ensure_env_file "${ROOT}/frontend" ".env.example" ".env.local"
+ensure_env_file "${ROOT}/backend" ".env.example" ".env"
+
+echo "==> Installing frontend deps"
+(cd "${ROOT}/frontend" && npm install)
+
+echo "==> Installing backend deps"
+(cd "${ROOT}/backend" && npm install)
+
+echo "==> Done"
+

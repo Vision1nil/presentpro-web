@@ -1,0 +1,445 @@
+.container {
+  min-height: calc(100vh - 200px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 48px 0;
+}
+
+.header {
+  text-align: center;
+  margin-bottom: 40px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(116, 192, 68, 0.10);
+  border: 1px solid rgba(116, 192, 68, 0.18);
+  color: rgba(13, 13, 13, 0.82);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 16px;
+}
+
+.badgeDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--pp-accent);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  font-size: 36px;
+  color: var(--pp-text);
+}
+
+.subtitle {
+  margin: 12px 0 0 0;
+  color: var(--pp-text-muted);
+  font-size: 15px;
+  max-width: 42ch;
+}
+
+/* Progress Indicator */
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 32px;
+}
+
+.progressStep {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(13, 13, 13, 0.10);
+  transition: all 0.3s ease;
+}
+
+.progressStep.active {
+  background: var(--pp-accent);
+  box-shadow: 0 0 12px rgba(116, 192, 68, 0.35);
+}
+
+.progressStep.completed {
+  background: var(--pp-accent-2);
+}
+
+/* Card */
+.card {
+  width: 100%;
+  max-width: 520px;
+  border-radius: var(--pp-radius);
+  border: 1px solid rgba(13, 13, 13, 0.10);
+  background: #ffffff;
+  box-shadow: var(--pp-shadow-soft);
+  overflow: hidden;
+}
+
+.cardInner {
+  padding: 28px 32px;
+}
+
+.stepLabel {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--pp-accent-2);
+  margin-bottom: 8px;
+}
+
+.stepTitle {
+  margin: 0 0 20px 0;
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  color: var(--pp-text);
+}
+
+/* Options Grid */
+.optionsGrid {
+  display: grid;
+  gap: 12px;
+}
+
+.optionsGrid.twoCol {
+  grid-template-columns: 1fr 1fr;
+}
+
+.optionCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+  border-radius: var(--pp-radius-sm);
+  border: 2px solid rgba(13, 13, 13, 0.10);
+  background: rgba(244, 248, 241, 0.5);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.optionCard:hover {
+  border-color: rgba(116, 192, 68, 0.35);
+  background: rgba(244, 248, 241, 0.9);
+}
+
+.optionCard.selected {
+  border-color: var(--pp-accent);
+  background: rgba(116, 192, 68, 0.08);
+  box-shadow: 0 0 0 4px rgba(116, 192, 68, 0.12);
+}
+
+.optionIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--pp-accent);
+  display: grid;
+  place-items: center;
+  color: white;
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.optionTitle {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--pp-text);
+  margin-bottom: 4px;
+}
+
+.optionDesc {
+  font-size: 13px;
+  color: var(--pp-text-muted);
+  line-height: 1.4;
+}
+
+.optionCheck {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--pp-accent);
+  color: white;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  opacity: 0;
+  transform: scale(0.8);
+  transition: all 0.2s ease;
+}
+
+.optionCard.selected .optionCheck {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Input styles */
+.inputGroup {
+  margin-bottom: 20px;
+}
+
+.inputLabel {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pp-text);
+  margin-bottom: 8px;
+}
+
+.textInput {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: var(--pp-radius-sm);
+  border: 2px solid rgba(13, 13, 13, 0.10);
+  background: rgba(244, 248, 241, 0.5);
+  font-size: 15px;
+  color: var(--pp-text);
+  transition: all 0.2s ease;
+}
+
+.textInput:focus {
+  outline: none;
+  border-color: var(--pp-accent);
+  background: white;
+  box-shadow: 0 0 0 4px rgba(116, 192, 68, 0.12);
+}
+
+.textInput::placeholder {
+  color: rgba(13, 13, 13, 0.40);
+}
+
+/* Duration slider */
+.durationSelector {
+  margin-top: 8px;
+}
+
+.durationDisplay {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.durationValue {
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 900;
+  font-size: 48px;
+  letter-spacing: -0.04em;
+  color: var(--pp-accent);
+  line-height: 1;
+}
+
+.durationUnit {
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--pp-text-muted);
+}
+
+.durationSlider {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(13, 13, 13, 0.10);
+  appearance: none;
+  cursor: pointer;
+}
+
+.durationSlider::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--pp-accent);
+  box-shadow: 0 4px 12px rgba(116, 192, 68, 0.35);
+  cursor: grab;
+  transition: transform 0.15s ease;
+}
+
+.durationSlider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+.durationSlider::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(0.95);
+}
+
+.durationPresets {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.presetBtn {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(13, 13, 13, 0.12);
+  background: white;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pp-text-muted);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.presetBtn:hover {
+  border-color: rgba(116, 192, 68, 0.35);
+  color: var(--pp-text);
+}
+
+.presetBtn.active {
+  border-color: var(--pp-accent);
+  background: rgba(116, 192, 68, 0.08);
+  color: var(--pp-accent-2);
+}
+
+/* Review summary */
+.reviewGrid {
+  display: grid;
+  gap: 16px;
+}
+
+.reviewItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: var(--pp-radius-sm);
+  background: rgba(244, 248, 241, 0.7);
+  border: 1px solid rgba(13, 13, 13, 0.06);
+}
+
+.reviewLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pp-text-muted);
+}
+
+.reviewValue {
+  font-weight: 700;
+  color: var(--pp-text);
+  text-align: right;
+}
+
+.editBtn {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pp-accent-2);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  margin-left: 8px;
+}
+
+.editBtn:hover {
+  text-decoration: underline;
+}
+
+/* Card footer */
+.cardFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 32px;
+  border-top: 1px solid rgba(13, 13, 13, 0.08);
+  background: rgba(244, 248, 241, 0.4);
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(13, 13, 13, 0.12);
+  background: white;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--pp-text-muted);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.backBtn:hover {
+  border-color: rgba(13, 13, 13, 0.25);
+  color: var(--pp-text);
+}
+
+.nextBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 24px;
+  border-radius: 999px;
+  border: none;
+  background: var(--pp-accent);
+  font-weight: 800;
+  font-size: 14px;
+  color: white;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(116, 192, 68, 0.30);
+  transition: all 0.2s ease;
+}
+
+.nextBtn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 32px rgba(116, 192, 68, 0.40);
+}
+
+.nextBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.startBtn {
+  composes: nextBtn;
+  padding: 16px 32px;
+  font-size: 15px;
+}
+
+@media (max-width: 600px) {
+  .container {
+    padding: 24px 0;
+  }
+
+  .card {
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+  }
+
+  .cardInner {
+    padding: 24px 20px;
+  }
+
+  .cardFooter {
+    padding: 16px 20px;
+  }
+
+  .optionsGrid.twoCol {
+    grid-template-columns: 1fr;
+  }
+
+  .durationValue {
+    font-size: 40px;
+  }
+}

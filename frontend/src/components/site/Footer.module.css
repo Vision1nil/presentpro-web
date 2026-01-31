@@ -1,0 +1,105 @@
+.footer {
+  position: relative;
+  border-top: 1px solid var(--pp-border);
+  padding: 86px 0;
+  color: var(--pp-text-muted);
+  overflow: hidden;
+}
+
+.inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  text-align: center;
+  z-index: 1;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mark {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--pp-accent);
+  box-shadow: 0 0 0 8px rgba(2, 138, 61, 0.18);
+}
+
+.links {
+  display: inline-flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.link {
+  color: var(--pp-text-muted);
+  font-weight: 650;
+  font-size: 14px;
+  padding: 8px 10px;
+  border-radius: 999px;
+}
+
+.link:hover {
+  background: var(--pp-nav-hover);
+}
+
+.small {
+  font-size: 13px;
+}
+
+.brandName {
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  color: var(--pp-text);
+  font-size: 22px;
+}
+
+.description {
+  margin: 2px 0 0 0;
+  max-width: 56ch;
+  color: var(--pp-text-muted);
+  line-height: 1.7;
+}
+
+.bgWord {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  user-select: none;
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  font-size: clamp(96px, 16vw, 210px);
+  color: var(--pp-footer-word);
+  z-index: 0;
+}
+
+.bottomLine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: rgba(2, 138, 61, 0.26);
+}
+
+.bottomGlow {
+  position: absolute;
+  left: 50%;
+  bottom: -64px;
+  transform: translateX(-50%);
+  width: 60%;
+  height: 160px;
+  border-radius: 999px;
+  background: rgba(2, 138, 61, 0.10);
+  filter: blur(30px);
+}

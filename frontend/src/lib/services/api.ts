@@ -1,0 +1,90 @@
+/**
+ * API Service
+ * Frontend client for backend API endpoints
+ */
+
+import type { TranscriptResult, PracticeSpeechStats } from '../types/practice';
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+
+/**
+ * Upload audio and get transcription
+ */
+export async function transcribeAudio(audioBlob: Blob): Promise<TranscriptResult> {
+  const formData = new FormData();
+  formData.append('audio', audioBlob, 'recording.webm');
+
+  const response = await fetch(`${API_BASE_URL}/v1/transcribe`, {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Transcription failed' }));
+    throw new Error(error.error || `Transcription failed: ${response.status}`);
+  }
+
+  return response.json();
+}
+
+/**
+ * Request for coach notes
+ */
+export interface CoachNotesRequest {
+  sessionId: string;
+  userId?: string;
+  transcript: string;
+  durationSeconds: number;
+  speechStats?: {
+    wordCount: number;
+    fillerWordCount: number;
+    weakLanguageCount: number;
+    averageWPM: number;
+  };
+  postureStats?: {
+    goodSeconds: number;
+    armsCrossedSeconds: number;
+    handsHiddenSeconds: number;
+    slouchingSeconds: number;
+  };
+  subject?: string;
+}
+
+/**
+ * Response from coach notes endpoint
+ */
+export interface CoachNotesResponse {
+  notes: string;
+}
+
+/**
+ * Get AI coach notes for a session
+ */
+export async function getCoachNotes(request: CoachNotesRequest): Promise<CoachNotesResponse> {
+  const response = await fetch(`${API_BASE_URL}/v1/coach-notes`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(request),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Coach notes failed' }));
+    throw new Error(error.error || `Coach notes failed: ${response.status}`);
+  }
+
+  return response.json();
+}
+
+/**
+ * Check if backend is available
+ */
+export async function checkHealth(): Promise<boolean> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/health`);
+    return response.ok;
+  } catch {
+    return false;
+  }
+}

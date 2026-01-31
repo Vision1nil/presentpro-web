@@ -1,0 +1,120 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--pp-topbar-bg);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--pp-topbar-border);
+  color: var(--pp-nav-text);
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 64px;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--pp-font-display), ui-serif, Georgia, serif;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.mark {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--pp-accent);
+  box-shadow: 0 0 0 6px rgba(2, 138, 61, 0.18);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mobile {
+  display: none;
+  position: relative;
+}
+
+.mobileButton {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pp-nav-text);
+  padding: 10px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--pp-topbar-border);
+  background: var(--pp-topbar-bg);
+  backdrop-filter: blur(10px);
+}
+
+.mobileButton::-webkit-details-marker {
+  display: none;
+}
+
+.mobile[open] .mobileButton {
+  box-shadow: var(--pp-shadow-soft);
+}
+
+.mobilePanel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  min-width: 220px;
+  padding: 12px;
+  border-radius: 18px;
+  border: 1px solid var(--pp-topbar-border);
+  background: var(--pp-topbar-bg);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--pp-shadow);
+}
+
+.mobileLinks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mobileCtas {
+  margin-top: 10px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.link {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--pp-nav-text);
+  padding: 10px 10px;
+  border-radius: 12px;
+}
+
+.link:hover {
+  background: var(--pp-nav-hover);
+}
+
+@media (max-width: 760px) {
+  .nav {
+    display: none;
+  }
+
+  .mobile {
+    display: inline-block;
+  }
+
+  .mobileLinks .link {
+    display: block;
+    padding: 10px 12px;
+    border-radius: 14px;
+  }
+}

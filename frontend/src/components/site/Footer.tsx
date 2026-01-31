@@ -1,0 +1,47 @@
+import Link from "next/link";
+import styles from "./Footer.module.css";
+
+export function Footer() {
+  const year = new Date().getFullYear();
+  return (
+    <footer className={styles.footer}>
+      <div className="pp-container">
+        <div className={styles.inner}>
+          <div className={styles.brand} aria-label="PresentPro">
+            <span className={styles.mark} aria-hidden />
+            <span className={styles.brandName}>PresentPro</span>
+          </div>
+
+          <p className={styles.description}>
+            Privacy-first practice that helps you build confident speaking habits — on
+            your terms.
+          </p>
+
+          <div className={styles.links} aria-label="Footer links">
+            <Link className={styles.link} href="/privacy">
+              Privacy
+            </Link>
+            <Link className={styles.link} href="/terms">
+              Terms
+            </Link>
+            <Link className={styles.link} href="/login">
+              Sign in
+            </Link>
+          </div>
+
+          <div className={styles.small}>© {year} PresentPro.</div>
+          <div className={styles.small}>
+            Real-time coaching is designed to stay on-device when we add it. Any cloud
+            transcription or LLM use will be opt-in and post-session.
+          </div>
+        </div>
+
+        <div className={styles.bgWord} aria-hidden>
+          PRESENTPRO
+        </div>
+        <div className={styles.bottomLine} aria-hidden />
+        <div className={styles.bottomGlow} aria-hidden />
+      </div>
+    </footer>
+  );
+}

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+if [[ ! -d "${ROOT}/frontend/node_modules" ]] || [[ ! -d "${ROOT}/backend/node_modules" ]]; then
+  echo "Deps missing; running ./scripts/setup ..."
+  "${ROOT}/scripts/setup"
+fi
+
+echo "==> Starting backend (localhost:4000)"
+(cd "${ROOT}/backend" && npm run dev) &
+BACK_PID=$!
+
+echo "==> Starting frontend (localhost:3000)"
+(cd "${ROOT}/frontend" && npm run dev) &
+FRONT_PID=$!
+
+cleanup() {
+  kill "${BACK_PID}" "${FRONT_PID}" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+wait
+

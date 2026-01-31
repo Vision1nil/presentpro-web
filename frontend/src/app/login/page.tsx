@@ -1,0 +1,102 @@
+import { Footer } from "@/components/site/Footer";
+import { Topbar } from "@/components/site/Topbar";
+import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
+import { Input, Label } from "@/components/ui/Input";
+import { validateSupabaseClientEnv } from "@/lib/supabase/config";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import styles from "../auth.module.css";
+import { login } from "./actions";
+
+export default async function LoginPage({
+  searchParams
+}: {
+  searchParams: Record<string, string | string[] | undefined>;
+}) {
+  const envCheck = validateSupabaseClientEnv();
+  if (envCheck.ok) {
+    const supabase = createSupabaseServerClient();
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (user) redirect("/app");
+  }
+
+  const error = typeof searchParams.error === "string" ? searchParams.error : "";
+  const success =
+    typeof searchParams.success === "string" ? searchParams.success : "";
+  const next = typeof searchParams.next === "string" ? searchParams.next : "/app";
+
+  return (
+    <div className="pp-grid-bg">
+      <Topbar
+        right={
+          <ButtonLink href="/signup" variant="secondary" size="sm">
+            Create account
+          </ButtonLink>
+        }
+      />
+      <main className="pp-container">
+        <div className={styles.wrap}>
+          <section className={styles.panel} aria-label="Sign in">
+            <div className={styles.header}>
+              <h1 className={styles.title}>Welcome back</h1>
+              <p className={styles.subtitle}>
+                Sign in to view your dashboard and practice insights.
+              </p>
+              {!envCheck.ok ? (
+                <div className={styles.bannerError}>{envCheck.reason}</div>
+              ) : null}
+              {error ? <div className={styles.bannerError}>{error}</div> : null}
+              {success ? (
+                <div className={styles.bannerSuccess}>{success}</div>
+              ) : null}
+            </div>
+            <div className={styles.body}>
+              <form className={styles.form} action={login}>
+                <input type="hidden" name="next" value={next} />
+                <div className={styles.row}>
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="you@company.com"
+                    required
+                  />
+                </div>
+                <div className={styles.row}>
+                  <Label htmlFor="password">Password</Label>
+                  <Input
+                    id="password"
+                    name="password"
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder="••••••••••"
+                    required
+                  />
+                </div>
+                <div className={styles.actions}>
+                  <Button type="submit" size="lg">
+                    Sign in
+                  </Button>
+                  <Link href="/signup" style={{ fontWeight: 650 }}>
+                    New here? Create account →
+                  </Link>
+                </div>
+              </form>
+              <div className={styles.note}>
+                Privacy-first note: real-time coaching stays on-device when we add it.
+                Any cloud/LLM features will be opt-in and post-session.
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+      <Footer />
+    </div>
+  );
+}
