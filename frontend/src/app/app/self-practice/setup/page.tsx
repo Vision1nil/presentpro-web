@@ -13,7 +13,8 @@ function countWords(text: string): number {
 }
 
 const MIN_WORDS = 30;
-const MAX_CHARS = 10000;
+const MAX_CHARS_MANUAL = 10000;  // Manual input limit
+const MAX_CHARS_TOTAL = 15000;   // Total budget (manual + PDF combined)
 
 type Step = "mode" | "cluster" | "subject" | "duration" | "review";
 
@@ -137,8 +138,10 @@ export default function SetupPage() {
     try {
       const result = await extractPdfText(file);
 
-      // Store PDF text separately (no word limit on PDF content)
-      setPdfText(result.text);
+      // PDF gets remaining chars from total budget (15k - manual input length)
+      const remainingChars = MAX_CHARS_TOTAL - formData.subject.length;
+      const truncatedPdfText = result.text.slice(0, remainingChars);
+      setPdfText(truncatedPdfText);
 
       if (result.usedFallback) {
         console.log("PDF extracted using AI fallback");
@@ -207,7 +210,7 @@ export default function SetupPage() {
         return formData.decaCluster !== null;
       case "subject":
         const wordCount = countWords(formData.subject);
-        return wordCount >= MIN_WORDS && formData.subject.length <= MAX_CHARS;
+        return wordCount >= MIN_WORDS && formData.subject.length <= MAX_CHARS_MANUAL;
       case "duration":
         return formData.durationMinutes >= 1;
       case "review":
@@ -292,7 +295,7 @@ export default function SetupPage() {
                 id="subject"
                 className={`${styles.textArea} ${
                   formData.subject.length > 0 &&
-                  (countWords(formData.subject) < MIN_WORDS || formData.subject.length > MAX_CHARS)
+                  (countWords(formData.subject) < MIN_WORDS || formData.subject.length > MAX_CHARS_MANUAL)
                     ? styles.textAreaInvalid
                     : countWords(formData.subject) >= MIN_WORDS
                     ? styles.textAreaValid
@@ -301,7 +304,7 @@ export default function SetupPage() {
                 placeholder="e.g., I'm presenting our Q4 marketing strategy to the executive team. The presentation covers three main initiatives: expanding into new markets, launching our rebrand campaign, and implementing our new CRM system. I need to convince them to approve the $2M budget increase..."
                 value={formData.subject}
                 onChange={(e) => {
-                  if (e.target.value.length <= MAX_CHARS) {
+                  if (e.target.value.length <= MAX_CHARS_MANUAL) {
                     setFormData((prev) => ({ ...prev, subject: e.target.value }));
                   }
                 }}
@@ -318,7 +321,7 @@ export default function SetupPage() {
                   {countWords(formData.subject)} / {MIN_WORDS} words min
                 </span>
                 <span className={styles.charCount}>
-                  {formData.subject.length.toLocaleString()} / {MAX_CHARS.toLocaleString()} characters
+                  {formData.subject.length.toLocaleString()} / {MAX_CHARS_MANUAL.toLocaleString()} characters
                 </span>
               </div>
 
