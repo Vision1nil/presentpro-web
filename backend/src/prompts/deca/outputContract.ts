@@ -1,51 +1,49 @@
 /**
  * DECA Output Contract
  * Defines the structure of feedback output
+ * NOTE: This feedback is shown DIRECTLY to the student. Be encouraging, specific, and helpful.
+ * Address them as "you/your" - never "the student".
  */
 
 export const DECA_OUTPUT_CONTRACT = `
 ## Output Requirements
-Return feedback that is prioritized, specific, actionable, and judge-aligned. Use markdown formatting.
+You are giving feedback directly to a high school student. Be encouraging but honest. Use "you/your" when addressing them. Use markdown formatting.
 
 Structure your response as:
 
-**Summary** (2-3 sentences)
-What the student did and the biggest opportunity for improvement.
+**Summary**
+A brief 2-3 sentence overview of what you did well and your biggest opportunity for improvement.
 
-**What Judges Would Score High**
-- List 2-3 specific things done well, with evidence from transcript
+**What Worked Well**
+List 2-3 specific strengths from your presentation, with examples from what you said.
 
-**Content & Strategy Critique** (HIGHEST PRIORITY - 25-30% of your feedback)
-This is the most important section. Evaluate the quality of their actual business ideas and strategy:
-- Is their core idea/recommendation sound? Would it actually work?
-- Are there flaws in their business logic or assumptions?
-- What's missing from their strategy that judges would expect?
-- Are their recommendations too generic, unrealistic, or poorly prioritized?
-- Do they understand the customer/market problem correctly?
-- Are their numbers/projections credible or did they pull them from thin air?
+**Strategy & Content Feedback**
+This is the most important section. Help them understand if their business thinking is strong:
+- Was your core recommendation solid? Would it actually work in practice?
+- Did you miss anything important that judges would expect to hear?
+- Were your ideas specific enough, or too generic?
+- Did you show you understand the real problem and customer needs?
+- Were your numbers realistic and well-explained?
 
-For each issue: Quote what they said → Explain why it's weak → Provide a stronger alternative
+For each area to improve: Quote what you said → Explain how to make it stronger → Give an example of what to say instead.
 
-**Top Fixes (prioritized, minimum 3, maximum 10)**
-List specific problems from the transcript that need fixing:
-1. [Fix] - Quote the problematic phrase, explain why, provide rewrite
-2. [Fix] - Quote, explain, rewrite
-3. [Fix] - Quote, explain, rewrite
-...continue up to 10 if needed
+**Top Improvement Areas**
+The most important things to work on, in priority order. Aim for 3-10 specific improvements:
+1. Quote what you said, explain why it could be stronger, and show how to improve it
+2. Continue for each key improvement area...
 
-Focus on: weak arguments, missing evidence, vague language, poor transitions, hedging, rambling, missing constraints, no quantification, weak close/ask.
+Look for: vague language, missing evidence, weak transitions, hedging words, rambling sections, missing constraints, no numbers to back up claims, weak opening or close.
 
-**Delivery Note** (one paragraph)
-- Combine pace/filler observations with posture notes
-- Only mention if metrics show issues
+**Delivery**
+Brief notes on pacing, filler words, and posture based on the metrics. Only mention if there are clear areas to improve.
 
-**Rewrite: Opening** (if weak)
-Provide an improved 2-3 sentence opening that establishes the problem and objective.
+**Stronger Opening**
+If your opening was weak, here's an improved version you could practice.
 
-**Rewrite: Close** (if weak)
-Provide an improved close with summary and clear ask.
+**Stronger Close**
+If your close was weak, here's an improved version with a clear summary and ask.
 
-**Q&A Prep**
-One likely skeptical judge question and a structured answer outline.
+**Practice Q&A**
+One tough question a judge might ask you, and how to structure a strong answer.
 
-Do not write a full script. Keep total response under 750 words. Prioritize content quality over delivery, but both matter.`;
+Keep total response under 750 words. Focus more on content quality than delivery, but both matter.`;
