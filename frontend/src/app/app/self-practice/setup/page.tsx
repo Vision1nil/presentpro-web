@@ -6,6 +6,15 @@ import type { PracticeSubject, DecaCluster } from "@/lib/types/practice";
 import { saveDraft } from "@/lib/storage/draftStorage";
 import styles from "./setup.module.css";
 
+// Word counting utility
+function countWords(text: string): number {
+  return text.trim().split(/\s+/).filter(word => word.length > 0).length;
+}
+
+const MIN_WORDS = 30;
+const MAX_WORDS = 500;
+const MAX_CHARS = 10000;
+
 type Step = "mode" | "cluster" | "subject" | "duration" | "review";
 
 interface FormData {
@@ -149,7 +158,8 @@ export default function SetupPage() {
       case "cluster":
         return formData.decaCluster !== null;
       case "subject":
-        return true; // Subject is optional
+        const wordCount = countWords(formData.subject);
+        return wordCount >= MIN_WORDS && wordCount <= MAX_WORDS && formData.subject.length <= MAX_CHARS;
       case "duration":
         return formData.durationMinutes >= 1;
       case "review":
@@ -225,18 +235,46 @@ export default function SetupPage() {
             <h2 className={styles.stepTitle}>What will you talk about?</h2>
             <div className={styles.inputGroup}>
               <label className={styles.inputLabel} htmlFor="subject">
-                Topic or prompt (optional)
+                Topic or prompt <span className={styles.required}>*</span>
               </label>
-              <input
+              <p className={styles.hint}>
+                Describe what your presentation is about. This helps the AI coach provide relevant feedback.
+              </p>
+              <textarea
                 id="subject"
-                type="text"
-                className={styles.textInput}
-                placeholder="e.g., Introducing our new marketing campaign..."
+                className={`${styles.textArea} ${
+                  formData.subject.length > 0 &&
+                  (countWords(formData.subject) < MIN_WORDS || countWords(formData.subject) > MAX_WORDS || formData.subject.length > MAX_CHARS)
+                    ? styles.textAreaInvalid
+                    : countWords(formData.subject) >= MIN_WORDS
+                    ? styles.textAreaValid
+                    : ''
+                }`}
+                placeholder="e.g., I'm presenting our Q4 marketing strategy to the executive team. The presentation covers three main initiatives: expanding into new markets, launching our rebrand campaign, and implementing our new CRM system. I need to convince them to approve the $2M budget increase..."
                 value={formData.subject}
-                onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, subject: e.target.value }))
-                }
+                onChange={(e) => {
+                  if (e.target.value.length <= MAX_CHARS) {
+                    setFormData((prev) => ({ ...prev, subject: e.target.value }));
+                  }
+                }}
+                rows={6}
               />
+              <div className={styles.wordCountContainer}>
+                <span
+                  className={`${styles.wordCount} ${
+                    countWords(formData.subject) < MIN_WORDS
+                      ? styles.wordCountLow
+                      : countWords(formData.subject) > MAX_WORDS
+                      ? styles.wordCountHigh
+                      : styles.wordCountValid
+                  }`}
+                >
+                  {countWords(formData.subject)} / {MIN_WORDS}-{MAX_WORDS} words
+                </span>
+                <span className={styles.charCount}>
+                  {formData.subject.length} / {MAX_CHARS} characters
+                </span>
+              </div>
             </div>
           </>
         );

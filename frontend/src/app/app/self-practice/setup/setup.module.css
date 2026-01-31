@@ -225,6 +225,78 @@
   color: rgba(13, 13, 13, 0.40);
 }
 
+/* Textarea styles */
+.textArea {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: var(--pp-radius-sm);
+  border: 2px solid rgba(13, 13, 13, 0.10);
+  background: rgba(244, 248, 241, 0.5);
+  font-size: 15px;
+  font-family: inherit;
+  color: var(--pp-text);
+  resize: vertical;
+  min-height: 120px;
+  transition: all 0.2s ease;
+}
+
+.textArea:focus {
+  outline: none;
+  border-color: var(--pp-accent);
+  background: white;
+  box-shadow: 0 0 0 4px rgba(116, 192, 68, 0.12);
+}
+
+.textArea::placeholder {
+  color: rgba(13, 13, 13, 0.40);
+}
+
+.textAreaValid {
+  border-color: var(--pp-accent);
+}
+
+.textAreaInvalid {
+  border-color: #ef4444;
+}
+
+.required {
+  color: #ef4444;
+}
+
+.hint {
+  font-size: 13px;
+  color: var(--pp-text-muted);
+  margin-bottom: 10px;
+  line-height: 1.4;
+}
+
+.wordCountContainer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.wordCount {
+  font-weight: 600;
+}
+
+.wordCountLow {
+  color: #f59e0b;
+}
+
+.wordCountHigh {
+  color: #ef4444;
+}
+
+.wordCountValid {
+  color: var(--pp-accent-2);
+}
+
+.charCount {
+  color: var(--pp-text-muted);
+}
+
 /* Duration slider */
 .durationSelector {
   margin-top: 8px;
