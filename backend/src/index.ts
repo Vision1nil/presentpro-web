@@ -243,15 +243,7 @@ app.post("/v1/extract-pdf", authMiddleware, pdfLimiter, upload.single("file"), a
       }
     }
 
-    // Truncate if needed (respect 500 word / 10000 char limit from frontend)
-    const words = extractedText.split(/\s+/).filter((w: string) => w.length > 0);
-    if (words.length > 500) {
-      extractedText = words.slice(0, 500).join(" ") + "...";
-    }
-    if (extractedText.length > 10000) {
-      extractedText = extractedText.slice(0, 10000);
-    }
-
+    // No word limit on PDF content - only manual input has limits
     res.json({
       text: extractedText,
       wordCount: extractedText.split(/\s+/).filter((w: string) => w.length > 0).length,

@@ -13,7 +13,6 @@ function countWords(text: string): number {
 }
 
 const MIN_WORDS = 30;
-const MAX_WORDS = 500;
 const MAX_CHARS = 10000;
 
 type Step = "mode" | "cluster" | "subject" | "duration" | "review";
@@ -110,6 +109,7 @@ export default function SetupPage() {
   const [pdfUploading, setPdfUploading] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [pdfFileName, setPdfFileName] = useState<string | null>(null);
+  const [pdfText, setPdfText] = useState<string>("");  // Stored separately, not shown in textarea
 
   const steps = getSteps(formData.mode);
   const currentStepIndex = steps.indexOf(currentStep);
@@ -137,15 +137,8 @@ export default function SetupPage() {
     try {
       const result = await extractPdfText(file);
 
-      // Append to existing text
-      const newText = formData.subject
-        ? `${formData.subject}\n\n--- Extracted from ${file.name} ---\n\n${result.text}`
-        : result.text;
-
-      // Respect character limit
-      const truncatedText = newText.slice(0, MAX_CHARS);
-
-      setFormData((prev) => ({ ...prev, subject: truncatedText }));
+      // Store PDF text separately (no word limit on PDF content)
+      setPdfText(result.text);
 
       if (result.usedFallback) {
         console.log("PDF extracted using AI fallback");
@@ -191,15 +184,20 @@ export default function SetupPage() {
   const handleStartSession = useCallback(() => {
     if (!formData.mode) return;
 
+    // Combine manual input with PDF text (if any)
+    const combinedSubject = pdfText
+      ? `${formData.subject}\n\n--- PDF Content ---\n\n${pdfText}`
+      : formData.subject;
+
     const draft = saveDraft({
       mode: formData.mode,
       decaCluster: formData.mode === "deca" ? formData.decaCluster ?? undefined : undefined,
-      subject: formData.subject || undefined,
+      subject: combinedSubject || undefined,
       targetDurationSeconds: formData.durationMinutes * 60,
     });
 
     router.push(`/app/self-practice/session?draftId=${draft.draftId}`);
-  }, [formData, router]);
+  }, [formData, pdfText, router]);
 
   const canProceed = (): boolean => {
     switch (currentStep) {
@@ -209,7 +207,7 @@ export default function SetupPage() {
         return formData.decaCluster !== null;
       case "subject":
         const wordCount = countWords(formData.subject);
-        return wordCount >= MIN_WORDS && wordCount <= MAX_WORDS && formData.subject.length <= MAX_CHARS;
+        return wordCount >= MIN_WORDS && formData.subject.length <= MAX_CHARS;
       case "duration":
         return formData.durationMinutes >= 1;
       case "review":
@@ -294,7 +292,7 @@ export default function SetupPage() {
                 id="subject"
                 className={`${styles.textArea} ${
                   formData.subject.length > 0 &&
-                  (countWords(formData.subject) < MIN_WORDS || countWords(formData.subject) > MAX_WORDS || formData.subject.length > MAX_CHARS)
+                  (countWords(formData.subject) < MIN_WORDS || formData.subject.length > MAX_CHARS)
                     ? styles.textAreaInvalid
                     : countWords(formData.subject) >= MIN_WORDS
                     ? styles.textAreaValid
@@ -314,15 +312,13 @@ export default function SetupPage() {
                   className={`${styles.wordCount} ${
                     countWords(formData.subject) < MIN_WORDS
                       ? styles.wordCountLow
-                      : countWords(formData.subject) > MAX_WORDS
-                      ? styles.wordCountHigh
                       : styles.wordCountValid
                   }`}
                 >
-                  {countWords(formData.subject)} / {MIN_WORDS}-{MAX_WORDS} words
+                  {countWords(formData.subject)} / {MIN_WORDS} words min
                 </span>
                 <span className={styles.charCount}>
-                  {formData.subject.length} / {MAX_CHARS} characters
+                  {formData.subject.length.toLocaleString()} / {MAX_CHARS.toLocaleString()} characters
                 </span>
               </div>
 
