@@ -531,6 +531,53 @@
   margin-bottom: 0;
 }
 
+.coachNotes strong {
+  font-weight: 700;
+  color: var(--pp-text);
+}
+
+.coachNotes ol,
+.coachNotes ul {
+  margin: 0 0 12px 0;
+  padding-left: 24px;
+}
+
+.coachNotes ol {
+  list-style-type: decimal;
+}
+
+.coachNotes ul {
+  list-style-type: disc;
+}
+
+.coachNotes li {
+  margin: 0 0 8px 0;
+}
+
+.coachNotes li:last-child {
+  margin-bottom: 0;
+}
+
+.coachNotes h1,
+.coachNotes h2,
+.coachNotes h3 {
+  font-weight: 800;
+  color: var(--pp-text);
+  margin: 0 0 8px 0;
+}
+
+.coachNotes h1 {
+  font-size: 18px;
+}
+
+.coachNotes h2 {
+  font-size: 16px;
+}
+
+.coachNotes h3 {
+  font-size: 14px;
+}
+
 /* Coming soon features */
 .comingSoon {
   margin-top: 24px;

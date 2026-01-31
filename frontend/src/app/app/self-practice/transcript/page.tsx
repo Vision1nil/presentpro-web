@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import ReactMarkdown from "react-markdown";
 import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats } from "@/lib/types/practice";
 import { getCompletedSession, clearCompletedSession } from "@/lib/storage/draftStorage";
 import { getSessionAudio, deleteSessionAudio } from "@/lib/storage/audioStorage";
@@ -599,9 +600,7 @@ export default function TranscriptPage() {
             {coachNotesState.status === "complete" && (
               <>
                 <div className={styles.coachNotes}>
-                  {coachNotesState.notes.split("\n").map((line, i) => (
-                    <p key={i}>{line}</p>
-                  ))}
+                  <ReactMarkdown>{coachNotesState.notes}</ReactMarkdown>
                 </div>
                 <div className={styles.actions} style={{ marginTop: 16 }}>
                   <button className={styles.secondaryBtn} onClick={handleOpenCoachReview}>
@@ -637,9 +636,7 @@ export default function TranscriptPage() {
               <div className={styles.comingSoon} style={{ marginTop: 16 }}>
                 <h3 className={styles.comingSoonTitle}>Saved coach notes</h3>
                 <div className={styles.coachNotes} style={{ marginTop: 12 }}>
-                  {savedCoachNote.notes.split("\n").map((line, i) => (
-                    <p key={i}>{line}</p>
-                  ))}
+                  <ReactMarkdown>{savedCoachNote.notes}</ReactMarkdown>
                 </div>
                 <div className={styles.actions} style={{ marginTop: 12 }}>
                   <button className={styles.secondaryBtn} onClick={handleDeleteSavedCoachNotes}>

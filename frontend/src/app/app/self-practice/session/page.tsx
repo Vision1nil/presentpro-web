@@ -31,16 +31,40 @@ async function tryCreatePracticeSessionRow(params: {
     } = await supabase.auth.getUser();
     if (!user) return null;
 
-    const { data, error } = await supabase
-      .from("practice_sessions")
-      .insert({
-        mode: params.mode,
-        duration_seconds: params.durationSeconds,
-        subject: params.subject ?? null,
-        deca_cluster: params.decaCluster ?? null
-      })
-      .select("id")
-      .single();
+    const payload: Record<string, unknown> = {
+      mode: params.mode,
+      duration_seconds: params.durationSeconds,
+      subject: params.subject ?? null,
+    };
+
+    // Older Supabase schemas may not have this column yet. Only send it when set
+    // so the insert doesn't fail on environments that haven't run the migration.
+    if (typeof params.decaCluster === "string" && params.decaCluster.trim().length > 0) {
+      payload.deca_cluster = params.decaCluster;
+    }
+
+    const insertOnce = async (row: Record<string, unknown>) => {
+      return supabase
+        .from("practice_sessions")
+        .insert(row)
+        .select("id")
+        .single();
+    };
+
+    let { data, error } = await insertOnce(payload);
+
+    // If the user's database hasn't run the optional migration yet, retry without that column
+    // so sessions still persist (they'll just miss the metadata).
+    if (
+      error &&
+      typeof error.message === "string" &&
+      error.message.includes("deca_cluster") &&
+      error.message.includes("does not exist")
+    ) {
+      const retryPayload = { ...payload };
+      delete retryPayload.deca_cluster;
+      ({ data, error } = await insertOnce(retryPayload));
+    }
 
     if (error) {
       console.warn("[Session] Failed to insert practice_sessions row:", error);

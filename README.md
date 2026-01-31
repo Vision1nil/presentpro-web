@@ -35,6 +35,7 @@ React-based web app for PresentPro with a privacy-first posture.
     - `backend/supabase/migrations/20260117162300_practice_sessions_stats.sql`
     - `backend/supabase/migrations/20260117175500_practice_sessions_add_speech_stats.sql`
     - `backend/supabase/migrations/20260129120000_practice_sessions_add_deca_cluster.sql`
+    - `backend/supabase/migrations/20260131120000_practice_sessions_update_policy_and_insights.sql`
 
 Tip: in Supabase Dashboard → Authentication → URL Configuration, set:
 - Site URL: `http://localhost:3000`

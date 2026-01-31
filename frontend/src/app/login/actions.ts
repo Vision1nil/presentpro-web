@@ -2,6 +2,7 @@
 
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
 import { redirect } from "next/navigation";
 
 function safeNextPath(value: unknown) {
@@ -30,6 +31,7 @@ export async function login(formData: FormData) {
       redirect(`/login?error=${message}&next=${encodeURIComponent(nextPath)}`);
     }
   } catch (err) {
+    if (isNextRedirectError(err)) throw err;
     const message =
       err instanceof Error ? err.message : "Unable to reach Supabase. Check your env vars.";
     redirect(`/login?error=${encodeURIComponent(message)}&next=${encodeURIComponent(nextPath)}`);

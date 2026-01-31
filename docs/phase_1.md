@@ -43,6 +43,12 @@ See `docs/phase_2.md` for the MediaPipe Pose Landmarker skeleton-overlay milesto
 4) Apply migrations:
 
 - Run the SQL files in `backend/supabase/migrations/` in order in the Supabase SQL editor.
+- Order:
+  - `backend/supabase/migrations/20260114075958_profiles_add_fields_and_trigger.sql`
+  - `backend/supabase/migrations/20260117162300_practice_sessions_stats.sql`
+  - `backend/supabase/migrations/20260117175500_practice_sessions_add_speech_stats.sql`
+  - `backend/supabase/migrations/20260129120000_practice_sessions_add_deca_cluster.sql`
+  - `backend/supabase/migrations/20260131120000_practice_sessions_update_policy_and_insights.sql`
 
 5) Run dev:
 

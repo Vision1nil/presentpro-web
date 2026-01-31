@@ -12,6 +12,8 @@ type PracticeInsights = {
   total_sessions: number;
   total_seconds: number;
   last_practiced_at: string | null;
+  total_words: number;
+  total_filler_words: number;
 };
 
 function normalizeInsights(data: unknown): PracticeInsights {
@@ -21,16 +23,20 @@ function normalizeInsights(data: unknown): PracticeInsights {
     total_sessions: Number(obj.total_sessions ?? 0),
     total_seconds: Number(obj.total_seconds ?? 0),
     last_practiced_at:
-      typeof obj.last_practiced_at === "string" ? obj.last_practiced_at : null
+      typeof obj.last_practiced_at === "string" ? obj.last_practiced_at : null,
+    total_words: Number(obj.total_words ?? 0),
+    total_filler_words: Number(obj.total_filler_words ?? 0),
   };
 }
 
 async function computeInsightsFallback(
-  supabase: ReturnType<typeof createSupabaseServerClient>
+  supabase: ReturnType<typeof createSupabaseServerClient>,
+  userId: string
 ): Promise<{ insights: PracticeInsights; error: string | null }> {
   const { count, error: countError } = await supabase
     .from("practice_sessions")
-    .select("*", { count: "exact", head: true });
+    .select("*", { count: "exact", head: true })
+    .eq("user_id", userId);
 
   if (countError) return { insights: normalizeInsights(null), error: countError.message };
 
@@ -39,6 +45,7 @@ async function computeInsightsFallback(
   const { data: lastRow, error: lastError } = await supabase
     .from("practice_sessions")
     .select("created_at")
+    .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(1);
 
@@ -48,13 +55,16 @@ async function computeInsightsFallback(
     lastRow && lastRow.length > 0 ? (lastRow[0]?.created_at as string | null) : null;
 
   let totalSeconds = 0;
+  let totalWords = 0;
+  let totalFillerWords = 0;
   const pageSize = 1000;
   const hardCap = 20000;
 
   for (let from = 0; from <= hardCap; from += pageSize) {
     const { data, error } = await supabase
       .from("practice_sessions")
-      .select("duration_seconds")
+      .select("duration_seconds, word_count, filler_word_count")
+      .eq("user_id", userId)
       .range(from, from + pageSize - 1);
 
     if (error) return { insights: normalizeInsights(null), error: error.message };
@@ -62,6 +72,14 @@ async function computeInsightsFallback(
 
     totalSeconds += data.reduce(
       (sum, row) => sum + Number((row as { duration_seconds: number | null }).duration_seconds ?? 0),
+      0
+    );
+    totalWords += data.reduce(
+      (sum, row) => sum + Number((row as { word_count: number | null }).word_count ?? 0),
+      0
+    );
+    totalFillerWords += data.reduce(
+      (sum, row) => sum + Number((row as { filler_word_count: number | null }).filler_word_count ?? 0),
       0
     );
 
@@ -72,7 +90,9 @@ async function computeInsightsFallback(
     insights: {
       total_sessions: totalSessions,
       total_seconds: totalSeconds,
-      last_practiced_at: lastPracticedAt
+      last_practiced_at: lastPracticedAt,
+      total_words: totalWords,
+      total_filler_words: totalFillerWords,
     },
     error: null
   };
@@ -86,10 +106,14 @@ export default async function DashboardPage() {
   if (!user) redirect("/login");
 
   const rpc = await supabase.rpc("get_practice_insights");
-  const fallback = rpc.error ? await computeInsightsFallback(supabase) : null;
+  const fallback = rpc.error ? await computeInsightsFallback(supabase, user.id) : null;
   const insights = rpc.error ? fallback!.insights : normalizeInsights(rpc.data);
   const insightsError = rpc.error ? fallback!.error : null;
   const hasSessions = insights.total_sessions > 0;
+  const averageWpm =
+    insights.total_seconds > 0 && insights.total_words > 0
+      ? Math.round((insights.total_words / insights.total_seconds) * 60)
+      : null;
 
   return (
     <div>
@@ -147,6 +171,10 @@ export default async function DashboardPage() {
                 {formatDuration(insights.total_seconds)}
               </div>
             </div>
+            <div className={styles.metric}>
+              <div className={styles.metricLabel}>Avg WPM</div>
+              <div className={styles.metricValue}>{averageWpm ?? "—"}</div>
+            </div>
           </div>
 
           {insightsError ? (
@@ -155,13 +183,18 @@ export default async function DashboardPage() {
                 Insights aren’t available yet.
               </div>
               <div style={{ marginTop: 6 }}>
-                Run the Supabase migrations (same as the iOS app), then refresh.
+                Run the Supabase migrations in <code>backend/supabase/migrations</code>, then refresh.
               </div>
               <div style={{ marginTop: 10, fontWeight: 700 }}>
-                Start with{" "}
-                <code>
-                  backend/supabase/migrations/20260114075958_profiles_add_fields_and_trigger.sql
-                </code>
+                For practice stats, make sure these exist in your Supabase project:
+                <ul style={{ marginTop: 8, paddingLeft: 18 }}>
+                  <li>
+                    <code>practice_sessions</code> table + RLS policies
+                  </li>
+                  <li>
+                    <code>get_practice_insights()</code> RPC
+                  </li>
+                </ul>
               </div>
               <div style={{ marginTop: 8, color: "rgba(13,13,13,0.62)" }}>
                 Error: {insightsError}
