@@ -14,5 +14,6 @@ export interface CoachNote {
   notes: string;
   created_at: string;
   session_subject?: string | null;
+  session_title?: string | null;  // AI-generated session label
   session_duration?: number | null;
 }
