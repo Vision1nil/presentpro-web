@@ -4,10 +4,11 @@ import express from "express";
 import multer from "multer";
 import { z } from "zod";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { PDFParse } from "pdf-parse";
 import { env } from "./env.js";
 import { createSupabaseAdminClient } from "./supabase.js";
 import { healthRouter, v1Router } from "./routes/index.js";
-import { errorHandler, authMiddleware, transcriptionLimiter, coachLimiter, defaultLimiter } from "./middleware/index.js";
+import { errorHandler, authMiddleware, transcriptionLimiter, coachLimiter, defaultLimiter, pdfLimiter } from "./middleware/index.js";
 
 export const app = express();
 app.use(cors({ origin: true, credentials: true }));
@@ -147,6 +148,117 @@ app.post("/v1/transcribe", authMiddleware, transcriptionLimiter, upload.single("
     res.json(response);
   } catch (error) {
     console.error("[Transcribe] Error:", error);
+    next(error);
+  }
+});
+
+// ============================================================================
+// PDF Text Extraction Endpoint
+// ============================================================================
+
+app.post("/v1/extract-pdf", authMiddleware, pdfLimiter, upload.single("file"), async (req, res, next) => {
+  try {
+    const e = env();
+
+    if (!req.file) {
+      res.status(400).json({ error: "No PDF file provided" });
+      return;
+    }
+
+    // Validate file type
+    if (req.file.mimetype !== "application/pdf") {
+      res.status(400).json({ error: "File must be a PDF" });
+      return;
+    }
+
+    // Check file size (10MB max)
+    const MAX_SIZE = 10 * 1024 * 1024;
+    if (req.file.size > MAX_SIZE) {
+      res.status(400).json({
+        error: "File too large. Maximum size is 10MB. Try removing images from your PDF.",
+      });
+      return;
+    }
+
+    const buffer = req.file.buffer;
+    let extractedText = "";
+    let usedFallback = false;
+
+    try {
+      // Try pdf-parse first (free)
+      const parser = new PDFParse({ data: buffer });
+      const textResult = await parser.getText({
+        first: 10, // Max 10 pages
+      });
+      await parser.destroy();
+
+      extractedText = textResult.text.trim();
+
+      // Check if extraction yielded meaningful text
+      const wordCount = extractedText.split(/\s+/).filter((w: string) => w.length > 0).length;
+
+      if (wordCount < 10) {
+        // Too little text - likely image-heavy PDF, use Gemini fallback
+        throw new Error("Insufficient text extracted, falling back to Gemini");
+      }
+    } catch (pdfError) {
+      // Fallback to Gemini 2.0 Flash for image-heavy PDFs
+      console.log("[ExtractPDF] pdf-parse failed or insufficient text, using Gemini fallback:", pdfError);
+      usedFallback = true;
+
+      const apiKey = e.GEMINI_API_KEY;
+      if (!apiKey) {
+        res.status(422).json({
+          error: "Could not extract text from PDF. The file may contain mostly images. Please enter text manually.",
+        });
+        return;
+      }
+
+      const genAI = new GoogleGenerativeAI(apiKey);
+      const model = genAI.getGenerativeModel({
+        model: "gemini-2.0-flash",
+      });
+
+      const base64Pdf = buffer.toString("base64");
+
+      const result = await model.generateContent([
+        {
+          inlineData: {
+            mimeType: "application/pdf",
+            data: base64Pdf,
+          },
+        },
+        {
+          text: "Extract all text content from this PDF. Return only the extracted text, no commentary or formatting. If there are images with text, include that text as well. Maximum 10 pages.",
+        },
+      ]);
+
+      extractedText = result.response.text().trim();
+
+      if (!extractedText) {
+        res.status(422).json({
+          error: "Could not extract text from PDF. The file may be corrupted or contain only images without readable text.",
+        });
+        return;
+      }
+    }
+
+    // Truncate if needed (respect 500 word / 10000 char limit from frontend)
+    const words = extractedText.split(/\s+/).filter((w: string) => w.length > 0);
+    if (words.length > 500) {
+      extractedText = words.slice(0, 500).join(" ") + "...";
+    }
+    if (extractedText.length > 10000) {
+      extractedText = extractedText.slice(0, 10000);
+    }
+
+    res.json({
+      text: extractedText,
+      wordCount: extractedText.split(/\s+/).filter((w: string) => w.length > 0).length,
+      usedFallback,
+    });
+  } catch (error) {
+    console.error("[ExtractPDF] Error:", error);
     next(error);
   }
 });
