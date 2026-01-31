@@ -10,6 +10,7 @@ import { CameraServiceImpl } from "@/lib/services/CameraService";
 import { VisionServiceImpl } from "@/lib/services/VisionService";
 import { SpeechServiceImpl } from "@/lib/services/SpeechService";
 import { getSessionRecorder } from "@/lib/services/SessionRecorder";
+import { generateSessionLabel } from "@/lib/services/api";
 import { drawPose, getFramingHint } from "@/lib/utils/poseDrawing";
 import { evaluatePosture, getPostureFeedback } from "@/lib/utils/gestureRules";
 import styles from "./session.module.css";
@@ -21,6 +22,7 @@ async function tryCreatePracticeSessionRow(params: {
   durationSeconds: number;
   subject?: string;
   decaCluster?: string;
+  title?: string;
 }): Promise<string | null> {
   try {
     const supabase = getSupabaseBrowserClient();
@@ -35,6 +37,7 @@ async function tryCreatePracticeSessionRow(params: {
       mode: params.mode,
       duration_seconds: params.durationSeconds,
       subject: params.subject ?? null,
+      title: params.title ?? null,
     };
 
     // Older Supabase schemas may not have this column yet. Only send it when set
@@ -370,12 +373,19 @@ export default function SessionPage() {
 
     // Save completed session context
     const actualDurationSeconds = Math.max(0, actualDuration);
+
+    // Generate session label from prompt
+    const sessionTitle = draft.subject
+      ? await generateSessionLabel(draft.subject)
+      : "Practice Session";
+
     const persistedSessionId =
       (await tryCreatePracticeSessionRow({
         mode: draft.mode,
         durationSeconds: actualDurationSeconds,
         subject: draft.subject,
-        decaCluster: draft.decaCluster
+        decaCluster: draft.decaCluster,
+        title: sessionTitle,
       })) ?? null;
 
     const sessionId = persistedSessionId ?? `session_${Date.now()}`;
@@ -385,6 +395,7 @@ export default function SessionPage() {
       actualDurationSeconds,
       mode: draft.mode,
       subject: draft.subject,
+      title: sessionTitle,
       decaCluster: draft.decaCluster,
       postureStats: {
         goodSeconds: sessionRecord.aggregates.postureBreakdownSeconds.good,

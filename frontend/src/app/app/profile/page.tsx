@@ -30,6 +30,7 @@ export default async function ProfilePage() {
       created_at,
       practice_sessions (
         subject,
+        title,
         duration_seconds
       )
     `)
@@ -53,6 +54,7 @@ export default async function ProfilePage() {
     notes: n.notes,
     created_at: n.created_at,
     session_subject: (n.practice_sessions as { subject?: string } | null)?.subject ?? null,
+    session_title: (n.practice_sessions as { title?: string } | null)?.title ?? null,
     session_duration: (n.practice_sessions as { duration_seconds?: number } | null)?.duration_seconds ?? null,
   }));
 

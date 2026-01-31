@@ -32,3 +32,11 @@ export const defaultLimiter = rateLimit({
   // Use default keyGenerator which handles IPv6 properly
   message: { error: 'Too many requests, try again later' },
 });
+
+export const pdfLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  keyGenerator,
+  message: { error: 'Too many PDF extraction requests, please try again later' },
+  validate: { xForwardedForHeader: false },
+});

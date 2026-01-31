@@ -720,9 +720,9 @@ export default function TranscriptPage() {
         <div className={styles.cardBody}>
           <div className={styles.detailsGrid}>
             <div className={styles.detailRow}>
-              <span className={styles.detailLabel}>Session ID</span>
+              <span className={styles.detailLabel}>Session</span>
               <span className={styles.detailValue}>
-                {session.sessionId.slice(0, 16)}...
+                {session.title || session.sessionId.slice(0, 16) + "..."}
               </span>
             </div>
             <div className={styles.detailRow}>

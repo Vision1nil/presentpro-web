@@ -92,6 +92,7 @@ export function saveCompletedSession(params: {
   actualDurationSeconds: number;
   mode?: PracticeSubject;
   subject?: string;
+  title?: string;
   decaCluster?: DecaCluster;
   postureStats?: CompletedSessionContext["postureStats"];
 }): CompletedSessionContext {
@@ -102,6 +103,7 @@ export function saveCompletedSession(params: {
     completedAt: Date.now(),
     mode: params.mode,
     subject: params.subject,
+    title: params.title,
     decaCluster: params.decaCluster,
     postureStats: params.postureStats,
   };

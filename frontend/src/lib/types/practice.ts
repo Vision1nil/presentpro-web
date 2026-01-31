@@ -197,6 +197,7 @@ export interface CompletedSessionContext {
   completedAt: number;
   mode?: PracticeSubject;
   subject?: string;
+  title?: string;  // AI-generated session label
   decaCluster?: DecaCluster;
   postureStats?: PracticePostureStats;
 }

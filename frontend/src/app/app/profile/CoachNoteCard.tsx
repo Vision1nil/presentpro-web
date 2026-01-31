@@ -40,8 +40,8 @@ export function CoachNoteCard({ note }: CoachNoteCardProps) {
     <div className={styles.noteCard}>
       <div className={styles.noteHeader}>
         <span className={styles.noteDate}>{formattedDate}</span>
-        {note.session_subject && (
-          <span className={styles.noteSubject}>{note.session_subject}</span>
+        {(note.session_title || note.session_subject) && (
+          <span className={styles.noteSubject}>{note.session_title || note.session_subject}</span>
         )}
       </div>
       <p className={styles.noteText}>{displayText}</p>

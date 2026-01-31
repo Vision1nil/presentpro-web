@@ -88,3 +88,57 @@ export async function checkHealth(): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Response from PDF extraction endpoint
+ */
+export interface PdfExtractResponse {
+  text: string;
+  wordCount: number;
+  usedFallback: boolean;
+}
+
+/**
+ * Extract text from a PDF file
+ */
+export async function extractPdfText(file: File): Promise<PdfExtractResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await fetch(`${API_BASE_URL}/v1/extract-pdf`, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: "Failed to extract PDF text" }));
+    throw new Error(error.error || "Failed to extract PDF text");
+  }
+
+  return response.json();
+}
+
+/**
+ * Generate a session label from the prompt
+ */
+export async function generateSessionLabel(prompt: string): Promise<string> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/v1/generate-session-label`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ prompt }),
+    });
+
+    if (!response.ok) {
+      throw new Error("Failed to generate label");
+    }
+
+    const data = await response.json();
+    return data.label || "Practice Session";
+  } catch (error) {
+    console.error("Label generation error:", error);
+    return "Practice Session";
+  }
+}
