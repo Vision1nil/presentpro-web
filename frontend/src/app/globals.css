@@ -265,3 +265,34 @@ input {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.pp-card-3d-container {
+  transform-style: preserve-3d;
+}
+
+.pp-card-3d {
+  transform-style: preserve-3d;
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  box-shadow: var(--pp-shadow-soft);
+}
+
+.pp-card-3d-content {
+  padding: 16px;
+  transform: translateZ(30px);
+  transform-style: preserve-3d;
+}
+
+.pp-card-3d-title {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  transform: translateZ(40px);
+}
+
+.pp-card-3d-desc {
+  margin-top: 6px;
+  color: var(--pp-text-muted);
+  font-size: 13px;
+  transform: translateZ(20px);
+}
