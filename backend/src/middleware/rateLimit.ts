@@ -2,9 +2,12 @@ import rateLimit from 'express-rate-limit';
 import type { Request } from 'express';
 import type { AuthenticatedRequest } from '../types/api.js';
 
+// Key generator that prefers user ID (for authenticated requests) over IP
 const keyGenerator = (req: Request): string => {
   const authReq = req as AuthenticatedRequest;
-  return authReq.user?.id ?? req.ip ?? 'anonymous';
+  // Use user ID if authenticated, otherwise fall back to a static key
+  // (IP-based limiting is handled separately by defaultLimiter)
+  return authReq.user?.id ?? 'anonymous';
 };
 
 export const transcriptionLimiter = rateLimit({
@@ -12,6 +15,7 @@ export const transcriptionLimiter = rateLimit({
   max: 10,
   keyGenerator,
   message: { error: 'Too many transcription requests, try again later' },
+  validate: { xForwardedForHeader: false },
 });
 
 export const coachLimiter = rateLimit({
@@ -19,11 +23,12 @@ export const coachLimiter = rateLimit({
   max: 20,
   keyGenerator,
   message: { error: 'Too many coach requests, try again later' },
+  validate: { xForwardedForHeader: false },
 });
 
 export const defaultLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 100,
-  keyGenerator: (req) => req.ip ?? 'anonymous',
+  // Use default keyGenerator which handles IPv6 properly
   message: { error: 'Too many requests, try again later' },
 });
