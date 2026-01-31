@@ -240,3 +240,28 @@ input {
   padding: 40px 0;
   color: var(--pp-text-muted);
 }
+
+.pp-theme-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  color: var(--pp-text-muted);
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.pp-theme-toggle:hover {
+  background: var(--pp-bg-subtle);
+  color: var(--pp-text);
+  border-color: var(--pp-accent);
+}
+
+.pp-theme-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
