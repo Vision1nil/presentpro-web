@@ -209,8 +209,10 @@ export default function SetupPage() {
       case "cluster":
         return formData.decaCluster !== null;
       case "subject":
-        const wordCount = countWords(formData.subject);
-        return wordCount >= MIN_WORDS && formData.subject.length <= MAX_CHARS_MANUAL;
+        const manualWordCount = countWords(formData.subject);
+        const pdfWordCount = countWords(pdfText);
+        const hasEnoughWords = manualWordCount >= MIN_WORDS || pdfWordCount >= MIN_WORDS;
+        return hasEnoughWords && formData.subject.length <= MAX_CHARS_MANUAL;
       case "duration":
         return formData.durationMinutes >= 1;
       case "review":
@@ -294,10 +296,9 @@ export default function SetupPage() {
               <textarea
                 id="subject"
                 className={`${styles.textArea} ${
-                  formData.subject.length > 0 &&
-                  (countWords(formData.subject) < MIN_WORDS || formData.subject.length > MAX_CHARS_MANUAL)
+                  formData.subject.length > MAX_CHARS_MANUAL
                     ? styles.textAreaInvalid
-                    : countWords(formData.subject) >= MIN_WORDS
+                    : (countWords(formData.subject) >= MIN_WORDS || countWords(pdfText) >= MIN_WORDS)
                     ? styles.textAreaValid
                     : ''
                 }`}
@@ -313,15 +314,18 @@ export default function SetupPage() {
               <div className={styles.wordCountContainer}>
                 <span
                   className={`${styles.wordCount} ${
-                    countWords(formData.subject) < MIN_WORDS
-                      ? styles.wordCountLow
-                      : styles.wordCountValid
+                    (countWords(formData.subject) >= MIN_WORDS || countWords(pdfText) >= MIN_WORDS)
+                      ? styles.wordCountValid
+                      : styles.wordCountLow
                   }`}
                 >
-                  {countWords(formData.subject)} / {MIN_WORDS} words min
+                  {countWords(formData.subject)} words
+                  {countWords(pdfText) >= MIN_WORDS && ` (PDF: ${countWords(pdfText)} words)`}
+                  {countWords(formData.subject) < MIN_WORDS && countWords(pdfText) < MIN_WORDS && ` / ${MIN_WORDS} min`}
                 </span>
                 <span className={styles.charCount}>
-                  {formData.subject.length.toLocaleString()} / {MAX_CHARS_MANUAL.toLocaleString()} characters
+                  {(formData.subject.length + pdfText.length).toLocaleString()} / {MAX_CHARS_TOTAL.toLocaleString()} total
+                  {pdfText.length > 0 && ` (${formData.subject.length.toLocaleString()} manual + ${pdfText.length.toLocaleString()} PDF)`}
                 </span>
               </div>
 

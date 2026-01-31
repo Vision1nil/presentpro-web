@@ -45,6 +45,9 @@ Tip: in Supabase Dashboard → Authentication → URL Configuration, set:
 
 ```bash
 ./scripts/dev
+
+# Kill processes on port 3000 (if needed)
+lsof -ti:3000 | xargs kill -9
 ```
 
 - Frontend: `http://localhost:3000`
