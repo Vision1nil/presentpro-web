@@ -1,0 +1,71 @@
+.hero {
+  padding: 24px 0 18px;
+}
+
+.greeting {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.greetingText {
+  font-family: var(--pp-font-display), ui-serif, Georgia, serif;
+  font-size: 32px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  color: var(--pp-text-muted);
+}
+
+.userName {
+  font-family: var(--pp-font-display), ui-serif, Georgia, serif;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--pp-text);
+}
+
+.subtitle {
+  margin: 8px 0 0;
+  color: var(--pp-text-muted);
+  max-width: 50ch;
+}
+
+.streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(116, 192, 68, 0.10);
+  border: 1px solid rgba(116, 192, 68, 0.20);
+}
+
+:global(.dark) .streak {
+  background: rgba(116, 192, 68, 0.15);
+  border-color: rgba(116, 192, 68, 0.25);
+}
+
+.streakIcon {
+  color: #f59e0b;
+}
+
+.streakNumber {
+  font-family: var(--pp-font-display), ui-serif, Georgia, serif;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.streakLabel {
+  font-size: 14px;
+  color: var(--pp-text-muted);
+}
+
+@media (max-width: 560px) {
+  .greetingText,
+  .userName {
+    font-size: 26px;
+  }
+}

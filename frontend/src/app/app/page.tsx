@@ -1,5 +1,9 @@
 import { ButtonLink } from "@/components/ui/button-link";
-import { Card } from "@/components/ui/card";
+import { Card3D, Card3DContent, Card3DTitle, Card3DDescription } from "@/components/ui/card-3d";
+import { CardSpotlight } from "@/components/ui/card-spotlight";
+import { HeroWelcome } from "@/components/dashboard/hero-welcome";
+import { RecentSessions, type RecentSession } from "@/components/dashboard/recent-sessions";
+import { StatCard } from "@/components/dashboard/stat-card";
 import { formatDuration } from "@/lib/format";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import Link from "next/link";
@@ -98,6 +102,40 @@ async function computeInsightsFallback(
   };
 }
 
+function calculateStreak(sessions: RecentSession[]): number {
+  if (sessions.length === 0) return 0;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  let streak = 0;
+  let checkDate = new Date(today);
+
+  const sessionDates = new Set(
+    sessions.map((s) => {
+      const d = new Date(s.created_at);
+      d.setHours(0, 0, 0, 0);
+      return d.getTime();
+    })
+  );
+
+  // Check if practiced today or yesterday to start streak
+  if (!sessionDates.has(today.getTime())) {
+    checkDate.setDate(checkDate.getDate() - 1);
+    if (!sessionDates.has(checkDate.getTime())) {
+      return 0;
+    }
+  }
+
+  // Count consecutive days
+  while (sessionDates.has(checkDate.getTime())) {
+    streak++;
+    checkDate.setDate(checkDate.getDate() - 1);
+  }
+
+  return streak;
+}
+
 export default async function DashboardPage() {
   const supabase = createSupabaseServerClient();
   const {
@@ -115,83 +153,94 @@ export default async function DashboardPage() {
       ? Math.round((insights.total_words / insights.total_seconds) * 60)
       : null;
 
+  // Fetch user profile for name
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("full_name")
+    .eq("id", user.id)
+    .single();
+
+  // Fetch recent sessions
+  const { data: recentSessionsData } = await supabase
+    .from("practice_sessions")
+    .select("id, created_at, duration_seconds, word_count, subject, mode")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(5);
+
+  const recentSessions: RecentSession[] = recentSessionsData || [];
+
+  // Calculate streak (simplified: consecutive days with sessions)
+  const streakDays = calculateStreak(recentSessions);
+
   return (
     <div>
-      <div className={styles.header}>
-        <h1 className={styles.title}>Dashboard</h1>
-        <p className={styles.subtitle}>
-          Keep practice simple. Track consistency now. Add real-time coaching later—on-device by default.
-        </p>
-      </div>
+      <HeroWelcome
+        userName={profile?.full_name || null}
+        streakDays={streakDays}
+        totalSessions={insights.total_sessions}
+      />
 
       <div className={styles.grid}>
-        <Card className={styles.actionsCard}>
-          <div className={styles.actionsTitle}>Start</div>
+        {/* Actions Section */}
+        <div className={styles.actionsSection}>
+          <div className={styles.sectionTitle}>Start</div>
           <div className={styles.buttonGrid}>
-            <Link
-              href="/app/self-practice"
-              className={`${styles.tile} ${styles.primaryTile}`}
-            >
-              <div className={styles.tileTitle}>Self Practice</div>
-              <div className={styles.tileDesc}>
-                Start a solo session (placeholder in Phase 1).
-              </div>
-            </Link>
-            <Link href="/app/drills" className={styles.tile}>
-              <div className={styles.tileTitle}>Drills</div>
-              <div className={styles.tileDesc}>
-                Quick guided warmups (placeholder).
-              </div>
-            </Link>
-            <Link href="/app/profile" className={styles.tile}>
-              <div className={styles.tileTitle}>Profile</div>
-              <div className={styles.tileDesc}>
-                Your info + coach notes.
-              </div>
-            </Link>
-          </div>
-        </Card>
+            <Card3D containerClassName={styles.cardContainer}>
+              <Link href="/app/self-practice" className={`${styles.tile} ${styles.primaryTile}`}>
+                <Card3DContent>
+                  <Card3DTitle>Self Practice</Card3DTitle>
+                  <Card3DDescription>
+                    Start a solo session with real-time feedback.
+                  </Card3DDescription>
+                </Card3DContent>
+              </Link>
+            </Card3D>
 
-        <Card className={styles.insightsCard}>
-          <div className={styles.insightsTitle}>Insights</div>
-          <div className={styles.insightsGrid}>
-            <div className={styles.metric}>
-              <div className={styles.metricLabel}>Total sessions</div>
-              <div className={styles.metricValue}>{insights.total_sessions}</div>
-            </div>
-            <div className={styles.metric}>
-              <div className={styles.metricLabel}>Total practice time</div>
-              <div className={styles.metricValue}>
-                {formatDuration(insights.total_seconds)}
-              </div>
-            </div>
-            <div className={styles.metric}>
-              <div className={styles.metricLabel}>Avg WPM</div>
-              <div className={styles.metricValue}>{averageWpm ?? "—"}</div>
-            </div>
+            <CardSpotlight className={styles.tile}>
+              <Link href="/app/drills" className={styles.tileLink}>
+                <div className={styles.tileTitle}>Drills</div>
+                <div className={styles.tileDesc}>Quick guided warmups.</div>
+              </Link>
+            </CardSpotlight>
+
+            <CardSpotlight className={styles.tile}>
+              <Link href="/app/profile" className={styles.tileLink}>
+                <div className={styles.tileTitle}>Profile</div>
+                <div className={styles.tileDesc}>Your info + coach notes.</div>
+              </Link>
+            </CardSpotlight>
+          </div>
+        </div>
+
+        {/* Insights Section */}
+        <div className={styles.insightsSection}>
+          <div className={styles.sectionTitle}>Insights</div>
+          <div className={styles.statsGrid}>
+            <StatCard
+              label="Total Sessions"
+              value={insights.total_sessions}
+              highlight={insights.total_sessions > 0}
+            />
+            <StatCard
+              label="Practice Time"
+              value={formatDuration(insights.total_seconds)}
+              animate={false}
+            />
+            <StatCard
+              label="Avg WPM"
+              value={averageWpm ?? "—"}
+              animate={typeof averageWpm === "number"}
+            />
           </div>
 
           {insightsError ? (
             <div className={styles.empty}>
               <div style={{ fontWeight: 750 }}>
-                Insights aren’t available yet.
+                Insights aren&apos;t available yet.
               </div>
               <div style={{ marginTop: 6 }}>
-                Run the Supabase migrations in <code>backend/supabase/migrations</code>, then refresh.
-              </div>
-              <div style={{ marginTop: 10, fontWeight: 700 }}>
-                For practice stats, make sure these exist in your Supabase project:
-                <ul style={{ marginTop: 8, paddingLeft: 18 }}>
-                  <li>
-                    <code>practice_sessions</code> table + RLS policies
-                  </li>
-                  <li>
-                    <code>get_practice_insights()</code> RPC
-                  </li>
-                </ul>
-              </div>
-              <div style={{ marginTop: 8, color: "rgba(13,13,13,0.62)" }}>
-                Error: {insightsError}
+                Run the Supabase migrations, then refresh.
               </div>
             </div>
           ) : !hasSessions ? (
@@ -199,17 +248,14 @@ export default async function DashboardPage() {
               <div style={{ fontWeight: 750 }}>
                 No sessions yet—your first one can be short.
               </div>
-              <div style={{ marginTop: 6 }}>
-                Start a Self Practice run and we’ll track totals here.
-              </div>
-              <div className={styles.emptyCta}>
-                <ButtonLink href="/app/self-practice" size="lg">
-                  Start Self Practice
-                </ButtonLink>
-              </div>
+              <ButtonLink href="/app/self-practice" size="lg" className={styles.emptyCta}>
+                Start Self Practice
+              </ButtonLink>
             </div>
-          ) : null}
-        </Card>
+          ) : (
+            <RecentSessions sessions={recentSessions} />
+          )}
+        </div>
       </div>
     </div>
   );
