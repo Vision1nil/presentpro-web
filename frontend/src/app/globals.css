@@ -296,3 +296,57 @@ input {
   font-size: 13px;
   transform: translateZ(20px);
 }
+
+.pp-shimmer-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 24px;
+  font-weight: 600;
+  border-radius: var(--pp-radius-sm);
+  border: none;
+  background: var(--pp-accent);
+  color: white;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.pp-shimmer-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 28px rgba(84, 140, 49, 0.28);
+}
+
+.pp-shimmer-btn-content {
+  position: relative;
+  z-index: 1;
+}
+
+.pp-shimmer-btn-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--shimmer-color) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: pp-shimmer var(--shimmer-duration) linear infinite;
+}
+
+@keyframes pp-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-shimmer-btn-shimmer {
+    animation: none;
+  }
+}
