@@ -17,6 +17,34 @@ import styles from "./session.module.css";
 
 const COUNTDOWN_SECONDS = 5;
 
+function getSessionDisplayLabel(draft: SelfPracticeDraft | null): string | null {
+  if (!draft) return null;
+
+  const modeLabels: Record<string, string> = {
+    deca: "DECA",
+    jobInterviewPrep: "Job Interview",
+    classPresentation: "Class Presentation",
+    publicSpeaking: "Public Speaking",
+  };
+
+  const clusterLabels: Record<string, string> = {
+    marketing: "Marketing",
+    finance: "Finance",
+    hospitalityTourism: "Hospitality & Tourism",
+    businessManagementAdmin: "Business Management",
+    entrepreneurship: "Entrepreneurship",
+  };
+
+  const modeLabel = modeLabels[draft.mode] || draft.mode;
+
+  if (draft.mode === "deca" && draft.decaCluster) {
+    const clusterLabel = clusterLabels[draft.decaCluster] || draft.decaCluster;
+    return `${modeLabel} • ${clusterLabel}`;
+  }
+
+  return modeLabel;
+}
+
 async function tryCreatePracticeSessionRow(params: {
   mode: string;
   durationSeconds: number;
@@ -106,6 +134,7 @@ export default function SessionPage() {
   const [showSkeleton, setShowSkeleton] = useState(true);
   const [showDebug, setShowDebug] = useState(false);
   const [perfStats, setPerfStats] = useState({ fps: 0, processingTime: 0 });
+  const [liveCaptionsAvailable, setLiveCaptionsAvailable] = useState(true);
 
   // Validate draft and load on mount
   useEffect(() => {
@@ -240,6 +269,14 @@ export default function SessionPage() {
         // Initialize speech service
         const speech = new SpeechServiceImpl();
         speechRef.current = speech;
+
+        // Listen for Web Speech API errors (live captions)
+        speech.onWebSpeechError = (error: string) => {
+          console.warn("[Session] Web Speech API unavailable:", error);
+          if (isMountedRef.current) {
+            setLiveCaptionsAvailable(false);
+          }
+        };
 
         // Start countdown
         if (isMountedRef.current) {
@@ -410,12 +447,20 @@ export default function SessionPage() {
     // Save audio blob for transcription
     const audioBlob = speechRef.current?.getAudioBlob();
     if (audioBlob) {
+      console.log("[Session] Audio blob size:", audioBlob.size, "bytes, type:", audioBlob.type);
+
+      if (audioBlob.size < 1000) {
+        console.warn("[Session] Audio blob is suspiciously small - microphone may not be capturing");
+      }
+
       try {
         await saveSessionAudio(sessionId, audioBlob);
         console.log("[Session] Audio saved for transcription");
       } catch (error) {
         console.error("[Session] Failed to save audio:", error);
       }
+    } else {
+      console.warn("[Session] No audio blob available - speech service may not have recorded");
     }
 
     // Clear the draft
@@ -452,8 +497,9 @@ export default function SessionPage() {
   const remainingSeconds = Math.max(0, targetDuration - elapsedSeconds);
 
   const isLoading = phase.type === "idle" || phase.type === "initializing";
+  const isFinalizing = phase.type === "finalizing";
   const isError = phase.type === "error";
-  const showSession = !isLoading && !isError;
+  const showSession = !isLoading && !isError && !isFinalizing;
 
   return (
     <div className={styles.container}>
@@ -466,6 +512,17 @@ export default function SessionPage() {
           </div>
           <div className={styles.loadingSubtext}>
             This may take a few seconds while we load the pose detection model
+          </div>
+        </div>
+      )}
+
+      {/* Finalizing overlay */}
+      {isFinalizing && (
+        <div className={styles.loadingState}>
+          <div className={styles.spinner} />
+          <div className={styles.loadingText}>Processing your session...</div>
+          <div className={styles.loadingSubtext}>
+            Saving your practice data and preparing feedback
           </div>
         </div>
       )}
@@ -496,8 +553,8 @@ export default function SessionPage() {
                 Recording
               </div>
             )}
-            {draft?.subject && (
-              <span className={styles.topicLabel}>{draft.subject}</span>
+            {getSessionDisplayLabel(draft) && (
+              <span className={styles.topicLabel}>{getSessionDisplayLabel(draft)}</span>
             )}
           </div>
 
@@ -508,10 +565,10 @@ export default function SessionPage() {
         </header>
       )}
 
-      {/* Video container - ALWAYS rendered so ref is available, but hidden during loading */}
+      {/* Video container - ALWAYS rendered so ref is available, but hidden during loading/finalizing */}
       <div
         className={styles.videoContainer}
-        style={isLoading || isError ? { position: "absolute", opacity: 0, pointerEvents: "none" } : undefined}
+        style={isLoading || isError || isFinalizing ? { position: "absolute", opacity: 0, pointerEvents: "none" } : undefined}
       >
         <video
           ref={videoRef}

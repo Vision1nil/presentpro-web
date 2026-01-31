@@ -66,6 +66,7 @@ export class SpeechServiceImpl implements ISpeechService {
 
   onUpdate: ((update: SpeechUpdate) => void) | null = null;
   onAvailabilityChange: ((available: boolean) => void) | null = null;
+  onWebSpeechError: ((error: string) => void) | null = null;
 
   constructor() {
     this._checkAvailability();
@@ -119,6 +120,18 @@ export class SpeechServiceImpl implements ISpeechService {
         },
       });
 
+      // Log audio track info for debugging
+      const audioTrack = this._audioStream.getAudioTracks()[0];
+      if (audioTrack) {
+        const settings = audioTrack.getSettings();
+        console.log('[SpeechService] Audio track:', audioTrack.label);
+        console.log('[SpeechService] Audio settings:', {
+          deviceId: settings.deviceId,
+          sampleRate: settings.sampleRate,
+          channelCount: settings.channelCount,
+        });
+      }
+
       // Setup MediaRecorder
       const mimeType = this._getSupportedMimeType();
       this._mediaRecorder = new MediaRecorder(this._audioStream, {
@@ -133,10 +146,24 @@ export class SpeechServiceImpl implements ISpeechService {
       this._mediaRecorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
           this._audioChunks.push(event.data);
+          // Log first few chunks for debugging
+          if (this._audioChunks.length <= 3) {
+            console.log('[SpeechService] Audio chunk received:', event.data.size, 'bytes, total chunks:', this._audioChunks.length);
+          }
         }
       };
 
+      this._mediaRecorder.onerror = (event) => {
+        console.error('[SpeechService] MediaRecorder error:', event);
+      };
+
+      this._mediaRecorder.onstop = () => {
+        const totalSize = this._audioChunks.reduce((acc, chunk) => acc + chunk.size, 0);
+        console.log('[SpeechService] Recording stopped. Total chunks:', this._audioChunks.length, 'Total size:', totalSize, 'bytes');
+      };
+
       this._mediaRecorder.start(1000); // Collect data every second
+      console.log('[SpeechService] MediaRecorder started, state:', this._mediaRecorder.state);
       this._isRecording = true;
 
       // Optionally start Web Speech API for live captions
@@ -259,6 +286,8 @@ export class SpeechServiceImpl implements ISpeechService {
 
       this._recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
         console.warn('Web Speech API error:', event.error);
+        // Notify consumers that live captions are unavailable
+        this.onWebSpeechError?.(event.error);
         // Don't throw - Web Speech is best-effort
       };
 

@@ -163,7 +163,7 @@ export default async function DashboardPage() {
   // Fetch recent sessions
   const { data: recentSessionsData } = await supabase
     .from("practice_sessions")
-    .select("id, created_at, duration_seconds, word_count, subject, mode")
+    .select("id, created_at, duration_seconds, word_count, title, mode")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(5);

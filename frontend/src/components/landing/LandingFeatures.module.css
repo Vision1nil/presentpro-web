@@ -62,8 +62,8 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(13, 13, 13, 0.10);
-  background: rgba(255, 255, 255, 0.70);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   cursor: pointer;
   transition: transform 160ms ease, background 160ms ease, border-color 160ms ease;
 }
@@ -82,7 +82,7 @@
   width: 10px;
   height: 10px;
   border-radius: 999px;
-  border: 2px solid rgba(13, 13, 13, 0.24);
+  border: 2px solid var(--pp-text-muted);
   background: transparent;
 }
 
@@ -96,11 +96,11 @@
   font-weight: 850;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(13, 13, 13, 0.70);
+  color: var(--pp-text-muted);
 }
 
 .railItemActive .phase {
-  color: rgba(13, 13, 13, 0.92);
+  color: var(--pp-text);
 }
 
 .content {
@@ -116,7 +116,7 @@
   font-weight: 850;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(13, 13, 13, 0.56);
+  color: var(--pp-text-muted);
 }
 
 .contentTitle {
@@ -137,8 +137,8 @@
 .item {
   width: min(680px, 96vw);
   border-radius: 22px;
-  border: 1px solid rgba(13, 13, 13, 0.10);
-  background: rgba(255, 255, 255, 0.70);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   padding: 18px 18px;
   text-align: left;
 }
@@ -151,7 +151,7 @@
 
 .itemBody {
   margin-top: 6px;
-  color: rgba(13, 13, 13, 0.66);
+  color: var(--pp-text-muted);
   line-height: 1.65;
 }
 
@@ -175,7 +175,7 @@
   right: 0;
   bottom: 0;
   height: 1px;
-  background: rgba(13, 13, 13, 0.10);
+  background: var(--pp-border);
 }
 
 @media (max-width: 900px) {

@@ -11,15 +11,15 @@
 
 .subtitle {
   margin-top: 10px;
-  color: rgba(13, 13, 13, 0.70);
+  color: var(--pp-text-muted);
   max-width: 70ch;
 }
 
 .card {
   margin-top: 18px;
   border-radius: var(--pp-radius);
-  border: 1px solid rgba(13, 13, 13, 0.10);
-  background: #ffffff;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   box-shadow: var(--pp-shadow-soft);
   padding: 18px;
 }
@@ -32,14 +32,14 @@
 
 .p {
   margin: 10px 0 0 0;
-  color: rgba(13, 13, 13, 0.72);
+  color: var(--pp-text-muted);
   font-size: 14px;
 }
 
 .list {
   margin: 10px 0 0 0;
   padding-left: 18px;
-  color: rgba(13, 13, 13, 0.72);
+  color: var(--pp-text-muted);
   font-size: 14px;
 }
 

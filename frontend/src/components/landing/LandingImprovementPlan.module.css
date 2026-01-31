@@ -11,7 +11,7 @@
   right: 0;
   top: 0;
   height: 1px;
-  background: rgba(13, 13, 13, 0.10);
+  background: var(--pp-border);
 }
 
 .grid {
@@ -30,8 +30,8 @@
   position: relative;
   width: min(520px, 94vw);
   border-radius: 26px;
-  border: 1px solid rgba(13, 13, 13, 0.12);
-  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   box-shadow: var(--pp-shadow);
   padding: 18px;
   transform: translateY(10px);
@@ -102,7 +102,7 @@
 .cardSub {
   margin-top: 4px;
   font-size: 12px;
-  color: rgba(13, 13, 13, 0.62);
+  color: var(--pp-text-muted);
 }
 
 .cardChip {
@@ -113,7 +113,7 @@
   border-radius: 999px;
   border: 1px solid rgba(116, 192, 68, 0.20);
   background: rgba(116, 192, 68, 0.08);
-  color: rgba(13, 13, 13, 0.78);
+  color: var(--pp-text);
 }
 
 .rows {
@@ -124,8 +124,8 @@
 
 .row {
   border-radius: 18px;
-  border: 1px solid rgba(13, 13, 13, 0.10);
-  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-bg);
   padding: 12px;
 }
 
@@ -143,7 +143,7 @@
 
 .rowName {
   font-weight: 850;
-  color: rgba(13, 13, 13, 0.86);
+  color: var(--pp-text);
 }
 
 .rank {
@@ -153,20 +153,20 @@
   border-radius: 999px;
   border: 1px solid rgba(116, 192, 68, 0.22);
   background: rgba(116, 192, 68, 0.10);
-  color: rgba(13, 13, 13, 0.74);
+  color: var(--pp-text);
 }
 
 .ok {
   font-size: 12px;
   font-weight: 800;
-  color: rgba(13, 13, 13, 0.46);
+  color: var(--pp-text-muted);
 }
 
 .barTrack {
   margin-top: 10px;
   height: 7px;
   border-radius: 999px;
-  background: rgba(13, 13, 13, 0.08);
+  background: var(--pp-border);
   overflow: hidden;
 }
 
@@ -180,13 +180,13 @@
 .rowSub {
   margin-top: 10px;
   font-size: 12px;
-  color: rgba(13, 13, 13, 0.62);
+  color: var(--pp-text-muted);
 }
 
 .cardFooter {
   margin-top: 12px;
   padding: 14px 6px 6px 6px;
-  border-top: 1px solid rgba(13, 13, 13, 0.10);
+  border-top: 1px solid var(--pp-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -196,7 +196,7 @@
 .nextLabel {
   font-size: 12px;
   font-weight: 800;
-  color: rgba(13, 13, 13, 0.56);
+  color: var(--pp-text-muted);
 }
 
 .nextDrill {
@@ -227,7 +227,7 @@
 
 .lede {
   margin: 14px 0 0 0;
-  color: rgba(13, 13, 13, 0.66);
+  color: var(--pp-text-muted);
   font-size: 16px;
   line-height: 1.75;
 }
@@ -253,7 +253,7 @@
   font-weight: 900;
   background: rgba(116, 192, 68, 0.10);
   border: 1px solid rgba(116, 192, 68, 0.18);
-  color: rgba(13, 13, 13, 0.76);
+  color: var(--pp-text);
   flex: 0 0 auto;
 }
 
@@ -264,7 +264,7 @@
 
 .bulletDesc {
   margin-top: 4px;
-  color: rgba(13, 13, 13, 0.66);
+  color: var(--pp-text-muted);
   line-height: 1.65;
 }
 

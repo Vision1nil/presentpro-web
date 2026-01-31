@@ -15,8 +15,19 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) return {};
 
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.access_token) return {};
+  // Try to get the current session
+  let { data: { session } } = await supabase.auth.getSession();
+
+  // If session is null, try refreshing it (handles stale/expired sessions)
+  if (!session?.access_token) {
+    const { data: refreshData } = await supabase.auth.refreshSession();
+    session = refreshData.session;
+  }
+
+  if (!session?.access_token) {
+    console.warn('[API] No valid session found for auth headers');
+    return {};
+  }
 
   return { Authorization: `Bearer ${session.access_token}` };
 }

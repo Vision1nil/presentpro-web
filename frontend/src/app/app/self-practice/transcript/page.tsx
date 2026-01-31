@@ -215,6 +215,14 @@ export default function TranscriptPage() {
             return;
           }
 
+          console.log("[Transcript] Audio blob retrieved:", audioBlob.size, "bytes, type:", audioBlob.type);
+
+          if (audioBlob.size < 1000) {
+            console.warn("[Transcript] Audio blob is very small - may be empty recording");
+            setTranscriptState({ status: "error", message: "Audio recording appears to be empty. Your microphone may not have captured audio." });
+            return;
+          }
+
           const transcript = await transcribeAudio(audioBlob);
           setTranscriptState({ status: "analyzing" });
 

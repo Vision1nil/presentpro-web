@@ -19,7 +19,7 @@
   border-radius: 999px;
   background: rgba(116, 192, 68, 0.10);
   border: 1px solid rgba(116, 192, 68, 0.18);
-  color: rgba(13, 13, 13, 0.82);
+  color: var(--pp-text);
   font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
@@ -63,7 +63,7 @@
   width: 40px;
   height: 4px;
   border-radius: 999px;
-  background: rgba(13, 13, 13, 0.10);
+  background: var(--pp-border);
   transition: all 0.3s ease;
 }
 
@@ -81,8 +81,8 @@
   width: 100%;
   max-width: 520px;
   border-radius: var(--pp-radius);
-  border: 1px solid rgba(13, 13, 13, 0.10);
-  background: #ffffff;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   box-shadow: var(--pp-shadow-soft);
   overflow: hidden;
 }
@@ -125,15 +125,15 @@
   flex-direction: column;
   padding: 18px;
   border-radius: var(--pp-radius-sm);
-  border: 2px solid rgba(13, 13, 13, 0.10);
-  background: rgba(244, 248, 241, 0.5);
+  border: 2px solid var(--pp-border);
+  background: var(--pp-bg-subtle);
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .optionCard:hover {
   border-color: rgba(116, 192, 68, 0.35);
-  background: rgba(244, 248, 241, 0.9);
+  background: var(--pp-bg);
 }
 
 .optionCard.selected {
@@ -207,8 +207,8 @@
   width: 100%;
   padding: 14px 16px;
   border-radius: var(--pp-radius-sm);
-  border: 2px solid rgba(13, 13, 13, 0.10);
-  background: rgba(244, 248, 241, 0.5);
+  border: 2px solid var(--pp-border);
+  background: var(--pp-bg-subtle);
   font-size: 15px;
   color: var(--pp-text);
   transition: all 0.2s ease;
@@ -217,12 +217,12 @@
 .textInput:focus {
   outline: none;
   border-color: var(--pp-accent);
-  background: white;
+  background: var(--pp-surface);
   box-shadow: 0 0 0 4px rgba(116, 192, 68, 0.12);
 }
 
 .textInput::placeholder {
-  color: rgba(13, 13, 13, 0.40);
+  color: var(--pp-text-muted);
 }
 
 /* Textarea styles */
@@ -230,8 +230,8 @@
   width: 100%;
   padding: 14px 16px;
   border-radius: var(--pp-radius-sm);
-  border: 2px solid rgba(13, 13, 13, 0.10);
-  background: rgba(244, 248, 241, 0.5);
+  border: 2px solid var(--pp-border);
+  background: var(--pp-bg-subtle);
   font-size: 15px;
   font-family: inherit;
   color: var(--pp-text);
@@ -243,12 +243,12 @@
 .textArea:focus {
   outline: none;
   border-color: var(--pp-accent);
-  background: white;
+  background: var(--pp-surface);
   box-shadow: 0 0 0 4px rgba(116, 192, 68, 0.12);
 }
 
 .textArea::placeholder {
-  color: rgba(13, 13, 13, 0.40);
+  color: var(--pp-text-muted);
 }
 
 .textAreaValid {
@@ -315,7 +315,7 @@
   content: "";
   flex: 1;
   height: 1px;
-  background: rgba(13, 13, 13, 0.12);
+  background: var(--pp-border);
 }
 
 .dividerWithText span {
@@ -332,9 +332,9 @@
   justify-content: center;
   gap: 10px;
   padding: 16px 20px;
-  border: 2px dashed rgba(13, 13, 13, 0.15);
+  border: 2px dashed var(--pp-border);
   border-radius: var(--pp-radius-sm);
-  background: rgba(244, 248, 241, 0.5);
+  background: var(--pp-bg-subtle);
   color: var(--pp-text-muted);
   font-size: 14px;
   font-weight: 600;
@@ -400,7 +400,7 @@
   width: 100%;
   height: 8px;
   border-radius: 999px;
-  background: rgba(13, 13, 13, 0.10);
+  background: var(--pp-border);
   appearance: none;
   cursor: pointer;
 }
@@ -434,8 +434,8 @@
 .presetBtn {
   padding: 8px 14px;
   border-radius: 999px;
-  border: 1px solid rgba(13, 13, 13, 0.12);
-  background: white;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   font-size: 13px;
   font-weight: 700;
   color: var(--pp-text-muted);
@@ -466,8 +466,8 @@
   align-items: flex-start;
   padding: 14px 16px;
   border-radius: var(--pp-radius-sm);
-  background: rgba(244, 248, 241, 0.7);
-  border: 1px solid rgba(13, 13, 13, 0.06);
+  background: var(--pp-bg-subtle);
+  border: 1px solid var(--pp-border);
 }
 
 .reviewLabel {
@@ -503,8 +503,8 @@
   justify-content: space-between;
   align-items: center;
   padding: 20px 32px;
-  border-top: 1px solid rgba(13, 13, 13, 0.08);
-  background: rgba(244, 248, 241, 0.4);
+  border-top: 1px solid var(--pp-border);
+  background: var(--pp-bg-subtle);
 }
 
 .backBtn {
@@ -513,8 +513,8 @@
   gap: 6px;
   padding: 12px 18px;
   border-radius: 999px;
-  border: 1px solid rgba(13, 13, 13, 0.12);
-  background: white;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   font-weight: 700;
   font-size: 14px;
   color: var(--pp-text-muted);
@@ -523,7 +523,7 @@
 }
 
 .backBtn:hover {
-  border-color: rgba(13, 13, 13, 0.25);
+  border-color: var(--pp-text-muted);
   color: var(--pp-text);
 }
 

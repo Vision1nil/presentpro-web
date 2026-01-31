@@ -73,7 +73,7 @@
   left: 50%;
   top: 50%;
   border-radius: 999px;
-  border: 1px solid rgba(13, 13, 13, 0.10);
+  border: 1px solid var(--pp-border);
   transform: translate(-50%, -50%);
 }
 
@@ -81,14 +81,14 @@
   width: 520px;
   height: 520px;
   animation: pp-rotate 60s linear infinite;
-  border-color: rgba(13, 13, 13, 0.10);
+  border-color: var(--pp-border);
 }
 
 .ringInner {
   width: 440px;
   height: 440px;
   animation: pp-rotate-rev 45s linear infinite;
-  border-color: rgba(13, 13, 13, 0.06);
+  border-color: var(--pp-border);
 }
 
 .glow {
@@ -125,7 +125,7 @@
   border-radius: 999px;
   background: rgba(116, 192, 68, 0.10);
   border: 1px solid rgba(116, 192, 68, 0.18);
-  color: rgba(13, 13, 13, 0.82);
+  color: var(--pp-text);
   font-size: 12px;
   font-weight: 800;
 }
@@ -172,7 +172,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: rgba(13, 13, 13, 0.62);
+  color: var(--pp-text-muted);
   font-size: 12px;
   font-weight: 750;
   letter-spacing: 0.06em;
@@ -192,7 +192,7 @@
   right: 0;
   bottom: 0;
   height: 1px;
-  background: rgba(13, 13, 13, 0.10);
+  background: var(--pp-border);
 }
 
 @keyframes pp-rotate {

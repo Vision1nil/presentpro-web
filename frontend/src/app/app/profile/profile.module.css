@@ -26,8 +26,8 @@
 
 .card {
   border-radius: var(--pp-radius);
-  border: 1px solid rgba(13, 13, 13, 0.10);
-  background: #ffffff;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   box-shadow: var(--pp-shadow-soft);
   padding: 24px;
 }
@@ -58,12 +58,12 @@
 .hint {
   margin: 4px 0 0;
   font-size: 12px;
-  color: rgba(13, 13, 13, 0.5);
+  color: var(--pp-text-muted);
 }
 
 .disabledInput {
-  background: rgba(13, 13, 13, 0.04);
-  color: rgba(13, 13, 13, 0.6);
+  background: var(--pp-bg-subtle);
+  color: var(--pp-text-muted);
 }
 
 .success {
@@ -102,8 +102,8 @@
 
 .noteCard {
   border-radius: var(--pp-radius);
-  border: 1px solid rgba(13, 13, 13, 0.10);
-  background: #ffffff;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   box-shadow: var(--pp-shadow-soft);
   padding: 18px;
 }
@@ -118,7 +118,7 @@
 .noteDate {
   font-size: 13px;
   font-weight: 700;
-  color: rgba(13, 13, 13, 0.7);
+  color: var(--pp-text-muted);
 }
 
 .noteSubject {
@@ -134,7 +134,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 1.6;
-  color: rgba(13, 13, 13, 0.85);
+  color: var(--pp-text);
   white-space: pre-wrap;
 }
 
@@ -181,6 +181,6 @@
 .emptyState {
   padding: 24px;
   text-align: center;
-  color: rgba(13, 13, 13, 0.5);
+  color: var(--pp-text-muted);
   font-size: 14px;
 }

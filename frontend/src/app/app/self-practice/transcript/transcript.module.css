@@ -72,8 +72,8 @@
   width: 100%;
   max-width: 720px;
   border-radius: calc(var(--pp-radius) + 4px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: #ffffff;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.25);
   overflow: hidden;
 }
@@ -83,8 +83,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 18px 20px;
-  border-bottom: 1px solid rgba(13, 13, 13, 0.08);
-  background: rgba(244, 248, 241, 0.6);
+  border-bottom: 1px solid var(--pp-border);
+  background: var(--pp-bg-subtle);
 }
 
 .modalTitle {
@@ -99,8 +99,8 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  border: 1px solid rgba(13, 13, 13, 0.12);
-  background: #fff;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   color: var(--pp-text-muted);
   font-size: 20px;
   line-height: 1;
@@ -108,7 +108,7 @@
 }
 
 .modalClose:hover {
-  border-color: rgba(13, 13, 13, 0.25);
+  border-color: var(--pp-text-muted);
   color: var(--pp-text);
 }
 
@@ -133,8 +133,8 @@
 
 .payloadItem {
   border-radius: var(--pp-radius-sm);
-  border: 1px solid rgba(13, 13, 13, 0.10);
-  background: rgba(244, 248, 241, 0.5);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-bg-subtle);
   padding: 12px;
 }
 
@@ -155,8 +155,8 @@
 
 .payloadBlock {
   border-radius: var(--pp-radius-sm);
-  border: 1px solid rgba(13, 13, 13, 0.10);
-  background: #fff;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   padding: 12px;
 }
 
@@ -175,8 +175,8 @@
   justify-content: flex-end;
   gap: 12px;
   padding: 16px 20px;
-  border-top: 1px solid rgba(13, 13, 13, 0.08);
-  background: rgba(255, 255, 255, 0.9);
+  border-top: 1px solid var(--pp-border);
+  background: var(--pp-bg);
 }
 
 /* Stats Grid */
@@ -192,8 +192,8 @@
 .statCard {
   padding: 20px;
   border-radius: var(--pp-radius);
-  border: 1px solid rgba(13, 13, 13, 0.10);
-  background: #ffffff;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   box-shadow: var(--pp-shadow-soft);
   text-align: center;
 }
@@ -221,8 +221,8 @@
   width: 100%;
   max-width: 800px;
   border-radius: var(--pp-radius);
-  border: 1px solid rgba(13, 13, 13, 0.10);
-  background: #ffffff;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   box-shadow: var(--pp-shadow-soft);
   overflow: hidden;
 }
@@ -232,8 +232,8 @@
   justify-content: space-between;
   align-items: center;
   padding: 20px 24px;
-  border-bottom: 1px solid rgba(13, 13, 13, 0.08);
-  background: rgba(244, 248, 241, 0.5);
+  border-bottom: 1px solid var(--pp-border);
+  background: var(--pp-bg-subtle);
 }
 
 .cardTitle {
@@ -303,7 +303,7 @@
   align-items: center;
   padding: 12px 16px;
   border-radius: var(--pp-radius-sm);
-  background: rgba(244, 248, 241, 0.5);
+  background: var(--pp-bg-subtle);
 }
 
 .detailLabel {
@@ -353,8 +353,8 @@
   gap: 8px;
   padding: 14px 22px;
   border-radius: 999px;
-  border: 1px solid rgba(13, 13, 13, 0.12);
-  background: white;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   font-weight: 700;
   font-size: 14px;
   color: var(--pp-text-muted);
@@ -364,7 +364,7 @@
 }
 
 .secondaryBtn:hover {
-  border-color: rgba(13, 13, 13, 0.25);
+  border-color: var(--pp-text-muted);
   color: var(--pp-text);
 }
 
@@ -408,8 +408,8 @@
   margin-top: 16px;
   padding: 10px 20px;
   border-radius: 999px;
-  border: 1px solid rgba(13, 13, 13, 0.12);
-  background: white;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   font-weight: 700;
   font-size: 13px;
   color: var(--pp-text);
@@ -438,7 +438,7 @@
 .analysisSection {
   margin-top: 24px;
   padding-top: 20px;
-  border-top: 1px solid rgba(13, 13, 13, 0.08);
+  border-top: 1px solid var(--pp-border);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -490,7 +490,7 @@
   position: absolute;
   cursor: pointer;
   inset: 0;
-  background: rgba(13, 13, 13, 0.1);
+  background: var(--pp-border);
   border-radius: 24px;
   transition: 0.3s;
 }

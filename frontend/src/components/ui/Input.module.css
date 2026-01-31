@@ -2,22 +2,23 @@
   display: block;
   font-size: 13px;
   font-weight: 700;
-  color: rgba(13, 13, 13, 0.72);
+  color: var(--pp-text-muted);
 }
 
 .input {
   margin-top: 6px;
   width: 100%;
   border-radius: 14px;
-  border: 1px solid rgba(13, 13, 13, 0.14);
-  background: #ffffff;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   padding: 11px 12px;
   font-size: 14px;
+  color: var(--pp-text);
   box-shadow: 0 1px 0 rgba(13, 13, 13, 0.03);
 }
 
 .input::placeholder {
-  color: rgba(13, 13, 13, 0.4);
+  color: var(--pp-text-muted);
 }
 
 .error {

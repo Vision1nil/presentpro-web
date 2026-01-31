@@ -4,8 +4,8 @@
 
 .card {
   border-radius: 28px;
-  border: 1px solid rgba(13, 13, 13, 0.12);
-  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
   box-shadow: var(--pp-shadow);
   padding: 26px;
   display: grid;
@@ -32,7 +32,7 @@
 
 .subtitle {
   margin: 10px 0 0 0;
-  color: rgba(13, 13, 13, 0.66);
+  color: var(--pp-text-muted);
   line-height: 1.7;
 }
 

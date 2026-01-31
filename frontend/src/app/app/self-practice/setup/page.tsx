@@ -176,7 +176,7 @@ export default function SetupPage() {
     if (prevIndex >= 0) {
       setCurrentStep(steps[prevIndex]);
     } else {
-      router.push("/app/self-practice");
+      router.push("/app");
     }
   }, [currentStepIndex, steps, router]);
 

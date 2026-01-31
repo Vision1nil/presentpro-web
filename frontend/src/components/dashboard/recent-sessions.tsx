@@ -10,7 +10,7 @@ export interface RecentSession {
   created_at: string;
   duration_seconds: number | null;
   word_count: number | null;
-  subject: string | null;
+  title: string | null;
   mode: string | null;
 }
 
@@ -39,7 +39,7 @@ export function RecentSessions({ sessions }: RecentSessionsProps) {
             <li key={session.id} className={styles.item}>
               <div className={styles.itemMain}>
                 <span className={styles.itemSubject}>
-                  {session.subject || session.mode || "Practice session"}
+                  {session.title || session.mode || "Practice session"}
                 </span>
                 <span className={styles.itemTime}>
                   {formatDistanceToNow(session.created_at)}
