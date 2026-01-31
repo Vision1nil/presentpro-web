@@ -63,6 +63,8 @@ export interface CoachNotesRequest {
   userId?: string;
   transcript: string;
   durationSeconds: number;
+  mode?: 'jobInterviewPrep' | 'classPresentation' | 'publicSpeaking' | 'deca';
+  decaCluster?: 'marketing' | 'finance' | 'hospitalityTourism' | 'businessManagementAdmin' | 'entrepreneurship';
   speechStats?: {
     wordCount: number;
     fillerWordCount: number;

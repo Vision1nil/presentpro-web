@@ -9,6 +9,7 @@ import { env } from "./env.js";
 import { createSupabaseAdminClient } from "./supabase.js";
 import { healthRouter, v1Router } from "./routes/index.js";
 import { errorHandler, authMiddleware, transcriptionLimiter, coachLimiter, defaultLimiter, pdfLimiter } from "./middleware/index.js";
+import { buildCoachPrompt, type PracticeMode, type DecaCluster } from "./prompts/index.js";
 
 export const app = express();
 app.use(cors({ origin: true, credentials: true }));
@@ -316,6 +317,8 @@ const CoachNotesRequestSchema = z.object({
   userId: z.string().optional(),
   transcript: z.string(),
   durationSeconds: z.number(),
+  mode: z.enum(['jobInterviewPrep', 'classPresentation', 'publicSpeaking', 'deca']).optional(),
+  decaCluster: z.enum(['marketing', 'finance', 'hospitalityTourism', 'businessManagementAdmin', 'entrepreneurship']).optional(),
   speechStats: z.object({
     wordCount: z.number(),
     fillerWordCount: z.number(),
@@ -351,18 +354,18 @@ app.post("/v1/coach-notes", authMiddleware, coachLimiter, async (req, res, next)
       return;
     }
 
-    const { transcript, durationSeconds, speechStats, postureStats, subject } = parsed.data;
+    const { transcript, durationSeconds, speechStats, postureStats, subject, mode, decaCluster } = parsed.data;
 
     const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({
-      model: e.GEMINI_COACH_MODEL ?? "gemini-3-flash-preview",
+      model: e.GEMINI_COACH_MODEL ?? "gemini-2.0-flash",
     });
 
     // Build context for the coach
     const contextParts: string[] = [];
 
     if (subject) {
-      contextParts.push(`Topic: ${subject}`);
+      contextParts.push(`Topic: ${subject.substring(0, 200)}...`);
     }
     contextParts.push(`Duration: ${Math.round(durationSeconds / 60)} minutes`);
 
@@ -391,22 +394,14 @@ app.post("/v1/coach-notes", authMiddleware, coachLimiter, async (req, res, next)
       }
     }
 
-    const prompt = `You are a supportive presentation coach helping someone improve their public speaking skills.
-Provide constructive, actionable feedback based on their practice session. Be encouraging but honest.
-Focus on 2-3 specific areas for improvement. Keep your response concise (under 200 words).
-
-Please review this practice session and provide coaching feedback.
-
-Session context:
-${contextParts.join('\n')}
-
-Transcript:
-${transcript.substring(0, 4000)}${transcript.length > 4000 ? '...(truncated)' : ''}
-
-Please provide:
-1. What went well
-2. Areas for improvement (be specific with examples from the transcript)
-3. One actionable tip for next time`;
+    // Build prompt using the composer (DECA-specific or general)
+    const prompt = buildCoachPrompt({
+      mode: (mode as PracticeMode) || 'publicSpeaking',
+      decaCluster: decaCluster as DecaCluster | undefined,
+      sessionContext: contextParts.join('\n'),
+      subject: subject || '',
+      transcript: transcript,
+    });
 
     const result = await model.generateContent(prompt);
     const response = result.response;

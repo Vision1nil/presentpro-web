@@ -281,6 +281,8 @@ export default function TranscriptPage() {
         transcript: transcriptState.transcript.fullText,
         durationSeconds: session.actualDurationSeconds,
         subject: session.subject ?? undefined,
+        mode: session.mode,
+        decaCluster: session.decaCluster,
         speechStats: {
           wordCount: transcriptState.stats.wordCount,
           fillerWordCount: transcriptState.stats.fillerWordCount,
