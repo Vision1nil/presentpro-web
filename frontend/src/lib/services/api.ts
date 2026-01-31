@@ -4,8 +4,22 @@
  */
 
 import type { TranscriptResult, PracticeSpeechStats } from '../types/practice';
+import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+
+/**
+ * Get auth headers with Supabase access token
+ */
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return {};
+
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) return {};
+
+  return { Authorization: `Bearer ${session.access_token}` };
+}
 
 /**
  * Upload audio and get transcription
@@ -14,8 +28,11 @@ export async function transcribeAudio(audioBlob: Blob): Promise<TranscriptResult
   const formData = new FormData();
   formData.append('audio', audioBlob, 'recording.webm');
 
+  const authHeaders = await getAuthHeaders();
+
   const response = await fetch(`${API_BASE_URL}/v1/transcribe`, {
     method: 'POST',
+    headers: authHeaders,
     body: formData,
   });
 
@@ -61,10 +78,13 @@ export interface CoachNotesResponse {
  * Get AI coach notes for a session
  */
 export async function getCoachNotes(request: CoachNotesRequest): Promise<CoachNotesResponse> {
+  const authHeaders = await getAuthHeaders();
+
   const response = await fetch(`${API_BASE_URL}/v1/coach-notes`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      ...authHeaders,
     },
     body: JSON.stringify(request),
   });
@@ -105,8 +125,11 @@ export async function extractPdfText(file: File): Promise<PdfExtractResponse> {
   const formData = new FormData();
   formData.append("file", file);
 
+  const authHeaders = await getAuthHeaders();
+
   const response = await fetch(`${API_BASE_URL}/v1/extract-pdf`, {
     method: "POST",
+    headers: authHeaders,
     body: formData,
   });
 
@@ -122,11 +145,14 @@ export async function extractPdfText(file: File): Promise<PdfExtractResponse> {
  * Generate a session label from the prompt
  */
 export async function generateSessionLabel(prompt: string): Promise<string> {
+  const authHeaders = await getAuthHeaders();
+
   try {
     const response = await fetch(`${API_BASE_URL}/v1/generate-session-label`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        ...authHeaders,
       },
       body: JSON.stringify({ prompt }),
     });

@@ -76,6 +76,24 @@ Place in `actions.ts` files with `"use server"` directive. Used for auth and for
 ### Dashboard Insights
 `/app/app/page.tsx` reads from `practice_sessions` via Supabase RPC or direct queries with RLS protection.
 
+### Backend API Calls
+All backend API calls that require authentication must include auth headers. Use `getAuthHeaders()` from `lib/services/api.ts`:
+
+```typescript
+const authHeaders = await getAuthHeaders();
+
+const response = await fetch(`${API_BASE_URL}/v1/endpoint`, {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    ...authHeaders,
+  },
+  body: JSON.stringify(data),
+});
+```
+
+This passes the Supabase access token as a Bearer token for backend authentication.
+
 ## Database Migrations
 
 Located in `backend/supabase/migrations/`. Run in Supabase SQL Editor in chronological order:
