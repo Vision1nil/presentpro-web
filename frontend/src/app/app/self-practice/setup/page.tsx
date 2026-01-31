@@ -4,6 +4,7 @@ import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import type { PracticeSubject, DecaCluster } from "@/lib/types/practice";
 import { saveDraft } from "@/lib/storage/draftStorage";
+import { extractPdfText } from "@/lib/services/api";
 import styles from "./setup.module.css";
 
 // Word counting utility
@@ -106,9 +107,58 @@ export default function SetupPage() {
     durationMinutes: 5,
   });
   const [currentStep, setCurrentStep] = useState<Step>("mode");
+  const [pdfUploading, setPdfUploading] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [pdfFileName, setPdfFileName] = useState<string | null>(null);
 
   const steps = getSteps(formData.mode);
   const currentStepIndex = steps.indexOf(currentStep);
+
+  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    if (file.type !== "application/pdf") {
+      setPdfError("Please upload a PDF file");
+      return;
+    }
+
+    // Validate file size (10MB)
+    if (file.size > 10 * 1024 * 1024) {
+      setPdfError("File too large. Maximum size is 10MB. Try removing images from your PDF.");
+      return;
+    }
+
+    setPdfUploading(true);
+    setPdfError(null);
+    setPdfFileName(file.name);
+
+    try {
+      const result = await extractPdfText(file);
+
+      // Append to existing text
+      const newText = formData.subject
+        ? `${formData.subject}\n\n--- Extracted from ${file.name} ---\n\n${result.text}`
+        : result.text;
+
+      // Respect character limit
+      const truncatedText = newText.slice(0, MAX_CHARS);
+
+      setFormData((prev) => ({ ...prev, subject: truncatedText }));
+
+      if (result.usedFallback) {
+        console.log("PDF extracted using AI fallback");
+      }
+    } catch (error) {
+      setPdfError(error instanceof Error ? error.message : "Failed to extract PDF text");
+      setPdfFileName(null);
+    } finally {
+      setPdfUploading(false);
+      // Reset file input
+      e.target.value = "";
+    }
+  };
 
   const handleModeSelect = useCallback((mode: PracticeSubject) => {
     setFormData((prev) => ({ ...prev, mode }));
@@ -274,6 +324,50 @@ export default function SetupPage() {
                 <span className={styles.charCount}>
                   {formData.subject.length} / {MAX_CHARS} characters
                 </span>
+              </div>
+
+              <div className={styles.pdfUploadSection}>
+                <div className={styles.dividerWithText}>
+                  <span>or upload a PDF</span>
+                </div>
+
+                <label htmlFor="pdfUpload" className={`${styles.pdfUploadLabel} ${pdfUploading ? styles.pdfUploading : ''}`}>
+                  <input
+                    id="pdfUpload"
+                    type="file"
+                    accept="application/pdf"
+                    onChange={handlePdfUpload}
+                    disabled={pdfUploading}
+                    className={styles.pdfInput}
+                  />
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="12" y1="18" x2="12" y2="12" />
+                    <line x1="9" y1="15" x2="15" y2="15" />
+                  </svg>
+                  {pdfUploading ? "Extracting text..." : "Upload PDF (max 10 pages, 10MB)"}
+                </label>
+
+                {pdfFileName && !pdfError && (
+                  <p className={styles.pdfSuccess}>
+                    Text extracted from {pdfFileName}
+                  </p>
+                )}
+
+                {pdfError && (
+                  <p className={styles.pdfError}>{pdfError}</p>
+                )}
               </div>
             </div>
           </>
