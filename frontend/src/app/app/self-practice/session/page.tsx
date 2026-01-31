@@ -395,6 +395,7 @@ export default function SessionPage() {
       actualDurationSeconds,
       mode: draft.mode,
       subject: draft.subject,
+      title: sessionTitle,
       decaCluster: draft.decaCluster,
       postureStats: {
         goodSeconds: sessionRecord.aggregates.postureBreakdownSeconds.good,
