@@ -12,13 +12,18 @@ interface HeroWelcomeProps {
 
 export function HeroWelcome({ userName, streakDays, totalSessions }: HeroWelcomeProps) {
   const greeting = getGreeting();
-  const displayName = userName || "there";
 
   return (
     <div className={styles.hero}>
       <div className={styles.greeting}>
-        <span className={styles.greetingText}>{greeting},</span>
-        <span className={styles.userName}>{displayName}</span>
+        {userName ? (
+          <>
+            <span className={styles.greetingText}>{greeting},</span>
+            <span className={styles.userName}>{userName}</span>
+          </>
+        ) : (
+          <span className={styles.userName}>{greeting}</span>
+        )}
       </div>
       <p className={styles.subtitle}>
         {totalSessions === 0
