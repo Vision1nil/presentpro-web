@@ -10,6 +10,7 @@
   background: var(--pp-topbar-bg);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--pp-topbar-border);
+  color: var(--pp-nav-text);
 }
 
 .topInner {
@@ -159,4 +160,3 @@
     display: inline-block;
   }
 }
-

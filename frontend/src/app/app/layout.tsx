@@ -27,8 +27,7 @@ export default async function AppLayout({
     { href: "/app", label: "Dashboard" },
     { href: "/app/self-practice", label: "Self Practice" },
     { href: "/app/drills", label: "Drills" },
-    { href: "/app/history", label: "History" },
-    { href: "/app/settings", label: "Settings" }
+    { href: "/app/profile", label: "Profile" }
   ];
 
   return (

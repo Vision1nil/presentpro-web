@@ -1,0 +1,18 @@
+export interface UserProfile {
+  id: string;
+  email: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  date_of_birth: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CoachNote {
+  id: string;
+  session_id: string;
+  notes: string;
+  created_at: string;
+  session_subject?: string | null;
+  session_duration?: number | null;
+}

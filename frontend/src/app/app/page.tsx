@@ -143,16 +143,10 @@ export default async function DashboardPage() {
                 Quick guided warmups (placeholder).
               </div>
             </Link>
-            <Link href="/app/history" className={styles.tile}>
-              <div className={styles.tileTitle}>Practice History</div>
+            <Link href="/app/profile" className={styles.tile}>
+              <div className={styles.tileTitle}>Profile</div>
               <div className={styles.tileDesc}>
-                See your recent sessions (placeholder).
-              </div>
-            </Link>
-            <Link href="/app/settings" className={styles.tile}>
-              <div className={styles.tileTitle}>Settings</div>
-              <div className={styles.tileDesc}>
-                Account + privacy controls (placeholder).
+                Your info + coach notes.
               </div>
             </Link>
           </div>
