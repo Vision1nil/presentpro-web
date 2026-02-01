@@ -50,6 +50,7 @@ async function tryCreatePracticeSessionRow(params: {
   durationSeconds: number;
   subject?: string;
   decaCluster?: string;
+  interviewCluster?: string;
   title?: string;
 }): Promise<string | null> {
   try {
@@ -68,10 +69,14 @@ async function tryCreatePracticeSessionRow(params: {
       title: params.title ?? null,
     };
 
-    // Older Supabase schemas may not have this column yet. Only send it when set
-    // so the insert doesn't fail on environments that haven't run the migration.
+    // Older Supabase schemas may not have these columns yet. Only send them when set
+    // so the insert doesn't fail on environments that haven't run the migrations.
     if (typeof params.decaCluster === "string" && params.decaCluster.trim().length > 0) {
       payload.deca_cluster = params.decaCluster;
+    }
+
+    if (typeof params.interviewCluster === "string" && params.interviewCluster.trim().length > 0) {
+      payload.interview_cluster = params.interviewCluster;
     }
 
     const insertOnce = async (row: Record<string, unknown>) => {
@@ -84,16 +89,20 @@ async function tryCreatePracticeSessionRow(params: {
 
     let { data, error } = await insertOnce(payload);
 
-    // If the user's database hasn't run the optional migration yet, retry without that column
+    // If the user's database hasn't run the optional migrations yet, retry without those columns
     // so sessions still persist (they'll just miss the metadata).
     if (
       error &&
       typeof error.message === "string" &&
-      error.message.includes("deca_cluster") &&
       error.message.includes("does not exist")
     ) {
       const retryPayload = { ...payload };
-      delete retryPayload.deca_cluster;
+      if (error.message.includes("deca_cluster")) {
+        delete retryPayload.deca_cluster;
+      }
+      if (error.message.includes("interview_cluster")) {
+        delete retryPayload.interview_cluster;
+      }
       ({ data, error } = await insertOnce(retryPayload));
     }
 
@@ -422,6 +431,7 @@ export default function SessionPage() {
         durationSeconds: actualDurationSeconds,
         subject: draft.subject,
         decaCluster: draft.decaCluster,
+        interviewCluster: draft.interviewCluster,
         title: sessionTitle,
       })) ?? null;
 
@@ -434,6 +444,7 @@ export default function SessionPage() {
       subject: draft.subject,
       title: sessionTitle,
       decaCluster: draft.decaCluster,
+      interviewCluster: draft.interviewCluster,
       postureStats: {
         goodSeconds: sessionRecord.aggregates.postureBreakdownSeconds.good,
         armsCrossedSeconds: sessionRecord.aggregates.postureBreakdownSeconds.armsCrossed,
