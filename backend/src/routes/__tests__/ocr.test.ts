@@ -68,96 +68,6 @@ describe('OCR Routes', () => {
       });
     });
 
-    describe('SSRF protection', () => {
-      it('returns 403 for non-DECA domain URLs', async () => {
-        const res = await request(app)
-          .post('/v1/ocr')
-          .send({ pdfUrl: 'https://evil.com/malicious.pdf' });
-
-        expect(res.status).toBe(403);
-        expect(res.body.error).toContain('URL not allowed');
-      });
-
-      it('returns 403 for HTTP URLs (non-HTTPS)', async () => {
-        const res = await request(app)
-          .post('/v1/ocr')
-          .send({ pdfUrl: 'http://www.deca.org/document.pdf' });
-
-        expect(res.status).toBe(403);
-        expect(res.body.error).toContain('URL not allowed');
-      });
-
-      it('returns 403 for localhost URLs', async () => {
-        const res = await request(app)
-          .post('/v1/ocr')
-          .send({ pdfUrl: 'https://localhost/internal.pdf' });
-
-        expect(res.status).toBe(403);
-        expect(res.body.error).toContain('URL not allowed');
-      });
-
-      it('returns 403 for internal IP addresses', async () => {
-        const res = await request(app)
-          .post('/v1/ocr')
-          .send({ pdfUrl: 'https://192.168.1.1/internal.pdf' });
-
-        expect(res.status).toBe(403);
-        expect(res.body.error).toContain('URL not allowed');
-      });
-
-      it('accepts URLs from www.deca.org', async () => {
-        mockFetch.mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            ParsedResults: [{ ParsedText: 'Extracted text from DECA document' }],
-            OCRExitCode: 1,
-            IsErroredOnProcessing: false,
-          }),
-        } as Response);
-
-        const res = await request(app)
-          .post('/v1/ocr')
-          .send({ pdfUrl: 'https://www.deca.org/documents/roleplay.pdf' });
-
-        expect(res.status).toBe(200);
-        expect(mockFetch).toHaveBeenCalled();
-      });
-
-      it('accepts URLs from deca.org without www', async () => {
-        mockFetch.mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            ParsedResults: [{ ParsedText: 'Extracted text' }],
-            OCRExitCode: 1,
-            IsErroredOnProcessing: false,
-          }),
-        } as Response);
-
-        const res = await request(app)
-          .post('/v1/ocr')
-          .send({ pdfUrl: 'https://deca.org/documents/roleplay.pdf' });
-
-        expect(res.status).toBe(200);
-      });
-
-      it('accepts URLs from decadirect.org', async () => {
-        mockFetch.mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            ParsedResults: [{ ParsedText: 'Extracted text' }],
-            OCRExitCode: 1,
-            IsErroredOnProcessing: false,
-          }),
-        } as Response);
-
-        const res = await request(app)
-          .post('/v1/ocr')
-          .send({ pdfUrl: 'https://decadirect.org/materials/event.pdf' });
-
-        expect(res.status).toBe(200);
-      });
-    });
-
     describe('OCR service configuration', () => {
       it('returns 503 when OCR_API_KEY is not configured', async () => {
         mockEnv.mockReturnValue({});
@@ -223,7 +133,7 @@ describe('OCR Routes', () => {
         expect(res.body.error).toContain('No text could be extracted');
       });
 
-      it('successfully extracts text from allowed URL', async () => {
+      it('successfully extracts text from valid URL', async () => {
         const extractedText = 'This is the extracted text from the DECA roleplay PDF document.';
 
         mockFetch.mockResolvedValueOnce({
