@@ -343,7 +343,7 @@ export default function TranscriptPage() {
         message: error instanceof Error ? error.message : "Failed to save coach notes"
       });
     }
-  }, [coachNotesState, session]);
+  }, [coachNotesState, session, transcriptContext]);
 
   const handleDeleteSavedCoachNotes = useCallback(async () => {
     if (!savedCoachNote) return;
