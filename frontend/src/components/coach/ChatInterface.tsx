@@ -104,7 +104,6 @@ export function ChatInterface({
       <div className={styles.messagesContainer}>
         {/* Initial coach notes as first message */}
         <div className={styles.message} data-role="assistant">
-          <div className={styles.messageAvatar}>🤖</div>
           <div className={styles.messageContent}>
             <ReactMarkdown>{initialNotes}</ReactMarkdown>
           </div>
@@ -113,9 +112,6 @@ export function ChatInterface({
         {/* Chat messages */}
         {messages.map((message, index) => (
           <div key={index} className={styles.message} data-role={message.role}>
-            <div className={styles.messageAvatar}>
-              {message.role === "assistant" ? "🤖" : "👤"}
-            </div>
             <div className={styles.messageContent}>
               {message.role === "assistant" ? (
                 <ReactMarkdown>{message.content}</ReactMarkdown>
@@ -128,7 +124,6 @@ export function ChatInterface({
 
         {isLoading && (
           <div className={styles.message} data-role="assistant">
-            <div className={styles.messageAvatar}>🤖</div>
             <div className={styles.messageContent}>
               <div className={styles.typing}>
                 <span></span>
