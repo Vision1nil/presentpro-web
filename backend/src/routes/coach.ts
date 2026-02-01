@@ -4,7 +4,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
-import { buildCoachPrompt, type PracticeMode, type DecaCluster } from '../prompts/index.js';
+import { buildCoachPrompt, type PracticeMode, type DecaCluster, type InterviewCluster } from '../prompts/index.js';
 
 export const coachRouter = Router();
 
@@ -15,6 +15,7 @@ export const CoachNotesRequestSchema = z.object({
   durationSeconds: z.number(),
   mode: z.enum(['jobInterviewPrep', 'classPresentation', 'publicSpeaking', 'deca']).optional(),
   decaCluster: z.enum(['marketing', 'finance', 'hospitalityTourism', 'businessManagementAdmin', 'entrepreneurship']).optional(),
+  interviewCluster: z.enum(['general', 'finance', 'consulting', 'technical']).optional(),
   speechStats: z.object({
     wordCount: z.number(),
     fillerWordCount: z.number(),
@@ -52,7 +53,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       return;
     }
 
-    const { transcript, durationSeconds, speechStats, postureStats, subject, mode, decaCluster } = parsed.data;
+    const { transcript, durationSeconds, speechStats, postureStats, subject, mode, decaCluster, interviewCluster } = parsed.data;
 
     const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({
@@ -94,6 +95,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     const prompt = buildCoachPrompt({
       mode: (mode as PracticeMode) || 'publicSpeaking',
       decaCluster: decaCluster as DecaCluster | undefined,
+      interviewCluster: interviewCluster as InterviewCluster | undefined,
       sessionContext: contextParts.join('\n'),
       subject: subject || '',
       transcript: transcript,
