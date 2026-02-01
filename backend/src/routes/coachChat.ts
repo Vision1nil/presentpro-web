@@ -7,7 +7,7 @@ import { coachLimiter } from '../middleware/rateLimit.js';
 import { buildCoachChatSystemPrompt } from '../prompts/coachChat.js';
 import { createSupabaseAdminClient } from '../supabase.js';
 import type { AuthenticatedRequest } from '../types/api.js';
-import type { ChatMessage, CoachNoteRow, MessageSummary } from '../types/coach.js';
+import { CHAT_LIMITS, type ChatMessage, type CoachNoteRow, type MessageSummary } from '../types/coach.js';
 
 export const coachChatRouter = Router();
 
@@ -15,11 +15,6 @@ const ChatRequestSchema = z.object({
   sessionId: z.string().uuid(),
   message: z.string().min(1).max(1000),
 });
-
-const LIMITS = {
-  MAX_MESSAGES: 10,
-  SUMMARIZE_AFTER_MESSAGES: 5,
-} as const;
 
 // POST /v1/coach-chat - Send a message and get a response
 coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
@@ -64,7 +59,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     const messages: ChatMessage[] = coachNote.messages || [];
 
     // Check message limit
-    if (messages.length >= LIMITS.MAX_MESSAGES) {
+    if (messages.length >= CHAT_LIMITS.MAX_MESSAGES) {
       res.status(400).json({
         error: 'Conversation limit reached',
         limitReached: true,
@@ -75,9 +70,9 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
 
     // Check if we need to summarize older messages
     let messageSummary = coachNote.message_summary;
-    if (messages.length >= LIMITS.SUMMARIZE_AFTER_MESSAGES && !messageSummary) {
+    if (messages.length >= CHAT_LIMITS.SUMMARIZE_AFTER_MESSAGES && !messageSummary) {
       messageSummary = await generateMessageSummary(
-        messages.slice(0, LIMITS.SUMMARIZE_AFTER_MESSAGES),
+        messages.slice(0, CHAT_LIMITS.SUMMARIZE_AFTER_MESSAGES),
         apiKey,
         e.GEMINI_COACH_MODEL
       );
@@ -145,7 +140,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     res.json({
       reply,
       messageCount: updatedMessages.length,
-      limitReached: updatedMessages.length >= LIMITS.MAX_MESSAGES,
+      limitReached: updatedMessages.length >= CHAT_LIMITS.MAX_MESSAGES,
       persistenceError: !!updateError, // Let frontend know if save failed
     });
   } catch (error) {
