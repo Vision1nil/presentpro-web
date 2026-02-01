@@ -74,14 +74,25 @@ ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
 
     const ocrData = (await ocrResponse.json()) as OcrSpaceResponse;
 
+    // Log full response for debugging
+    console.log('[OCR] Full API response:', JSON.stringify(ocrData, null, 2));
+
     // Check for processing errors
-    if (ocrData.IsErroredOnProcessing || ocrData.OCRExitCode !== 1) {
-      console.error('[OCR] Processing error:', ocrData.ErrorMessage, ocrData.ErrorDetails);
+    // OCRExitCode: 1 = full success, 4 = partial success (page limit reached)
+    // We accept partial success and return what we got
+    const isFullError = ocrData.OCRExitCode !== 1 && ocrData.OCRExitCode !== 4;
+    if (isFullError) {
+      console.error('[OCR] Processing error:', JSON.stringify(ocrData, null, 2));
       res.status(422).json({
         error: 'Could not extract text from PDF. The file may be corrupted or inaccessible.',
         details: ocrData.ErrorMessage?.join(', ') || ocrData.ErrorDetails,
       });
       return;
+    }
+
+    const isPartialSuccess = ocrData.OCRExitCode === 4;
+    if (isPartialSuccess) {
+      console.log('[OCR] Partial success - page limit reached, returning extracted content');
     }
 
     // Combine parsed results

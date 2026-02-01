@@ -13,6 +13,7 @@ import type { DecaRoleplay, InterviewScenario } from "@/lib/types/drills";
 import styles from "./prepare.module.css";
 
 type DrillType = "deca" | "interview";
+type ExtractingState = "idle" | "extracting" | "error";
 
 function formatTime(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -51,12 +52,13 @@ export default function PreparePage() {
   const [scenario, setScenario] = useState<InterviewScenario | null>(null);
 
   // State
-  const [content, setContent] = useState<string>("");
-  const [loading, setLoading] = useState<boolean>(true);
+  const [initialLoading, setInitialLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [timeRemaining, setTimeRemaining] = useState<number>(prepTimeMinutes * 60);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [isFinished, setIsFinished] = useState<boolean>(false);
+  const [extractingState, setExtractingState] = useState<ExtractingState>("idle");
+  const [extractError, setExtractError] = useState<string | null>(null);
 
   // Refs
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -65,7 +67,7 @@ export default function PreparePage() {
   useEffect(() => {
     if (!type || !id) {
       setError("Missing drill type or ID");
-      setLoading(false);
+      setInitialLoading(false);
       return;
     }
 
@@ -73,41 +75,29 @@ export default function PreparePage() {
       const found = DECA_ROLEPLAYS.find((r) => r.id === id);
       if (!found) {
         setError(`DECA roleplay not found: ${id}`);
-        setLoading(false);
+        setInitialLoading(false);
         return;
       }
       setRoleplay(found);
-
-      // Extract PDF content
-      extractPdfFromUrl(found.pdfUrl)
-        .then((result) => {
-          setContent(result.text);
-          setLoading(false);
-        })
-        .catch((err) => {
-          console.error("PDF extraction error:", err);
-          setError("Failed to load roleplay content. Please try again.");
-          setLoading(false);
-        });
+      setInitialLoading(false);
     } else if (type === "interview") {
       const found = INTERVIEW_SCENARIOS.find((s) => s.id === id);
       if (!found) {
         setError(`Interview scenario not found: ${id}`);
-        setLoading(false);
+        setInitialLoading(false);
         return;
       }
       setScenario(found);
-      setContent(formatQuestionsAsContent(found));
-      setLoading(false);
+      setInitialLoading(false);
     } else {
       setError(`Unknown drill type: ${type}`);
-      setLoading(false);
+      setInitialLoading(false);
     }
   }, [type, id]);
 
   // Timer logic
   useEffect(() => {
-    if (loading || error || isPaused || isFinished) {
+    if (initialLoading || error || isPaused || isFinished) {
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -131,7 +121,7 @@ export default function PreparePage() {
         timerRef.current = null;
       }
     };
-  }, [loading, error, isPaused, isFinished]);
+  }, [initialLoading, error, isPaused, isFinished]);
 
   // Toggle pause
   const togglePause = useCallback(() => {
@@ -139,26 +129,46 @@ export default function PreparePage() {
   }, []);
 
   // Handle continue to session
-  const handleContinue = useCallback(() => {
+  const handleContinue = useCallback(async () => {
     if (!type || !id) return;
 
-    // Determine mode for self-practice
-    const mode = type === "deca" ? "deca" : "jobInterviewPrep";
+    // For DECA, extract PDF content first
+    if (type === "deca" && roleplay) {
+      setExtractingState("extracting");
+      setExtractError(null);
 
-    // Get cluster for DECA
-    const decaCluster = roleplay?.cluster;
+      try {
+        const result = await extractPdfFromUrl(roleplay.pdfUrl);
 
-    // Save draft with the content
-    const draft = saveDraft({
-      mode,
-      subject: content,
-      targetDurationSeconds: 10 * 60, // 10 minutes default presentation time
-      decaCluster: decaCluster,
-    });
+        // Save draft with extracted content
+        const draft = saveDraft({
+          mode: "deca",
+          subject: result.text,
+          targetDurationSeconds: 10 * 60,
+          decaCluster: roleplay.cluster,
+        });
 
-    // Navigate to self-practice session
-    router.push(`/app/self-practice/session?draftId=${draft.draftId}`);
-  }, [type, id, content, roleplay, router]);
+        router.push(`/app/self-practice/session?draftId=${draft.draftId}`);
+      } catch (err) {
+        console.error("PDF extraction error:", err);
+        setExtractingState("error");
+        setExtractError("Failed to extract PDF content. Please try again.");
+      }
+      return;
+    }
+
+    // For interview, use formatted questions
+    if (type === "interview" && scenario) {
+      const content = formatQuestionsAsContent(scenario);
+      const draft = saveDraft({
+        mode: "jobInterviewPrep",
+        subject: content,
+        targetDurationSeconds: 10 * 60,
+      });
+
+      router.push(`/app/self-practice/session?draftId=${draft.draftId}`);
+    }
+  }, [type, id, roleplay, scenario, router]);
 
   // Get back link
   const backLink = type === "deca" && roleplay
@@ -178,14 +188,12 @@ export default function PreparePage() {
   };
 
   // Loading state
-  if (loading) {
+  if (initialLoading) {
     return (
       <div className={styles.container}>
         <div className={styles.loadingState}>
           <Loader2 size={48} className={styles.loadingSpinner} />
-          <p className={styles.loadingText}>
-            {type === "deca" ? "Extracting roleplay content..." : "Loading scenario..."}
-          </p>
+          <p className={styles.loadingText}>Loading...</p>
         </div>
       </div>
     );
@@ -254,9 +262,17 @@ export default function PreparePage() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.1 }}
       >
-        <div className={styles.contentScroll}>
-          <pre className={styles.contentText}>{content}</pre>
-        </div>
+        {type === "deca" && roleplay ? (
+          <iframe
+            src={`${roleplay.pdfUrl}#toolbar=0`}
+            className={styles.pdfViewer}
+            title={roleplay.title}
+          />
+        ) : scenario ? (
+          <div className={styles.contentScroll}>
+            <pre className={styles.contentText}>{formatQuestionsAsContent(scenario)}</pre>
+          </div>
+        ) : null}
       </motion.div>
 
       {/* Timer */}
@@ -299,11 +315,25 @@ export default function PreparePage() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.3 }}
       >
+        {extractError && (
+          <p className={styles.extractError}>{extractError}</p>
+        )}
         <Link href={backLink} className={styles.cancelButton}>
           Cancel
         </Link>
-        <button onClick={handleContinue} className={styles.continueButton}>
-          Continue to Practice
+        <button
+          onClick={handleContinue}
+          className={styles.continueButton}
+          disabled={extractingState === "extracting"}
+        >
+          {extractingState === "extracting" ? (
+            <>
+              <Loader2 size={18} className={styles.buttonSpinner} />
+              Extracting...
+            </>
+          ) : (
+            "Continue to Practice"
+          )}
         </button>
       </motion.div>
     </div>
