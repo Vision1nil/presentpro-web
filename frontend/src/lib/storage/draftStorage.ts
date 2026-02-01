@@ -9,6 +9,7 @@ import type {
   CompletedSessionContext,
   PracticeSubject,
   DecaCluster,
+  InterviewCluster,
 } from '../types/practice';
 
 const DRAFT_KEY = 'presentpro_practice_draft';
@@ -28,6 +29,7 @@ function generateDraftId(): string {
 export function saveDraft(params: {
   mode: PracticeSubject;
   decaCluster?: DecaCluster;
+  interviewCluster?: InterviewCluster;
   subject?: string;
   targetDurationSeconds: number;
 }): SelfPracticeDraft {
@@ -36,6 +38,7 @@ export function saveDraft(params: {
     draftId: generateDraftId(),
     mode: params.mode,
     decaCluster: params.decaCluster,
+    interviewCluster: params.interviewCluster,
     subject: params.subject,
     targetDurationSeconds: params.targetDurationSeconds,
     createdAt: now,
@@ -94,6 +97,7 @@ export function saveCompletedSession(params: {
   subject?: string;
   title?: string;
   decaCluster?: DecaCluster;
+  interviewCluster?: InterviewCluster;
   postureStats?: CompletedSessionContext["postureStats"];
 }): CompletedSessionContext {
   const context: CompletedSessionContext = {
@@ -105,6 +109,7 @@ export function saveCompletedSession(params: {
     subject: params.subject,
     title: params.title,
     decaCluster: params.decaCluster,
+    interviewCluster: params.interviewCluster,
     postureStats: params.postureStats,
   };
 

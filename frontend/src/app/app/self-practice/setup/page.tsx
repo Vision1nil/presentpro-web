@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import type { PracticeSubject, DecaCluster } from "@/lib/types/practice";
+import type { PracticeSubject, DecaCluster, InterviewCluster } from "@/lib/types/practice";
 import { saveDraft } from "@/lib/storage/draftStorage";
 import { extractPdfText } from "@/lib/services/api";
 import styles from "./setup.module.css";
@@ -21,6 +21,7 @@ type Step = "mode" | "cluster" | "subject" | "duration" | "review";
 interface FormData {
   mode: PracticeSubject | null;
   decaCluster: DecaCluster | null;
+  interviewCluster: InterviewCluster | null;
   subject: string;
   durationMinutes: number;
 }
@@ -89,10 +90,40 @@ const DECA_CLUSTERS: Array<{
   },
 ];
 
+const INTERVIEW_CLUSTERS: Array<{
+  id: InterviewCluster;
+  title: string;
+  desc: string;
+}> = [
+  {
+    id: "general",
+    title: "General",
+    desc: "Universal behavioral and situational questions",
+  },
+  {
+    id: "finance",
+    title: "Finance & Banking",
+    desc: "Investment banking, PE, hedge fund interviews",
+  },
+  {
+    id: "consulting",
+    title: "Consulting",
+    desc: "MBB, strategy consulting, case interviews",
+  },
+  {
+    id: "technical",
+    title: "Technical",
+    desc: "Software engineering, FAANG, system design",
+  },
+];
+
 const DURATION_PRESETS = [2, 5, 10, 15];
 
 function getSteps(mode: PracticeSubject | null): Step[] {
   if (mode === "deca") {
+    return ["mode", "cluster", "subject", "duration", "review"];
+  }
+  if (mode === "jobInterviewPrep") {
     return ["mode", "cluster", "subject", "duration", "review"];
   }
   return ["mode", "subject", "duration", "review"];
@@ -103,6 +134,7 @@ export default function SetupPage() {
   const [formData, setFormData] = useState<FormData>({
     mode: null,
     decaCluster: null,
+    interviewCluster: null,
     subject: "",
     durationMinutes: 5,
   });
@@ -164,6 +196,10 @@ export default function SetupPage() {
     setFormData((prev) => ({ ...prev, decaCluster: cluster }));
   }, []);
 
+  const handleInterviewClusterSelect = useCallback((cluster: InterviewCluster) => {
+    setFormData((prev) => ({ ...prev, interviewCluster: cluster }));
+  }, []);
+
   const handleNext = useCallback(() => {
     const nextIndex = currentStepIndex + 1;
     if (nextIndex < steps.length) {
@@ -195,6 +231,7 @@ export default function SetupPage() {
     const draft = saveDraft({
       mode: formData.mode,
       decaCluster: formData.mode === "deca" ? formData.decaCluster ?? undefined : undefined,
+      interviewCluster: formData.mode === "jobInterviewPrep" ? formData.interviewCluster ?? undefined : undefined,
       subject: combinedSubject || undefined,
       targetDurationSeconds: formData.durationMinutes * 60,
     });
@@ -207,7 +244,13 @@ export default function SetupPage() {
       case "mode":
         return formData.mode !== null;
       case "cluster":
-        return formData.decaCluster !== null;
+        if (formData.mode === "deca") {
+          return formData.decaCluster !== null;
+        }
+        if (formData.mode === "jobInterviewPrep") {
+          return formData.interviewCluster !== null;
+        }
+        return true;
       case "subject":
         const manualWordCount = countWords(formData.subject);
         const pdfWordCount = countWords(pdfText);
@@ -227,6 +270,9 @@ export default function SetupPage() {
 
   const getClusterTitle = (id: DecaCluster): string =>
     DECA_CLUSTERS.find((c) => c.id === id)?.title ?? id;
+
+  const getInterviewClusterTitle = (id: InterviewCluster): string =>
+    INTERVIEW_CLUSTERS.find((c) => c.id === id)?.title ?? id;
 
   const renderStepContent = () => {
     switch (currentStep) {
@@ -256,28 +302,55 @@ export default function SetupPage() {
         );
 
       case "cluster":
-        return (
-          <>
-            <div className={styles.stepLabel}>Step 2</div>
-            <h2 className={styles.stepTitle}>Select your DECA cluster</h2>
-            <div className={styles.optionsGrid}>
-              {DECA_CLUSTERS.map((cluster) => (
-                <button
-                  key={cluster.id}
-                  type="button"
-                  className={`${styles.optionCard} ${
-                    formData.decaCluster === cluster.id ? styles.selected : ""
-                  }`}
-                  onClick={() => handleClusterSelect(cluster.id)}
-                >
-                  <div className={styles.optionTitle}>{cluster.title}</div>
-                  <div className={styles.optionDesc}>{cluster.desc}</div>
-                  <div className={styles.optionCheck}>✓</div>
-                </button>
-              ))}
-            </div>
-          </>
-        );
+        if (formData.mode === "deca") {
+          return (
+            <>
+              <div className={styles.stepLabel}>Step 2</div>
+              <h2 className={styles.stepTitle}>Select your DECA cluster</h2>
+              <div className={styles.optionsGrid}>
+                {DECA_CLUSTERS.map((cluster) => (
+                  <button
+                    key={cluster.id}
+                    type="button"
+                    className={`${styles.optionCard} ${
+                      formData.decaCluster === cluster.id ? styles.selected : ""
+                    }`}
+                    onClick={() => handleClusterSelect(cluster.id)}
+                  >
+                    <div className={styles.optionTitle}>{cluster.title}</div>
+                    <div className={styles.optionDesc}>{cluster.desc}</div>
+                    <div className={styles.optionCheck}>✓</div>
+                  </button>
+                ))}
+              </div>
+            </>
+          );
+        }
+        if (formData.mode === "jobInterviewPrep") {
+          return (
+            <>
+              <div className={styles.stepLabel}>Step 2</div>
+              <h2 className={styles.stepTitle}>What type of interview?</h2>
+              <div className={`${styles.optionsGrid} ${styles.twoCol}`}>
+                {INTERVIEW_CLUSTERS.map((cluster) => (
+                  <button
+                    key={cluster.id}
+                    type="button"
+                    className={`${styles.optionCard} ${
+                      formData.interviewCluster === cluster.id ? styles.selected : ""
+                    }`}
+                    onClick={() => handleInterviewClusterSelect(cluster.id)}
+                  >
+                    <div className={styles.optionTitle}>{cluster.title}</div>
+                    <div className={styles.optionDesc}>{cluster.desc}</div>
+                    <div className={styles.optionCheck}>✓</div>
+                  </button>
+                ))}
+              </div>
+            </>
+          );
+        }
+        return null;
 
       case "subject":
         return (
@@ -451,6 +524,23 @@ export default function SetupPage() {
                   <span className={styles.reviewValue}>
                     {formData.decaCluster
                       ? getClusterTitle(formData.decaCluster)
+                      : "—"}
+                    <button
+                      type="button"
+                      className={styles.editBtn}
+                      onClick={() => handleEditStep("cluster")}
+                    >
+                      Edit
+                    </button>
+                  </span>
+                </div>
+              )}
+              {formData.mode === "jobInterviewPrep" && (
+                <div className={styles.reviewItem}>
+                  <span className={styles.reviewLabel}>Interview Type</span>
+                  <span className={styles.reviewValue}>
+                    {formData.interviewCluster
+                      ? getInterviewClusterTitle(formData.interviewCluster)
                       : "—"}
                     <button
                       type="button"
