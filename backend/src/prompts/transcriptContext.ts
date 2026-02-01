@@ -1,0 +1,61 @@
+/**
+ * Transcript Context Extraction Prompt
+ * Extracts structured context from a transcript for use in follow-up conversations
+ */
+
+import type { PracticeMode, DecaCluster, InterviewCluster } from './types.js';
+
+export interface TranscriptContextExtractionInput {
+  transcript: string;
+  subject: string;
+  mode: PracticeMode;
+  decaCluster?: DecaCluster;
+  interviewCluster?: InterviewCluster;
+  durationSeconds: number;
+}
+
+export function buildTranscriptContextPrompt(input: TranscriptContextExtractionInput): string {
+  const { transcript, subject, mode, decaCluster, interviewCluster, durationSeconds } = input;
+
+  const isCompetition = mode === 'deca';
+  const isInterview = mode === 'jobInterviewPrep';
+
+  const rubricSection = isCompetition ? `
+- "rubricGrading": Array of 3-5 rubric items, each with:
+  - "criteria": The evaluation criterion (e.g., "Knowledge of business concepts")
+  - "score": Rating (e.g., "Exceeds expectations", "Meets expectations", "Needs improvement")
+  - "notes": Brief explanation of the rating` : '';
+
+  const interviewSection = isInterview ? `
+- "questionsAsked": Array of questions they were responding to (infer from context)` : '';
+
+  const terminologySection = (isCompetition || isInterview) ? `
+- "keyTerminology": Array of domain-specific terms they used correctly` : '';
+
+  return `You are extracting structured context from a practice session transcript. This context will be used in follow-up coaching conversations.
+
+SESSION INFO:
+- Topic/Subject: ${subject || 'General practice'}
+- Mode: ${mode}${decaCluster ? ` (DECA: ${decaCluster})` : ''}${interviewCluster ? ` (Interview: ${interviewCluster})` : ''}
+- Duration: ${Math.round(durationSeconds / 60)} minutes
+
+TRANSCRIPT:
+${transcript}
+
+---
+
+Extract the following as JSON. Be concise but specific. Total output must stay under 3500 tokens.
+
+{
+  "summary": "50-word max overview of what they presented/discussed",
+  "scenario": "The specific situation/prompt they were practicing for",
+  "keyPoints": ["3-5 main arguments or points they made"],
+  "notableQuotes": ["2-3 verbatim snippets worth discussing in follow-up"],
+  "structure": "How they organized their response (e.g., 'Started with personal story, listed 3 benefits, weak conclusion')",
+  "strengths": ["2-3 things they did well"],
+  "identifiedIssues": ["2-3 areas for improvement"],
+  "deliveryNotes": "Observations about tone, pacing, confidence (e.g., 'Confident opening, rushed through middle')"${interviewSection}${terminologySection}${rubricSection}
+}
+
+Respond ONLY with valid JSON, no markdown code blocks or explanation.`;
+}

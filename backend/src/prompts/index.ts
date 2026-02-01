@@ -11,8 +11,10 @@ import { getClusterPack } from './deca/clusters/index.js';
 import { INTERVIEW_CORE_PROMPT } from './interview/core.js';
 import { INTERVIEW_OUTPUT_CONTRACT } from './interview/outputContract.js';
 import { getInterviewClusterPack } from './interview/clusters/index.js';
+import { buildTranscriptContextPrompt, type TranscriptContextExtractionInput } from './transcriptContext.js';
 
-export type { CoachPromptContext, PracticeMode, DecaCluster, InterviewCluster };
+export type { CoachPromptContext, PracticeMode, DecaCluster, InterviewCluster, TranscriptContextExtractionInput };
+export { buildTranscriptContextPrompt };
 
 /**
  * Build the full prompt for a coaching session
