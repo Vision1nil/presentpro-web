@@ -15,9 +15,16 @@ export type DecaCluster =
   | 'businessManagementAdmin'
   | 'entrepreneurship';
 
+export type InterviewCluster =
+  | 'general'
+  | 'finance'
+  | 'consulting'
+  | 'technical';
+
 export interface CoachPromptContext {
   mode: PracticeMode;
   decaCluster?: DecaCluster;
+  interviewCluster?: InterviewCluster;
   sessionContext: string;
   subject: string;
   transcript: string;
