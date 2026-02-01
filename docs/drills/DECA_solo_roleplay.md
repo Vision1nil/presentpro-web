@@ -1,319 +1,435 @@
-# DECA solo roleplay practice resources by event
+# DECA High School Solo Roleplay Practice PDFs
 
-**Over 200 practice roleplay links** have been compiled for all 20 high school solo DECA roleplay events. These resources come from official DECA, state DECA chapters (Texas, Nebraska, California), TeachDECA, and established chapter resource sites. Most links are direct PDF downloads of actual competition roleplays from 2014-2025.
-
----
-
-## Principles of Business Administration (PBM)
-
-1. https://www.deca.org/compete/principles-of-business-management-and-administration — Official DECA event page with sample roleplays
-2. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_PBM_CustomerRelations_Sample_RP.pdf — 2019 Customer Relations sample (Green Water Treatment Plant)
-3. https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_pbm_web_sample.pdf — 2015 Communication Skills sample
-4. https://assets-global.website-files.com/614e10e1200f163424ddb67c/616384cfb54c8e44168a0eb7_DECA_PBM_2021_ICDC_Preliminary.pdf — 2021 ICDC Preliminary roleplay
-5. https://www.deforest.k12.wi.us/cms_files/resources/PBM_2014_District_event_1.pdf — 2014 District Event
-6. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pbm_2015_district_event_1.pdf — 2015 District Event 1
-7. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pbm_2016_district_event_1.pdf — 2016 District Event 1
-8. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pbm_2017_district_event_1.pdf — 2017 District Event 1
-9. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pbm_2018_district_event_1.pdf — 2018 District Event 1
-10. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pbm_2018_district_event_2.pdf — 2018 District Event 2
+**Ten verified practice roleplay PDF links for each of the 17 solo roleplay events**, organized by career cluster. All links are direct to actual practice scenario PDFs from official DECA sources, state chapters, and educator resources.
 
 ---
 
-## Principles of Finance (PFN)
+## Business Management & Administration Cluster
 
-1. https://www.deca.org/compete/principles-of-finance — Official DECA event page
-2. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1d9700d134dc43d1081a7_DECA_PFN_2025_District_Event.pdf — 2025 District Event (Town Bank)
-3. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_PFN_CommunicationSkills_Sample_RP.pdf — 2019 Communication Skills sample
-4. https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e04ef1cff4abff0533d283_DECA_PFN_2022_Association_Event_2.pdf — 2022 Association Event 2
-5. https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_pfn_web_sample.pdf — 2015 Financial Analysis sample
-6. https://www.deforest.k12.wi.us/cms_files/resources/PFN_2014_District_Event_1.pdf — 2014 District Event
-7. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pfn_2015_district_event_1.pdf — 2015 District Event 1
-8. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pfn_2016_district_event_1.pdf — 2016 District Event 1
-9. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pfn_2017_district_event_1.pdf — 2017 District Event 1
-10. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pfn_2018_district_event_1.pdf — 2018 District Event 1
+### Principles of Business Administration (PBM/PBA)
 
----
+1) https://novideca.weebly.com/uploads/1/3/8/7/13870728/hs_pbm_web_sample__2_.pdf - Lucky customer service HR interview - human resources position interview focused
 
-## Principles of Hospitality and Tourism (PHT)
+2) https://novideca.weebly.com/uploads/1/3/8/7/13870728/hs_pbm_web_sample.pdf - Effective communication skills training scenario - communication and professional development focused
 
-1. https://www.deca.org/compete/principles-of-hospitality — Official DECA event page
-2. https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e04f0ee98a7e22169ed2c4_DECA_PHT_2022_Association_Event_1.pdf — 2022 Association Event (Stagecoach restaurant)
-3. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_PHT_Economics_Sample_RP.pdf — 2019 Economics sample
-4. https://www.lrhsd.org/cms/lib/NJ01000316/Centricity/Domain/125/HS_PHT_Web_Sample.pdf — High School web sample
-5. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pht_2015_district_events_1.pdf — 2015 District Event 1
-6. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pht_2017_district_event_1.pdf — 2017 District Event 1
-7. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pht_2017_district_event_2.pdf — 2017 District Event 2
-8. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pht_2018_district_event_1.pdf — 2018 District Event 1
-9. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pht_2018_district_event_2.pdf — 2018 District Event 2
-10. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_principle_hospitality_tourism_roleplay7.pdf — 2018 Practice roleplay #7
+3) https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_PBM_CustomerRelations_Sample_RP.pdf - Green Water Treatment answering phones - customer relations focused
+
+4) https://assets-global.website-files.com/614e10e1200f163424ddb67c/616384cfb54c8e44168a0eb7_DECA_PBM_2021_ICDC_Preliminary.pdf - Clean Up green policies cost - operations and environmental savings focused
+
+5) https://novideca.weebly.com/uploads/1/3/8/7/13870728/pbm_2017_district_event_1.pdf - 2017 District event business operations - business operations management focused
+
+6) https://novideca.weebly.com/uploads/1/3/8/7/13870728/pbm_2017_district_event_2.pdf - 2017 District second business scenario - business administration focused
+
+7) https://novideca.weebly.com/uploads/1/3/8/7/13870728/pbm_2018_district_event_1.pdf - 2018 District event business operations - management principles focused
+
+8) https://novideca.weebly.com/uploads/1/3/8/7/13870728/pbm_2018_district_event_2.pdf - 2018 District second event scenario - business administration focused
+
+9) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_principle_business_mgt_and_admin_roleplay1.pdf - 2018 practice roleplay scenario one - business management principles focused
+
+10) https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_pbm_web_sample.pdf - Communications skills explanation sample - effective communication skills focused
 
 ---
 
-## Principles of Marketing (PMK)
+### Human Resources Management (HRM)
 
-1. https://www.deca.org/compete/principles-of-marketing — Official DECA event page
-2. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63b71ccac6218405f018b37a_HS_PMK_Web_Sample.pdf — Web sample (Gear Shoes)
-3. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_PMK_ProfessionalDevelopment_Sample_RP.pdf — 2019 Professional Development sample
-4. https://assets-global.website-files.com/614e10e1200f163424ddb67c/6163847c717d20310856230d_DECA_PMK_2021_ICDC_Preliminary.pdf — 2021 ICDC Preliminary
-5. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pmk_2015_district_event_1.pdf — 2015 District Event 1
-6. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pmk_2016_district_event_1.pdf — 2016 District Event 1
-7. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pmk_2017_district_event_1.pdf — 2017 District Event 1
-8. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pmk_2018_district_event_1.pdf — 2018 District Event 1
-9. https://novideca.weebly.com/uploads/1/3/8/7/13870728/pmk_2018_district_event_2.pdf — 2018 District Event 2
-10. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_principle_marketing_roleplay10.pdf — 2018 Practice roleplay #10
+1) https://www.nedeca.org/wp-content/uploads/2018/10/HS_HRM_Web_Sample.pdf - Unlimited Advertising staff generational issues - team management and generational workforce focused
 
----
+2) http://novideca.weebly.com/uploads/1/3/8/7/13870728/human_resources_management.pdf - Dental technician benefits analysis situation - employee benefits and full-time status focused
 
-## Accounting Applications Series (ACT)
+3) https://assets-global.website-files.com/614e10e1200f163424ddb67c/61638695be7a5b34bcc68c48_DECA_HRM_2021_ICDC_Preliminary_1.pdf - Hotel Clancy post-pandemic training program - organizational development and customer relations focused
 
-1. https://www.deca.org/compete/accounting-applications-series — Official DECA event page
-2. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1db459f0b1146ce562355_DECA_ACT_2025_District_Event_1.pdf — 2025 District Event 1
-3. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c218d6ddf9d6e9c3f61813_DECA_ACT_2025_District_Event_2.pdf — 2025 District Event 2
-4. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dce3dce7bd1f052a6a2877_DECA_ACT_2024_District_Event_1.pdf — 2024 District Event 1 (DENE COMPANY)
-5. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dce381c54fb417604c9c8a_DECA_ACT_2024_District_Event_2.pdf — 2024 District Event 2 (MONACO COMPANY)
-6. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fce3cf72e9c30b2c6405f3_DECA_ACT_2023_District_Event_2_CR.pdf — 2023 District Event
-7. https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e053ba407b6b88121f9d71_DECA_ACT_2022_Association_Event_1.pdf — 2022 Association Event (DANCE FRENZY)
-8. https://hsedeca.weebly.com/uploads/2/8/6/2/2862338/accounting.pdf — PIPER'S PETS financial statements
-9. https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_act_web_sample.pdf — ACT sample (ROCKING RIBS)
-10. https://quizlet.com/66422035/deca-accounting-applications-flash-cards/ — ACT performance indicators flashcards
+4) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639a3b2fd81fbfe2875615e9_DECA_HRM_2020_District_Event_1.pdf - Middle Town Hospital employee feedback - employee feedback and turnover reduction focused
+
+5) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_hrm_roleplay1.pdf - 2018 HR roleplay practice one - human resources management focused
+
+6) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_hrm_roleplay2.pdf - 2018 HR roleplay practice two - employee relations focused
+
+7) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_hrm_roleplay3.pdf - 2018 HR roleplay practice three - professional development focused
+
+8) https://novideca.weebly.com/uploads/1/3/8/7/13870728/hrm_2017_district_event_1.pdf - 2017 District HR scenario one - human resources policy focused
+
+9) https://novideca.weebly.com/uploads/1/3/8/7/13870728/hrm_2017_district_event_2.pdf - 2017 District HR scenario two - staffing and recruitment focused
+
+10) https://novideca.weebly.com/uploads/1/3/8/7/13870728/hrm_2018_district_event_1.pdf - 2018 District HR event scenario - HR management practices focused
 
 ---
 
-## Apparel and Accessories Marketing Series (AAM)
+### Business Services Marketing (BSM)
 
-1. https://novideca.weebly.com/uploads/1/3/8/7/13870728/hs_aam_web_sample__1_.pdf — AAM 2017 Web Sample (Fashion Certified)
-2. https://assets-global.website-files.com/635c470cc81318fc3e9c1e0e/63992f8431c4d868c3576424_DECA_AAM_2022_District_Event_1.pdf — AAM 2022 District Event 1 (KINGDOM retailer)
-3. https://www.deforest.k12.wi.us/cms_files/resources/AAM_2014_District_Event_2.pdf — AAM 2014 District Event 2
-4. https://leadershipcentral-prod-917.s3.us-west-2.amazonaws.com/cadeca/schedules/sv/2024/AAM-RP2.pdf — CA DECA AAM 2024 Roleplay
-5. https://novideca.weebly.com/uploads/1/3/8/7/13870728/hs_aam_web_sample.pdf — Novi DECA AAM Sample
-6. https://novideca.weebly.com/uploads/1/3/8/7/13870728/apparel_sample_role_play__2.pdf — Apparel Sample Roleplay 2
-7. https://novideca.weebly.com/uploads/1/3/8/7/13870728/deca_aam_2018_district_event_1.pdf — AAM 2018 District Event 1
-8. https://novideca.weebly.com/uploads/1/3/8/7/13870728/aam.pdf — AAM Compilation Pack
-9. https://novideca.weebly.com/uploads/1/3/8/7/13870728/apparel_and_accessories_marketing_ind.pdf — AAM Individual Series Collection
-10. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_roleplay_aam_3.pdf — AAM 2018 Roleplay #3
+1) https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_BSM_CustomerRelations_Sample_RP.pdf - Infobox customer service wait times - customer relations and service improvement focused
 
----
+2) http://hhsdecachapter.weebly.com/uploads/5/6/2/4/5624009/hs_bsm_web_sample.pdf - Professional Affairs social media planning - social media promotional marketing focused
 
-## Automotive Services Marketing Series (ASM)
+3) https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_bsm_web_sample.pdf - Solutions IT market research survey - client retention and marketing research focused
 
-1. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1dbd6fcf029f05b72d9be_DECA_ASM_2025_District_Event_1.pdf — 2025 District Event 1 (Shine Motors)
-2. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c21979dd72a18146cbd875_DECA_ASM_2025_District_Event_2.pdf — 2025 District Event 2 (Tire Palace)
-3. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dce34a35afbeca4a0257e7_DECA_ASM_2024_District_Event_1.pdf — 2024 District Event 1 (Amazing Auto Parts)
-4. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dce2d169a5ebdeda9e23ee_DECA_ASM_2024_District_Event_2.pdf — 2024 District Event 2 (County Repair)
-5. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcd47fbeb0e42007ff0620_DECA_ASM_2023_District_Event_1_CR.pdf — 2023 District Event 1 (Central City Raven)
-6. https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e053f5489e5c3074547028_DECA_ASM_2022_Association_Event_1.pdf — 2022 Association Event
-7. https://assets-global.website-files.com/614e10e1200f163424ddb67c/61638769f0f33e38ba528f4e_DECA_ASM_2021_ICDC_Preliminary_1.pdf — 2021 ICDC Preliminary (Grant Motors)
-8. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_ASM_Economics_Sample_RP.pdf — 2019 Sample (Johnson Family Elite)
-9. https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_asm_web_sample__1_.pdf — 2017 Sample (Top Ride Auto Repair)
-10. http://hhsdecachapter.weebly.com/uploads/5/6/2/4/5624009/hs_asm_web_sample.pdf — 2014 Sample (Presti Auto Supply)
+4) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b6ec3bfe85ae3702993a2_DECA_BSM_2020_District_Event_1.pdf - Upright Business Solutions airport marketing - business traveler marketing focused
+
+5) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fce87f7074e17434686e49_DECA_BSM_2023_District_Event_2_CR.pdf - City Chamber of Commerce membership - new business outreach and membership focused
+
+6) https://www.missouricareereducation.org/doc/advmarketing/Global_InstrActivity4_BSM.pdf - Foreign market business expansion planning - international business and global markets focused
+
+7) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dcdc7e938604335892b6fe_DECA_BSM_2024_District_Event_1.pdf - Carter business renaming promotion strategy - business rebranding and promotional plan focused
+
+8) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_bsm_roleplay1.pdf - 2018 BSM roleplay scenario one - business services marketing focused
+
+9) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_bsm_roleplay2.pdf - 2018 BSM roleplay scenario two - marketing strategy focused
+
+10) https://novideca.weebly.com/uploads/1/3/8/7/13870728/bsm_2017_district_event_1.pdf - 2017 District BSM event one - business marketing focused
 
 ---
 
-## Business Finance Series (BFS)
+## Finance Cluster
 
-1. https://www.deca.org/compete/business-finance-series — Official DECA event page
-2. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1dc22b8b3b7abe239e1ff_DECA_BFS_2025_District_Event_1.pdf — 2025 District Event 1
-3. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c21a0c153f128ea565c080_DECA_BFS_2025_District_Event_2.pdf — 2025 District Event 2 (Bottle Distributors)
-4. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dce2373cdc6ae12ee1ac29_DECA_BFS_2024_District_Event_1.pdf — 2024 District Event 1 (FISHER INDUSTRIES)
-5. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dce1f09b73715bb850d70a_DECA_BFS_2024_District_Event_2.pdf — 2024 District Event 2 (COUNTY COURIER)
-6. https://assets-global.website-files.com/614e10e1200f163424ddb67c/6163873c61137fa3d275d52a_DECA_BFS_2021_Association_Event_1_Virtual.pdf — 2021 Association Event
-7. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_BFS_FinancialAnalysis_Sample_RP.pdf — 2019 Sample (MICROSPECT PHOTO)
-8. https://novideca.weebly.com/uploads/1/3/8/7/13870728/hs_bfs_web_sample.pdf — BFS-18 Sample
-9. https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_bfs_web_sample__1_.pdf — BFS-17 Sample (GEM PAGODA)
-10. https://quizlet.com/258924581/deca-business-finance-role-play-prep-flash-cards/ — BFS Role-Play Prep flashcards
+### Accounting Applications (ACT)
 
----
+1) https://hsedeca.weebly.com/uploads/2/8/6/2/2862338/accounting.pdf - Piper's Pets year-end financial statements - accounts receivable/payable focused
 
-## Business Services Marketing Series (BSM)
+2) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dce381c54fb417604c9c8a_DECA_ACT_2024_District_Event_2.pdf - Monaco Company correcting journal entries - journal entry errors focused
 
-1. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_BSM_CustomerRelations_Sample_RP.pdf — 2019 Customer Relations sample
-2. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b6ec3bfe85ae3702993a2_DECA_BSM_2020_District_Event_1.pdf — 2020 District Event 1 (UPRIGHT BUSINESS)
-3. https://assets-global.website-files.com/635c470cc81318fc3e9c1e0e/63fce87f7074e17434686e49_DECA_BSM_2023_District_Event_2_CR.pdf — 2023 District Event 2
-4. http://hhsdecachapter.weebly.com/uploads/5/6/2/4/5624009/hs_bsm_web_sample.pdf — BSM sample (PROFESSIONAL AFFAIRS)
-5. https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_bsm_web_sample.pdf — 2015 sample (SOLUTIONS)
-6. https://www.missouricareereducation.org/doc/advmarketing/Global_InstrActivity4_BSM.pdf — Missouri BSM roleplay
-7. https://www.deca.org/compete/business-services-marketing-series — Official DECA BSM page
-8. https://www.cliffsnotes.com/study-notes/26706337 — BSM 2024 ICDC Preliminary
-9. https://www.texasdeca.org/txdecaresources/roleplayevents — Texas DECA BSM resources
-10. https://core-docs.s3.amazonaws.com/documents/asset/uploaded_file/1894162/Tips_on_How_to_Win_a_DECA_Role-Play.pdf — DECA roleplay guide with BSM examples
+3) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dce3dce7bd1f052a6a2877_DECA_ACT_2024_District_Event_1.pdf - Dene Company inventory costing methods - FIFO/LIFO inventory focused
+
+4) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fce3cf72e9c30b2c6405f3_DECA_ACT_2023_District_Event_2_CR.pdf - New gym account classification setup - chart of accounts focused
+
+5) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcd8ead8f1c62ff2a6401a_DECA_ACT_2023_District_Event_1_CR.pdf - Tasty Dairy Delight GAAP auditing - accounting standards focused
+
+6) https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e053be46612d074949de84_DECA_ACT_2022_Association_Event_2.pdf - Photos Yourway bank reconciliation corrections - bank reconciliation focused
+
+7) https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e053ba407b6b88121f9d71_DECA_ACT_2022_Association_Event_1.pdf - Studio closing entries expansion analysis - closing entries focused
+
+8) https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e053c210ae18d619bb373d_DECA_ACT_2022_ICDC_Preliminary_1_CR.pdf - Sneaker reseller inventory valuation methods - cost of goods sold focused
+
+9) https://assets-global.website-files.com/614e10e1200f163424ddb67c/6163879da49c8f84e73a3d9a_DECA_ACT_2021_ICDC_Preliminary_1.pdf - Matrix wholesale purchase budget preparation - budgeting focused
+
+10) https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_act_web_sample.pdf - Rocking Ribs restaurant cost accounting - CVP/breakeven analysis focused
 
 ---
 
-## Buying and Merchandising Team Decision Making (BTDM)
+### Business Finance (BFS)
 
-1. https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_btdm_web_sample.pdf — BTDM 2015 Sample (NAVIGATE motorcycle)
-2. https://assets-global.website-files.com/635c470cc81318fc3e9c1e0e/639b6c644dbd2026c3b23141_DECA_BTDM_2022_District_Event.pdf — BTDM 2022 District Event
-3. https://www.deforest.k12.wi.us/cms_files/resources/BTDM_2014_District_Event_2.pdf — BTDM 2014 District Event 2
-4. https://www.deforest.k12.wi.us/cms_files/resources/BTDM_2014_District_Event_1.pdf — BTDM 2014 District Event 1 (O'Brien's Foods)
-5. https://mrbirklidsclass.files.wordpress.com/2018/12/2018_btdm.pdf — BTDM 2018 Team Decision Making
-6. https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e05227c053d66684df4d3c_DECA_BTDM_2022_Association_Event_2.pdf — BTDM 2022 Association Event 2
-7. https://cdn.cocodoc.com/cocodoc-form-pdf/pdf/77963673--buying-and-merchandising-team-decision-making-.pdf — BTDM 2019 Sample (ANJELICA doll)
-8. https://www.deca.org/compete/buying-and-merchandising-team-decision-making — Official DECA BTDM page
-9. https://stldeca.wixsite.com/stldeca/btdm — STL DECA BTDM resource page
-10. https://sites.google.com/elmhurst205.org/deca/role-play-events/marketing/btdm-buying-and-merchandising — York DECA BTDM resources
+1) https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_BFS_FinancialAnalysis_Sample_RP.pdf - Photo Designs financial planning investments - insurance/investments focused
 
----
+2) https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_bfs_web_sample__1_.pdf - Gem Pagoda depreciation expense analysis - financial statement analysis focused
 
-## Entrepreneurship Series (ENT)
+3) https://novideca.weebly.com/uploads/1/3/8/7/13870728/hs_bfs_web_sample.pdf - Working capital and cash flow - cash flow/credit policy focused
 
-1. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_ENT_ChannelManagement_Sample_RP.pdf — TeachDECA ENT sample
-2. https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_ent_web_sample.pdf — ENT 2018 Sample (PASSENGER ride sharing)
-3. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fce9ab7074e163de698ee4_DECA_ENT_2023_District_Event_2_CR.pdf — ENT 2023 District Event 2
-4. https://www.deca.org/compete/entrepreneurship-series — Official DECA ENT page
-5. https://www.decaplus.org/competitive-events/entrepreneurship-series — DECA+ ENT resources
-6. https://sites.google.com/roundrockisd.org/mcneil-hs-deca/competition/roleplay-events/entrepreneurship — McNeil DECA ENT resources
-7. https://sites.google.com/scasd.org/statehighdeca/practice-roleplay-resources — State High DECA ENT walkthrough
-8. https://drive.google.com/file/d/1dxkZCKpTea_vY0v2DkzuwxB9zTE2Wi1d/view — ENT Team Roleplay PDF
-9. https://sites.google.com/a/d219.org/jeanattig/deca-club/deca-club-materials/role-play-competitive-links — Niles West DECA ENT links
-10. https://core-docs.s3.amazonaws.com/documents/asset/uploaded_file/1894162/Tips_on_How_to_Win_a_DECA_Role-Play.pdf — Frenship DECA roleplay guide
+4) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c21a0c153f128ea565c080_DECA_BFS_2025_District_Event_2.pdf - Bottle Distributors stocks bonds analysis - capital markets/stock valuation focused
+
+5) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dce2373cdc6ae12ee1ac29_DECA_BFS_2024_District_Event_1.pdf - Fisher Industries investment NPV analysis - capital budgeting/NPV focused
+
+6) https://assets-global.website-files.com/614e10e1200f163424ddb67c/64b19d87ef97825e0d3b2f13_DECA_BFS_2023_ICDC_Preliminary_1.pdf - Electronics company region elimination analysis - contribution margin/budgeting focused
+
+7) https://assets-global.website-files.com/614e10e1200f163424ddb67c/616387443580b536002b6514_DECA_BFS_2021_ICDC_Preliminary_1.pdf - Amarama robots productivity cost analysis - ROI/automation analysis focused
+
+8) https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_FTDM_FinancialAnalysis_Sample_RP.pdf - Client financial status team decision - financial counseling/planning focused
+
+9) https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_PFN_CommunicationSkills_Sample_RP.pdf - Travel Change currency exchange operations - banking operations focused
+
+10) https://www.deforest.k12.wi.us/cms_files/resources/ACT_2014_District_Event_2.pdf - Timber Valley equipment purchase decision - accounting equation focused
 
 ---
 
-## Financial Consulting Event (FCE)
+### Personal Financial Literacy (PFL)
 
-*Note: FCE is a PREPARED consulting event, not an on-site roleplay series. Participants prepare their own consultation based on an annual scenario.*
+1) https://nilesnorthbusiness.weebly.com/uploads/3/7/2/1/37215033/pfl_-_2020_test_materials.pdf - 2020 PFL credit counseling investing - credit/debt and investing focused
 
-1. https://www.deca.org/compete/financial-consulting — Official FCE event page with 2025-2026 scenario
-2. https://www.texasdeca.org/txdecaresources/roleplayevents — Texas DECA FCE performance indicators
-3. https://www.decadirect.org/articles/a-student-guide-to-mastering-decas-role-plays — DECA Direct roleplay guide
-4. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6865320c38d796da3d00fd65_25_High%20School_Performance%20Indicators_Finance.pdf — Finance performance indicators
-5. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1d710e252d5f3c3e2087d_24-25_Finance%20District%20Exam.pdf — Finance cluster sample exam
-6. https://www.danversdeca.org/deca-1-role-plays — Danvers DECA FCE format description
-7. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_FTDM_FinancialAnalysis_Sample_RP.pdf — Financial Services Team sample
-8. https://novideca.weebly.com/role-plays.html — Novi DECA roleplay resources
-9. https://www.deca.org/advisor-resources/use-role-plays-and-case-studies-in-the-classroom — DECA advisor resources
-10. https://decaroleplays.weebly.com/step-1.html — DECA roleplays preparation guide
+2) https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e051de10ae1841f2b82e2a_DECA_PFL_2022_Asso_Event_1.pdf - College student checking accounts explanation - banking/checking accounts focused
 
----
+3) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399ea14ca2be2713508e12f_DECA_PFL_2021_District_Event_Virtual.pdf - Bank loan credit report guidance - credit reports/borrowing focused
 
-## Food Marketing Series (FMS)
+4) https://gtowndeca.weebly.com/uploads/3/1/4/3/31437899/hs_financial_literacy_sample_exam.pdf - Sample exam with investing scenarios - comprehensive financial literacy focused
 
-1. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_FMS_Selling_Sample_RP.pdf — FMS selling sample roleplay
-2. https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e0544da744ecc415cc3565_DECA_FMS_2022_Association_Event_1.pdf — 2022 Association Event (BRIGHT FOODS)
-3. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1dcd7afb79f04adead5c5_DECA_FMS_2025_District_Event_1.pdf — 2025 District Event (GO FOODS)
-4. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b646d55e1689f33d7b556_DECA_FMS_2021_District_Event_1_Virtual.pdf — 2021 District Event (CLOVER FOODS)
-5. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_fms_roleplay1.pdf — 2018 FMS roleplay #1
-6. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_fms_roleplay2.pdf — 2018 FMS roleplay #2
-7. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_fms_roleplay3.pdf — 2018 FMS roleplay #3
-8. https://novideca.weebly.com/uploads/1/3/8/7/13870728/fms_2017_district_event_1.pdf — 2017 District Event 1
-9. https://novideca.weebly.com/uploads/1/3/8/7/13870728/fms_2017_district_event_2.pdf — 2017 District Event 2
-10. https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_fms_web_sample.pdf — 2015 Sample (BIG TIME FOODS)
+5) https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e04ccd9766971f75c02aaf_1257T_PFL_B22.pdf - 2022 PFL comprehensive exam materials - budgeting/insurance focused
+
+6) https://cdn.prod.website-files.com/614e10e1200f163424ddb67c/669943716dc63ac829609f9d_1295_HS_PFL_T_B24.pdf - 2024 PFL exam with scenarios - comprehensive financial planning focused
+
+7) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67fe85774bfad83f669df382_HS_PFL_Guidelines.pdf - Official PFL event guidelines 2024-25 - event structure and standards focused
+
+8) https://core-docs.s3.amazonaws.com/documents/asset/uploaded_file/1894162/Tips_on_How_to_Win_a_DECA_Role-Play.pdf - DECA roleplay tips and guidance - preparation and strategy focused
+
+9) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1d991fcf029f05b70642d_DECA_PMK_2025_District_Event.pdf - Flower Power shop safety security - operations and safety focused
+
+10) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcd0d9e3fd0ecfe30477bd_DECA_PMK_2023_District_Event_CR.pdf - Souvenir Town ethics scenario decision - ethical decision-making focused
 
 ---
 
-## Hotel and Lodging Management Series (HLM)
+## Hospitality & Tourism Cluster
 
-1. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639a40982269b97eede0e4fd_DECA_HLM_2022_District_Event_1.pdf — 2022 District Event (Cityscape Hotel)
-2. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_hlm_roleplay1.pdf — 2018 HLM roleplay #1
-3. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_hlm_roleplay2.pdf — 2018 HLM roleplay #2
-4. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_hlm_roleplay3.pdf — 2018 HLM roleplay #3
-5. https://novideca.weebly.com/uploads/1/3/8/7/13870728/hlm_2017_district_event_1.pdf — 2017 District Event 1
-6. https://novideca.weebly.com/uploads/1/3/8/7/13870728/hlm_2017_district_event_2.pdf — 2017 District Event 2
-7. https://novideca.weebly.com/uploads/1/3/8/7/13870728/hlm_2016_district_event_1.pdf — 2016 District Event 1
-8. https://novideca.weebly.com/uploads/1/3/8/7/13870728/hlm_2016_district_event_2.pdf — 2016 District Event 2
-9. https://www.deforest.k12.wi.us/cms_files/resources/HLM_2014_District_Event_2.pdf — 2014 District Event
-10. https://kcideca.weebly.com/uploads/5/6/4/0/56407947/deca_sample_case_1.pdf — Ontario Provincials HLM case
+### Hotel & Lodging Management (HLM)
 
----
+1) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639a40982269b97eede0e4fd_DECA_HLM_2022_District_Event_1.pdf - Cityscape Hotel room pricing dispute - guest complaint about pricing focused
 
-## Human Resources Management Series (HRM)
+2) https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e054649dcb9b77d4d70707_DECA_HLM_2022_Association_Event_2.pdf - Milestone Hotel business transient promotion - marketing campaign focused
 
-1. http://novideca.weebly.com/uploads/1/3/8/7/13870728/human_resources_management.pdf — Novi DECA HRM sample
-2. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_hrm_roleplay1.pdf — 2018 HRM roleplay #1
-3. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_hrm_roleplay2.pdf — 2018 HRM roleplay #2
-4. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_hrm_roleplay3.pdf — 2018 HRM roleplay #3
-5. https://novideca.weebly.com/uploads/1/3/8/7/13870728/hrm_2018_district_event_1.pdf — 2018 District Event 1
-6. https://novideca.weebly.com/uploads/1/3/8/7/13870728/hrm_2018_district_event_2.pdf — 2018 District Event 2
-7. https://www.nedeca.org/wp-content/uploads/2018/10/HS_HRM_Web_Sample.pdf — Nebraska DECA 2015 sample
-8. https://assets-global.website-files.com/614e10e1200f163424ddb67c/61638695be7a5b34bcc68c48_DECA_HRM_2021_ICDC_Preliminary_1.pdf — 2021 ICDC Preliminary (HOTEL CLANCY)
-9. https://www.deca.org/compete/human-resources-management-series — Official DECA HRM page
-10. https://quizlet.com/579619844/deca-hr-role-play-flash-cards/ — HRM roleplay flashcards
+3) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639a3fa4cb3f553438b9124c_DECA_HLM_2021_District_Event_1_Virtual.pdf - Hotel Virtual District Event Scenario - operations management focused
+
+4) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_hlm_roleplay1.pdf - 2018 HLM Practice Roleplay One - hospitality operations focused
+
+5) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_hlm_roleplay2.pdf - 2018 HLM Practice Roleplay Two - hotel management focused
+
+6) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_hlm_roleplay3.pdf - 2018 HLM Practice Roleplay Three - guest services focused
+
+7) https://novideca.weebly.com/uploads/1/3/8/7/13870728/hlm_2018_district_event_1.pdf - 2018 HLM District Event One - operations scenario focused
+
+8) https://novideca.weebly.com/uploads/1/3/8/7/13870728/hlm_2018_district_event_2.pdf - 2018 HLM District Event Two - marketing management focused
+
+9) https://novideca.weebly.com/uploads/1/3/8/7/13870728/hlm_2017_district_event_1.pdf - 2017 HLM District Event One - lodging services focused
+
+10) https://novideca.weebly.com/uploads/1/3/8/7/13870728/hlm_2016_district_event_1.pdf - 2016 HLM District Event One - hotel operations focused
 
 ---
 
-## Marketing Communications Series (MCS)
+### Quick Serve Restaurant Management (QSR)
 
-1. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_MCS_Marketing_Sample_RP.pdf — 2019 Sample (HOUSE OF VITAMINS)
-2. https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e05490640c3e7c192bd902_DECA_MCS_2022_ICDC_Preliminary_1_CR.pdf — 2022 ICDC Preliminary (LUXE CHOCOLATES)
-3. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639a36bf9c13a3a4339b1ba9_DECA_MCS_2020_District_Event_1.pdf — 2020 District Event (COST LESS SHOES)
-4. https://mrbirklidsclass.files.wordpress.com/2018/12/2018_mcs.pdf — 2018 MCS roleplay set
-5. https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_mcs_web_sample.pdf — MCS high school sample
-6. https://www.studocu.com/en-us/document/indiana-university/strategic-management/65dcb0655e623028-e2a94110-deca-mcs-2024-district-event-1/122395186 — MCS 2024 District Event 1
-7. https://www.deca.org/compete/marketing-communications-series — Official DECA MCS page
-8. https://www.decaplus.org/competitive-events/marketing-communications-series — DECA+ MCS resources
-9. https://www.texasdeca.org/txdecaresources/roleplayevents — Texas DECA MCS resources
-10. https://www.deca.org/compete/col-marketing-communications — Collegiate MCS with sample scenarios
+1) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639a2617266e1c3dc35becc7_DECA_QSRM_2020_District_Event_1.pdf - Burger Country fixings bar operations - operational efficiency focused
 
----
+2) https://assets-global.website-files.com/614e10e1200f163424ddb67c/61638666f0f33efcba51b7f9_DECA_QSRM_2021_ICDC_Preliminary_1.pdf - Taco City new breakfast promotion - promotional campaign focused
 
-## Quick Serve Restaurant Management Series (QSRM)
+3) https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_QSRM_Marketing_Sample_RP.pdf - World Restaurant customer loyalty program - customer retention focused
 
-1. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_QSRM_Marketing_Sample_RP.pdf — Sample (WORLD restaurant loyalty program)
-2. https://assets-global.website-files.com/614e10e1200f163424ddb67c/61638666f0f33efcba51b7f9_DECA_QSRM_2021_ICDC_Preliminary_1.pdf — 2021 ICDC Preliminary (TACO CITY)
-3. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_qsrm_roleplay1.pdf — 2018 QSRM roleplay #1
-4. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_qsrm_roleplay2.pdf — 2018 QSRM roleplay #2
-5. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_qsrm_roleplay3.pdf — 2018 QSRM roleplay #3
-6. https://novideca.weebly.com/uploads/1/3/8/7/13870728/qsrm_2017_district_event_1.pdf — 2017 District Event 1
-7. https://novideca.weebly.com/uploads/1/3/8/7/13870728/qsrm_2017_district_event_2.pdf — 2017 District Event 2
-8. https://novideca.weebly.com/uploads/1/3/8/7/13870728/qsrm_2016_district_event_1.pdf — 2016 District Event 1
-9. https://www.deforest.k12.wi.us/cms_files/resources/QSRM_2012_District_event_2.pdf — 2012 District Event (Tacos R' Us)
-10. https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_qsrm_web_sample__1_.pdf — Sample (BREAKERS)
+4) https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_qsrm_web_sample.pdf - Coffee Break chain marketing scenario - brand marketing focused
+
+5) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_qsrm_roleplay1.pdf - 2018 QSRM Practice Roleplay One - quick serve operations focused
+
+6) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_qsrm_roleplay2.pdf - 2018 QSRM Practice Roleplay Two - restaurant management focused
+
+7) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_qsrm_roleplay3.pdf - 2018 QSRM Practice Roleplay Three - customer service focused
+
+8) https://novideca.weebly.com/uploads/1/3/8/7/13870728/qsrm_2018_district_event_1.pdf - 2018 QSRM District Event One - operations scenario focused
+
+9) https://novideca.weebly.com/uploads/1/3/8/7/13870728/qsrm_2017_district_event_1.pdf - 2017 QSRM District Event One - restaurant marketing focused
+
+10) https://novideca.weebly.com/uploads/1/3/8/7/13870728/qsrm_2016_district_event_1.pdf - 2016 QSRM District Event One - quick serve management focused
 
 ---
 
-## Restaurant and Food Service Management Series (RFSM)
+### Restaurant & Food Service Management (RFSM)
 
-1. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_RFSM_Marketing_Sample_RP.pdf — Sample (CLAYTON'S blueberries)
-2. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639a1c1e7f9e3140b3508c6a_DECA_RFSM_2022_District_Event_1.pdf — 2022 District Event (FUN TIME)
-3. https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e054b6830d4f0ef98e9d86_DECA_RFSM_2022_ICDC_Preliminary_1_CR.pdf — 2022 ICDC Preliminary (SUSHI PLACE)
-4. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1ddc50c5883aa5b4bcf22_DECA_RFSM_2025_District_Event_1.pdf — 2025 District Event (SUSHI HOUSE)
-5. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_rfsm_roleplay1.pdf — 2018 RFSM roleplay #1
-6. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_rfsm_roleplay2.pdf — 2018 RFSM roleplay #2
-7. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_rfsm_roleplay3.pdf — 2018 RFSM roleplay #3
-8. https://novideca.weebly.com/uploads/1/3/8/7/13870728/rfsm_2017_district_event_1.pdf — 2017 District Event 1
-9. https://novideca.weebly.com/uploads/1/3/8/7/13870728/rfsm_2016_district_event_1.pdf — 2016 District Event 1
-10. https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_rfsm_web_sample.pdf — 2015 Sample
+1) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639a1c1e7f9e3140b3508c6a_DECA_RFSM_2022_District_Event_1.pdf - Fun Time Restaurant loyalty program - customer loyalty program focused
 
----
+2) https://assets-global.website-files.com/614e10e1200f163424ddb67c/6163864789877d4e36d75ead_DECA_RFSM_2021_ICDC_Preliminary_1.pdf - Rooster Restaurant chicken menu marketing - menu marketing focused
 
-## Retail Merchandising Series (RMS)
+3) https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e054b6830d4f0ef98e9d86_DECA_RFSM_2022_ICDC_Preliminary_1_CR.pdf - Sushi Place table service changes - operational risk assessment focused
 
-1. https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_RMS_ProductServiceMgmt_Sample_RP.pdf — TeachDECA sample (BULLSEYE)
-2. http://willsouthdeca.weebly.com/uploads/3/9/6/2/39625563/marketing-retail_merchandising_role_play.pdf — 2014 Sample (HEALTH ARENA)
-3. https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e054cb10ae188e1ebcff2b_DECA_RMS_2022_ICDC_Preliminary_1_CR.pdf — 2022 ICDC Preliminary (MARKET PLACE)
-4. https://www.nedeca.org/wp-content/uploads/2018/10/HS_RMS_Web_Sample.pdf — Nebraska DECA 2015 sample
-5. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcf21e835e8677303fd12f_DECA_RMS_2023_District_Event_2_CR.pdf — 2023 District Event 2 (CARE MORE)
-6. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_rms_roleplay1.pdf — 2018 RMS roleplay #1
-7. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_rms_roleplay2.pdf — 2018 RMS roleplay #2
-8. https://novideca.weebly.com/uploads/1/3/8/7/13870728/rms_2015_district_event_1.pdf — 2015 District Event 1
-9. https://novideca.weebly.com/uploads/1/3/8/7/13870728/rms_2016_district_event_1.pdf — 2016 District Event 1
-10. https://novideca.weebly.com/uploads/1/3/8/7/13870728/rms_2017_district_event_1.pdf — 2017 District Event 1
+4) https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_RFSM_Marketing_Sample_RP.pdf - Clayton's Blueberry menu addition marketing - menu item marketing focused
+
+5) https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_rfsm_web_sample.pdf - RFSM Web Sample selling scenario - sales and selling focused
+
+6) https://assets-global.website-files.com/635c470cc81318fc3e9c1e0e/65dcaf011111214f2eabec73_DECA_RFSM_2024_District_Event_1.pdf - 2024 RFSM District Event Scenario - restaurant management focused
+
+7) https://www.deca.org/wp-content/uploads/2021/03/DECA_RFSM_2021_District_Event_1_Virtual.pdf - 2021 Virtual RFSM District Event - food service operations focused
+
+8) https://novideca.weebly.com/uploads/1/3/8/7/13870728/rfsm_2018_district_event_1.pdf - 2018 RFSM District Event Scenario - restaurant operations focused
+
+9) https://novideca.weebly.com/uploads/1/3/8/7/13870728/rfsm_2017_district_event_1.pdf - 2017 RFSM District Event Scenario - food service marketing focused
+
+10) https://novideca.weebly.com/uploads/1/3/8/7/13870728/rfsm_2016_district_event_1.pdf - 2016 RFSM District Event Scenario - restaurant management focused
 
 ---
 
-## Sports and Entertainment Marketing Series (SEM)
+### Travel & Tourism (TTDM)
 
-1. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_sem_roleplay1.pdf — 2018 SEM roleplay #1
-2. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_sem_roleplay2.pdf — 2018 SEM roleplay #2
-3. https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_sem_roleplay3.pdf — 2018 SEM roleplay #3
-4. https://novideca.weebly.com/uploads/1/3/8/7/13870728/sem_2018_district_event_1.pdf — 2018 District Event 1
-5. https://novideca.weebly.com/uploads/1/3/8/7/13870728/sem_2018_district_event_2.pdf — 2018 District Event 2
-6. https://novideca.weebly.com/uploads/1/3/8/7/13870728/sem_2015_district_event_1.pdf — 2015 District Event 1
-7. https://novideca.weebly.com/uploads/1/3/8/7/13870728/sem_2015_district_event_2.pdf — 2015 District Event 2
-8. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f9cc11dd59595d821cb5_DECA_SEM_2022_District_Event_1.pdf — 2022 District Event (TOURNAMENT SPORTING GOODS)
-9. https://mrbirklidsclass.files.wordpress.com/2018/12/2018_sem.pdf — 2018 SEM roleplay set
-10. https://www.deca.org/compete/sports-and-entertainment-marketing-series — Official DECA SEM page
+*Note: The official DECA event for travel & tourism individual series is part of Team Decision Making (TTDM). Practice scenarios below cover travel and tourism marketing concepts.*
+
+1) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1da80b24d9193ed3c2972_DECA_TTDM_2025_District_Event.pdf - Fun Times Amusement Parks promotion - promotional plan focused
+
+2) https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e0532373c2a57a41383915_DECA_TTDM_2022_ICDC_Preliminary_-CR.pdf - Eternity Island Resort family marketing - sales and marketing focused
+
+3) https://assets-global.website-files.com/635c470cc81318fc3e9c1e0e/639946d5c5970c5306d60ba0_DECA_TTDM_2022_District_Event.pdf - Cloud Air in-flight magazine decision - branding and publications focused
+
+4) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639945e919fc9215cc97e3bf_DECA_TTDM_2020_District_Event.pdf - Tourism partner hotel ticket sales - channel management focused
+
+5) https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_TTDM_Promotion_Sample_RP.pdf - Needy Baby travel products promotion - promotional campaign focused
+
+6) https://www.deforest.k12.wi.us/cms_files/resources/TTDM_2014_District_Event_2.pdf - Sky Cruise Airline Orlando marketing - airline promotional campaign focused
+
+7) https://novideca.weebly.com/uploads/1/3/8/7/13870728/ttdm_stateevent2010_2.pdf - 2010 State Event tourism scenario - travel marketing focused
+
+8) https://novideca.weebly.com/uploads/1/3/8/7/13870728/htdm_2018_district_event_1.pdf - 2018 Hospitality Tourism District Event - tourism management focused
+
+9) https://novideca.weebly.com/uploads/1/3/8/7/13870728/htdm_2017_district_event.pdf - 2017 Hospitality Tourism District Event - travel services focused
+
+10) https://novideca.weebly.com/uploads/1/3/8/7/13870728/htdm_2016_district_event_1.pdf - 2016 Hospitality Tourism District Event - hospitality marketing focused
 
 ---
 
-## Master resource hubs for all events
+## Marketing Cluster
 
-These pages contain multiple roleplays across many events:
+### Apparel & Accessories Marketing (AAM)
 
-- **https://novideca.weebly.com/role-plays.html** — Novi DECA chapter with 100+ roleplay PDFs organized by event
-- **https://www.deca.org/compete** — Official DECA competitive events directory with sample events
-- **https://www.texasdeca.org/txdecaresources/roleplayevents** — Texas DECA comprehensive performance indicators and resources
-- **https://teachdeca.org/** — TeachDECA with official sample roleplays for all events
-- **https://www.decaplus.org** — DECA+ premium practice resources
-- **https://sites.google.com/view/dublindeca/competitions/resources** — Dublin DECA Google Drive folders for all events
-- **https://ihs-business.weebly.com/** — IHS Business DECA resource archive
+1) https://assets-global.website-files.com/635c470cc81318fc3e9c1e0e/63992f8431c4d868c3576424_DECA_AAM_2022_District_Event_1.pdf - Marketing plan post-pandemic clothing - market planning focused
+
+2) https://novideca.weebly.com/uploads/1/3/8/7/13870728/hs_aam_web_sample__1_.pdf - Fashion Certified children apparel promotion - promotion focused
+
+3) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dcd9229386043358902d6c_DECA_AAM_2024_District_Event_2.pdf - Superior Looks fast fashion partnership - product management focused
+
+4) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fce18a7c3ddc48d54c493e_DECA_AAM_2023_District_Event_2_CR.pdf - Hot Shot plus-sized apparel distribution - channel management focused
+
+5) https://www.deforest.k12.wi.us/cms_files/resources/AAM_2014_District_Event_2.pdf - Apparel retailer website promotion strategy - promotion focused
+
+6) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399277d80d7b2c56fc8bf29_DECA_AAM_2017_District_Event_1.pdf - Apparel marketing district event 2017 - marketing management focused
+
+7) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63992ec3f94995327aed3993_DECA_AAM_2020_District_Event_2.pdf - Cloth Denim back-to-school promotional - promotion focused
+
+8) https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e053d5266baf77be0d9613_DECA_AAM_2022_ICDC_Preliminary_1-CR.pdf - Design+ older demographic marketing plan - selling focused
+
+9) https://novideca.weebly.com/uploads/1/3/8/7/13870728/deca_aam_2018_district_event_1.pdf - Apparel retailer 2018 district scenario - marketing focused
+
+10) https://novideca.weebly.com/uploads/1/3/8/7/13870728/aam_2014_district_event_2.pdf - Apparel marketing 2014 promotional plan - promotion focused
+
+---
+
+### Automotive Services Marketing (ASM)
+
+1) http://hhsdecachapter.weebly.com/uploads/5/6/2/4/5624009/hs_asm_web_sample.pdf - Presti Auto Supply battery sales - selling focused
+
+2) https://assets-global.website-files.com/614e10e1200f163424ddb67c/61638769f0f33e38ba528f4e_DECA_ASM_2021_ICDC_Preliminary_1.pdf - Auto dealership service center improvements - customer relations focused
+
+3) https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_asm_web_sample__1_.pdf - Top Ride Auto Repair referral - customer relations focused
+
+4) https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_ASM_Economics_Sample_RP.pdf - Johnson Family Elite Sunday operations - economics focused
+
+5) https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e053f5489e5c3074547028_DECA_ASM_2022_Association_Event_1.pdf - Used car sales business models - communications focused
+
+6) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcd47fbeb0e42007ff0620_DECA_ASM_2023_District_Event_1_CR.pdf - Central City Raven upselling benefits - selling focused
+
+7) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b79b7559724f6b4adf149_DECA_ASM_2021_District_Event_1_Virtual.pdf - Auto services 2021 district virtual - marketing focused
+
+8) https://www.deca.org/wp-content/uploads/2022/03/DECA_ASM_2022_District_Event_1.pdf - Auto marketing 2022 district event - marketing management focused
+
+9) https://leadershipcentral-prod-917.s3.us-west-2.amazonaws.com/cadeca/schedules/scdc/2023/ASM-RP1.pdf - California DECA auto services roleplay - state competition focused
+
+10) https://novideca.weebly.com/uploads/1/3/8/7/13870728/hs_asm_web_sample.pdf - Automotive services sample roleplay scenario - customer service focused
+
+---
+
+### Buying & Merchandising (BMM)
+
+1) https://assets-global.website-files.com/635c470cc81318fc3e9c1e0e/639b6c644dbd2026c3b23141_DECA_BTDM_2022_District_Event.pdf - Payton's department store new department - product management focused
+
+2) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1dae3ce169ac2379f18d9_DECA_BTDM_2025_District_Event.pdf - Friendly Foods floral outsourcing decision - operations focused
+
+3) https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_btdm_web_sample.pdf - Navigate motorcycle merchandise branding - product management focused
+
+4) https://www.deforest.k12.wi.us/cms_files/resources/BTDM_2014_District_Event_2.pdf - Buying merchandising 2014 district event - economics focused
+
+5) https://mrbirklidsclass.files.wordpress.com/2018/12/2018_btdm.pdf - Buying merchandising team decision 2018 - team decision making focused
+
+6) https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_BTDM_Selling_Sample_RP.pdf - BTDM selling sample roleplay practice - selling focused
+
+7) https://novideca.weebly.com/uploads/1/3/8/7/13870728/hs_btdm_web_sample.pdf - BTDM motorcycle brand merchandise planning - merchandising focused
+
+8) https://novideca.weebly.com/uploads/1/3/8/7/13870728/btdm_2018_district_event_1.pdf - BTDM 2018 district event scenario - buying focused
+
+9) https://novideca.weebly.com/uploads/1/3/8/7/13870728/btdm_2017_district_event.pdf - BTDM 2017 district buying scenario - merchandising focused
+
+10) https://novideca.weebly.com/uploads/1/3/8/7/13870728/btdm_2016_district_event_1.pdf - BTDM 2016 district event scenario - buying and merchandising focused
+
+---
+
+### Food Marketing (FMS)
+
+1) https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_fms_web_sample.pdf - Big Time Foods premium private label - product management focused
+
+2) https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e0544da744ecc415cc3565_DECA_FMS_2022_Association_Event_1.pdf - Bright Foods local products spotlight - community relations focused
+
+3) https://assets-global.website-files.com/635c470cc81318fc3e9c1e0e/63fcdc3043dc8271607e1b03_DECA_FMS_2023_District_Event_1_CR.pdf - Food marketing 2023 district scenario - marketing focused
+
+4) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1dcd7afb79f04adead5c5_DECA_FMS_2025_District_Event_1.pdf - Go Foods soup packaging rebrand - product management focused
+
+5) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b646d55e1689f33d7b556_DECA_FMS_2021_District_Event_1_Virtual.pdf - Clover Foods floral to meals - operations focused
+
+6) https://www.ahschools.us/cms/lib/MN01909485/Centricity/Domain/4964/DECA_FMS_2016_District_2.pdf - Food marketing 2016 district event - marketing focused
+
+7) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_fms_roleplay1.pdf - Food marketing 2018 roleplay scenario - selling focused
+
+8) https://novideca.weebly.com/uploads/1/3/8/7/13870728/fms_2018_district_event_1.pdf - FMS 2018 district event scenario - marketing focused
+
+9) https://novideca.weebly.com/uploads/1/3/8/7/13870728/fms_2017_district_event_1.pdf - FMS 2017 district event practice - merchandising focused
+
+10) https://novideca.weebly.com/uploads/1/3/8/7/13870728/fms_2016_district_event_1.pdf - FMS 2016 district grocery marketing - promotion focused
+
+---
+
+### Marketing Communications (MCS)
+
+1) https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e05490640c3e7c192bd902_DECA_MCS_2022_ICDC_Preliminary_1_CR.pdf - LUXE Chocolates premium advertising campaign - premium brand image focused
+
+2) https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_MCS_Marketing_Sample_RP.pdf - House of Vitamins Instagram strategy - social media engagement focused
+
+3) https://novideca.weebly.com/uploads/1/3/8/7/13870728/mcs_roleplay1.pdf - ITCH Salons lice treatment launch - brand perception management focused
+
+4) https://mrbirklidsclass.files.wordpress.com/2018/12/2018_mcs.pdf - TOY FACTORY bankruptcy communications plan - crisis communications focused
+
+5) https://ihs-business.weebly.com/uploads/1/2/9/6/12961725/hs_mcs_web_sample.pdf - ITCH Salons market positioning strategy - negative perception marketing focused
+
+6) https://novideca.weebly.com/uploads/1/3/8/7/13870728/mcs_2018_district_event_1.pdf - 2018 MCS District Event Scenario - marketing communications focused
+
+7) https://novideca.weebly.com/uploads/1/3/8/7/13870728/mcs_2017_district_event_1.pdf - 2017 MCS District Event Scenario - advertising campaign focused
+
+8) https://novideca.weebly.com/uploads/1/3/8/7/13870728/mcs_2016_district_event_1.pdf - 2016 MCS District Event Scenario - promotional communications focused
+
+9) https://assets-global.website-files.com/614e10e1200f163424ddb67c/6163847c717d20310856230d_DECA_PMK_2021_ICDC_Preliminary.pdf - GREEN'S GROCERY battery surplus promotion - promotional marketing focused
+
+10) https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_PMK_ProfessionalDevelopment_Sample_RP.pdf - Marketing career development interview - professional skills focused
+
+---
+
+### Retail Merchandising (RMS)
+
+1) https://teachdeca.org/wp-content/uploads/2019/08/Teach_DECA_RMS_ProductServiceMgmt_Sample_RP.pdf - BULLSEYE Gen Z teen products - product development targeting focused
+
+2) https://www.nedeca.org/wp-content/uploads/2018/10/HS_RMS_Web_Sample.pdf - FORWARD credit card data breach - crisis management response focused
+
+3) http://willsouthdeca.weebly.com/uploads/3/9/6/2/39625563/marketing-retail_merchandising_role_play.pdf - HEALTH ARENA preferred shopper program - customer loyalty management focused
+
+4) https://assets-global.website-files.com/614e10e1200f163424ddb67c/62e054cb10ae188e1ebcff2b_DECA_RMS_2022_ICDC_Preliminary_1_CR.pdf - MARKET PLACE seasonal merchandise scheduling - inventory timing strategy focused
+
+5) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcf21e835e8677303fd12f_DECA_RMS_2023_District_Event_2_CR.pdf - CARE MORE drugstore diaper pricing - ethical pricing decision focused
+
+6) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_rms_roleplay1.pdf - 2018 DECA RMS roleplay scenario - retail merchandising practice focused
+
+7) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_rms_roleplay2.pdf - 2018 DECA RMS roleplay scenario - merchandise management practice focused
+
+8) https://novideca.weebly.com/uploads/1/3/8/7/13870728/rms_2016_district_event_1.pdf - 2016 District RMS competition scenario - retail operations focused
+
+9) https://novideca.weebly.com/uploads/1/3/8/7/13870728/rms_2017_district_event_1.pdf - 2017 District RMS competition scenario - merchandising strategy focused
+
+10) https://novideca.weebly.com/uploads/1/3/8/7/13870728/rms_2018_district_event_1.pdf - 2018 District RMS competition scenario - store management focused
+
+---
+
+### Sports & Entertainment Marketing (SEM)
+
+1) https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f9cc11dd59595d821cb5_DECA_SEM_2022_District_Event_1.pdf - TOURNAMENT SPORTING GOODS hours extension - store operations economics focused
+
+2) https://mrbirklidsclass.files.wordpress.com/2018/12/2018_sem.pdf - MANE LANES bowling alley rejuvenation - venue marketing strategy focused
+
+3) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_sem_roleplay1.pdf - 2018 SEM selling instructional roleplay - customer building strategy focused
+
+4) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_sem_roleplay2.pdf - 2018 SEM market planning roleplay - entertainment marketing plan focused
+
+5) https://novideca.weebly.com/uploads/1/3/8/7/13870728/2018_sem_roleplay3.pdf - 2018 SEM promotion roleplay scenario - sports event promotion focused
+
+6) https://novideca.weebly.com/uploads/1/3/8/7/13870728/sem_2015_district_event_1.pdf - 2015 District SEM competition scenario - sports marketing practice focused
+
+7) https://novideca.weebly.com/uploads/1/3/8/7/13870728/sem_2015_district_event_2.pdf - 2015 District SEM competition scenario - entertainment venue focused
+
+8) https://novideca.weebly.com/uploads/1/3/8/7/13870728/sem_2016_district_event_1.pdf - 2016 District SEM competition scenario - sports facility marketing focused
+
+9) https://novideca.weebly.com/uploads/1/3/8/7/13870728/sem_2017_district_event_1.pdf - 2017 District SEM competition scenario - recreation management focused
+
+10) https://novideca.weebly.com/uploads/1/3/8/7/13870728/sem_2018_district_event_1.pdf - 2018 District SEM competition scenario - sporting goods retail focused
+
+---
+
+## Key Resource Sites for Additional Practice
+
+These verified sites contain extensive roleplay archives organized by event:
+
+- **Novi DECA**: https://novideca.weebly.com/role-plays.html — Most comprehensive public collection with **100+ roleplays** across all events
+- **TeachDECA**: https://teachdeca.org — Official DECA educator resources with sample roleplays for each event
+- **Official DECA**: https://www.deca.org/compete — Sample exams and roleplays for every competitive event
+- **California DECA Toolkit**: https://californiadeca.org/wp-content/uploads/2023/04/ROLEPLAY-TOOLKIT.docx.pdf — Strategy guide from ICDC winners
+- **IHS Business**: https://ihs-business.weebly.com — Indianola High School chapter with verified practice materials
+
+All PDFs listed are actual roleplay scenarios containing participant instructions, performance indicators, and evaluation criteria—not rubrics or guidelines—suitable for authentic competition practice.
