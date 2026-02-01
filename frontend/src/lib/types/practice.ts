@@ -85,6 +85,12 @@ export type DecaCluster =
   | 'businessManagementAdmin'
   | 'entrepreneurship';
 
+export type InterviewCluster =
+  | 'general'
+  | 'finance'
+  | 'consulting'
+  | 'technical';
+
 export interface SelfPracticeConfig {
   subject: PracticeSubject;
   prompt: string;
@@ -184,6 +190,7 @@ export interface SelfPracticeDraft {
   draftId: string;
   mode: PracticeSubject;
   decaCluster?: DecaCluster;
+  interviewCluster?: InterviewCluster;
   subject?: string;
   targetDurationSeconds: number;
   createdAt: number;
@@ -199,6 +206,7 @@ export interface CompletedSessionContext {
   subject?: string;
   title?: string;  // AI-generated session label
   decaCluster?: DecaCluster;
+  interviewCluster?: InterviewCluster;
   postureStats?: PracticePostureStats;
 }
 
