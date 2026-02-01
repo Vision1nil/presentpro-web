@@ -283,6 +283,7 @@ export default function TranscriptPage() {
         subject: session.subject ?? undefined,
         mode: session.mode,
         decaCluster: session.decaCluster,
+        interviewCluster: session.interviewCluster,
         speechStats: {
           wordCount: transcriptState.stats.wordCount,
           fillerWordCount: transcriptState.stats.fillerWordCount,
