@@ -6,32 +6,6 @@ import { env } from '../env.js';
 
 export const ocrRouter = Router();
 
-// Allowlist of trusted domains for PDF URLs (SSRF protection)
-const ALLOWED_DOMAINS = [
-  'www.deca.org',
-  'deca.org',
-  'decadirect.org',
-  'www.decadirect.org',
-];
-
-/**
- * Validates that a URL is from an allowed domain to prevent SSRF attacks.
- * Only allows HTTPS URLs from trusted DECA-related domains.
- */
-function isAllowedUrl(urlString: string): boolean {
-  try {
-    const url = new URL(urlString);
-    // Only allow HTTPS
-    if (url.protocol !== 'https:') {
-      return false;
-    }
-    // Check if domain is in allowlist
-    return ALLOWED_DOMAINS.includes(url.hostname.toLowerCase());
-  } catch {
-    return false;
-  }
-}
-
 // Request schema
 const OcrRequestSchema = z.object({
   pdfUrl: z.string().url(),
@@ -64,15 +38,6 @@ ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
     }
 
     const { pdfUrl } = parsed.data;
-
-    // SSRF protection: Only allow URLs from trusted domains
-    if (!isAllowedUrl(pdfUrl)) {
-      res.status(403).json({
-        error: 'URL not allowed. Only PDFs from official DECA sources are supported.',
-      });
-      return;
-    }
-
     const e = env();
 
     const apiKey = e.OCR_API_KEY;
