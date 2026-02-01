@@ -4,12 +4,14 @@ import { useState, useEffect } from "react";
 import { getCoachHistory } from "@/lib/services/api";
 import { ConversationModal } from "@/components/history/ConversationModal";
 import type { ConversationListItem } from "@/lib/types/coach";
+import { CHAT_LIMITS } from "@/lib/types/coach";
 import styles from "./history.module.css";
 
 export default function HistoryPage() {
   const [conversations, setConversations] = useState<ConversationListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
 
@@ -28,6 +30,18 @@ export default function HistoryPage() {
 
     fetchHistory();
   }, []);
+
+  const loadMore = async () => {
+    setIsLoadingMore(true);
+    try {
+      const data = await getCoachHistory(20, conversations.length);
+      setConversations((prev) => [...prev, ...data.conversations]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load more");
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
 
   const formatDate = (dateStr: string) => {
     return new Date(dateStr).toLocaleDateString("en-US", {
@@ -113,7 +127,7 @@ export default function HistoryPage() {
                   <span className={styles.expiry}>
                     Expires in {daysUntilExpiry(conv.expiresAt)} days
                   </span>
-                  {conv.messageCount >= 10 && (
+                  {conv.messageCount >= CHAT_LIMITS.MAX_MESSAGES && (
                     <span className={styles.limitBadge}>Limit reached</span>
                   )}
                 </div>
@@ -126,6 +140,13 @@ export default function HistoryPage() {
               <p className={styles.muted}>
                 Showing {conversations.length} of {total} conversations
               </p>
+              <button
+                className={styles.loadMoreBtn}
+                onClick={loadMore}
+                disabled={isLoadingMore}
+              >
+                {isLoadingMore ? "Loading..." : "Load More"}
+              </button>
             </div>
           )}
         </>

@@ -56,6 +56,7 @@ export interface ChatResponse {
   reply: string;
   messageCount: number;
   limitReached: boolean;
+  persistenceError?: boolean; // True if message save failed (response still valid)
 }
 
 export interface CoachNotesResponse {

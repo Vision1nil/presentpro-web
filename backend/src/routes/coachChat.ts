@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { createClient } from '@supabase/supabase-js';
 import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
 import { buildCoachChatSystemPrompt } from '../prompts/coachChat.js';
+import { createSupabaseAdminClient } from '../supabase.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import type { ChatMessage, CoachNoteRow, MessageSummary } from '../types/coach.js';
 
@@ -41,13 +41,11 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     const userId = (req as AuthenticatedRequest).user.id;
 
     // Get Supabase client
-    const supabaseUrl = e.SUPABASE_URL;
-    const supabaseKey = e.SUPABASE_SECRET_KEY || e.SUPABASE_SERVICE_ROLE_KEY;
-    if (!supabaseUrl || !supabaseKey) {
+    const supabase = createSupabaseAdminClient();
+    if (!supabase) {
       res.status(500).json({ error: 'Database not configured' });
       return;
     }
-    const supabase = createClient(supabaseUrl, supabaseKey);
 
     // Fetch the coach note row
     const { data: noteRow, error: fetchError } = await supabase
@@ -137,7 +135,8 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     const { error: updateError } = await supabase
       .from('llm_coach_notes')
       .update(updateData)
-      .eq('id', coachNote.id);
+      .eq('id', coachNote.id)
+      .eq('user_id', userId); // Defense-in-depth: verify ownership
 
     if (updateError) {
       console.error('[CoachChat] Failed to save messages:', updateError);
@@ -147,6 +146,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       reply,
       messageCount: updatedMessages.length,
       limitReached: updatedMessages.length >= LIMITS.MAX_MESSAGES,
+      persistenceError: !!updateError, // Let frontend know if save failed
     });
   } catch (error) {
     console.error('[CoachChat] Error:', error);

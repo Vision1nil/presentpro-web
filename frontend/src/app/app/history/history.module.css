@@ -162,3 +162,25 @@
   color: var(--muted-foreground);
   font-size: 0.875rem;
 }
+
+.loadMoreBtn {
+  margin-top: 0.75rem;
+  padding: 0.5rem 1.25rem;
+  background: var(--muted);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.loadMoreBtn:hover:not(:disabled) {
+  background: var(--border);
+}
+
+.loadMoreBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

@@ -2,7 +2,9 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { defaultLimiter } from '../middleware/rateLimit.js';
 import type { AuthenticatedRequest } from '../types/api.js';
+import { CHAT_LIMITS } from '../types/coach.js';
 
 export const coachHistoryRouter = Router();
 
@@ -12,7 +14,7 @@ const HistoryQuerySchema = z.object({
 });
 
 // GET /v1/coach-history - List all conversations
-coachHistoryRouter.get('/', authMiddleware, async (req, res, next) => {
+coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, next) => {
   try {
     const userId = (req as AuthenticatedRequest).user.id;
 
@@ -105,7 +107,7 @@ coachHistoryRouter.get('/', authMiddleware, async (req, res, next) => {
 });
 
 // GET /v1/coach-history/:sessionId - Get full conversation
-coachHistoryRouter.get('/:sessionId', authMiddleware, async (req, res, next) => {
+coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req, res, next) => {
   try {
     const userId = (req as AuthenticatedRequest).user.id;
     const { sessionId } = req.params;
@@ -176,7 +178,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, async (req, res, next) => 
       notes: note.notes,
       messages,
       messageCount: messages.length,
-      limitReached: messages.length >= 10,
+      limitReached: messages.length >= CHAT_LIMITS.MAX_MESSAGES,
       expiresAt: note.expires_at,
     });
   } catch (error) {

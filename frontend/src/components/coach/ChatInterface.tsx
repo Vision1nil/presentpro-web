@@ -32,6 +32,7 @@ export function ChatInterface({
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [persistenceWarning, setPersistenceWarning] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -76,6 +77,11 @@ export function ChatInterface({
       setMessages((prev) => [...prev, assistantMessage]);
       setMessageCount(response.messageCount);
       setLimitReached(response.limitReached);
+
+      // Show warning if message wasn't persisted to database
+      if (response.persistenceError) {
+        setPersistenceWarning(true);
+      }
 
       if (onMessageSent) {
         onMessageSent([...messages, tempUserMessage, assistantMessage]);
@@ -138,6 +144,11 @@ export function ChatInterface({
 
       <div className={styles.inputArea}>
         {error && <div className={styles.error}>{error}</div>}
+        {persistenceWarning && (
+          <div className={styles.warning}>
+            Messages may not be saved. Refresh may lose recent messages.
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className={styles.inputForm}>
           <input

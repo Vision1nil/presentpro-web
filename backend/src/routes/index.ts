@@ -21,6 +21,7 @@ v1Router.use('/generate-session-label', sessionLabelRouter);
 v1Router.use('/insights', insightsRouter);
 v1Router.use('/coach-chat', coachChatRouter);
 v1Router.use('/coach-history', coachHistoryRouter);
+// Legacy alias - frontend may use either path
 v1Router.use('/coach-conversation', coachHistoryRouter);
 
 v1Router.get('/version', (_req, res) => {

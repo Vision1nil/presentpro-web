@@ -114,6 +114,15 @@
   margin-bottom: 0.5rem;
 }
 
+.warning {
+  color: var(--warning, #92400e);
+  background: var(--warning-muted, #fef3c7);
+  font-size: 0.8125rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  margin-bottom: 0.5rem;
+}
+
 .inputForm {
   display: flex;
   gap: 0.5rem;
