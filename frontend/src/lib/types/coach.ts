@@ -1,0 +1,70 @@
+/**
+ * Coach Chat Types (Frontend)
+ */
+
+export interface ChatMessage {
+  role: 'assistant' | 'user';
+  content: string;
+  created_at: string;
+}
+
+export interface TranscriptContext {
+  summary: string;
+  scenario: string;
+  keyPoints: string[];
+  notableQuotes: string[];
+  structure: string;
+  strengths: string[];
+  identifiedIssues: string[];
+  deliveryNotes: string;
+  questionsAsked: string[] | null;
+  keyTerminology: string[] | null;
+  rubricGrading: {
+    criteria: string;
+    score: string;
+    notes: string;
+  }[] | null;
+}
+
+export interface ConversationListItem {
+  sessionId: string;
+  title: string;
+  mode: string;
+  cluster: string | null;
+  date: string;
+  durationSeconds: number;
+  messageCount: number;
+  coachSnippet: string;
+  expiresAt: string;
+}
+
+export interface FullConversation {
+  sessionId: string;
+  title: string;
+  mode: string;
+  cluster: string | null;
+  date: string;
+  durationSeconds: number;
+  notes: string;
+  messages: ChatMessage[];
+  messageCount: number;
+  limitReached: boolean;
+  expiresAt: string;
+}
+
+export interface ChatResponse {
+  reply: string;
+  messageCount: number;
+  limitReached: boolean;
+  persistenceError?: boolean; // True if message save failed (response still valid)
+}
+
+export interface CoachNotesResponse {
+  notes: string;
+  transcriptContext: TranscriptContext | null;
+}
+
+export const CHAT_LIMITS = {
+  MAX_MESSAGES: 10,
+  MAX_MESSAGE_CHARS: 1000,
+} as const;

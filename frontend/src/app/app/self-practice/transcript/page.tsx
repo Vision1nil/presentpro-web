@@ -11,6 +11,8 @@ import { transcribeAudio, getCoachNotes, checkHealth } from "@/lib/services/api"
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isUuid } from "@/lib/utils/isUuid";
 import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
+import { ChatInterface } from "@/components/coach/ChatInterface";
+import type { TranscriptContext } from "@/lib/types/coach";
 import styles from "./transcript.module.css";
 
 type TranscriptState =
@@ -108,7 +110,11 @@ async function tryLoadLatestCoachNote(sessionId: string): Promise<SavedCoachNote
   }
 }
 
-async function trySaveCoachNote(sessionId: string, notes: string): Promise<SavedCoachNote | null> {
+async function trySaveCoachNote(
+  sessionId: string,
+  notes: string,
+  transcriptCtx: TranscriptContext | null
+): Promise<SavedCoachNote | null> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     throw new Error("Supabase is not configured in this environment.");
@@ -126,7 +132,9 @@ async function trySaveCoachNote(sessionId: string, notes: string): Promise<Saved
     .insert({
       session_id: sessionId,
       user_id: user.id,
-      notes
+      notes,
+      transcript_context: transcriptCtx,
+      messages: [],
     })
     .select("id, notes, created_at")
     .single();
@@ -173,6 +181,7 @@ export default function TranscriptPage() {
   const [savedCoachNote, setSavedCoachNote] = useState<SavedCoachNote | null>(null);
   const [coachSaveState, setCoachSaveState] = useState<CoachSaveState>({ status: "idle" });
   const [coachReviewOpen, setCoachReviewOpen] = useState(false);
+  const [transcriptContext, setTranscriptContext] = useState<TranscriptContext | null>(null);
 
   // Validate session context on mount and auto-transcribe
   useEffect(() => {
@@ -301,6 +310,7 @@ export default function TranscriptPage() {
       });
 
       setCoachNotesState({ status: "complete", notes: response.notes });
+      setTranscriptContext(response.transcriptContext || null);
       setCoachSaveState({ status: "idle" });
     } catch (error) {
       console.error("[CoachNotes] Error:", error);
@@ -320,7 +330,7 @@ export default function TranscriptPage() {
 
     setCoachSaveState({ status: "saving" });
     try {
-      const saved = await trySaveCoachNote(session.sessionId, coachNotesState.notes);
+      const saved = await trySaveCoachNote(session.sessionId, coachNotesState.notes, transcriptContext);
       if (saved) {
         setSavedCoachNote(saved);
         setCoachSaveState({ status: "saved" });
@@ -333,7 +343,7 @@ export default function TranscriptPage() {
         message: error instanceof Error ? error.message : "Failed to save coach notes"
       });
     }
-  }, [coachNotesState, session]);
+  }, [coachNotesState, session, transcriptContext]);
 
   const handleDeleteSavedCoachNotes = useCallback(async () => {
     if (!savedCoachNote) return;
@@ -631,13 +641,22 @@ export default function TranscriptPage() {
                   </p>
                 )}
                 {coachSaveState.status === "saved" && savedCoachNote && (
-                  <div className={styles.comingSoon} style={{ marginTop: 16 }}>
-                    <h3 className={styles.comingSoonTitle}>Saved to your account</h3>
-                    <div className={styles.actions} style={{ marginTop: 12 }}>
-                      <button className={styles.secondaryBtn} onClick={handleDeleteSavedCoachNotes}>
-                        Delete Saved Notes
-                      </button>
+                  <div style={{ marginTop: 16 }}>
+                    <div className={styles.comingSoon} style={{ marginBottom: 16 }}>
+                      <h3 className={styles.comingSoonTitle}>Saved to your account - Continue the conversation below</h3>
+                      <div className={styles.actions} style={{ marginTop: 12 }}>
+                        <button className={styles.secondaryBtn} onClick={handleDeleteSavedCoachNotes}>
+                          Delete Saved Notes
+                        </button>
+                      </div>
                     </div>
+                    <ChatInterface
+                      sessionId={session.sessionId}
+                      initialNotes={savedCoachNote.notes}
+                      initialMessages={[]}
+                      initialMessageCount={0}
+                      initialLimitReached={false}
+                    />
                   </div>
                 )}
               </>

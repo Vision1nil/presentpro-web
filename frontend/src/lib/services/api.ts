@@ -4,6 +4,12 @@
  */
 
 import type { TranscriptResult, PracticeSpeechStats } from '../types/practice';
+import type {
+  ChatResponse,
+  ConversationListItem,
+  FullConversation,
+  CoachNotesResponse as CoachNotesResponseType,
+} from '../types/coach';
 import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -86,6 +92,7 @@ export interface CoachNotesRequest {
  */
 export interface CoachNotesResponse {
   notes: string;
+  transcriptContext: import('../types/coach').TranscriptContext | null;
 }
 
 /**
@@ -210,6 +217,75 @@ export async function extractPdfFromUrl(pdfUrl: string): Promise<OcrExtractRespo
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Failed to extract PDF text' }));
     throw new Error(error.error || 'Failed to extract PDF text');
+  }
+
+  return response.json();
+}
+
+/**
+ * Send a chat message to the coach
+ */
+export async function sendCoachMessage(
+  sessionId: string,
+  message: string
+): Promise<ChatResponse> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(`${API_BASE_URL}/v1/coach-chat`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify({ sessionId, message }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Request failed' }));
+    throw new Error(error.error || 'Failed to send message');
+  }
+
+  return response.json();
+}
+
+/**
+ * Get conversation history list
+ */
+export async function getCoachHistory(
+  limit = 20,
+  offset = 0
+): Promise<{ conversations: ConversationListItem[]; total: number }> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(
+    `${API_BASE_URL}/v1/coach-history?limit=${limit}&offset=${offset}`,
+    {
+      headers: authHeaders,
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error('Failed to fetch history');
+  }
+
+  return response.json();
+}
+
+/**
+ * Get full conversation for a session
+ */
+export async function getCoachConversation(sessionId: string): Promise<FullConversation> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(`${API_BASE_URL}/v1/coach-history/${sessionId}`, {
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    if (response.status === 410) {
+      throw new Error('This conversation has expired');
+    }
+    throw new Error('Failed to fetch conversation');
   }
 
   return response.json();

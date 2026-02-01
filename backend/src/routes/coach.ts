@@ -5,6 +5,8 @@ import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
 import { buildCoachPrompt, type PracticeMode, type DecaCluster, type InterviewCluster } from '../prompts/index.js';
+import { buildTranscriptContextPrompt } from '../prompts/transcriptContext.js';
+import type { TranscriptContext } from '../types/coach.js';
 
 export const coachRouter = Router();
 
@@ -105,8 +107,32 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     const response = result.response;
     const coachNotes = response.text();
 
+    // Generate transcript context for follow-up chats
+    let transcriptContext: TranscriptContext | null = null;
+    try {
+      const contextPrompt = buildTranscriptContextPrompt({
+        transcript,
+        subject: subject || '',
+        mode: (mode as PracticeMode) || 'publicSpeaking',
+        decaCluster: decaCluster as DecaCluster | undefined,
+        interviewCluster: interviewCluster as InterviewCluster | undefined,
+        durationSeconds,
+      });
+
+      const contextResult = await model.generateContent(contextPrompt);
+      const contextText = contextResult.response.text();
+
+      // Parse JSON response
+      const cleanedJson = contextText.replace(/```json\n?|\n?```/g, '').trim();
+      transcriptContext = JSON.parse(cleanedJson) as TranscriptContext;
+    } catch (contextError) {
+      console.error('[CoachNotes] Failed to generate transcript context:', contextError);
+      // Continue without transcript context - chat will have limited context
+    }
+
     res.json({
       notes: coachNotes,
+      transcriptContext,
     });
   } catch (error) {
     console.error('[CoachNotes] Error:', error);

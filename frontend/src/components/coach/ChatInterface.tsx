@@ -1,0 +1,183 @@
+"use client";
+
+import { useState, useRef, useEffect } from "react";
+import ReactMarkdown from "react-markdown";
+import type { ChatMessage } from "@/lib/types/coach";
+import { sendCoachMessage } from "@/lib/services/api";
+import { CHAT_LIMITS } from "@/lib/types/coach";
+import styles from "./ChatInterface.module.css";
+
+interface ChatInterfaceProps {
+  sessionId: string;
+  initialNotes: string;
+  initialMessages?: ChatMessage[];
+  initialMessageCount?: number;
+  initialLimitReached?: boolean;
+  expiresAt?: string;
+  onMessageSent?: (messages: ChatMessage[]) => void;
+}
+
+export function ChatInterface({
+  sessionId,
+  initialNotes,
+  initialMessages = [],
+  initialMessageCount = 0,
+  initialLimitReached = false,
+  expiresAt,
+  onMessageSent,
+}: ChatInterfaceProps) {
+  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const [messageCount, setMessageCount] = useState(initialMessageCount);
+  const [limitReached, setLimitReached] = useState(initialLimitReached);
+  const [inputValue, setInputValue] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [persistenceWarning, setPersistenceWarning] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputValue.trim() || isLoading || limitReached) return;
+
+    const userMessage = inputValue.trim();
+    if (userMessage.length > CHAT_LIMITS.MAX_MESSAGE_CHARS) {
+      setError(`Message must be under ${CHAT_LIMITS.MAX_MESSAGE_CHARS} characters`);
+      return;
+    }
+
+    setInputValue("");
+    setError(null);
+    setIsLoading(true);
+
+    // Optimistically add user message
+    const tempUserMessage: ChatMessage = {
+      role: "user",
+      content: userMessage,
+      created_at: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, tempUserMessage]);
+
+    try {
+      const response = await sendCoachMessage(sessionId, userMessage);
+
+      const assistantMessage: ChatMessage = {
+        role: "assistant",
+        content: response.reply,
+        created_at: new Date().toISOString(),
+      };
+
+      setMessages((prev) => [...prev, assistantMessage]);
+      setMessageCount(response.messageCount);
+      setLimitReached(response.limitReached);
+
+      // Show warning if message wasn't persisted to database
+      if (response.persistenceError) {
+        setPersistenceWarning(true);
+      }
+
+      if (onMessageSent) {
+        onMessageSent([...messages, tempUserMessage, assistantMessage]);
+      }
+    } catch (err) {
+      // Remove optimistic message on error
+      setMessages((prev) => prev.slice(0, -1));
+      setError(err instanceof Error ? err.message : "Failed to send message");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const daysUntilExpiry = expiresAt
+    ? Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
+    : null;
+
+  return (
+    <div className={styles.container}>
+      <div className={styles.messagesContainer}>
+        {/* Initial coach notes as first message */}
+        <div className={styles.message} data-role="assistant">
+          <div className={styles.messageAvatar}>🤖</div>
+          <div className={styles.messageContent}>
+            <ReactMarkdown>{initialNotes}</ReactMarkdown>
+          </div>
+        </div>
+
+        {/* Chat messages */}
+        {messages.map((message, index) => (
+          <div key={index} className={styles.message} data-role={message.role}>
+            <div className={styles.messageAvatar}>
+              {message.role === "assistant" ? "🤖" : "👤"}
+            </div>
+            <div className={styles.messageContent}>
+              {message.role === "assistant" ? (
+                <ReactMarkdown>{message.content}</ReactMarkdown>
+              ) : (
+                <p>{message.content}</p>
+              )}
+            </div>
+          </div>
+        ))}
+
+        {isLoading && (
+          <div className={styles.message} data-role="assistant">
+            <div className={styles.messageAvatar}>🤖</div>
+            <div className={styles.messageContent}>
+              <div className={styles.typing}>
+                <span></span>
+                <span></span>
+                <span></span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div ref={messagesEndRef} />
+      </div>
+
+      <div className={styles.inputArea}>
+        {error && <div className={styles.error}>{error}</div>}
+        {persistenceWarning && (
+          <div className={styles.warning}>
+            Messages may not be saved. Refresh may lose recent messages.
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className={styles.inputForm}>
+          <input
+            type="text"
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            placeholder={limitReached ? "Conversation limit reached" : "Type a follow-up question..."}
+            disabled={isLoading || limitReached}
+            maxLength={CHAT_LIMITS.MAX_MESSAGE_CHARS}
+            className={styles.input}
+          />
+          <button
+            type="submit"
+            disabled={!inputValue.trim() || isLoading || limitReached}
+            className={styles.sendButton}
+          >
+            Send
+          </button>
+        </form>
+
+        <div className={styles.meta}>
+          <span>
+            {messageCount}/{CHAT_LIMITS.MAX_MESSAGES} messages
+          </span>
+          {daysUntilExpiry !== null && (
+            <span>Expires in {daysUntilExpiry} days</span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
