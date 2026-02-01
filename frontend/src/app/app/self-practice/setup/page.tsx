@@ -356,7 +356,7 @@ export default function SetupPage() {
         return (
           <>
             <div className={styles.stepLabel}>
-              Step {formData.mode === "deca" ? 3 : 2}
+              Step {(formData.mode === "deca" || formData.mode === "jobInterviewPrep") ? 3 : 2}
             </div>
             <h2 className={styles.stepTitle}>What will you talk about?</h2>
             <div className={styles.inputGroup}>
@@ -453,7 +453,7 @@ export default function SetupPage() {
         return (
           <>
             <div className={styles.stepLabel}>
-              Step {formData.mode === "deca" ? 4 : 3}
+              Step {(formData.mode === "deca" || formData.mode === "jobInterviewPrep") ? 4 : 3}
             </div>
             <h2 className={styles.stepTitle}>How long do you want to practice?</h2>
             <div className={styles.durationSelector}>

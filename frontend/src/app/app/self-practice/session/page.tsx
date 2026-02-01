@@ -35,10 +35,22 @@ function getSessionDisplayLabel(draft: SelfPracticeDraft | null): string | null 
     entrepreneurship: "Entrepreneurship",
   };
 
+  const interviewClusterLabels: Record<string, string> = {
+    general: "General",
+    finance: "Finance & Banking",
+    consulting: "Consulting",
+    technical: "Technical",
+  };
+
   const modeLabel = modeLabels[draft.mode] || draft.mode;
 
   if (draft.mode === "deca" && draft.decaCluster) {
     const clusterLabel = clusterLabels[draft.decaCluster] || draft.decaCluster;
+    return `${modeLabel} • ${clusterLabel}`;
+  }
+
+  if (draft.mode === "jobInterviewPrep" && draft.interviewCluster) {
+    const clusterLabel = interviewClusterLabels[draft.interviewCluster] || draft.interviewCluster;
     return `${modeLabel} • ${clusterLabel}`;
   }
 
