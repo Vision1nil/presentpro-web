@@ -7,6 +7,8 @@ import { ocrRouter } from './ocr.js';
 import { coachRouter } from './coach.js';
 import { sessionLabelRouter } from './sessionLabel.js';
 import { insightsRouter } from './insights.js';
+import { coachChatRouter } from './coachChat.js';
+import { coachHistoryRouter } from './coachHistory.js';
 
 export const v1Router = Router();
 
@@ -17,6 +19,9 @@ v1Router.use('/ocr-extract', ocrRouter);
 v1Router.use('/coach-notes', coachRouter);
 v1Router.use('/generate-session-label', sessionLabelRouter);
 v1Router.use('/insights', insightsRouter);
+v1Router.use('/coach-chat', coachChatRouter);
+v1Router.use('/coach-history', coachHistoryRouter);
+v1Router.use('/coach-conversation', coachHistoryRouter);
 
 v1Router.get('/version', (_req, res) => {
   res.json({ name: 'presentpro-web-backend', phase: 3 });
