@@ -1,10 +1,20 @@
 import { Router } from 'express';
 import { healthRouter } from './health.js';
 import { sessionsRouter } from './sessions.js';
+import { transcribeRouter } from './transcribe.js';
+import { pdfRouter } from './pdf.js';
+import { coachRouter } from './coach.js';
+import { sessionLabelRouter } from './sessionLabel.js';
+import { insightsRouter } from './insights.js';
 
 export const v1Router = Router();
 
 v1Router.use('/sessions', sessionsRouter);
+v1Router.use('/transcribe', transcribeRouter);
+v1Router.use('/extract-pdf', pdfRouter);
+v1Router.use('/coach-notes', coachRouter);
+v1Router.use('/generate-session-label', sessionLabelRouter);
+v1Router.use('/insights', insightsRouter);
 
 v1Router.get('/version', (_req, res) => {
   res.json({ name: 'presentpro-web-backend', phase: 3 });

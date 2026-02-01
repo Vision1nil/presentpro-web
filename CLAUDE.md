@@ -94,6 +94,111 @@ const response = await fetch(`${API_BASE_URL}/v1/endpoint`, {
 
 This passes the Supabase access token as a Bearer token for backend authentication.
 
+### Adding a New Backend Endpoint
+
+The backend uses a modular router pattern. Each endpoint lives in its own file under `backend/src/routes/`.
+
+**1. Create the router file** (`backend/src/routes/myFeature.ts`):
+
+```typescript
+import { Router } from 'express';
+import { z } from 'zod';
+import { authMiddleware } from '../middleware/auth.js';
+
+export const myFeatureRouter = Router();
+
+// Define request/response schemas with Zod
+const MyRequestSchema = z.object({
+  field: z.string(),
+});
+
+export type MyRequest = z.infer<typeof MyRequestSchema>;
+
+myFeatureRouter.post('/', authMiddleware, async (req, res, next) => {
+  try {
+    const parsed = MyRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid request', details: parsed.error.issues });
+      return;
+    }
+
+    // Implementation here...
+
+    res.json({ result: 'success' });
+  } catch (error) {
+    console.error('[MyFeature] Error:', error);
+    next(error);
+  }
+});
+```
+
+**2. Mount the router** in `backend/src/routes/index.ts`:
+
+```typescript
+import { myFeatureRouter } from './myFeature.js';
+
+v1Router.use('/my-feature', myFeatureRouter);
+```
+
+**3. Create tests** (`backend/src/routes/__tests__/myFeature.test.ts`):
+
+```typescript
+import { describe, it, expect, jest, beforeEach, beforeAll } from '@jest/globals';
+import request from 'supertest';
+import express from 'express';
+
+// Mock auth middleware
+jest.unstable_mockModule('../../middleware/auth.js', () => ({
+  authMiddleware: jest.fn((req: any, _res: any, next: any) => {
+    req.user = { id: 'test-user-id' };
+    next();
+  }),
+}));
+
+const { myFeatureRouter } = await import('../myFeature.js');
+const { errorHandler } = await import('../../middleware/errorHandler.js');
+
+describe('MyFeature Routes', () => {
+  let app;
+
+  beforeAll(() => {
+    app = express();
+    app.use(express.json());
+    app.use('/v1/my-feature', myFeatureRouter);
+    app.use(errorHandler);
+  });
+
+  it('returns success for valid request', async () => {
+    const res = await request(app)
+      .post('/v1/my-feature')
+      .send({ field: 'value' });
+    expect(res.status).toBe(200);
+  });
+});
+```
+
+**4. Add frontend API function** in `frontend/src/lib/services/api.ts`:
+
+```typescript
+export async function callMyFeature(data: { field: string }) {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/my-feature`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) throw new Error('Request failed');
+  return response.json();
+}
+```
+
+**Key conventions:**
+- Use `authMiddleware` for protected endpoints
+- Use rate limiters from `middleware/rateLimit.js` for expensive operations
+- Always validate input with Zod schemas
+- Use `next(error)` for error handling (centralized in `errorHandler.ts`)
+- Run tests: `./scripts/test` or `cd backend && npm test`
+
 ## Database Migrations
 
 Located in `backend/supabase/migrations/`. Run in Supabase SQL Editor in chronological order:
