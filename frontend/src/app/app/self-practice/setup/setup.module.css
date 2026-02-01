@@ -113,10 +113,24 @@
 .optionsGrid {
   display: grid;
   gap: 12px;
+  margin: -4px;
 }
 
 .optionsGrid.twoCol {
   grid-template-columns: 1fr 1fr;
+}
+
+.optionWrapper {
+  position: relative;
+  padding: 4px;
+}
+
+.optionHoverBackground {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--pp-radius-sm);
+  background: rgba(116, 192, 68, 0.08);
+  pointer-events: none;
 }
 
 .optionCard {
@@ -129,11 +143,11 @@
   background: var(--pp-bg-subtle);
   cursor: pointer;
   transition: all 0.2s ease;
+  width: 100%;
 }
 
-.optionCard:hover {
-  border-color: rgba(116, 192, 68, 0.35);
-  background: var(--pp-bg);
+.optionHovered {
+  border-color: var(--pp-accent);
 }
 
 .optionCard.selected {

@@ -1,5 +1,95 @@
-import { redirect } from "next/navigation";
+"use client";
+
+import { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import Link from "next/link";
+import styles from "./self-practice.module.css";
+
+const PRACTICE_CATEGORIES = [
+  {
+    id: "jobInterviewPrep",
+    title: "Job Interview",
+    desc: "Practice answering common interview questions and nail your next opportunity",
+    icon: "JI",
+  },
+  {
+    id: "highschool",
+    title: "High School Competitions",
+    desc: "Prepare for competitive events like DECA roleplay scenarios",
+    icon: "HS",
+    // For now, routes directly to DECA. In future, will show competition selector
+    mode: "deca",
+  },
+];
 
 export default function SelfPracticePage() {
-  redirect("/app/self-practice/setup");
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+
+  return (
+    <div className={styles.container}>
+      <header className={styles.header}>
+        <div className={styles.badge}>
+          <span className={styles.badgeDot} />
+          Self Practice
+        </div>
+        <h1 className={styles.title}>What are you practicing for?</h1>
+        <p className={styles.subtitle}>
+          Choose a practice type to get started with personalized coaching
+        </p>
+      </header>
+
+      <div className={styles.grid}>
+        {PRACTICE_CATEGORIES.map((category, index) => {
+          const isHovered = hoveredIndex === index;
+
+          return (
+            <div
+              key={category.id}
+              className={styles.cardWrapper}
+              onMouseEnter={() => setHoveredIndex(index)}
+              onMouseLeave={() => setHoveredIndex(null)}
+            >
+              <AnimatePresence>
+                {isHovered && (
+                  <motion.span
+                    className={styles.hoverBackground}
+                    layoutId="selfPracticeHoverBackground"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1, transition: { duration: 0.15 } }}
+                    exit={{ opacity: 0, transition: { duration: 0.15, delay: 0.2 } }}
+                  />
+                )}
+              </AnimatePresence>
+              <Link
+                href={`/app/self-practice/setup?mode=${category.mode ?? category.id}`}
+                className={`${styles.card} ${isHovered ? styles.cardHovered : ""}`}
+              >
+                <div className={styles.cardIcon}>{category.icon}</div>
+                <div className={styles.cardContent}>
+                  <h2 className={styles.cardTitle}>{category.title}</h2>
+                  <p className={styles.cardDesc}>{category.desc}</p>
+                </div>
+                <div className={styles.cardArrow}>
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                  </svg>
+                </div>
+              </Link>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }

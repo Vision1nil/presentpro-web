@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useCallback, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
 import type { PracticeSubject, DecaCluster, InterviewCluster } from "@/lib/types/practice";
 import { saveDraft } from "@/lib/storage/draftStorage";
 import { extractPdfText } from "@/lib/services/api";
@@ -119,7 +120,15 @@ const INTERVIEW_CLUSTERS: Array<{
 
 const DURATION_PRESETS = [2, 5, 10, 15];
 
-function getSteps(mode: PracticeSubject | null): Step[] {
+function getSteps(mode: PracticeSubject | null, modePreSelected: boolean): Step[] {
+  // If mode was pre-selected via URL param, skip the mode step
+  if (modePreSelected) {
+    if (mode === "deca" || mode === "jobInterviewPrep") {
+      return ["cluster", "subject", "duration", "review"];
+    }
+    return ["subject", "duration", "review"];
+  }
+
   if (mode === "deca") {
     return ["mode", "cluster", "subject", "duration", "review"];
   }
@@ -129,22 +138,46 @@ function getSteps(mode: PracticeSubject | null): Step[] {
   return ["mode", "subject", "duration", "review"];
 }
 
-export default function SetupPage() {
+// Valid modes that can be pre-selected via URL
+const VALID_MODES: PracticeSubject[] = ["jobInterviewPrep", "classPresentation", "publicSpeaking", "deca"];
+
+function SetupPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // Check for pre-selected mode from URL
+  const modeParam = searchParams.get("mode") as PracticeSubject | null;
+  const isValidMode = modeParam !== null && VALID_MODES.includes(modeParam);
+  const [modePreSelected] = useState(isValidMode);
+
   const [formData, setFormData] = useState<FormData>({
-    mode: null,
+    mode: isValidMode ? modeParam : null,
     decaCluster: null,
     interviewCluster: null,
     subject: "",
     durationMinutes: 5,
   });
-  const [currentStep, setCurrentStep] = useState<Step>("mode");
+
+  // Determine initial step based on whether mode was pre-selected
+  const getInitialStep = (): Step => {
+    if (isValidMode) {
+      // Mode is pre-selected, start at cluster step for deca/interview, subject for others
+      if (modeParam === "deca" || modeParam === "jobInterviewPrep") {
+        return "cluster";
+      }
+      return "subject";
+    }
+    return "mode";
+  };
+
+  const [currentStep, setCurrentStep] = useState<Step>(getInitialStep);
   const [pdfUploading, setPdfUploading] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [pdfFileName, setPdfFileName] = useState<string | null>(null);
   const [pdfText, setPdfText] = useState<string>("");  // Stored separately, not shown in textarea
+  const [hoveredOption, setHoveredOption] = useState<string | null>(null);
 
-  const steps = getSteps(formData.mode);
+  const steps = getSteps(formData.mode, modePreSelected);
   const currentStepIndex = steps.indexOf(currentStep);
 
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -212,7 +245,8 @@ export default function SetupPage() {
     if (prevIndex >= 0) {
       setCurrentStep(steps[prevIndex]);
     } else {
-      router.push("/app");
+      // Go back to practice type selection
+      router.push("/app/self-practice");
     }
   }, [currentStepIndex, steps, router]);
 
@@ -274,29 +308,51 @@ export default function SetupPage() {
   const getInterviewClusterTitle = (id: InterviewCluster): string =>
     INTERVIEW_CLUSTERS.find((c) => c.id === id)?.title ?? id;
 
+  // Get the display step number (1-indexed based on position in steps array)
+  const getStepNumber = (step: Step): number => steps.indexOf(step) + 1;
+
   const renderStepContent = () => {
     switch (currentStep) {
       case "mode":
         return (
           <>
-            <div className={styles.stepLabel}>Step 1</div>
+            <div className={styles.stepLabel}>Step {getStepNumber("mode")}</div>
             <h2 className={styles.stepTitle}>What are you practicing for?</h2>
             <div className={`${styles.optionsGrid} ${styles.twoCol}`}>
-              {PRACTICE_MODES.map((mode) => (
-                <button
-                  key={mode.id}
-                  type="button"
-                  className={`${styles.optionCard} ${
-                    formData.mode === mode.id ? styles.selected : ""
-                  }`}
-                  onClick={() => handleModeSelect(mode.id)}
-                >
-                  <div className={styles.optionIcon}>{mode.icon}</div>
-                  <div className={styles.optionTitle}>{mode.title}</div>
-                  <div className={styles.optionDesc}>{mode.desc}</div>
-                  <div className={styles.optionCheck}>✓</div>
-                </button>
-              ))}
+              {PRACTICE_MODES.map((mode) => {
+                const isHovered = hoveredOption === `mode-${mode.id}`;
+                const isSelected = formData.mode === mode.id;
+                return (
+                  <div
+                    key={mode.id}
+                    className={styles.optionWrapper}
+                    onMouseEnter={() => setHoveredOption(`mode-${mode.id}`)}
+                    onMouseLeave={() => setHoveredOption(null)}
+                  >
+                    <AnimatePresence>
+                      {isHovered && !isSelected && (
+                        <motion.span
+                          className={styles.optionHoverBackground}
+                          layoutId="setupOptionHover"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1, transition: { duration: 0.15 } }}
+                          exit={{ opacity: 0, transition: { duration: 0.15, delay: 0.2 } }}
+                        />
+                      )}
+                    </AnimatePresence>
+                    <button
+                      type="button"
+                      className={`${styles.optionCard} ${isSelected ? styles.selected : ""} ${isHovered && !isSelected ? styles.optionHovered : ""}`}
+                      onClick={() => handleModeSelect(mode.id)}
+                    >
+                      <div className={styles.optionIcon}>{mode.icon}</div>
+                      <div className={styles.optionTitle}>{mode.title}</div>
+                      <div className={styles.optionDesc}>{mode.desc}</div>
+                      <div className={styles.optionCheck}>✓</div>
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </>
         );
@@ -305,23 +361,42 @@ export default function SetupPage() {
         if (formData.mode === "deca") {
           return (
             <>
-              <div className={styles.stepLabel}>Step 2</div>
+              <div className={styles.stepLabel}>Step {getStepNumber("cluster")}</div>
               <h2 className={styles.stepTitle}>Select your DECA cluster</h2>
               <div className={styles.optionsGrid}>
-                {DECA_CLUSTERS.map((cluster) => (
-                  <button
-                    key={cluster.id}
-                    type="button"
-                    className={`${styles.optionCard} ${
-                      formData.decaCluster === cluster.id ? styles.selected : ""
-                    }`}
-                    onClick={() => handleClusterSelect(cluster.id)}
-                  >
-                    <div className={styles.optionTitle}>{cluster.title}</div>
-                    <div className={styles.optionDesc}>{cluster.desc}</div>
-                    <div className={styles.optionCheck}>✓</div>
-                  </button>
-                ))}
+                {DECA_CLUSTERS.map((cluster) => {
+                  const isHovered = hoveredOption === `deca-${cluster.id}`;
+                  const isSelected = formData.decaCluster === cluster.id;
+                  return (
+                    <div
+                      key={cluster.id}
+                      className={styles.optionWrapper}
+                      onMouseEnter={() => setHoveredOption(`deca-${cluster.id}`)}
+                      onMouseLeave={() => setHoveredOption(null)}
+                    >
+                      <AnimatePresence>
+                        {isHovered && !isSelected && (
+                          <motion.span
+                            className={styles.optionHoverBackground}
+                            layoutId="setupOptionHover"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1, transition: { duration: 0.15 } }}
+                            exit={{ opacity: 0, transition: { duration: 0.15, delay: 0.2 } }}
+                          />
+                        )}
+                      </AnimatePresence>
+                      <button
+                        type="button"
+                        className={`${styles.optionCard} ${isSelected ? styles.selected : ""} ${isHovered && !isSelected ? styles.optionHovered : ""}`}
+                        onClick={() => handleClusterSelect(cluster.id)}
+                      >
+                        <div className={styles.optionTitle}>{cluster.title}</div>
+                        <div className={styles.optionDesc}>{cluster.desc}</div>
+                        <div className={styles.optionCheck}>✓</div>
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </>
           );
@@ -329,23 +404,42 @@ export default function SetupPage() {
         if (formData.mode === "jobInterviewPrep") {
           return (
             <>
-              <div className={styles.stepLabel}>Step 2</div>
+              <div className={styles.stepLabel}>Step {getStepNumber("cluster")}</div>
               <h2 className={styles.stepTitle}>What type of interview?</h2>
               <div className={`${styles.optionsGrid} ${styles.twoCol}`}>
-                {INTERVIEW_CLUSTERS.map((cluster) => (
-                  <button
-                    key={cluster.id}
-                    type="button"
-                    className={`${styles.optionCard} ${
-                      formData.interviewCluster === cluster.id ? styles.selected : ""
-                    }`}
-                    onClick={() => handleInterviewClusterSelect(cluster.id)}
-                  >
-                    <div className={styles.optionTitle}>{cluster.title}</div>
-                    <div className={styles.optionDesc}>{cluster.desc}</div>
-                    <div className={styles.optionCheck}>✓</div>
-                  </button>
-                ))}
+                {INTERVIEW_CLUSTERS.map((cluster) => {
+                  const isHovered = hoveredOption === `interview-${cluster.id}`;
+                  const isSelected = formData.interviewCluster === cluster.id;
+                  return (
+                    <div
+                      key={cluster.id}
+                      className={styles.optionWrapper}
+                      onMouseEnter={() => setHoveredOption(`interview-${cluster.id}`)}
+                      onMouseLeave={() => setHoveredOption(null)}
+                    >
+                      <AnimatePresence>
+                        {isHovered && !isSelected && (
+                          <motion.span
+                            className={styles.optionHoverBackground}
+                            layoutId="setupOptionHover"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1, transition: { duration: 0.15 } }}
+                            exit={{ opacity: 0, transition: { duration: 0.15, delay: 0.2 } }}
+                          />
+                        )}
+                      </AnimatePresence>
+                      <button
+                        type="button"
+                        className={`${styles.optionCard} ${isSelected ? styles.selected : ""} ${isHovered && !isSelected ? styles.optionHovered : ""}`}
+                        onClick={() => handleInterviewClusterSelect(cluster.id)}
+                      >
+                        <div className={styles.optionTitle}>{cluster.title}</div>
+                        <div className={styles.optionDesc}>{cluster.desc}</div>
+                        <div className={styles.optionCheck}>✓</div>
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </>
           );
@@ -355,9 +449,7 @@ export default function SetupPage() {
       case "subject":
         return (
           <>
-            <div className={styles.stepLabel}>
-              Step {(formData.mode === "deca" || formData.mode === "jobInterviewPrep") ? 3 : 2}
-            </div>
+            <div className={styles.stepLabel}>Step {getStepNumber("subject")}</div>
             <h2 className={styles.stepTitle}>What will you talk about?</h2>
             <div className={styles.inputGroup}>
               <label className={styles.inputLabel} htmlFor="subject">
@@ -452,9 +544,7 @@ export default function SetupPage() {
       case "duration":
         return (
           <>
-            <div className={styles.stepLabel}>
-              Step {(formData.mode === "deca" || formData.mode === "jobInterviewPrep") ? 4 : 3}
-            </div>
+            <div className={styles.stepLabel}>Step {getStepNumber("duration")}</div>
             <h2 className={styles.stepTitle}>How long do you want to practice?</h2>
             <div className={styles.durationSelector}>
               <div className={styles.durationDisplay}>
@@ -509,13 +599,16 @@ export default function SetupPage() {
                 <span className={styles.reviewLabel}>Practice Type</span>
                 <span className={styles.reviewValue}>
                   {formData.mode ? getModeTitle(formData.mode) : "—"}
-                  <button
-                    type="button"
-                    className={styles.editBtn}
-                    onClick={() => handleEditStep("mode")}
-                  >
-                    Edit
-                  </button>
+                  {/* Only show Edit if mode step exists (wasn't pre-selected) */}
+                  {!modePreSelected && (
+                    <button
+                      type="button"
+                      className={styles.editBtn}
+                      onClick={() => handleEditStep("mode")}
+                    >
+                      Edit
+                    </button>
+                  )}
                 </span>
               </div>
               {formData.mode === "deca" && (
@@ -641,5 +734,13 @@ export default function SetupPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function SetupPage() {
+  return (
+    <Suspense fallback={<div className={styles.container}>Loading...</div>}>
+      <SetupPageContent />
+    </Suspense>
   );
 }
