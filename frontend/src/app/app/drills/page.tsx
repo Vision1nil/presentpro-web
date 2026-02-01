@@ -34,7 +34,7 @@ const drillOptions = [
     count: "Coming soon",
     icon: Sparkles,
     color: "purple" as const,
-    href: "/app/drills/ai",
+    href: "/app/drills/ai-scenarios",
     disabled: true,
   },
 ];
