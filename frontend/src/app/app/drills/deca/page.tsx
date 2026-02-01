@@ -40,6 +40,8 @@ export default function DecaSelectionPage() {
   const router = useRouter();
   const [selectedCluster, setSelectedCluster] = useState<DecaClusterInfo | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [hoveredClusterIndex, setHoveredClusterIndex] = useState<number | null>(null);
+  const [hoveredEventIndex, setHoveredEventIndex] = useState<number | null>(null);
 
   const filteredEvents = useMemo(() => {
     if (!selectedCluster) return [];
@@ -113,30 +115,47 @@ export default function DecaSelectionPage() {
             exit="exit"
             className={styles.clusterGrid}
           >
-            {DECA_CLUSTERS.map((cluster) => (
-              <motion.div
+            {DECA_CLUSTERS.map((cluster, idx) => (
+              <div
                 key={cluster.id}
-                variants={itemVariants}
-                onClick={() => handleClusterSelect(cluster)}
-                className={styles.clusterCard}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    handleClusterSelect(cluster);
-                  }
-                }}
+                className={styles.clusterCardWrapper}
+                onMouseEnter={() => setHoveredClusterIndex(idx)}
+                onMouseLeave={() => setHoveredClusterIndex(null)}
               >
-                <div className={styles.clusterContent}>
-                  <h2 className={styles.clusterTitle}>{cluster.name}</h2>
-                  <p className={styles.clusterDescription}>{cluster.description}</p>
-                  <span className={styles.clusterCount}>
-                    {cluster.events.length} event{cluster.events.length !== 1 ? "s" : ""}
-                  </span>
-                </div>
-                <ChevronRight size={24} className={styles.clusterArrow} />
-              </motion.div>
+                <AnimatePresence>
+                  {hoveredClusterIndex === idx && (
+                    <motion.span
+                      className={styles.hoverBackground}
+                      layoutId="clusterHoverBackground"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1, transition: { duration: 0.15 } }}
+                      exit={{ opacity: 0, transition: { duration: 0.15, delay: 0.2 } }}
+                    />
+                  )}
+                </AnimatePresence>
+                <motion.div
+                  variants={itemVariants}
+                  onClick={() => handleClusterSelect(cluster)}
+                  className={`${styles.clusterCard} ${hoveredClusterIndex === idx ? styles.clusterCardHovered : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleClusterSelect(cluster);
+                    }
+                  }}
+                >
+                  <div className={styles.clusterContent}>
+                    <h2 className={styles.clusterTitle}>{cluster.name}</h2>
+                    <p className={styles.clusterDescription}>{cluster.description}</p>
+                    <span className={styles.clusterCount}>
+                      {cluster.events.length} event{cluster.events.length !== 1 ? "s" : ""}
+                    </span>
+                  </div>
+                  <ChevronRight size={24} className={styles.clusterArrow} />
+                </motion.div>
+              </div>
             ))}
           </motion.div>
         ) : (
@@ -171,25 +190,42 @@ export default function DecaSelectionPage() {
 
             <motion.div className={styles.eventsGrid} variants={containerVariants}>
               {filteredEvents.length > 0 ? (
-                filteredEvents.map((event) => (
-                  <motion.div
+                filteredEvents.map((event, idx) => (
+                  <div
                     key={event.code}
-                    variants={itemVariants}
-                    onClick={() => handleEventSelect(event)}
-                    className={styles.eventCard}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        handleEventSelect(event);
-                      }
-                    }}
+                    className={styles.eventCardWrapper}
+                    onMouseEnter={() => setHoveredEventIndex(idx)}
+                    onMouseLeave={() => setHoveredEventIndex(null)}
                   >
-                    <span className={styles.eventCode}>{event.code}</span>
-                    <h3 className={styles.eventName}>{event.shortName}</h3>
-                    <p className={styles.eventFullName}>{event.name}</p>
-                  </motion.div>
+                    <AnimatePresence>
+                      {hoveredEventIndex === idx && (
+                        <motion.span
+                          className={styles.hoverBackground}
+                          layoutId="eventHoverBackground"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1, transition: { duration: 0.15 } }}
+                          exit={{ opacity: 0, transition: { duration: 0.15, delay: 0.2 } }}
+                        />
+                      )}
+                    </AnimatePresence>
+                    <motion.div
+                      variants={itemVariants}
+                      onClick={() => handleEventSelect(event)}
+                      className={`${styles.eventCard} ${hoveredEventIndex === idx ? styles.eventCardHovered : ""}`}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleEventSelect(event);
+                        }
+                      }}
+                    >
+                      <span className={styles.eventCode}>{event.code}</span>
+                      <h3 className={styles.eventName}>{event.shortName}</h3>
+                      <p className={styles.eventFullName}>{event.name}</p>
+                    </motion.div>
+                  </div>
                 ))
               ) : (
                 <motion.div

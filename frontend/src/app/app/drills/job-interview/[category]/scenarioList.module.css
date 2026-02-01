@@ -34,8 +34,8 @@
   gap: 8px;
   padding: 8px 14px;
   border-radius: 999px;
-  background: rgba(59, 130, 246, 0.10);
-  border: 1px solid rgba(59, 130, 246, 0.18);
+  background: rgba(116, 192, 68, 0.10);
+  border: 1px solid rgba(116, 192, 68, 0.18);
   color: var(--pp-text);
   font-size: 12px;
   font-weight: 800;
@@ -48,7 +48,7 @@
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: #3b82f6;
+  background: var(--pp-accent);
 }
 
 .title {
@@ -115,7 +115,7 @@
   width: 4px;
   height: 18px;
   border-radius: 2px;
-  background: #3b82f6;
+  background: var(--pp-accent);
 }
 
 /* No Results State */
@@ -147,7 +147,7 @@
 }
 
 .clearSearchBtn:hover {
-  border-color: #3b82f6;
+  border-color: var(--pp-accent);
   background: var(--pp-bg-subtle);
 }
 
@@ -213,7 +213,7 @@
   min-width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #3b82f6;
+  background: var(--pp-accent);
   color: white;
   font-size: 12px;
   font-weight: 600;

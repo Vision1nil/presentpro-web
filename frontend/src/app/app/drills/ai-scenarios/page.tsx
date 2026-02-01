@@ -13,17 +13,8 @@ export default function AIScenariosDrillPage() {
       </Link>
 
       <header className={styles.header}>
-        <div
-          className={styles.badge}
-          style={{
-            background: "rgba(139, 92, 246, 0.10)",
-            borderColor: "rgba(139, 92, 246, 0.18)",
-          }}
-        >
-          <span
-            className={styles.badgeDot}
-            style={{ background: "#8b5cf6" }}
-          />
+        <div className={styles.badge}>
+          <span className={styles.badgeDot} />
           Coming Soon
         </div>
         <h1 className={styles.title}>AI Generated Scenarios</h1>
@@ -41,8 +32,8 @@ export default function AIScenariosDrillPage() {
           gap: "24px",
           padding: "48px 32px",
           borderRadius: "var(--pp-radius)",
-          border: "2px dashed rgba(139, 92, 246, 0.3)",
-          background: "rgba(139, 92, 246, 0.05)",
+          border: "2px dashed rgba(116, 192, 68, 0.3)",
+          background: "rgba(116, 192, 68, 0.05)",
           width: "100%",
           textAlign: "center",
         }}
@@ -52,10 +43,10 @@ export default function AIScenariosDrillPage() {
             width: "72px",
             height: "72px",
             borderRadius: "16px",
-            background: "rgba(139, 92, 246, 0.15)",
+            background: "rgba(116, 192, 68, 0.15)",
             display: "grid",
             placeItems: "center",
-            color: "#8b5cf6",
+            color: "var(--pp-accent)",
           }}
         >
           <Sparkles size={36} />

@@ -947,7 +947,7 @@ export const DECA_ROLEPLAYS: DecaRoleplay[] = [
   // Marketing Cluster
   // ============================================================================
 
-  // Apparel & Accessories Marketing (AAM) - Note: In types file this maps to Automotive, but markdown has it as Apparel
+  // Apparel & Accessories Marketing (AAM)
   {
     id: 'aam-1',
     eventCode: 'AAM',
@@ -1039,7 +1039,7 @@ export const DECA_ROLEPLAYS: DecaRoleplay[] = [
     pdfUrl: 'https://novideca.weebly.com/uploads/1/3/8/7/13870728/aam_2014_district_event_2.pdf',
   },
 
-  // Automotive Services Marketing (ASM) - Note: In types file this maps to Apparel, but markdown has it as Automotive
+  // Automotive Services Marketing (ASM)
   {
     id: 'asm-1',
     eventCode: 'ASM',

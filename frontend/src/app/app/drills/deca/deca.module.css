@@ -69,12 +69,26 @@
   max-width: 42ch;
 }
 
+/* Shared hover background */
+.hoverBackground {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--pp-radius);
+  background: rgba(116, 192, 68, 0.08);
+  pointer-events: none;
+}
+
 /* Cluster Selection (Step 1) */
 .clusterGrid {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 8px;
   width: 100%;
+}
+
+.clusterCardWrapper {
+  position: relative;
+  padding: 8px;
 }
 
 .clusterCard {
@@ -89,9 +103,7 @@
   transition: all 0.2s ease;
 }
 
-.clusterCard:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--pp-shadow);
+.clusterCardHovered {
   border-color: var(--pp-accent);
 }
 
@@ -138,7 +150,7 @@
   transition: transform 0.2s ease, color 0.2s ease;
 }
 
-.clusterCard:hover .clusterArrow {
+.clusterCardHovered .clusterArrow {
   transform: translateX(4px);
   color: var(--pp-accent);
 }
@@ -218,7 +230,12 @@
 .eventsGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 16px;
+  gap: 8px;
+}
+
+.eventCardWrapper {
+  position: relative;
+  padding: 8px;
 }
 
 .eventCard {
@@ -232,9 +249,7 @@
   transition: all 0.2s ease;
 }
 
-.eventCard:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--pp-shadow);
+.eventCardHovered {
   border-color: var(--pp-accent);
 }
 

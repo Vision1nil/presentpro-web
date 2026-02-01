@@ -34,8 +34,8 @@ export type DecaEvent =
   | 'RFSM' // Restaurant & Food Service Management
   | 'TTDM' // Travel & Tourism
   // Marketing
-  | 'AAM'  // Automotive Services Marketing
-  | 'ASM'  // Apparel & Accessories Marketing
+  | 'AAM'  // Apparel & Accessories Marketing
+  | 'ASM'  // Automotive Services Marketing
   | 'BMM'  // Buying & Merchandising
   | 'FMS'  // Food Marketing
   | 'MCS'  // Marketing Communications
@@ -265,14 +265,14 @@ export const DECA_CLUSTERS: DecaClusterInfo[] = [
     events: [
       {
         code: 'AAM',
-        name: 'Automotive Services Marketing',
-        shortName: 'Automotive',
+        name: 'Apparel & Accessories Marketing',
+        shortName: 'Apparel & Accessories',
         cluster: 'marketing',
       },
       {
         code: 'ASM',
-        name: 'Apparel & Accessories Marketing',
-        shortName: 'Apparel & Accessories',
+        name: 'Automotive Services Marketing',
+        shortName: 'Automotive',
         cluster: 'marketing',
       },
       {

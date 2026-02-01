@@ -170,7 +170,7 @@ export default function PreparePage() {
     }
   }, [type, id, roleplay, scenario, router]);
 
-  // Get back link
+  // Get back link based on drill type
   const backLink = type === "deca" && roleplay
     ? `/app/drills/deca/${roleplay.eventCode.toLowerCase()}`
     : type === "interview" && scenario

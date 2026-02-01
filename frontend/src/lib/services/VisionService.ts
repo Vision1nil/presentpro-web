@@ -37,9 +37,37 @@ type PoseLandmarkerStatic = {
 };
 
 // CDN URLs for MediaPipe assets
-const MEDIAPIPE_WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+const MEDIAPIPE_CDN_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MEDIAPIPE_WASM_URL = `${MEDIAPIPE_CDN_URL}/wasm`;
 const MEDIAPIPE_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+
+// Cache for loaded MediaPipe module
+let mediapipeModule: {
+  FilesetResolver: FilesetResolver;
+  PoseLandmarker: PoseLandmarkerStatic;
+} | null = null;
+
+/**
+ * Load MediaPipe from CDN to avoid Next.js webpack bundling issues
+ */
+async function loadMediaPipeFromCDN(): Promise<{
+  FilesetResolver: FilesetResolver;
+  PoseLandmarker: PoseLandmarkerStatic;
+}> {
+  if (mediapipeModule) return mediapipeModule;
+
+  // Load the ESM bundle from CDN
+  const scriptUrl = `${MEDIAPIPE_CDN_URL}/vision_bundle.mjs`;
+  const vision = await import(/* webpackIgnore: true */ scriptUrl);
+
+  mediapipeModule = {
+    FilesetResolver: vision.FilesetResolver,
+    PoseLandmarker: vision.PoseLandmarker,
+  };
+
+  return mediapipeModule;
+}
 
 export class VisionServiceImpl implements IVisionService {
   private _isReady = false;
@@ -72,47 +100,38 @@ export class VisionServiceImpl implements IVisionService {
     try {
       console.log('[VisionService] Starting MediaPipe initialization...');
 
-      // Dynamically import MediaPipe tasks-vision
-      const vision = await import('@mediapipe/tasks-vision');
-      console.log('[VisionService] MediaPipe module loaded:', Object.keys(vision));
-      const { FilesetResolver, PoseLandmarker } = vision;
+      // Load MediaPipe from CDN to avoid Next.js bundling issues
+      const { FilesetResolver, PoseLandmarker } = await loadMediaPipeFromCDN();
+      console.log('[VisionService] MediaPipe module loaded from CDN');
 
       // Initialize WASM
       console.log('[VisionService] Loading WASM from:', MEDIAPIPE_WASM_URL);
-      const visionFileset = await (FilesetResolver as unknown as FilesetResolver).forVisionTasks(
-        MEDIAPIPE_WASM_URL
-      );
+      const visionFileset = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
       console.log('[VisionService] WASM loaded successfully');
 
       // Try GPU first, fall back to CPU
       console.log('[VisionService] Creating PoseLandmarker with GPU delegate...');
       console.log('[VisionService] Model URL:', MEDIAPIPE_MODEL_URL);
       try {
-        this._poseLandmarker = await (PoseLandmarker as unknown as PoseLandmarkerStatic).createFromOptions(
-          visionFileset,
-          {
-            baseOptions: {
-              modelAssetPath: MEDIAPIPE_MODEL_URL,
-              delegate: 'GPU',
-            },
-            runningMode: 'VIDEO',
-            numPoses: 1,
-          }
-        );
+        this._poseLandmarker = await PoseLandmarker.createFromOptions(visionFileset, {
+          baseOptions: {
+            modelAssetPath: MEDIAPIPE_MODEL_URL,
+            delegate: 'GPU',
+          },
+          runningMode: 'VIDEO',
+          numPoses: 1,
+        });
         console.log('[VisionService] PoseLandmarker created with GPU');
       } catch (gpuError) {
         console.warn('[VisionService] GPU delegate failed, falling back to CPU:', gpuError);
-        this._poseLandmarker = await (PoseLandmarker as unknown as PoseLandmarkerStatic).createFromOptions(
-          visionFileset,
-          {
-            baseOptions: {
-              modelAssetPath: MEDIAPIPE_MODEL_URL,
-              delegate: 'CPU',
-            },
-            runningMode: 'VIDEO',
-            numPoses: 1,
-          }
-        );
+        this._poseLandmarker = await PoseLandmarker.createFromOptions(visionFileset, {
+          baseOptions: {
+            modelAssetPath: MEDIAPIPE_MODEL_URL,
+            delegate: 'CPU',
+          },
+          runningMode: 'VIDEO',
+          numPoses: 1,
+        });
         console.log('[VisionService] PoseLandmarker created with CPU');
       }
 

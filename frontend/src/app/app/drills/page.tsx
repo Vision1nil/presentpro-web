@@ -1,6 +1,7 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { BookOpen, Briefcase, Sparkles, ArrowLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,7 +14,6 @@ const drillOptions = [
     description: "Practice with official DECA roleplay scenarios across all career clusters.",
     count: "170 scenarios",
     icon: BookOpen,
-    color: "green" as const,
     href: "/app/drills/deca",
     disabled: false,
   },
@@ -23,7 +23,6 @@ const drillOptions = [
     description: "Prepare for behavioral and situational interview questions.",
     count: "48 scenarios",
     icon: Briefcase,
-    color: "blue" as const,
     href: "/app/drills/job-interview",
     disabled: false,
   },
@@ -33,7 +32,6 @@ const drillOptions = [
     description: "Custom scenarios tailored to your specific needs and goals.",
     count: "Coming soon",
     icon: Sparkles,
-    color: "purple" as const,
     href: "/app/drills/ai-scenarios",
     disabled: true,
   },
@@ -54,6 +52,7 @@ const cardVariants = {
 
 export default function DrillsPage() {
   const router = useRouter();
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const handleCardClick = (option: typeof drillOptions[0]) => {
     if (!option.disabled) {
@@ -82,41 +81,58 @@ export default function DrillsPage() {
       <div className={styles.grid}>
         {drillOptions.map((option, index) => {
           const Icon = option.icon;
-          const colorClass = option.color === "green" ? "Green" : option.color === "blue" ? "Blue" : "Purple";
+          const isHovered = hoveredIndex === index && !option.disabled;
 
           return (
-            <motion.div
+            <div
               key={option.id}
-              custom={index}
-              initial="hidden"
-              animate="visible"
-              variants={cardVariants}
-              onClick={() => handleCardClick(option)}
-              className={`${styles.card} ${styles[`card${colorClass}`]} ${option.disabled ? styles.cardDisabled : ""}`}
-              role="button"
-              tabIndex={option.disabled ? -1 : 0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  handleCardClick(option);
-                }
-              }}
-              aria-disabled={option.disabled}
+              className={styles.cardWrapper}
+              onMouseEnter={() => !option.disabled && setHoveredIndex(index)}
+              onMouseLeave={() => setHoveredIndex(null)}
             >
-              <div className={`${styles.iconArea} ${styles[`icon${colorClass}`]}`}>
-                <Icon size={28} />
-              </div>
+              <AnimatePresence>
+                {isHovered && (
+                  <motion.span
+                    className={styles.hoverBackground}
+                    layoutId="drillsHoverBackground"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1, transition: { duration: 0.15 } }}
+                    exit={{ opacity: 0, transition: { duration: 0.15, delay: 0.2 } }}
+                  />
+                )}
+              </AnimatePresence>
+              <motion.div
+                custom={index}
+                initial="hidden"
+                animate="visible"
+                variants={cardVariants}
+                onClick={() => handleCardClick(option)}
+                className={`${styles.card} ${option.disabled ? styles.cardDisabled : ""} ${isHovered ? styles.cardHovered : ""}`}
+                role="button"
+                tabIndex={option.disabled ? -1 : 0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleCardClick(option);
+                  }
+                }}
+                aria-disabled={option.disabled}
+              >
+                <div className={styles.iconArea}>
+                  <Icon size={28} />
+                </div>
 
-              <div className={styles.cardContent}>
-                <h2 className={styles.cardTitle}>{option.title}</h2>
-                <p className={styles.cardDescription}>{option.description}</p>
-                <span className={`${styles.cardCount} ${styles[`cardCount${colorClass}`]}`}>
-                  {option.count}
-                </span>
-              </div>
+                <div className={styles.cardContent}>
+                  <h2 className={styles.cardTitle}>{option.title}</h2>
+                  <p className={styles.cardDescription}>{option.description}</p>
+                  <span className={styles.cardCount}>
+                    {option.count}
+                  </span>
+                </div>
 
-              <ChevronRight size={24} className={styles.cardArrow} />
-            </motion.div>
+                <ChevronRight size={24} className={styles.cardArrow} />
+              </motion.div>
+            </div>
           );
         })}
       </div>

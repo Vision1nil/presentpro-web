@@ -72,8 +72,21 @@
 .grid {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 8px;
   width: 100%;
+}
+
+.cardWrapper {
+  position: relative;
+  padding: 8px;
+}
+
+.hoverBackground {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--pp-radius);
+  background: rgba(116, 192, 68, 0.08);
+  pointer-events: none;
 }
 
 .card {
@@ -90,21 +103,8 @@
   color: inherit;
 }
 
-.card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--pp-shadow);
-}
-
-.card:hover.cardGreen {
+.cardHovered {
   border-color: var(--pp-accent);
-}
-
-.card:hover.cardBlue {
-  border-color: #3b82f6;
-}
-
-.card:hover.cardPurple {
-  border-color: #8b5cf6;
 }
 
 .cardDisabled {
@@ -126,18 +126,7 @@
   display: grid;
   place-items: center;
   color: white;
-}
-
-.iconGreen {
   background: var(--pp-accent);
-}
-
-.iconBlue {
-  background: #3b82f6;
-}
-
-.iconPurple {
-  background: #8b5cf6;
 }
 
 .cardContent {
@@ -166,25 +155,10 @@
   align-items: center;
   padding: 4px 10px;
   border-radius: 999px;
-  background: var(--pp-bg-subtle);
+  background: rgba(116, 192, 68, 0.12);
   font-size: 12px;
   font-weight: 700;
-  color: var(--pp-text-muted);
-}
-
-.cardCountGreen {
-  background: rgba(116, 192, 68, 0.12);
   color: var(--pp-accent-2);
-}
-
-.cardCountBlue {
-  background: rgba(59, 130, 246, 0.12);
-  color: #2563eb;
-}
-
-.cardCountPurple {
-  background: rgba(139, 92, 246, 0.12);
-  color: #7c3aed;
 }
 
 .cardArrow {
@@ -193,7 +167,7 @@
   transition: transform 0.2s ease, color 0.2s ease;
 }
 
-.card:hover:not(.cardDisabled) .cardArrow {
+.cardHovered .cardArrow {
   transform: translateX(4px);
   color: var(--pp-text);
 }

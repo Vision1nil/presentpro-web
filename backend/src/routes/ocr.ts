@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { PDFParse } from 'pdf-parse';
 import { authMiddleware } from '../middleware/auth.js';
 import { pdfLimiter } from '../middleware/rateLimit.js';
-import { env } from '../env.js';
 
 export const ocrRouter = Router();
 
@@ -13,23 +13,10 @@ const OcrRequestSchema = z.object({
 
 export type OcrRequest = z.infer<typeof OcrRequestSchema>;
 
-// OCR.space API response types
-interface OcrSpaceParsedResult {
-  ParsedText: string;
-  ErrorMessage?: string;
-  ErrorDetails?: string;
-}
-
-interface OcrSpaceResponse {
-  ParsedResults?: OcrSpaceParsedResult[];
-  OCRExitCode: number;
-  IsErroredOnProcessing: boolean;
-  ErrorMessage?: string[];
-  ErrorDetails?: string;
-}
-
-// POST / - Extract text from PDF URL using OCR.space API
+// POST / - Extract text from PDF URL using pdf-parse
 ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
+  let parser: PDFParse | null = null;
+
   try {
     const parsed = OcrRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -38,69 +25,14 @@ ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
     }
 
     const { pdfUrl } = parsed.data;
-    const e = env();
 
-    const apiKey = e.OCR_API_KEY;
-    if (!apiKey) {
-      res.status(503).json({
-        error: 'OCR service not configured. Please contact support.',
-      });
-      return;
-    }
+    console.log('[PDF] Extracting text from:', pdfUrl);
 
-    // Call OCR.space API
-    const formData = new URLSearchParams();
-    formData.append('url', pdfUrl);
-    formData.append('apikey', apiKey);
-    formData.append('OCREngine', '2'); // Engine 2 for better PDF handling
-    formData.append('isTable', 'true');
-    formData.append('scale', 'true');
+    // Use pdf-parse to extract text directly
+    parser = new PDFParse({ url: pdfUrl });
+    const result = await parser.getText();
 
-    const ocrResponse = await fetch('https://api.ocr.space/parse/image', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: formData.toString(),
-    });
-
-    if (!ocrResponse.ok) {
-      console.error('[OCR] API request failed:', ocrResponse.status, ocrResponse.statusText);
-      res.status(502).json({
-        error: 'OCR service request failed. Please try again.',
-      });
-      return;
-    }
-
-    const ocrData = (await ocrResponse.json()) as OcrSpaceResponse;
-
-    // Log full response for debugging
-    console.log('[OCR] Full API response:', JSON.stringify(ocrData, null, 2));
-
-    // Check for processing errors
-    // OCRExitCode: 1 = full success, 4 = partial success (page limit reached)
-    // We accept partial success and return what we got
-    const isFullError = ocrData.OCRExitCode !== 1 && ocrData.OCRExitCode !== 4;
-    if (isFullError) {
-      console.error('[OCR] Processing error:', JSON.stringify(ocrData, null, 2));
-      res.status(422).json({
-        error: 'Could not extract text from PDF. The file may be corrupted or inaccessible.',
-        details: ocrData.ErrorMessage?.join(', ') || ocrData.ErrorDetails,
-      });
-      return;
-    }
-
-    const isPartialSuccess = ocrData.OCRExitCode === 4;
-    if (isPartialSuccess) {
-      console.log('[OCR] Partial success - page limit reached, returning extracted content');
-    }
-
-    // Combine parsed results
-    const parsedResults = ocrData.ParsedResults || [];
-    const extractedText = parsedResults
-      .map((result) => result.ParsedText || '')
-      .join('\n\n')
-      .trim();
+    const extractedText = result.text?.trim() || '';
 
     if (!extractedText) {
       res.status(422).json({
@@ -111,13 +43,37 @@ ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
 
     const wordCount = extractedText.split(/\s+/).filter((w) => w.length > 0).length;
 
+    console.log('[PDF] Successfully extracted', wordCount, 'words');
+
     res.json({
       text: extractedText,
       wordCount,
-      source: 'ocr.space',
+      source: 'pdf-parse',
     });
   } catch (error) {
-    console.error('[OCR] Error:', error);
+    console.error('[PDF] Error:', error);
+
+    // Handle specific pdf-parse errors
+    if (error instanceof Error) {
+      if (error.message.includes('password') || error.name === 'PasswordException') {
+        res.status(422).json({
+          error: 'This PDF is password protected and cannot be processed.',
+        });
+        return;
+      }
+      if (error.message.includes('Invalid PDF') || error.name === 'InvalidPDFException') {
+        res.status(422).json({
+          error: 'Invalid or corrupted PDF file.',
+        });
+        return;
+      }
+    }
+
     next(error);
+  } finally {
+    // Always clean up the parser to free memory
+    if (parser) {
+      await parser.destroy().catch(() => {});
+    }
   }
 });
