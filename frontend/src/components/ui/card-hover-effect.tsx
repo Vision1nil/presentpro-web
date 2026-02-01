@@ -98,11 +98,11 @@ export function HoverCard({
       className={cn(
         "rounded-[var(--pp-radius)] h-full w-full p-4 overflow-hidden",
         "bg-[var(--pp-surface)] border border-[var(--pp-border)]",
-        "relative z-20",
+        "relative z-0",
         className
       )}
     >
-      <div className="relative z-50">
+      <div className="relative z-[1]">
         <div className="p-4">{children}</div>
       </div>
     </div>
