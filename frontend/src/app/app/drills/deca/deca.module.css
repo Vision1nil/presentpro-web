@@ -1,0 +1,336 @@
+.container {
+  min-height: calc(100vh - 200px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 48px 20px;
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pp-text-muted);
+  margin-bottom: 24px;
+  align-self: flex-start;
+  transition: color 0.2s ease;
+}
+
+.backLink:hover {
+  color: var(--pp-text);
+}
+
+.header {
+  text-align: center;
+  margin-bottom: 40px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(116, 192, 68, 0.10);
+  border: 1px solid rgba(116, 192, 68, 0.18);
+  color: var(--pp-text);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 16px;
+}
+
+.badgeDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--pp-accent);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  font-size: 36px;
+  color: var(--pp-text);
+}
+
+.subtitle {
+  margin: 12px 0 0 0;
+  color: var(--pp-text-muted);
+  font-size: 15px;
+  max-width: 42ch;
+}
+
+/* Cluster Selection (Step 1) */
+.clusterGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+}
+
+.clusterCard {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 24px;
+  border-radius: var(--pp-radius);
+  border: 2px solid var(--pp-border);
+  background: var(--pp-surface);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.clusterCard:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--pp-shadow);
+  border-color: var(--pp-accent);
+}
+
+.clusterCard:focus-visible {
+  outline: 2px solid var(--pp-accent);
+  outline-offset: 2px;
+}
+
+.clusterContent {
+  flex: 1;
+  min-width: 0;
+}
+
+.clusterTitle {
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  color: var(--pp-text);
+  margin: 0 0 4px 0;
+}
+
+.clusterDescription {
+  font-size: 14px;
+  color: var(--pp-text-muted);
+  margin: 0 0 12px 0;
+  line-height: 1.4;
+}
+
+.clusterCount {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(116, 192, 68, 0.12);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pp-accent-2);
+}
+
+.clusterArrow {
+  flex-shrink: 0;
+  color: var(--pp-text-muted);
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.clusterCard:hover .clusterArrow {
+  transform: translateX(4px);
+  color: var(--pp-accent);
+}
+
+/* Events Selection (Step 2) */
+.eventsContainer {
+  width: 100%;
+}
+
+.eventsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+
+.changeClusterBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pp-text-muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 8px 12px;
+  margin: -8px -12px;
+  border-radius: var(--pp-radius-sm);
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.changeClusterBtn:hover {
+  color: var(--pp-text);
+  background: var(--pp-bg-subtle);
+}
+
+.searchContainer {
+  position: relative;
+  flex: 1;
+  max-width: 300px;
+  min-width: 200px;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--pp-text-muted);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  padding: 10px 14px 10px 42px;
+  border-radius: var(--pp-radius-sm);
+  border: 2px solid var(--pp-border);
+  background: var(--pp-surface);
+  font-size: 14px;
+  color: var(--pp-text);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.searchInput::placeholder {
+  color: var(--pp-text-muted);
+}
+
+.searchInput:focus {
+  outline: none;
+  border-color: var(--pp-accent);
+  box-shadow: 0 0 0 3px rgba(116, 192, 68, 0.15);
+}
+
+.eventsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.eventCard {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  border-radius: var(--pp-radius);
+  border: 2px solid var(--pp-border);
+  background: var(--pp-surface);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.eventCard:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--pp-shadow);
+  border-color: var(--pp-accent);
+}
+
+.eventCard:focus-visible {
+  outline: 2px solid var(--pp-accent);
+  outline-offset: 2px;
+}
+
+.eventCode {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(116, 192, 68, 0.12);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--pp-accent-2);
+  letter-spacing: 0.02em;
+  margin-bottom: 12px;
+}
+
+.eventName {
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  color: var(--pp-text);
+  margin: 0 0 4px 0;
+}
+
+.eventFullName {
+  font-size: 13px;
+  color: var(--pp-text-muted);
+  margin: 0;
+  line-height: 1.4;
+}
+
+.noResults {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--pp-text-muted);
+  font-size: 14px;
+}
+
+/* Mobile Responsive */
+@media (max-width: 600px) {
+  .container {
+    padding: 24px 16px;
+  }
+
+  .title {
+    font-size: 28px;
+  }
+
+  .clusterCard {
+    padding: 20px;
+    gap: 16px;
+  }
+
+  .clusterTitle {
+    font-size: 16px;
+  }
+
+  .clusterDescription {
+    font-size: 13px;
+  }
+
+  .eventsHeader {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .changeClusterBtn {
+    align-self: flex-start;
+  }
+
+  .searchContainer {
+    max-width: none;
+    min-width: 0;
+  }
+
+  .eventsGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .eventCard {
+    padding: 16px;
+  }
+
+  .eventName {
+    font-size: 15px;
+  }
+
+  .eventFullName {
+    font-size: 12px;
+  }
+}

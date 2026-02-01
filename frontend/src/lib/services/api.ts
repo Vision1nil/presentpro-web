@@ -181,3 +181,35 @@ export async function generateSessionLabel(prompt: string): Promise<string> {
     return "Practice Session";
   }
 }
+
+/**
+ * Response from OCR extraction endpoint
+ */
+export interface OcrExtractResponse {
+  text: string;
+  wordCount: number;
+  source: string;
+}
+
+/**
+ * Extract text from a PDF URL using OCR
+ */
+export async function extractPdfFromUrl(pdfUrl: string): Promise<OcrExtractResponse> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(`${API_BASE_URL}/v1/ocr-extract`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify({ pdfUrl }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to extract PDF text' }));
+    throw new Error(error.error || 'Failed to extract PDF text');
+  }
+
+  return response.json();
+}

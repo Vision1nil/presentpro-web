@@ -10,6 +10,8 @@ const schema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_TRANSCRIBE_MODEL: z.string().optional(),
   GEMINI_COACH_MODEL: z.string().optional(),
+  // OCR.space API for PDF text extraction
+  OCR_API_KEY: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;

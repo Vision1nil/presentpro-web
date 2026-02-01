@@ -1,0 +1,377 @@
+/**
+ * Drills Types
+ * Type definitions for DECA roleplays and job interview drills
+ */
+
+// ============================================================================
+// DECA Drills Types
+// ============================================================================
+
+/**
+ * DECA competition cluster categories
+ */
+export type DecaDrillCluster =
+  | 'businessManagementAdmin'
+  | 'finance'
+  | 'hospitalityTourism'
+  | 'marketing';
+
+/**
+ * All 17 DECA roleplay event codes
+ */
+export type DecaEvent =
+  // Business Management & Administration
+  | 'PBM'  // Principles of Business Management & Administration
+  | 'HRM'  // Human Resources Management
+  | 'BSM'  // Business Services Marketing
+  // Finance
+  | 'ACT'  // Accounting Applications
+  | 'BFS'  // Business Finance
+  | 'PFL'  // Personal Financial Literacy
+  // Hospitality & Tourism
+  | 'HLM'  // Hotel & Lodging Management
+  | 'QSR'  // Quick Serve Restaurant Management
+  | 'RFSM' // Restaurant & Food Service Management
+  | 'TTDM' // Travel & Tourism
+  // Marketing
+  | 'AAM'  // Automotive Services Marketing
+  | 'ASM'  // Apparel & Accessories Marketing
+  | 'BMM'  // Buying & Merchandising
+  | 'FMS'  // Food Marketing
+  | 'MCS'  // Marketing Communications
+  | 'RMS'  // Retail Merchandising
+  | 'SEM'; // Sports & Entertainment Marketing
+
+/**
+ * Information about a DECA event
+ */
+export interface DecaEventInfo {
+  code: DecaEvent;
+  name: string;
+  shortName: string;
+  cluster: DecaDrillCluster;
+}
+
+/**
+ * Information about a DECA cluster category
+ */
+export interface DecaClusterInfo {
+  id: DecaDrillCluster;
+  name: string;
+  description: string;
+  events: DecaEventInfo[];
+}
+
+/**
+ * A DECA roleplay scenario
+ */
+export interface DecaRoleplay {
+  id: string;
+  eventCode: DecaEvent;
+  cluster: DecaDrillCluster;
+  title: string;
+  topic: string;
+  description: string;
+  pdfUrl: string;
+}
+
+// ============================================================================
+// Job Interview Types
+// ============================================================================
+
+/**
+ * Job interview category types
+ */
+export type InterviewCategory =
+  | 'general'
+  | 'finance'
+  | 'consulting'
+  | 'technical';
+
+/**
+ * Types of interview questions
+ */
+export type QuestionType =
+  | 'behavioral'
+  | 'situational'
+  | 'industry-specific'
+  | 'general';
+
+/**
+ * A single interview question
+ */
+export interface InterviewQuestion {
+  text: string;
+  type: QuestionType;
+}
+
+/**
+ * An interview practice scenario
+ */
+export interface InterviewScenario {
+  id: string;
+  category: InterviewCategory;
+  title: string;
+  description: string;
+  questionCount: 3 | 5 | 7;
+  questions: InterviewQuestion[];
+}
+
+/**
+ * Information about an interview category
+ */
+export interface InterviewCategoryInfo {
+  id: InterviewCategory;
+  name: string;
+  description: string;
+  icon: string;
+}
+
+// ============================================================================
+// Preparation Flow Types
+// ============================================================================
+
+/**
+ * The type of drill being practiced
+ */
+export type DrillType = 'deca' | 'interview';
+
+/**
+ * Configuration for a drill preparation session
+ */
+export interface DrillPrepConfig {
+  type: DrillType;
+  title: string;
+  content: string;
+  sourceUrl?: string;
+  prepTimeMinutes: number;
+  metadata: DrillMetadata;
+}
+
+/**
+ * Metadata specific to each drill type
+ */
+export type DrillMetadata =
+  | DecaDrillMetadata
+  | InterviewDrillMetadata;
+
+export interface DecaDrillMetadata {
+  type: 'deca';
+  eventCode: DecaEvent;
+  cluster: DecaDrillCluster;
+  roleplayId: string;
+}
+
+export interface InterviewDrillMetadata {
+  type: 'interview';
+  category: InterviewCategory;
+  scenarioId: string;
+  questionCount: 3 | 5 | 7;
+}
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+/**
+ * All DECA events organized by cluster
+ */
+export const DECA_CLUSTERS: DecaClusterInfo[] = [
+  {
+    id: 'businessManagementAdmin',
+    name: 'Business Management & Administration',
+    description: 'Events focused on business operations, human resources, and administrative services',
+    events: [
+      {
+        code: 'PBM',
+        name: 'Principles of Business Management & Administration',
+        shortName: 'Principles of Business Mgmt',
+        cluster: 'businessManagementAdmin',
+      },
+      {
+        code: 'HRM',
+        name: 'Human Resources Management',
+        shortName: 'Human Resources',
+        cluster: 'businessManagementAdmin',
+      },
+      {
+        code: 'BSM',
+        name: 'Business Services Marketing',
+        shortName: 'Business Services',
+        cluster: 'businessManagementAdmin',
+      },
+    ],
+  },
+  {
+    id: 'finance',
+    name: 'Finance',
+    description: 'Events covering accounting, business finance, and personal financial literacy',
+    events: [
+      {
+        code: 'ACT',
+        name: 'Accounting Applications',
+        shortName: 'Accounting',
+        cluster: 'finance',
+      },
+      {
+        code: 'BFS',
+        name: 'Business Finance',
+        shortName: 'Business Finance',
+        cluster: 'finance',
+      },
+      {
+        code: 'PFL',
+        name: 'Personal Financial Literacy',
+        shortName: 'Personal Finance',
+        cluster: 'finance',
+      },
+    ],
+  },
+  {
+    id: 'hospitalityTourism',
+    name: 'Hospitality & Tourism',
+    description: 'Events related to hotels, restaurants, and travel & tourism industries',
+    events: [
+      {
+        code: 'HLM',
+        name: 'Hotel & Lodging Management',
+        shortName: 'Hotel & Lodging',
+        cluster: 'hospitalityTourism',
+      },
+      {
+        code: 'QSR',
+        name: 'Quick Serve Restaurant Management',
+        shortName: 'Quick Serve',
+        cluster: 'hospitalityTourism',
+      },
+      {
+        code: 'RFSM',
+        name: 'Restaurant & Food Service Management',
+        shortName: 'Restaurant & Food Service',
+        cluster: 'hospitalityTourism',
+      },
+      {
+        code: 'TTDM',
+        name: 'Travel & Tourism',
+        shortName: 'Travel & Tourism',
+        cluster: 'hospitalityTourism',
+      },
+    ],
+  },
+  {
+    id: 'marketing',
+    name: 'Marketing',
+    description: 'Events covering various marketing specializations and retail merchandising',
+    events: [
+      {
+        code: 'AAM',
+        name: 'Automotive Services Marketing',
+        shortName: 'Automotive',
+        cluster: 'marketing',
+      },
+      {
+        code: 'ASM',
+        name: 'Apparel & Accessories Marketing',
+        shortName: 'Apparel & Accessories',
+        cluster: 'marketing',
+      },
+      {
+        code: 'BMM',
+        name: 'Buying & Merchandising',
+        shortName: 'Buying & Merchandising',
+        cluster: 'marketing',
+      },
+      {
+        code: 'FMS',
+        name: 'Food Marketing',
+        shortName: 'Food Marketing',
+        cluster: 'marketing',
+      },
+      {
+        code: 'MCS',
+        name: 'Marketing Communications',
+        shortName: 'Marketing Comms',
+        cluster: 'marketing',
+      },
+      {
+        code: 'RMS',
+        name: 'Retail Merchandising',
+        shortName: 'Retail',
+        cluster: 'marketing',
+      },
+      {
+        code: 'SEM',
+        name: 'Sports & Entertainment Marketing',
+        shortName: 'Sports & Entertainment',
+        cluster: 'marketing',
+      },
+    ],
+  },
+];
+
+/**
+ * All interview categories with metadata
+ */
+export const INTERVIEW_CATEGORIES: InterviewCategoryInfo[] = [
+  {
+    id: 'general',
+    name: 'General Interview',
+    description: 'Common interview questions applicable to most roles and industries',
+    icon: 'briefcase',
+  },
+  {
+    id: 'finance',
+    name: 'Finance',
+    description: 'Questions focused on financial analysis, markets, and investment roles',
+    icon: 'trending-up',
+  },
+  {
+    id: 'consulting',
+    name: 'Consulting',
+    description: 'Case-style and behavioral questions for consulting positions',
+    icon: 'lightbulb',
+  },
+  {
+    id: 'technical',
+    name: 'Technical',
+    description: 'Questions covering technical concepts and problem-solving abilities',
+    icon: 'code',
+  },
+];
+
+// ============================================================================
+// Helper Functions
+// ============================================================================
+
+/**
+ * Get a DECA cluster by its ID
+ */
+export function getDecaCluster(clusterId: DecaDrillCluster): DecaClusterInfo | undefined {
+  return DECA_CLUSTERS.find(cluster => cluster.id === clusterId);
+}
+
+/**
+ * Get a DECA event by its code
+ */
+export function getDecaEvent(eventCode: DecaEvent): DecaEventInfo | undefined {
+  for (const cluster of DECA_CLUSTERS) {
+    const event = cluster.events.find(e => e.code === eventCode);
+    if (event) return event;
+  }
+  return undefined;
+}
+
+/**
+ * Get all events for a specific cluster
+ */
+export function getEventsForCluster(clusterId: DecaDrillCluster): DecaEventInfo[] {
+  const cluster = getDecaCluster(clusterId);
+  return cluster?.events ?? [];
+}
+
+/**
+ * Get an interview category by its ID
+ */
+export function getInterviewCategory(categoryId: InterviewCategory): InterviewCategoryInfo | undefined {
+  return INTERVIEW_CATEGORIES.find(category => category.id === categoryId);
+}
