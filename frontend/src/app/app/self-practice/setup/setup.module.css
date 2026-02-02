@@ -131,6 +131,12 @@
   border-radius: var(--pp-radius-sm);
   background: rgba(116, 192, 68, 0.08);
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.optionWrapper:has(.optionCard:hover:not(.selected)) .optionHoverBackground {
+  opacity: 1;
 }
 
 .optionCard {

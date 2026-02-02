@@ -370,8 +370,6 @@ function SetupPageContent() {
                   <div
                     key={mode.id}
                     className={styles.optionWrapper}
-                    onMouseEnter={() => setHoveredOption(`mode-${mode.id}`)}
-                    onMouseLeave={() => setHoveredOption(null)}
                   >
                     <AnimatePresence>
                       {isHovered && !isSelected && (
@@ -388,6 +386,8 @@ function SetupPageContent() {
                       type="button"
                       className={`${styles.optionCard} ${isSelected ? styles.selected : ""} ${isHovered && !isSelected ? styles.optionHovered : ""}`}
                       onClick={() => handleModeSelect(mode.id)}
+                      onMouseEnter={() => setHoveredOption(`mode-${mode.id}`)}
+                      onMouseLeave={() => setHoveredOption(null)}
                     >
                       <div className={styles.optionIcon}>{mode.icon}</div>
                       <div className={styles.optionTitle}>{mode.title}</div>
@@ -415,8 +415,6 @@ function SetupPageContent() {
                     <div
                       key={cluster.id}
                       className={styles.optionWrapper}
-                      onMouseEnter={() => setHoveredOption(`deca-${cluster.id}`)}
-                      onMouseLeave={() => setHoveredOption(null)}
                     >
                       <AnimatePresence>
                         {isHovered && !isSelected && (
@@ -433,6 +431,8 @@ function SetupPageContent() {
                         type="button"
                         className={`${styles.optionCard} ${isSelected ? styles.selected : ""} ${isHovered && !isSelected ? styles.optionHovered : ""}`}
                         onClick={() => handleClusterSelect(cluster.id)}
+                        onMouseEnter={() => setHoveredOption(`deca-${cluster.id}`)}
+                        onMouseLeave={() => setHoveredOption(null)}
                       >
                         <div className={styles.optionTitle}>{cluster.title}</div>
                         <div className={styles.optionDesc}>{cluster.desc}</div>
@@ -458,8 +458,6 @@ function SetupPageContent() {
                     <div
                       key={cluster.id}
                       className={styles.optionWrapper}
-                      onMouseEnter={() => setHoveredOption(`interview-${cluster.id}`)}
-                      onMouseLeave={() => setHoveredOption(null)}
                     >
                       <AnimatePresence>
                         {isHovered && !isSelected && (
@@ -476,6 +474,8 @@ function SetupPageContent() {
                         type="button"
                         className={`${styles.optionCard} ${isSelected ? styles.selected : ""} ${isHovered && !isSelected ? styles.optionHovered : ""}`}
                         onClick={() => handleInterviewClusterSelect(cluster.id)}
+                        onMouseEnter={() => setHoveredOption(`interview-${cluster.id}`)}
+                        onMouseLeave={() => setHoveredOption(null)}
                       >
                         <div className={styles.optionTitle}>{cluster.title}</div>
                         <div className={styles.optionDesc}>{cluster.desc}</div>
