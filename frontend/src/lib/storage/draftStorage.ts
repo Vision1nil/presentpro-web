@@ -32,6 +32,8 @@ export function saveDraft(params: {
   interviewCluster?: InterviewCluster;
   subject?: string;
   targetDurationSeconds: number;
+  interviewerRole?: string;
+  interviewingFor?: string;
 }): SelfPracticeDraft {
   const now = Date.now();
   const draft: SelfPracticeDraft = {
@@ -43,6 +45,8 @@ export function saveDraft(params: {
     targetDurationSeconds: params.targetDurationSeconds,
     createdAt: now,
     expiresAt: now + DRAFT_TTL_MS,
+    interviewerRole: params.interviewerRole,
+    interviewingFor: params.interviewingFor,
   };
 
   if (typeof window !== 'undefined') {
