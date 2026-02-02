@@ -542,6 +542,12 @@ export default function SessionPage() {
     }
   };
 
+  const isPermissionError = (message: string | undefined): boolean => {
+    if (!message) return false;
+    const permissionKeywords = ["permission", "denied", "allow", "blocked", "settings"];
+    return permissionKeywords.some(keyword => message.toLowerCase().includes(keyword));
+  };
+
   const targetDuration = draft?.targetDurationSeconds ?? 300;
   const remainingSeconds = Math.max(0, targetDuration - elapsedSeconds);
 
@@ -580,8 +586,20 @@ export default function SessionPage() {
       {isError && (
         <div className={styles.errorState}>
           <div className={styles.errorIcon}>!</div>
-          <h2 className={styles.errorTitle}>Something went wrong</h2>
+          <h2 className={styles.errorTitle}>
+            {isPermissionError(phase.message) ? "Camera Access Required" : "Something went wrong"}
+          </h2>
           <p className={styles.errorMessage}>{phase.message}</p>
+          {isPermissionError(phase.message) && (
+            <div className={styles.permissionHelp}>
+              <p>To allow camera access:</p>
+              <ol>
+                <li>Click the camera icon in your browser&apos;s address bar</li>
+                <li>Select &quot;Allow&quot; for camera access</li>
+                <li>Click &quot;Try Again&quot; below</li>
+              </ol>
+            </div>
+          )}
           <button className={styles.retryBtn} onClick={handleRetry}>
             Try Again
           </button>
