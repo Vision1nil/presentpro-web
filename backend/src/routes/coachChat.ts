@@ -109,7 +109,13 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
 
     // Get recent messages (after summary cutoff if summarized)
     const startIndex = messageSummary ? messageSummary.covers_through_index + 1 : 0;
-    const recentMessages = messages.slice(startIndex);
+    let recentMessages = messages.slice(startIndex);
+
+    // Gemini requires history to start with a user message
+    // Skip any leading assistant messages (they're captured in the summary/system prompt)
+    while (recentMessages.length > 0 && recentMessages[0].role === 'assistant') {
+      recentMessages = recentMessages.slice(1);
+    }
 
     // Build conversation for LLM
     const conversationHistory = recentMessages.map(m => ({
