@@ -263,6 +263,19 @@ export default function SessionPage() {
 
         if (!isMountedRef.current) return;
 
+        // Check camera permission state before attempting to start
+        console.log("[Session] Checking camera permission...");
+        const permissionState = await CameraServiceImpl.checkPermission();
+        console.log("[Session] Camera permission state:", permissionState);
+
+        if (permissionState === "unavailable") {
+          throw new Error("Camera is not available on this device. Please use a device with a camera.");
+        }
+
+        if (permissionState === "denied") {
+          throw new Error("Camera access was denied. Please allow camera access in your browser settings and try again.");
+        }
+
         // Initialize camera
         console.log("[Session] Starting camera...");
         const camera = new CameraServiceImpl();
