@@ -11,12 +11,13 @@ import { Badge } from "./badge";
 export interface DrillModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onStart: (prepTimeMinutes: number) => void;
+  onStart: (prepTimeMinutes: number, interviewerRole?: string, interviewingFor?: string) => void;
   title: string;
   subtitle?: string;
   badges: { label: string; color?: string }[];
   description: string;
   children?: React.ReactNode;
+  showInterviewContext?: boolean; // Only show for interview scenarios
 }
 
 const PREP_TIME_OPTIONS = [5, 10, 15, 20] as const;
@@ -30,10 +31,15 @@ export function DrillModal({
   badges,
   description,
   children,
+  showInterviewContext,
 }: DrillModalProps) {
   const modalRef = useRef<HTMLDivElement>(null) as React.RefObject<HTMLDivElement>;
-  const [prepTime, setPrepTime] = useState(10);
+  const [prepTime, setPrepTime] = useState<number | null>(10);
+  const [customTimeInput, setCustomTimeInput] = useState('');
+  const [isCustomTime, setIsCustomTime] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [interviewerRole, setInterviewerRole] = useState('');
+  const [interviewingFor, setInterviewingFor] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Close on click outside modal
