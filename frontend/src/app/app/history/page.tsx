@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { Search } from "lucide-react";
+import ReactMarkdown from "react-markdown";
 import { getCoachHistory } from "@/lib/services/api";
 import { ConversationModal } from "@/components/history/ConversationModal";
 import type { ConversationListItem } from "@/lib/types/coach";
@@ -194,7 +195,9 @@ export default function HistoryPage() {
                   <span>{conv.messageCount} messages</span>
                 </div>
 
-                <p className={styles.cardSnippet}>{conv.coachSnippet}</p>
+                <div className={styles.cardSnippet}>
+                  <ReactMarkdown>{conv.coachSnippet}</ReactMarkdown>
+                </div>
 
                 <div className={styles.cardFooter}>
                   <span className={styles.expiry}>

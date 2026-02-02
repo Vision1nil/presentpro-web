@@ -247,6 +247,27 @@
   opacity: 0.85;
 }
 
+.cardSnippet p {
+  margin: 0;
+}
+
+.cardSnippet strong {
+  font-weight: 600;
+  color: var(--pp-text);
+}
+
+.cardSnippet em {
+  font-style: italic;
+}
+
+.cardSnippet code {
+  font-family: monospace;
+  font-size: 0.8125rem;
+  background: var(--pp-bg-subtle);
+  padding: 0.125rem 0.25rem;
+  border-radius: 4px;
+}
+
 .cardFooter {
   display: flex;
   align-items: center;
