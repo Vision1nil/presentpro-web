@@ -204,6 +204,7 @@ export interface CompletedSessionContext {
   sessionId: string;
   draftId: string;
   actualDurationSeconds: number;
+  targetDurationSeconds: number;  // User's selected session length
   completedAt: number;
   mode?: PracticeSubject;
   subject?: string;

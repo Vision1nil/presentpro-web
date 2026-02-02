@@ -289,6 +289,7 @@ export default function TranscriptPage() {
         sessionId: session.sessionId,
         transcript: transcriptState.transcript.fullText,
         durationSeconds: session.actualDurationSeconds,
+        targetDurationSeconds: session.targetDurationSeconds,
         subject: session.subject ?? undefined,
         mode: session.mode,
         decaCluster: session.decaCluster,

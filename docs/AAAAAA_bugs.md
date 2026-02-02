@@ -10,3 +10,4 @@ this is going to be used to list a bunch of bugs/fixes that i will get to throug
 8) interview questions screen looks very bummy like in the drills. ui overhaul is SOOOO necessary
 9) need to overhaul the system prompt and the overall chat - probably limit initial feedback to like 300 words and then update chatting system prompt to have more information and also update base tier to have like 20 messages instead of 10 
 10) build pricing page - have access to all features in initial testing at 10$ for now and then later will have features gated under paywall 
+11) add a list of things to give to the chat bot that thye shoudl always have throughout message compacts etc - things like how long DECA/FBLA/HOSA presentations are

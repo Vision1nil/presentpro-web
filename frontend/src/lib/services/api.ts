@@ -68,7 +68,8 @@ export interface CoachNotesRequest {
   sessionId: string;
   userId?: string;
   transcript: string;
-  durationSeconds: number;
+  durationSeconds: number;  // Actual speaking time
+  targetDurationSeconds?: number;  // User's selected session length
   mode?: 'jobInterviewPrep' | 'classPresentation' | 'publicSpeaking' | 'deca';
   decaCluster?: 'marketing' | 'finance' | 'hospitalityTourism' | 'businessManagementAdmin' | 'entrepreneurship';
   interviewCluster?: 'general' | 'finance' | 'consulting' | 'technical';

@@ -77,8 +77,9 @@ export function DrillModal({
   }, [isOpen]);
 
   const handleStart = useCallback(() => {
-    onStart(prepTime);
-  }, [onStart, prepTime]);
+    if (prepTime === null) return;
+    onStart(prepTime, interviewerRole || undefined, interviewingFor || undefined);
+  }, [onStart, prepTime, interviewerRole, interviewingFor]);
 
   const handlePrepTimeSelect = useCallback((time: number) => {
     setPrepTime(time);

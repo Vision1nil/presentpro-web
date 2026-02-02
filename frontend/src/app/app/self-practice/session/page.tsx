@@ -487,6 +487,7 @@ export default function SessionPage() {
       sessionId,
       draftId: draft.draftId,
       actualDurationSeconds,
+      targetDurationSeconds: draft.targetDurationSeconds,
       mode: draft.mode,
       subject: draft.subject,
       title: sessionTitle,

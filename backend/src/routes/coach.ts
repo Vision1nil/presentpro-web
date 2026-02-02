@@ -34,6 +34,7 @@ export const CoachNotesRequestSchema = z.object({
   sessionId: z.string(),
   transcript: z.string().max(MAX_TRANSCRIPT_LENGTH, `Transcript exceeds maximum length of ${MAX_TRANSCRIPT_LENGTH} characters`),
   durationSeconds: z.number(),
+  targetDurationSeconds: z.number().optional(),  // User's selected session length
   mode: z.enum(['jobInterviewPrep', 'classPresentation', 'publicSpeaking', 'deca']).optional(),
   decaCluster: z.enum(['marketing', 'finance', 'hospitalityTourism', 'businessManagementAdmin', 'entrepreneurship']).optional(),
   interviewCluster: z.enum(['general', 'finance', 'consulting', 'technical']).optional(),
@@ -79,7 +80,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       return;
     }
 
-    const { sessionId, transcript, durationSeconds, speechStats, postureStats, subject, mode, decaCluster, interviewCluster } = parsed.data;
+    const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats, subject, mode, decaCluster, interviewCluster } = parsed.data;
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
 
@@ -152,6 +153,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       decaCluster: decaCluster as DecaCluster | undefined,
       interviewCluster: interviewCluster as InterviewCluster | undefined,
       durationSeconds,
+      targetDurationSeconds,
     });
 
     // Run both AI calls in parallel to reduce response time

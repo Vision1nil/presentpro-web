@@ -97,6 +97,7 @@ export function saveCompletedSession(params: {
   sessionId: string;
   draftId: string;
   actualDurationSeconds: number;
+  targetDurationSeconds: number;
   mode?: PracticeSubject;
   subject?: string;
   title?: string;
@@ -108,6 +109,7 @@ export function saveCompletedSession(params: {
     sessionId: params.sessionId,
     draftId: params.draftId,
     actualDurationSeconds: params.actualDurationSeconds,
+    targetDurationSeconds: params.targetDurationSeconds,
     completedAt: Date.now(),
     mode: params.mode,
     subject: params.subject,

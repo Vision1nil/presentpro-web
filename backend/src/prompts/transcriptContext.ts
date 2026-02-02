@@ -11,11 +11,12 @@ export interface TranscriptContextExtractionInput {
   mode: PracticeMode;
   decaCluster?: DecaCluster;
   interviewCluster?: InterviewCluster;
-  durationSeconds: number;
+  durationSeconds: number;  // Actual speaking time
+  targetDurationSeconds?: number;  // User's selected session length
 }
 
 export function buildTranscriptContextPrompt(input: TranscriptContextExtractionInput): string {
-  const { transcript, subject, mode, decaCluster, interviewCluster, durationSeconds } = input;
+  const { transcript, subject, mode, decaCluster, interviewCluster, durationSeconds, targetDurationSeconds } = input;
 
   const isCompetition = mode === 'deca';
   const isInterview = mode === 'jobInterviewPrep';
@@ -32,12 +33,18 @@ export function buildTranscriptContextPrompt(input: TranscriptContextExtractionI
   const terminologySection = (isCompetition || isInterview) ? `
 - "keyTerminology": Array of domain-specific terms they used correctly` : '';
 
+  const targetMins = targetDurationSeconds ? Math.round(targetDurationSeconds / 60) : null;
+  const actualMins = Math.round(durationSeconds / 60);
+  const durationInfo = targetMins
+    ? `${actualMins} minutes spoken (of ${targetMins} minute session)`
+    : `${actualMins} minutes`;
+
   return `You are extracting structured context from a practice session transcript. This context will be used in follow-up coaching conversations.
 
 SESSION INFO:
 - Topic/Subject: ${subject || 'General practice'}
 - Mode: ${mode}${decaCluster ? ` (DECA: ${decaCluster})` : ''}${interviewCluster ? ` (Interview: ${interviewCluster})` : ''}
-- Duration: ${Math.round(durationSeconds / 60)} minutes
+- Duration: ${durationInfo}${targetMins ? `\n- Target Session Length: ${targetMins} minutes (use this for timeline-based advice like scripts)` : ''}
 
 TRANSCRIPT:
 ${transcript}
