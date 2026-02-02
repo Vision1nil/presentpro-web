@@ -9,7 +9,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { CameraServiceImpl } from "@/lib/services/CameraService";
 import { VisionServiceImpl } from "@/lib/services/VisionService";
 import { SpeechServiceImpl } from "@/lib/services/SpeechService";
-import { getSessionRecorder } from "@/lib/services/SessionRecorder";
+import { getSessionRecorder, resetSessionRecorder } from "@/lib/services/SessionRecorder";
+import { resetSpeechService } from "@/lib/services/SpeechService";
 import { generateSessionLabel } from "@/lib/services/api";
 import { drawPose, getFramingHint } from "@/lib/utils/poseDrawing";
 import { evaluatePosture, getPostureFeedback } from "@/lib/utils/gestureRules";
@@ -212,6 +213,10 @@ export default function SessionPage() {
     const initServices = async () => {
       try {
         console.log("[Session] Starting initialization...");
+
+        // Reset singleton services to ensure clean state
+        resetSessionRecorder();
+        resetSpeechService();
 
         // Wait for video element to be available
         console.log("[Session] Waiting for video element...");
