@@ -290,3 +290,39 @@ export async function getCoachConversation(sessionId: string): Promise<FullConve
 
   return response.json();
 }
+
+/**
+ * Interview question structure
+ */
+export interface InterviewQuestion {
+  text: string;
+  type: string;
+}
+
+/**
+ * Tweak interview questions based on context
+ */
+export async function tweakInterviewQuestions(params: {
+  questions: InterviewQuestion[];
+  interviewerRole?: string;
+  interviewingFor?: string;
+}): Promise<{ questions: InterviewQuestion[] }> {
+  // Skip API call if no context provided
+  if (!params.interviewerRole && !params.interviewingFor) {
+    return { questions: params.questions };
+  }
+
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/interview-questions/tweak`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
+    body: JSON.stringify(params),
+  });
+
+  if (!response.ok) {
+    // Fallback to original questions on error
+    return { questions: params.questions };
+  }
+
+  return response.json();
+}
