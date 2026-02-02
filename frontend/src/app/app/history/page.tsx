@@ -1,11 +1,22 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { Search } from "lucide-react";
 import { getCoachHistory } from "@/lib/services/api";
 import { ConversationModal } from "@/components/history/ConversationModal";
 import type { ConversationListItem } from "@/lib/types/coach";
 import { CHAT_LIMITS } from "@/lib/types/coach";
 import styles from "./history.module.css";
+
+const MODE_FILTERS = [
+  { key: "all", label: "All" },
+  { key: "deca", label: "DECA" },
+  { key: "jobInterviewPrep", label: "Interview" },
+  { key: "classPresentation", label: "Presentation" },
+  { key: "publicSpeaking", label: "Public Speaking" },
+] as const;
+
+type ModeFilterKey = (typeof MODE_FILTERS)[number]["key"];
 
 export default function HistoryPage() {
   const [conversations, setConversations] = useState<ConversationListItem[]>([]);
@@ -14,6 +25,8 @@ export default function HistoryPage() {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeFilter, setActiveFilter] = useState<ModeFilterKey>("all");
 
   useEffect(() => {
     const fetchHistory = async () => {
@@ -30,6 +43,26 @@ export default function HistoryPage() {
 
     fetchHistory();
   }, []);
+
+  // Filter conversations based on search and mode filter
+  const filteredConversations = useMemo(() => {
+    return conversations.filter((conv) => {
+      // Mode filter
+      if (activeFilter !== "all" && conv.mode !== activeFilter) {
+        return false;
+      }
+      // Search filter
+      if (searchQuery.trim()) {
+        const query = searchQuery.toLowerCase();
+        return (
+          conv.title.toLowerCase().includes(query) ||
+          conv.coachSnippet.toLowerCase().includes(query) ||
+          (conv.cluster && conv.cluster.toLowerCase().includes(query))
+        );
+      }
+      return true;
+    });
+  }, [conversations, searchQuery, activeFilter]);
 
   const loadMore = async () => {
     setIsLoadingMore(true);
@@ -79,6 +112,31 @@ export default function HistoryPage() {
         </p>
       </header>
 
+      {/* Search and Filter Bar */}
+      <div className={styles.toolbar}>
+        <div className={styles.searchWrapper}>
+          <Search size={18} className={styles.searchIcon} />
+          <input
+            type="text"
+            placeholder="Search by title, topic, or notes..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className={styles.searchInput}
+          />
+        </div>
+        <div className={styles.filterTabs}>
+          {MODE_FILTERS.map((filter) => (
+            <button
+              key={filter.key}
+              onClick={() => setActiveFilter(filter.key)}
+              className={`${styles.filterTab} ${activeFilter === filter.key ? styles.filterTabActive : ""}`}
+            >
+              {filter.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {isLoading && (
         <div className={styles.placeholder}>
           <div className={styles.spinner} />
@@ -100,10 +158,25 @@ export default function HistoryPage() {
         </div>
       )}
 
-      {!isLoading && !error && conversations.length > 0 && (
+      {!isLoading && !error && conversations.length > 0 && filteredConversations.length === 0 && (
+        <div className={styles.placeholder}>
+          <div className={styles.emptyIcon}>🔍</div>
+          <h2>No matches found</h2>
+          <p>Try adjusting your search or filter to find what you&apos;re looking for.</p>
+        </div>
+      )}
+
+      {!isLoading && !error && filteredConversations.length > 0 && (
         <>
+          <div className={styles.resultsInfo}>
+            <span className={styles.resultsCount}>
+              {filteredConversations.length === conversations.length
+                ? `${conversations.length} conversation${conversations.length !== 1 ? "s" : ""}`
+                : `${filteredConversations.length} of ${conversations.length} conversations`}
+            </span>
+          </div>
           <div className={styles.list}>
-            {conversations.map((conv) => (
+            {filteredConversations.map((conv) => (
               <button
                 key={conv.sessionId}
                 className={styles.card}
@@ -135,7 +208,7 @@ export default function HistoryPage() {
             ))}
           </div>
 
-          {total > conversations.length && (
+          {total > conversations.length && activeFilter === "all" && !searchQuery.trim() && (
             <div className={styles.loadMore}>
               <p className={styles.muted}>
                 Showing {conversations.length} of {total} conversations
