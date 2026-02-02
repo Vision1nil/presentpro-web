@@ -176,26 +176,13 @@ function SetupPageContent() {
   const [pdfFileName, setPdfFileName] = useState<string | null>(null);
   const [pdfText, setPdfText] = useState<string>("");  // Stored separately, not shown in textarea
   const [hoveredOption, setHoveredOption] = useState<string | null>(null);
+  const [showPdfReplaceConfirm, setShowPdfReplaceConfirm] = useState(false);
+  const [pendingPdfFile, setPendingPdfFile] = useState<File | null>(null);
 
   const steps = getSteps(formData.mode, modePreSelected);
   const currentStepIndex = steps.indexOf(currentStep);
 
-  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    // Validate file type
-    if (file.type !== "application/pdf") {
-      setPdfError("Please upload a PDF file");
-      return;
-    }
-
-    // Validate file size (10MB)
-    if (file.size > 10 * 1024 * 1024) {
-      setPdfError("File too large. Maximum size is 10MB. Try removing images from your PDF.");
-      return;
-    }
-
+  const processPdfUpload = async (file: File) => {
     setPdfUploading(true);
     setPdfError(null);
     setPdfFileName(file.name);
@@ -216,9 +203,48 @@ function SetupPageContent() {
       setPdfFileName(null);
     } finally {
       setPdfUploading(false);
-      // Reset file input
-      e.target.value = "";
     }
+  };
+
+  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    if (file.type !== "application/pdf") {
+      setPdfError("Please upload a PDF file");
+      return;
+    }
+
+    // Validate file size (10MB)
+    if (file.size > 10 * 1024 * 1024) {
+      setPdfError("File too large. Maximum size is 10MB. Try removing images from your PDF.");
+      return;
+    }
+
+    // If there's already PDF content, show confirmation
+    if (pdfText.length > 0) {
+      setPendingPdfFile(file);
+      setShowPdfReplaceConfirm(true);
+      e.target.value = "";
+      return;
+    }
+
+    await processPdfUpload(file);
+    e.target.value = "";
+  };
+
+  const handleConfirmPdfReplace = async () => {
+    if (pendingPdfFile) {
+      setShowPdfReplaceConfirm(false);
+      await processPdfUpload(pendingPdfFile);
+      setPendingPdfFile(null);
+    }
+  };
+
+  const handleCancelPdfReplace = () => {
+    setShowPdfReplaceConfirm(false);
+    setPendingPdfFile(null);
   };
 
   const handleModeSelect = useCallback((mode: PracticeSubject) => {
