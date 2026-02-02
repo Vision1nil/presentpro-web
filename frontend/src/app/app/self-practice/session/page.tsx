@@ -423,14 +423,28 @@ export default function SessionPage() {
     drawPose(ctx, currentPose, canvas.width, canvas.height);
   }, [currentPose, showSkeleton]);
 
-  // Cleanup on unmount
+  // Cleanup on unmount and page refresh/close
   useEffect(() => {
+    const handleBeforeUnload = () => {
+      cameraRef.current?.stop();
+      visionRef.current?.dispose();
+      speechRef.current?.reset();
+
+      // Clear draft if session was in progress (not finished naturally)
+      if (phase.type === "running" || phase.type === "countdown") {
+        clearDraft();
+      }
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
     return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
       cameraRef.current?.stop();
       visionRef.current?.dispose();
       speechRef.current?.reset();
     };
-  }, []);
+  }, [phase.type]);
 
   const handleEndSession = useCallback(async () => {
     if (phase.type !== "running" || !draft) return;
