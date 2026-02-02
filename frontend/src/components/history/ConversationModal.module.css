@@ -1,17 +1,17 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
-  padding: 1rem;
+  padding: 2rem;
 }
 
 .modal {
   width: 100%;
-  max-width: 700px;
+  max-width: 960px;
   max-height: 90vh;
   background: var(--pp-bg);
   border-radius: var(--pp-radius);
@@ -25,7 +25,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 1.25rem 1.5rem;
+  padding: 1.5rem 2rem;
   border-bottom: 1px solid var(--pp-border);
   background: var(--pp-surface);
 }
@@ -36,8 +36,8 @@
 }
 
 .title {
-  font-size: 1.125rem;
-  font-weight: 600;
+  font-size: 1.25rem;
+  font-weight: 700;
   margin: 0;
   color: var(--pp-text);
   white-space: nowrap;
@@ -49,8 +49,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-top: 0.375rem;
-  font-size: 0.8125rem;
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
   color: var(--pp-text-muted);
 }
 
@@ -86,6 +86,7 @@
   display: flex;
   flex-direction: column;
   background: var(--pp-bg);
+  padding: 1.5rem 2rem;
 }
 
 .placeholder {
@@ -116,4 +117,27 @@
 
 .error {
   color: var(--pp-danger);
+}
+
+@media (max-width: 768px) {
+  .overlay {
+    padding: 1rem;
+  }
+
+  .modal {
+    max-width: 100%;
+    max-height: 95vh;
+  }
+
+  .header {
+    padding: 1rem 1.25rem;
+  }
+
+  .title {
+    font-size: 1.0625rem;
+  }
+
+  .body {
+    padding: 1rem 1.25rem;
+  }
 }
