@@ -311,7 +311,25 @@ export default function TranscriptPage() {
 
       setCoachNotesState({ status: "complete", notes: response.notes });
       setTranscriptContext(response.transcriptContext || null);
-      setCoachSaveState({ status: "idle" });
+
+      // Auto-save coach notes immediately if this is a cloud session
+      if (isUuid(session.sessionId)) {
+        setCoachSaveState({ status: "saving" });
+        try {
+          const saved = await trySaveCoachNote(session.sessionId, response.notes, response.transcriptContext || null);
+          if (saved) {
+            setSavedCoachNote(saved);
+            setCoachSaveState({ status: "saved" });
+          } else {
+            setCoachSaveState({ status: "idle" });
+          }
+        } catch (saveError) {
+          console.warn("[CoachNotes] Auto-save failed:", saveError);
+          setCoachSaveState({ status: "idle" });
+        }
+      } else {
+        setCoachSaveState({ status: "idle" });
+      }
     } catch (error) {
       console.error("[CoachNotes] Error:", error);
       setCoachNotesState({
@@ -627,37 +645,47 @@ export default function TranscriptPage() {
                   <button className={styles.secondaryBtn} onClick={handleOpenCoachReview}>
                     Generate New
                   </button>
-                  <button
-                    className={styles.primaryBtn}
-                    onClick={handleSaveCoachNotes}
-                    disabled={!isCloudSession || coachSaveState.status === "saving"}
-                  >
-                    {coachSaveState.status === "saving" ? "Saving..." : "Save Notes"}
-                  </button>
+                  {coachSaveState.status === "saved" && savedCoachNote && (
+                    <button className={styles.secondaryBtn} onClick={handleDeleteSavedCoachNotes}>
+                      Delete Saved Notes
+                    </button>
+                  )}
                 </div>
+                {coachSaveState.status === "saving" && (
+                  <p className={styles.cloudNote} style={{ marginTop: 12 }}>
+                    Saving notes...
+                  </p>
+                )}
                 {coachSaveState.status === "error" && (
-                  <p className={styles.cloudNote} style={{ color: "#f44336" }}>
+                  <p className={styles.cloudNote} style={{ color: "#f44336", marginTop: 12 }}>
                     {coachSaveState.message}
                   </p>
                 )}
                 {coachSaveState.status === "saved" && savedCoachNote && (
-                  <div style={{ marginTop: 16 }}>
-                    <div className={styles.comingSoon} style={{ marginBottom: 16 }}>
-                      <h3 className={styles.comingSoonTitle}>Saved to your account - Continue the conversation below</h3>
-                      <div className={styles.actions} style={{ marginTop: 12 }}>
-                        <button className={styles.secondaryBtn} onClick={handleDeleteSavedCoachNotes}>
-                          Delete Saved Notes
-                        </button>
-                      </div>
-                    </div>
+                  <p className={styles.cloudNote} style={{ color: "var(--pp-accent)", marginTop: 12 }}>
+                    ✓ Notes saved to your account
+                  </p>
+                )}
+
+                {/* Show chat interface immediately - works even before save completes */}
+                {isCloudSession && (
+                  <div style={{ marginTop: 24 }}>
+                    <h3 className={styles.comingSoonTitle} style={{ marginBottom: 16 }}>
+                      Continue the conversation
+                    </h3>
                     <ChatInterface
                       sessionId={session.sessionId}
-                      initialNotes={savedCoachNote.notes}
+                      initialNotes={coachNotesState.notes}
                       initialMessages={[]}
                       initialMessageCount={0}
                       initialLimitReached={false}
                     />
                   </div>
+                )}
+                {!isCloudSession && (
+                  <p className={styles.cloudNote} style={{ marginTop: 16 }}>
+                    Sign in to continue the conversation with your AI coach.
+                  </p>
                 )}
               </>
             )}
