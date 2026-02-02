@@ -107,10 +107,7 @@ export function ChatInterface({
       <div className={styles.messagesContainer} ref={messagesContainerRef}>
         {/* Initial coach notes as first message */}
         <div className={styles.message} data-role="assistant">
-          <div className={styles.coachLabel}>
-            <span className={styles.coachLabelDot} />
-            PresentPro Coach
-          </div>
+          <div className={styles.coachLabel}>PresentPro Coach</div>
           <div className={styles.messageContent}>
             <ReactMarkdown>{initialNotes}</ReactMarkdown>
           </div>

@@ -44,20 +44,10 @@
 }
 
 .coachLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--pp-accent);
   margin-bottom: 6px;
-}
-
-.coachLabelDot {
-  width: 6px;
-  height: 6px;
-  background: var(--pp-accent);
-  border-radius: 50%;
 }
 
 .message[data-role="assistant"] .messageContent {
