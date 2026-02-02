@@ -47,16 +47,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
-  background: rgba(116, 192, 68, 0.1);
-  border: 1px solid rgba(116, 192, 68, 0.25);
-  border-radius: 999px;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--pp-accent-2);
-  margin-bottom: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--pp-accent);
+  margin-bottom: 6px;
 }
 
 .coachLabelDot {
