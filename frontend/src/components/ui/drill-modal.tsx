@@ -20,7 +20,7 @@ export interface DrillModalProps {
   showInterviewContext?: boolean; // Only show for interview scenarios
 }
 
-const PREP_TIME_OPTIONS = [5, 10, 15, 20] as const;
+const PREP_TIME_OPTIONS = [5, 10, 15, 20, 'Custom'] as const;
 
 export function DrillModal({
   isOpen,
@@ -81,9 +81,27 @@ export function DrillModal({
     onStart(prepTime, interviewerRole || undefined, interviewingFor || undefined);
   }, [onStart, prepTime, interviewerRole, interviewingFor]);
 
-  const handlePrepTimeSelect = useCallback((time: number) => {
-    setPrepTime(time);
+  const handlePrepTimeSelect = useCallback((time: number | 'Custom') => {
+    if (time === 'Custom') {
+      setIsCustomTime(true);
+      setPrepTime(null);
+      setCustomTimeInput('');
+    } else {
+      setIsCustomTime(false);
+      setPrepTime(time);
+    }
     setDropdownOpen(false);
+  }, []);
+
+  const handleCustomTimeChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setCustomTimeInput(value);
+    const num = parseInt(value, 10);
+    if (!isNaN(num) && num >= 0 && num <= 20) {
+      setPrepTime(num);
+    } else {
+      setPrepTime(null);
+    }
   }, []);
 
   return (
@@ -194,28 +212,72 @@ export function DrillModal({
                   Preparation Time
                 </label>
                 <div className="relative" ref={dropdownRef}>
-                  <button
-                    type="button"
-                    onClick={() => setDropdownOpen(!dropdownOpen)}
-                    className={cn(
-                      "flex w-full items-center justify-between",
-                      "rounded-xl border border-[var(--pp-border)] bg-[var(--pp-bg)]",
-                      "px-4 py-3 text-sm font-medium",
-                      "transition-colors hover:border-[var(--pp-accent)]",
-                      "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pp-accent)]",
-                      dropdownOpen && "border-[var(--pp-accent)]"
-                    )}
-                    aria-haspopup="listbox"
-                    aria-expanded={dropdownOpen}
-                  >
-                    <span>{prepTime} minutes</span>
-                    <ChevronDown
+                  {isCustomTime ? (
+                    <div
                       className={cn(
-                        "h-4 w-4 text-[var(--pp-text-muted)] transition-transform",
-                        dropdownOpen && "rotate-180"
+                        "flex w-full items-center justify-between",
+                        "rounded-xl border border-[var(--pp-border)] bg-[var(--pp-bg)]",
+                        "px-4 py-3 text-sm font-medium",
+                        "transition-colors hover:border-[var(--pp-accent)]",
+                        "focus-within:ring-2 focus-within:ring-[var(--pp-accent)]"
                       )}
-                    />
-                  </button>
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={0}
+                          max={20}
+                          value={customTimeInput}
+                          onChange={handleCustomTimeChange}
+                          placeholder="0-20"
+                          className={cn(
+                            "w-16 bg-transparent text-sm",
+                            "focus:outline-none",
+                            "placeholder:text-[var(--pp-text-muted)]"
+                          )}
+                          autoFocus
+                        />
+                        <span className="text-[var(--pp-text-muted)]">minutes</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDropdownOpen(!dropdownOpen)}
+                        className="p-1"
+                        aria-haspopup="listbox"
+                        aria-expanded={dropdownOpen}
+                      >
+                        <ChevronDown
+                          className={cn(
+                            "h-4 w-4 text-[var(--pp-text-muted)] transition-transform",
+                            dropdownOpen && "rotate-180"
+                          )}
+                        />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setDropdownOpen(!dropdownOpen)}
+                      className={cn(
+                        "flex w-full items-center justify-between",
+                        "rounded-xl border border-[var(--pp-border)] bg-[var(--pp-bg)]",
+                        "px-4 py-3 text-sm font-medium",
+                        "transition-colors hover:border-[var(--pp-accent)]",
+                        "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pp-accent)]",
+                        dropdownOpen && "border-[var(--pp-accent)]"
+                      )}
+                      aria-haspopup="listbox"
+                      aria-expanded={dropdownOpen}
+                    >
+                      <span>{prepTime} minutes</span>
+                      <ChevronDown
+                        className={cn(
+                          "h-4 w-4 text-[var(--pp-text-muted)] transition-transform",
+                          dropdownOpen && "rotate-180"
+                        )}
+                      />
+                    </button>
+                  )}
 
                   {/* Dropdown Menu */}
                   <AnimatePresence>
@@ -237,16 +299,16 @@ export function DrillModal({
                             <button
                               type="button"
                               role="option"
-                              aria-selected={prepTime === time}
+                              aria-selected={time === 'Custom' ? isCustomTime : prepTime === time && !isCustomTime}
                               onClick={() => handlePrepTimeSelect(time)}
                               className={cn(
                                 "w-full px-4 py-2 text-left text-sm",
                                 "transition-colors hover:bg-[var(--pp-bg-subtle)]",
-                                prepTime === time &&
+                                (time === 'Custom' ? isCustomTime : prepTime === time && !isCustomTime) &&
                                   "bg-[var(--pp-accent)]/10 font-medium text-[var(--pp-accent)]"
                               )}
                             >
-                              {time} minutes
+                              {time === 'Custom' ? 'Custom' : `${time} minutes`}
                             </button>
                           </li>
                         ))}
