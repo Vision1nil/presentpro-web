@@ -32,9 +32,6 @@ export function HoverEffect({
         <div
           key={item.id}
           className="relative group block p-2 h-full w-full cursor-pointer"
-          onMouseEnter={() => setHoveredIndex(idx)}
-          onMouseLeave={() => setHoveredIndex(null)}
-          onClick={item.onClick}
         >
           <AnimatePresence>
             {hoveredIndex === idx && (
@@ -61,6 +58,9 @@ export function HoverEffect({
               "transition-colors duration-200",
               hoveredIndex === idx && "border-[var(--pp-accent)]"
             )}
+            onMouseEnter={() => setHoveredIndex(idx)}
+            onMouseLeave={() => setHoveredIndex(null)}
+            onClick={item.onClick}
           >
             {item.badges && item.badges.length > 0 && (
               <div className="flex flex-wrap gap-2 mb-3">
@@ -89,9 +89,15 @@ export function HoverEffect({
 export function HoverCard({
   className,
   children,
+  onMouseEnter,
+  onMouseLeave,
+  onClick,
 }: {
   className?: string;
   children: React.ReactNode;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
+  onClick?: () => void;
 }) {
   return (
     <div
@@ -101,6 +107,9 @@ export function HoverCard({
         "relative z-0",
         className
       )}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      onClick={onClick}
     >
       <div className="relative z-[1]">
         <div className="p-4">{children}</div>
