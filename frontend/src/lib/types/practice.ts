@@ -195,6 +195,9 @@ export interface SelfPracticeDraft {
   targetDurationSeconds: number;
   createdAt: number;
   expiresAt: number;
+  // Interview context for personalized questions/coaching
+  interviewerRole?: string;
+  interviewingFor?: string;
 }
 
 export interface CompletedSessionContext {
