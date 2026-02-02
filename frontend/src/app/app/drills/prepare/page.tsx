@@ -154,18 +154,6 @@ export default function PreparePage() {
     };
   }, [initialLoading, error, isPaused, isFinished]);
 
-  // Auto-redirect when timer finishes
-  useEffect(() => {
-    if (!isFinished) return;
-
-    // Small delay to show "Time's up!" before redirect
-    const redirectTimeout = setTimeout(() => {
-      handleContinue();
-    }, 1000);
-
-    return () => clearTimeout(redirectTimeout);
-  }, [isFinished, handleContinue]);
-
   // Toggle pause
   const togglePause = useCallback(() => {
     setIsPaused((prev) => !prev);
@@ -214,6 +202,18 @@ export default function PreparePage() {
       router.push(`/app/self-practice/session?draftId=${draft.draftId}`);
     }
   }, [type, id, roleplay, tweakedScenario, router, interviewerRole, interviewingFor]);
+
+  // Auto-redirect when timer finishes
+  useEffect(() => {
+    if (!isFinished) return;
+
+    // Small delay to show "Time's up!" before redirect
+    const redirectTimeout = setTimeout(() => {
+      handleContinue();
+    }, 1000);
+
+    return () => clearTimeout(redirectTimeout);
+  }, [isFinished, handleContinue]);
 
   // Get back link based on drill type
   const backLink = type === "deca" && roleplay
