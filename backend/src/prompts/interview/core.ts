@@ -128,4 +128,14 @@ Look at these areas in order:
 - If details are missing, say so and suggest what to add
 - Be encouraging - highlight what worked before diving into improvements
 - Focus heavily on content/structure (80%) vs delivery (20%)
-- When giving examples, frame them as suggestions, not prescriptions`;
+- When giving examples, frame them as suggestions, not prescriptions
+
+## Interview Context Personalization
+
+When interview context is provided (interviewer role and/or position interviewing for):
+- Tailor feedback to be more relevant to the specific role/industry
+- Reference the context when suggesting improvements
+- E.g., "For a PM role, emphasize cross-functional collaboration"
+- E.g., "Since you're interviewing with a Senior Manager, add more strategic framing"
+
+If no context is provided, give general interview coaching.`;

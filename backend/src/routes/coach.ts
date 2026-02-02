@@ -38,6 +38,8 @@ export const CoachNotesRequestSchema = z.object({
   mode: z.enum(['jobInterviewPrep', 'classPresentation', 'publicSpeaking', 'deca']).optional(),
   decaCluster: z.enum(['marketing', 'finance', 'hospitalityTourism', 'businessManagementAdmin', 'entrepreneurship']).optional(),
   interviewCluster: z.enum(['general', 'finance', 'consulting', 'technical']).optional(),
+  interviewerRole: z.string().max(50).optional(),
+  interviewingFor: z.string().max(50).optional(),
   speechStats: z.object({
     wordCount: z.number(),
     fillerWordCount: z.number(),
@@ -80,7 +82,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       return;
     }
 
-    const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats, subject, mode, decaCluster, interviewCluster } = parsed.data;
+    const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats, subject, mode, decaCluster, interviewCluster, interviewerRole, interviewingFor } = parsed.data;
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
 
@@ -135,6 +137,14 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
           contextParts.push(`Hands hidden: ${Math.round(postureStats.handsHiddenSeconds)}s`);
         }
       }
+    }
+
+    // Add interview context if provided
+    if (interviewerRole) {
+      contextParts.push(`Interviewer role: ${interviewerRole}`);
+    }
+    if (interviewingFor) {
+      contextParts.push(`Interviewing for: ${interviewingFor}`);
     }
 
     const prompt = buildCoachPrompt({
