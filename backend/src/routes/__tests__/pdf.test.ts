@@ -36,9 +36,15 @@ jest.unstable_mockModule('pdf-parse', () => ({
   })),
 }));
 
-// Mock Gemini
+// Mock Gemini singleton
 const mockGenerateContent = jest.fn<() => Promise<{ response: { text: () => string } }>>();
+const mockGetGeminiClient = jest.fn<() => { getGenerativeModel: () => { generateContent: typeof mockGenerateContent } } | null>();
 
+jest.unstable_mockModule('../../gemini.js', () => ({
+  getGeminiClient: mockGetGeminiClient,
+}));
+
+// Also mock @google/generative-ai for any direct usage
 jest.unstable_mockModule('@google/generative-ai', () => ({
   GoogleGenerativeAI: jest.fn(() => ({
     getGenerativeModel: jest.fn(() => ({
@@ -64,6 +70,12 @@ describe('PDF Routes', () => {
     jest.clearAllMocks();
     mockEnv.mockReturnValue({ GEMINI_API_KEY: 'test-api-key' });
     mockDestroy.mockResolvedValue(undefined);
+    // Default: Gemini client available
+    mockGetGeminiClient.mockReturnValue({
+      getGenerativeModel: () => ({
+        generateContent: mockGenerateContent,
+      }),
+    });
   });
 
   describe('POST /v1/extract-pdf', () => {
@@ -125,7 +137,7 @@ describe('PDF Routes', () => {
 
     it('returns 422 when both pdf-parse and Gemini fail', async () => {
       mockGetText.mockResolvedValue({ text: 'short' });
-      mockEnv.mockReturnValue({});
+      mockGetGeminiClient.mockReturnValue(null); // Simulate no Gemini client
 
       const res = await request(app)
         .post('/v1/extract-pdf')

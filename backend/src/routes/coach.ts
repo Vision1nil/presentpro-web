@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
 import { buildCoachPrompt, type PracticeMode, type DecaCluster, type InterviewCluster } from '../prompts/index.js';
 import { buildTranscriptContextPrompt } from '../prompts/transcriptContext.js';
 import { createSupabaseAdminClient } from '../supabase.js';
+import { getGeminiClient } from '../gemini.js';
+import { env } from '../env.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import type { TranscriptContext } from '../types/coach.js';
 
@@ -61,14 +61,14 @@ export type CoachNotesRequest = z.infer<typeof CoachNotesRequestSchema>;
  */
 coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
-    const e = env();
-    const apiKey = e.GEMINI_API_KEY;
-    if (!apiKey) {
+    const genAI = getGeminiClient();
+    if (!genAI) {
       res.status(501).json({
         error: 'Coach notes not configured. Set GEMINI_API_KEY environment variable.',
       });
       return;
     }
+    const e = env();
 
     const parsed = CoachNotesRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -100,7 +100,6 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       }
     }
 
-    const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({
       model: e.GEMINI_COACH_MODEL ?? 'gemini-2.0-flash',
     });
@@ -146,31 +145,37 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       transcript: transcript,
     });
 
-    const result = await model.generateContent(prompt);
-    const response = result.response;
-    const coachNotes = response.text();
+    const contextPrompt = buildTranscriptContextPrompt({
+      transcript,
+      subject: subject || '',
+      mode: (mode as PracticeMode) || 'publicSpeaking',
+      decaCluster: decaCluster as DecaCluster | undefined,
+      interviewCluster: interviewCluster as InterviewCluster | undefined,
+      durationSeconds,
+    });
 
-    // Generate transcript context for follow-up chats
+    // Run both AI calls in parallel to reduce response time
+    const [coachResult, contextResult] = await Promise.all([
+      model.generateContent(prompt),
+      model.generateContent(contextPrompt).catch((err) => {
+        console.error('[CoachNotes] Failed to generate transcript context:', err);
+        return null;
+      }),
+    ]);
+
+    const coachNotes = coachResult.response.text();
+
+    // Parse transcript context for follow-up chats
     let transcriptContext: TranscriptContext | null = null;
-    try {
-      const contextPrompt = buildTranscriptContextPrompt({
-        transcript,
-        subject: subject || '',
-        mode: (mode as PracticeMode) || 'publicSpeaking',
-        decaCluster: decaCluster as DecaCluster | undefined,
-        interviewCluster: interviewCluster as InterviewCluster | undefined,
-        durationSeconds,
-      });
-
-      const contextResult = await model.generateContent(contextPrompt);
-      const contextText = contextResult.response.text();
-
-      // Parse JSON response
-      const cleanedJson = contextText.replace(/```json\n?|\n?```/g, '').trim();
-      transcriptContext = JSON.parse(cleanedJson) as TranscriptContext;
-    } catch (contextError) {
-      console.error('[CoachNotes] Failed to generate transcript context:', contextError);
-      // Continue without transcript context - chat will have limited context
+    if (contextResult) {
+      try {
+        const contextText = contextResult.response.text();
+        const cleanedJson = contextText.replace(/```json\n?|\n?```/g, '').trim();
+        transcriptContext = JSON.parse(cleanedJson) as TranscriptContext;
+      } catch (parseError) {
+        console.error('[CoachNotes] Failed to parse transcript context:', parseError);
+        // Continue without transcript context - chat will have limited context
+      }
     }
 
     res.json({

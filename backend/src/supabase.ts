@@ -1,8 +1,8 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { env } from "./env";
 
 /**
- * Creates a Supabase client using the service role key (admin privileges).
+ * Singleton Supabase admin client
  *
  * SECURITY WARNING:
  * This client BYPASSES ALL Row Level Security (RLS) policies!
@@ -14,17 +14,37 @@ import { env } from "./env";
  *
  * See individual route files for security implementation details.
  */
-export function createSupabaseAdminClient() {
-  const e = env();
-  const url = e.SUPABASE_URL;
-  const key = e.SUPABASE_SECRET_KEY ?? e.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
+let adminClient: SupabaseClient | null = null;
 
-  return createClient(url, key, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false
+/**
+ * Returns a singleton Supabase admin client.
+ * Creates the client on first call, reuses it thereafter.
+ *
+ * @returns Supabase client with admin privileges or null if not configured
+ */
+export function getSupabaseAdminClient(): SupabaseClient | null {
+  if (!adminClient) {
+    const e = env();
+    const url = e.SUPABASE_URL;
+    const key = e.SUPABASE_SECRET_KEY ?? e.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key) {
+      return null;
     }
-  });
+    adminClient = createClient(url, key, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false
+      }
+    });
+  }
+  return adminClient;
+}
+
+/**
+ * @deprecated Use getSupabaseAdminClient() instead for better performance.
+ * This function is kept for backward compatibility but now uses the singleton internally.
+ */
+export function createSupabaseAdminClient(): SupabaseClient | null {
+  return getSupabaseAdminClient();
 }
 

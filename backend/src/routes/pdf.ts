@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import multer from 'multer';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { PDFParse } from 'pdf-parse';
 import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { pdfLimiter } from '../middleware/rateLimit.js';
+import { getGeminiClient } from '../gemini.js';
 
 export const pdfRouter = Router();
 
@@ -60,15 +60,14 @@ pdfRouter.post(
         console.log('[ExtractPDF] pdf-parse failed or insufficient text, using Gemini fallback:', pdfError);
         usedFallback = true;
 
-        const apiKey = e.GEMINI_API_KEY;
-        if (!apiKey) {
+        const genAI = getGeminiClient();
+        if (!genAI) {
           res.status(422).json({
             error: 'Could not extract text from PDF. The file may contain mostly images. Please enter text manually.',
           });
           return;
         }
 
-        const genAI = new GoogleGenerativeAI(apiKey);
         const model = genAI.getGenerativeModel({
           model: 'gemini-2.0-flash',
         });

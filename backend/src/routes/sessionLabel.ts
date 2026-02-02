@@ -1,17 +1,13 @@
 import { Router } from 'express';
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
+import { getGeminiClient } from '../gemini.js';
 
 export const sessionLabelRouter = Router();
 
 // SECURITY: Rate limit AI-powered endpoint to prevent abuse of Gemini API
 sessionLabelRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
-    const e = env();
-    const apiKey = e.GEMINI_API_KEY;
-
     const { prompt } = req.body;
 
     if (!prompt || typeof prompt !== 'string') {
@@ -19,12 +15,12 @@ sessionLabelRouter.post('/', authMiddleware, coachLimiter, async (req, res, next
       return;
     }
 
-    if (!apiKey) {
+    const genAI = getGeminiClient();
+    if (!genAI) {
       res.json({ label: 'Practice Session' });
       return;
     }
 
-    const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({
       model: 'gemini-2.0-flash',
     });

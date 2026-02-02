@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
 import { buildCoachChatSystemPrompt } from '../prompts/coachChat.js';
 import { createSupabaseAdminClient } from '../supabase.js';
+import { getGeminiClient } from '../gemini.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import { CHAT_LIMITS, type ChatMessage, type CoachNoteRow, type MessageSummary } from '../types/coach.js';
 
@@ -34,12 +34,12 @@ const ChatRequestSchema = z.object({
  */
 coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
-    const e = env();
-    const apiKey = e.GEMINI_API_KEY;
-    if (!apiKey) {
+    const genAI = getGeminiClient();
+    if (!genAI) {
       res.status(501).json({ error: 'Coach chat not configured.' });
       return;
     }
+    const e = env();
 
     const parsed = ChatRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -90,7 +90,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     if (messages.length >= CHAT_LIMITS.SUMMARIZE_AFTER_MESSAGES && !messageSummary) {
       messageSummary = await generateMessageSummary(
         messages.slice(0, CHAT_LIMITS.SUMMARIZE_AFTER_MESSAGES),
-        apiKey,
+        '', // apiKey no longer needed - using singleton client
         e.GEMINI_COACH_MODEL
       );
     }
@@ -118,7 +118,6 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     }));
 
     // Call LLM
-    const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({
       model: e.GEMINI_COACH_MODEL ?? 'gemini-2.0-flash',
       systemInstruction: systemPrompt,
@@ -171,10 +170,13 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
 
 async function generateMessageSummary(
   messages: ChatMessage[],
-  apiKey: string,
+  _apiKey: string, // kept for backward compatibility
   modelName?: string
 ): Promise<MessageSummary> {
-  const genAI = new GoogleGenerativeAI(apiKey);
+  const genAI = getGeminiClient();
+  if (!genAI) {
+    throw new Error('Gemini client not configured');
+  }
   const model = genAI.getGenerativeModel({
     model: modelName ?? 'gemini-2.0-flash',
   });

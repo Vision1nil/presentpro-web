@@ -19,7 +19,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-family: var(--pp-font-display), ui-serif, Georgia, serif;
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
   font-weight: 750;
   letter-spacing: -0.02em;
 }

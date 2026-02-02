@@ -223,6 +223,7 @@ Run in Supabase SQL Editor in order:
 | 4 | `20260129120000_practice_sessions_add_deca_cluster.sql` | DECA cluster field |
 | 5 | `20260201200000_profiles_insert_policy.sql` | Block direct profile inserts |
 | 6 | `20260201210000_performance_optimizations.sql` | RLS + function optimizations |
+| 7 | `20260201220000_additional_indexes.sql` | Composite indexes for coach notes |
 
 Located in `backend/supabase/migrations/`.
 

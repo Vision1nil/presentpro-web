@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { transcriptionLimiter } from '../middleware/rateLimit.js';
+import { getGeminiClient } from '../gemini.js';
 
 export const transcribeRouter = Router();
 
@@ -34,14 +34,14 @@ transcribeRouter.post(
   upload.single('audio'),
   async (req, res, next) => {
     try {
-      const e = env();
-      const apiKey = e.GEMINI_API_KEY;
-      if (!apiKey) {
+      const genAI = getGeminiClient();
+      if (!genAI) {
         res.status(501).json({
           error: 'Transcription not configured. Set GEMINI_API_KEY environment variable.',
         });
         return;
       }
+      const e = env();
 
       if (!req.file) {
         res.status(400).json({ error: 'No audio file provided' });
@@ -72,7 +72,6 @@ transcribeRouter.post(
         return;
       }
 
-      const genAI = new GoogleGenerativeAI(apiKey);
       const model = genAI.getGenerativeModel({
         model: e.GEMINI_TRANSCRIBE_MODEL ?? 'gemini-2.0-flash',
       });

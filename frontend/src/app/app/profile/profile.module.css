@@ -6,7 +6,7 @@
 
 .title {
   margin: 0;
-  font-family: var(--pp-font-display), ui-serif, Georgia, serif;
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
   font-size: 40px;
   letter-spacing: -0.04em;
   line-height: 1.02;
@@ -19,7 +19,7 @@
 
 .sectionTitle {
   margin: 0;
-  font-family: var(--pp-font-display), ui-serif, Georgia, serif;
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
   font-size: 22px;
   letter-spacing: -0.02em;
 }

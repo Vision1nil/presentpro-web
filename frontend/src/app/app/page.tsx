@@ -143,7 +143,18 @@ export default async function DashboardPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const rpc = await supabase.rpc("get_practice_insights");
+  // Run all independent queries in parallel for better performance
+  const [rpc, { data: profile }, { data: recentSessionsData }] = await Promise.all([
+    supabase.rpc("get_practice_insights"),
+    supabase.from("profiles").select("full_name").eq("id", user.id).single(),
+    supabase
+      .from("practice_sessions")
+      .select("id, created_at, duration_seconds, word_count, title, mode")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(5),
+  ]);
+
   const fallback = rpc.error ? await computeInsightsFallback(supabase, user.id) : null;
   const insights = rpc.error ? fallback!.insights : normalizeInsights(rpc.data);
   const insightsError = rpc.error ? fallback!.error : null;
@@ -152,21 +163,6 @@ export default async function DashboardPage() {
     insights.total_seconds > 0 && insights.total_words > 0
       ? Math.round((insights.total_words / insights.total_seconds) * 60)
       : null;
-
-  // Fetch user profile for name
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name")
-    .eq("id", user.id)
-    .single();
-
-  // Fetch recent sessions
-  const { data: recentSessionsData } = await supabase
-    .from("practice_sessions")
-    .select("id, created_at, duration_seconds, word_count, title, mode")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(5);
 
   const recentSessions: RecentSession[] = recentSessionsData || [];
 

@@ -21,7 +21,7 @@
 
 .title {
   margin: 0;
-  font-family: var(--pp-font-display), ui-serif, Georgia, serif;
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
   font-size: 34px;
   letter-spacing: -0.04em;
 }
