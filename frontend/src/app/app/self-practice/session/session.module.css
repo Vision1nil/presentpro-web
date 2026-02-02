@@ -369,7 +369,7 @@
 .permissionHelp {
   margin: 1rem 0;
   padding: 1rem;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--pp-surface);
   border-radius: var(--pp-radius);
   text-align: left;
   max-width: 400px;
@@ -378,13 +378,13 @@
 .permissionHelp p {
   margin: 0 0 0.5rem 0;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--pp-text);
 }
 
 .permissionHelp ol {
   margin: 0;
   padding-left: 1.25rem;
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--pp-text-muted);
 }
 
 .permissionHelp li {
