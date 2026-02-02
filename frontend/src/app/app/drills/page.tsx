@@ -87,13 +87,6 @@ export default function DrillsPage() {
             <div
               key={option.id}
               className={styles.cardWrapper}
-              onMouseEnter={() => {
-                if (!option.disabled) {
-                  setHoveredIndex(index);
-                  router.prefetch(option.href);
-                }
-              }}
-              onMouseLeave={() => setHoveredIndex(null)}
             >
               <AnimatePresence>
                 {isHovered && (
@@ -112,6 +105,13 @@ export default function DrillsPage() {
                 animate="visible"
                 variants={cardVariants}
                 onClick={() => handleCardClick(option)}
+                onMouseEnter={() => {
+                  if (!option.disabled) {
+                    setHoveredIndex(index);
+                    router.prefetch(option.href);
+                  }
+                }}
+                onMouseLeave={() => setHoveredIndex(null)}
                 className={`${styles.card} ${option.disabled ? styles.cardDisabled : ""} ${isHovered ? styles.cardHovered : ""}`}
                 role="button"
                 tabIndex={option.disabled ? -1 : 0}
