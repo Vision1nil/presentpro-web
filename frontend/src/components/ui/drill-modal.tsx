@@ -202,6 +202,43 @@ export function DrillModal({
                 {description}
               </p>
 
+              {/* Interview Context (optional) */}
+              {showInterviewContext && (
+                <div className="mb-6 space-y-3">
+                  <label className="text-sm font-medium text-[var(--pp-text)]">
+                    Interview Context <span className="text-[var(--pp-text-muted)] font-normal">(optional)</span>
+                  </label>
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      value={interviewerRole}
+                      onChange={(e) => setInterviewerRole(e.target.value.split(' ').slice(0, 5).join(' '))}
+                      placeholder="Interviewer role (e.g., Senior PM)"
+                      maxLength={50}
+                      className={cn(
+                        "w-full rounded-xl border border-[var(--pp-border)] bg-[var(--pp-bg)]",
+                        "px-4 py-3 text-sm",
+                        "transition-colors placeholder:text-[var(--pp-text-muted)]",
+                        "focus:border-[var(--pp-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--pp-accent)]/20"
+                      )}
+                    />
+                    <input
+                      type="text"
+                      value={interviewingFor}
+                      onChange={(e) => setInterviewingFor(e.target.value.split(' ').slice(0, 5).join(' '))}
+                      placeholder="Interviewing for (e.g., Tech PM role)"
+                      maxLength={50}
+                      className={cn(
+                        "w-full rounded-xl border border-[var(--pp-border)] bg-[var(--pp-bg)]",
+                        "px-4 py-3 text-sm",
+                        "transition-colors placeholder:text-[var(--pp-text-muted)]",
+                        "focus:border-[var(--pp-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--pp-accent)]/20"
+                      )}
+                    />
+                  </div>
+                </div>
+              )}
+
               {/* Additional Content (e.g., questions) */}
               {children && <div className="mb-6">{children}</div>}
 
