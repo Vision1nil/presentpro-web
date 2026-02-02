@@ -7,7 +7,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { DECA_ROLEPLAYS } from "@/lib/data/deca-roleplays";
 import { INTERVIEW_SCENARIOS } from "@/lib/data/interview-scenarios";
-import { extractPdfFromUrl } from "@/lib/services/api";
+import { extractPdfFromUrl, tweakInterviewQuestions } from "@/lib/services/api";
 import { saveDraft } from "@/lib/storage/draftStorage";
 import type { DecaRoleplay, InterviewScenario } from "@/lib/types/drills";
 import styles from "./prepare.module.css";
@@ -46,10 +46,13 @@ export default function PreparePage() {
   const id = searchParams.get("id");
   const prepTimeParam = searchParams.get("prepTime");
   const prepTimeMinutes = prepTimeParam ? parseInt(prepTimeParam, 10) : 10;
+  const interviewerRole = searchParams.get("interviewerRole") || undefined;
+  const interviewingFor = searchParams.get("interviewingFor") || undefined;
 
   // Drill data
   const [roleplay, setRoleplay] = useState<DecaRoleplay | null>(null);
   const [scenario, setScenario] = useState<InterviewScenario | null>(null);
+  const [tweakedScenario, setTweakedScenario] = useState<InterviewScenario | null>(null);
 
   // State
   const [initialLoading, setInitialLoading] = useState<boolean>(true);
@@ -94,6 +97,34 @@ export default function PreparePage() {
       setInitialLoading(false);
     }
   }, [type, id]);
+
+  // Tweak questions based on context
+  useEffect(() => {
+    if (type !== "interview" || !scenario) return;
+    if (!interviewerRole && !interviewingFor) {
+      setTweakedScenario(scenario);
+      return;
+    }
+
+    const tweak = async () => {
+      try {
+        const result = await tweakInterviewQuestions({
+          questions: scenario.questions,
+          interviewerRole,
+          interviewingFor,
+        });
+        setTweakedScenario({
+          ...scenario,
+          questions: result.questions,
+        });
+      } catch {
+        // Fallback to original questions
+        setTweakedScenario(scenario);
+      }
+    };
+
+    tweak();
+  }, [type, scenario, interviewerRole, interviewingFor]);
 
   // Timer logic
   useEffect(() => {
@@ -157,18 +188,20 @@ export default function PreparePage() {
       return;
     }
 
-    // For interview, use formatted questions
-    if (type === "interview" && scenario) {
-      const content = formatQuestionsAsContent(scenario);
+    // For interview, use tweaked questions (or original if not yet tweaked)
+    if (type === "interview" && tweakedScenario) {
+      const content = formatQuestionsAsContent(tweakedScenario);
       const draft = saveDraft({
         mode: "jobInterviewPrep",
         subject: content,
         targetDurationSeconds: 10 * 60,
+        interviewerRole,
+        interviewingFor,
       });
 
       router.push(`/app/self-practice/session?draftId=${draft.draftId}`);
     }
-  }, [type, id, roleplay, scenario, router]);
+  }, [type, id, roleplay, tweakedScenario, router, interviewerRole, interviewingFor]);
 
   // Get back link based on drill type
   const backLink = type === "deca" && roleplay
@@ -268,10 +301,17 @@ export default function PreparePage() {
             className={styles.pdfViewer}
             title={roleplay.title}
           />
-        ) : scenario ? (
-          <div className={styles.contentScroll}>
-            <pre className={styles.contentText}>{formatQuestionsAsContent(scenario)}</pre>
-          </div>
+        ) : type === "interview" && scenario ? (
+          tweakedScenario ? (
+            <div className={styles.contentScroll}>
+              <pre className={styles.contentText}>{formatQuestionsAsContent(tweakedScenario)}</pre>
+            </div>
+          ) : (
+            <div className={styles.loadingState}>
+              <Loader2 size={32} className={styles.loadingSpinner} />
+              <p className={styles.loadingText}>Personalizing questions...</p>
+            </div>
+          )
         ) : null}
       </motion.div>
 
@@ -324,12 +364,17 @@ export default function PreparePage() {
         <button
           onClick={handleContinue}
           className={styles.continueButton}
-          disabled={extractingState === "extracting"}
+          disabled={extractingState === "extracting" || (type === "interview" && !tweakedScenario)}
         >
           {extractingState === "extracting" ? (
             <>
               <Loader2 size={18} className={styles.buttonSpinner} />
               Extracting...
+            </>
+          ) : type === "interview" && !tweakedScenario ? (
+            <>
+              <Loader2 size={18} className={styles.buttonSpinner} />
+              Preparing...
             </>
           ) : (
             "Continue to Practice"
