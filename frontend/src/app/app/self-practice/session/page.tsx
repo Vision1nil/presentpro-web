@@ -494,8 +494,19 @@ export default function SessionPage() {
   }, [phase.type, draft, router]);
 
   const handleRetry = useCallback(() => {
+    // Clean up any existing services from failed attempt
+    cameraRef.current?.stop();
+    cameraRef.current = null;
+
+    visionRef.current?.dispose();
+    visionRef.current = null;
+
+    speechRef.current?.reset();
+    speechRef.current = null;
+
     // Reset the init guard so initialization can run again
     initStartedRef.current = false;
+
     setPhase({ type: "initializing" });
   }, []);
 
