@@ -383,6 +383,78 @@
   text-align: center;
 }
 
+/* Confirmation Dialog */
+.confirmOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.confirmDialog {
+  background: var(--pp-surface);
+  border: 1px solid var(--pp-border);
+  border-radius: var(--pp-radius);
+  padding: 24px;
+  max-width: 400px;
+}
+
+.confirmTitle {
+  margin: 0 0 12px 0;
+  font-weight: 800;
+  font-size: 18px;
+  color: var(--pp-text);
+}
+
+.confirmMessage {
+  margin: 0 0 20px 0;
+  font-size: 14px;
+  color: var(--pp-text-muted);
+  line-height: 1.5;
+}
+
+.confirmActions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+.confirmCancel {
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--pp-text-muted);
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.confirmCancel:hover {
+  border-color: var(--pp-text-muted);
+  color: var(--pp-text);
+}
+
+.confirmReplace {
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: none;
+  background: #ef4444;
+  font-weight: 700;
+  font-size: 14px;
+  color: white;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.confirmReplace:hover {
+  background: #dc2626;
+}
+
 /* Duration slider */
 .durationSelector {
   margin-top: 8px;

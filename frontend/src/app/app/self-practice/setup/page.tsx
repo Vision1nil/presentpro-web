@@ -759,6 +759,26 @@ function SetupPageContent() {
           )}
         </div>
       </div>
+
+      {showPdfReplaceConfirm && (
+        <div className={styles.confirmOverlay}>
+          <div className={styles.confirmDialog}>
+            <h3 className={styles.confirmTitle}>Replace PDF?</h3>
+            <p className={styles.confirmMessage}>
+              You already have PDF content ({pdfText.length.toLocaleString()} characters).
+              Uploading a new PDF will replace it.
+            </p>
+            <div className={styles.confirmActions}>
+              <button type="button" className={styles.confirmCancel} onClick={handleCancelPdfReplace}>
+                Cancel
+              </button>
+              <button type="button" className={styles.confirmReplace} onClick={handleConfirmPdfReplace}>
+                Replace PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
