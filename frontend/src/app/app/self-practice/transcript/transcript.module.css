@@ -522,11 +522,11 @@
 .coachNotes {
   font-size: 15px;
   color: var(--pp-text);
-  line-height: 1.8;
+  line-height: 1.75;
 }
 
 .coachNotes p {
-  margin: 0 0 1.25rem 0;
+  margin: 0 0 1rem 0;
 }
 
 .coachNotes p:last-child {
@@ -544,8 +544,8 @@
 
 .coachNotes ol,
 .coachNotes ul {
-  margin: 0 0 1.25rem 0;
-  padding-left: 1.75rem;
+  margin: 0.75rem 0 1rem 0;
+  padding-left: 1.25rem;
 }
 
 .coachNotes ol {
@@ -557,12 +557,19 @@
 }
 
 .coachNotes li {
-  margin: 0 0 0.625rem 0;
-  line-height: 1.7;
+  margin: 0 0 0.5rem 0;
+  line-height: 1.65;
 }
 
 .coachNotes li:last-child {
   margin-bottom: 0;
+}
+
+/* Nested lists - less indent */
+.coachNotes li ul,
+.coachNotes li ol {
+  margin: 0.5rem 0 0.5rem 0;
+  padding-left: 1rem;
 }
 
 .coachNotes h1,
@@ -570,7 +577,9 @@
 .coachNotes h3 {
   font-weight: 800;
   color: var(--pp-text);
-  margin: 1.5rem 0 0.75rem 0;
+  margin: 2rem 0 1rem 0;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--pp-border);
   line-height: 1.3;
 }
 
@@ -578,6 +587,8 @@
 .coachNotes h2:first-child,
 .coachNotes h3:first-child {
   margin-top: 0;
+  padding-top: 0;
+  border-top: none;
 }
 
 .coachNotes h1 {
