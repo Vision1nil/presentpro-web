@@ -78,15 +78,22 @@ export default function InterviewScenarioListPage() {
   };
 
   // Handle modal start
-  const handleStart = (prepTimeMinutes: number) => {
+  const handleStart = (prepTimeMinutes: number, interviewerRole?: string, interviewingFor?: string) => {
     if (!selectedScenario) return;
 
-    // Navigate to prepare page with drill config
+    // Navigate to prepare page with drill config and context
     const params = new URLSearchParams({
       type: "interview",
       id: selectedScenario.id,
       prepTime: prepTimeMinutes.toString(),
     });
+
+    if (interviewerRole) {
+      params.set("interviewerRole", interviewerRole);
+    }
+    if (interviewingFor) {
+      params.set("interviewingFor", interviewingFor);
+    }
 
     router.push(`/app/drills/prepare?${params.toString()}`);
   };
@@ -203,21 +210,8 @@ export default function InterviewScenarioListPage() {
             : []
         }
         description={selectedScenario?.description ?? ""}
-      >
-        {selectedScenario && (
-          <div className={styles.questionsList}>
-            <h3 className={styles.questionsTitle}>Questions</h3>
-            <ol className={styles.questionsOl}>
-              {selectedScenario.questions.map((question, index) => (
-                <li key={index} className={styles.questionItem}>
-                  <span className={styles.questionNumber}>{index + 1}</span>
-                  <span className={styles.questionText}>{question.text}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
-        )}
-      </DrillModal>
+        showInterviewContext
+      />
     </div>
   );
 }
