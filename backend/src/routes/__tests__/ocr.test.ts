@@ -68,6 +68,103 @@ describe('OCR Routes', () => {
       });
     });
 
+    describe('SSRF protection', () => {
+      it('blocks localhost URLs', async () => {
+        const res = await request(app)
+          .post('/v1/ocr')
+          .send({ pdfUrl: 'http://localhost/secret.pdf' });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBe('Localhost URLs are not allowed');
+      });
+
+      it('blocks 127.0.0.1 loopback', async () => {
+        const res = await request(app)
+          .post('/v1/ocr')
+          .send({ pdfUrl: 'http://127.0.0.1/secret.pdf' });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBe('Localhost URLs are not allowed');
+      });
+
+      it('blocks private IP 10.x.x.x range', async () => {
+        const res = await request(app)
+          .post('/v1/ocr')
+          .send({ pdfUrl: 'http://10.0.0.1/internal.pdf' });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBe('Private IP addresses are not allowed');
+      });
+
+      it('blocks private IP 172.16.x.x range', async () => {
+        const res = await request(app)
+          .post('/v1/ocr')
+          .send({ pdfUrl: 'http://172.16.0.1/internal.pdf' });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBe('Private IP addresses are not allowed');
+      });
+
+      it('blocks private IP 192.168.x.x range', async () => {
+        const res = await request(app)
+          .post('/v1/ocr')
+          .send({ pdfUrl: 'http://192.168.1.1/internal.pdf' });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBe('Private IP addresses are not allowed');
+      });
+
+      it('blocks AWS/cloud metadata endpoint 169.254.169.254', async () => {
+        const res = await request(app)
+          .post('/v1/ocr')
+          .send({ pdfUrl: 'http://169.254.169.254/latest/meta-data/' });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBe('Link-local addresses are not allowed');
+      });
+
+      it('blocks cloud metadata hostnames', async () => {
+        const res = await request(app)
+          .post('/v1/ocr')
+          .send({ pdfUrl: 'http://metadata.google.internal/computeMetadata/v1/' });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBe('Cloud metadata endpoints are not allowed');
+      });
+
+      it('blocks file:// protocol', async () => {
+        const res = await request(app)
+          .post('/v1/ocr')
+          .send({ pdfUrl: 'file:///etc/passwd' });
+
+        expect(res.status).toBe(400);
+        // Zod validation fails first for non-http URLs
+        expect(res.body.error).toBeDefined();
+      });
+
+      it('blocks ftp:// protocol', async () => {
+        const res = await request(app)
+          .post('/v1/ocr')
+          .send({ pdfUrl: 'ftp://internal-server/file.pdf' });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBeDefined();
+      });
+
+      it('allows valid public HTTPS URLs', async () => {
+        // This test verifies the URL passes SSRF validation
+        // The actual request may fail due to network/mock issues, but that's expected
+        const res = await request(app)
+          .post('/v1/ocr')
+          .send({ pdfUrl: 'https://example.com/document.pdf' });
+
+        // Should not be blocked by SSRF protection
+        expect(res.body.error).not.toBe('Private IP addresses are not allowed');
+        expect(res.body.error).not.toBe('Localhost URLs are not allowed');
+        expect(res.body.error).not.toBe('Link-local addresses are not allowed');
+      });
+    });
+
     describe('OCR service configuration', () => {
       it('returns 503 when OCR_API_KEY is not configured', async () => {
         mockEnv.mockReturnValue({});

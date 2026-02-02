@@ -9,6 +9,17 @@ import { createSupabaseAdminClient } from '../supabase.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import { CHAT_LIMITS, type ChatMessage, type CoachNoteRow, type MessageSummary } from '../types/coach.js';
 
+/**
+ * Coach Chat Router
+ *
+ * SECURITY ARCHITECTURE:
+ * - All routes use authMiddleware to authenticate the user via JWT token
+ * - User ID is obtained from req.user.id (set by middleware after token validation)
+ * - ALL database queries include user_id filter to ensure users can only access their own data
+ * - Session IDs from requests are always verified against the authenticated user's ownership
+ * - We use the admin Supabase client which bypasses RLS, so authorization
+ *   is enforced entirely at the application layer
+ */
 export const coachChatRouter = Router();
 
 const ChatRequestSchema = z.object({
@@ -16,7 +27,11 @@ const ChatRequestSchema = z.object({
   message: z.string().min(1).max(1000),
 });
 
-// POST /v1/coach-chat - Send a message and get a response
+/**
+ * POST /v1/coach-chat
+ * Sends a message in a coaching conversation and returns the AI response.
+ * SECURITY: Session ownership is verified by filtering on both session_id AND user_id
+ */
 coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
     const e = env();
@@ -33,6 +48,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     }
 
     const { sessionId, message } = parsed.data;
+    // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
 
     // Get Supabase client
@@ -42,7 +58,8 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       return;
     }
 
-    // Fetch the coach note row
+    // SECURITY: Fetch coach notes with ownership verification
+    // Both session_id AND user_id must match - prevents accessing other users' sessions
     const { data: noteRow, error: fetchError } = await supabase
       .from('llm_coach_notes')
       .select('*')
@@ -127,11 +144,14 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       updateData.message_summary = messageSummary;
     }
 
+    // SECURITY: Update with ownership verification (defense-in-depth)
+    // Even though we verified ownership on fetch, we verify again on update
+    // to prevent TOCTOU (time-of-check-to-time-of-use) race conditions
     const { error: updateError } = await supabase
       .from('llm_coach_notes')
       .update(updateData)
       .eq('id', coachNote.id)
-      .eq('user_id', userId); // Defense-in-depth: verify ownership
+      .eq('user_id', userId);
 
     if (updateError) {
       console.error('[CoachChat] Failed to save messages:', updateError);

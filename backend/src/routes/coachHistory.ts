@@ -6,6 +6,17 @@ import { defaultLimiter } from '../middleware/rateLimit.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import { CHAT_LIMITS } from '../types/coach.js';
 
+/**
+ * Coach History Router
+ *
+ * SECURITY ARCHITECTURE:
+ * - All routes use authMiddleware to authenticate the user via JWT token
+ * - User ID is obtained from req.user.id (set by middleware after token validation)
+ * - ALL database queries are filtered by the authenticated user's ID
+ * - Session IDs in URL params are verified against the authenticated user's ownership
+ * - We use the admin Supabase client which bypasses RLS, so authorization
+ *   is enforced entirely at the application layer via user_id filtering
+ */
 export const coachHistoryRouter = Router();
 
 const HistoryQuerySchema = z.object({
@@ -13,9 +24,14 @@ const HistoryQuerySchema = z.object({
   offset: z.coerce.number().min(0).default(0),
 });
 
-// GET /v1/coach-history - List all conversations
+/**
+ * GET /v1/coach-history
+ * Lists all coaching conversations for the authenticated user.
+ * SECURITY: All queries filtered by authenticated user's ID
+ */
 coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, next) => {
   try {
+    // SECURITY: User ID from authenticated token, not from request params
     const userId = (req as AuthenticatedRequest).user.id;
 
     const parsed = HistoryQuerySchema.safeParse(req.query);
@@ -106,9 +122,14 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
   }
 });
 
-// GET /v1/coach-history/:sessionId - Get full conversation
+/**
+ * GET /v1/coach-history/:sessionId
+ * Returns a specific coaching conversation with full details.
+ * SECURITY: Session ownership verified by filtering on both session_id AND user_id
+ */
 coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req, res, next) => {
   try {
+    // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
     const { sessionId } = req.params;
 
@@ -123,6 +144,8 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req
       return;
     }
 
+    // SECURITY: Verify ownership by filtering on both session_id AND user_id
+    // This prevents users from accessing other users' coaching sessions
     const { data: note, error } = await supabase
       .from('llm_coach_notes')
       .select(`

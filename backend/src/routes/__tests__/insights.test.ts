@@ -1,10 +1,19 @@
 import { describe, it, expect, jest, beforeEach, beforeAll } from '@jest/globals';
 import request from 'supertest';
 import express from 'express';
-import type { Application } from 'express';
+import type { Application, Request, Response, NextFunction } from 'express';
 
 // Type definitions for mocks
 type MockFn = jest.Mock<(...args: any[]) => any>;
+
+// Mock auth middleware to inject authenticated user
+const TEST_USER_ID = '550e8400-e29b-41d4-a716-446655440000';
+jest.unstable_mockModule('../../middleware/auth.js', () => ({
+  authMiddleware: jest.fn((req: Request, _res: Response, next: NextFunction) => {
+    (req as any).user = { id: TEST_USER_ID, email: 'test@example.com' };
+    next();
+  }),
+}));
 
 // Mock supabase
 const mockSelect = jest.fn() as MockFn;
@@ -39,26 +48,25 @@ describe('Insights Routes', () => {
     mockSelect.mockReturnValue({ eq: mockEq });
   });
 
-  describe('GET /v1/insights/:userId', () => {
-    const validUserId = '550e8400-e29b-41d4-a716-446655440000';
-
-    it('returns 400 for invalid userId format', async () => {
-      const res = await request(app).get('/v1/insights/not-a-uuid');
-
-      expect(res.status).toBe(400);
-      expect(res.body.error).toBe('Invalid userId');
-    });
+  describe('GET /v1/insights', () => {
+    /**
+     * SECURITY: The insights endpoint now uses authentication to determine
+     * the user ID, rather than accepting it as a URL parameter. This prevents
+     * unauthorized access to other users' data.
+     */
 
     it('returns 501 when Supabase is not configured', async () => {
       mockedCreateSupabaseAdminClient.mockReturnValue(null);
 
-      const res = await request(app).get(`/v1/insights/${validUserId}`);
+      const res = await request(app)
+        .get('/v1/insights')
+        .set('Authorization', 'Bearer test-token');
 
       expect(res.status).toBe(501);
       expect(res.body.error).toContain('Backend not configured');
     });
 
-    it('returns aggregated insights for user', async () => {
+    it('returns aggregated insights for authenticated user', async () => {
       mockEq.mockResolvedValue({
         data: [
           { duration_seconds: 300, created_at: '2026-01-30T10:00:00Z' },
@@ -67,12 +75,17 @@ describe('Insights Routes', () => {
         error: null,
       });
 
-      const res = await request(app).get(`/v1/insights/${validUserId}`);
+      const res = await request(app)
+        .get('/v1/insights')
+        .set('Authorization', 'Bearer test-token');
 
       expect(res.status).toBe(200);
       expect(res.body.totalSessions).toBe(2);
       expect(res.body.totalSeconds).toBe(900);
       expect(res.body.lastPracticedAt).toBe('2026-01-31T10:00:00Z');
+
+      // SECURITY: Verify the query was filtered by the authenticated user's ID
+      expect(mockEq).toHaveBeenCalledWith('user_id', TEST_USER_ID);
     });
 
     it('returns zeros when user has no sessions', async () => {
@@ -81,7 +94,9 @@ describe('Insights Routes', () => {
         error: null,
       });
 
-      const res = await request(app).get(`/v1/insights/${validUserId}`);
+      const res = await request(app)
+        .get('/v1/insights')
+        .set('Authorization', 'Bearer test-token');
 
       expect(res.status).toBe(200);
       expect(res.body.totalSessions).toBe(0);
@@ -95,7 +110,9 @@ describe('Insights Routes', () => {
         error: null,
       });
 
-      const res = await request(app).get(`/v1/insights/${validUserId}`);
+      const res = await request(app)
+        .get('/v1/insights')
+        .set('Authorization', 'Bearer test-token');
 
       expect(res.status).toBe(200);
       expect(res.body.totalSessions).toBe(0);
@@ -107,7 +124,9 @@ describe('Insights Routes', () => {
         error: { message: 'Database error' },
       });
 
-      const res = await request(app).get(`/v1/insights/${validUserId}`);
+      const res = await request(app)
+        .get('/v1/insights')
+        .set('Authorization', 'Bearer test-token');
 
       expect(res.status).toBe(500);
       expect(res.body.error).toBe('Database error');
@@ -122,10 +141,29 @@ describe('Insights Routes', () => {
         error: null,
       });
 
-      const res = await request(app).get(`/v1/insights/${validUserId}`);
+      const res = await request(app)
+        .get('/v1/insights')
+        .set('Authorization', 'Bearer test-token');
 
       expect(res.status).toBe(200);
       expect(res.body.totalSeconds).toBe(300);
+    });
+
+    it('uses authenticated user ID for all queries', async () => {
+      mockEq.mockResolvedValue({
+        data: [],
+        error: null,
+      });
+
+      await request(app)
+        .get('/v1/insights')
+        .set('Authorization', 'Bearer test-token');
+
+      // SECURITY: Verify the query uses the authenticated user's ID from the token,
+      // not from URL params or request body
+      expect(mockFrom).toHaveBeenCalledWith('practice_sessions');
+      expect(mockSelect).toHaveBeenCalledWith('duration_seconds, created_at');
+      expect(mockEq).toHaveBeenCalledWith('user_id', TEST_USER_ID);
     });
   });
 });

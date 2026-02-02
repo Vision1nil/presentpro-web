@@ -4,13 +4,27 @@ import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 
+/**
+ * Sessions Router
+ *
+ * SECURITY ARCHITECTURE:
+ * - All routes use authMiddleware to authenticate the user via JWT token
+ * - User ID is obtained from req.user.id (set by middleware after token validation)
+ * - ALL database queries are filtered by the authenticated user's ID
+ * - We use the admin Supabase client which bypasses RLS, so authorization
+ *   is enforced entirely at the application layer via user_id filtering
+ * - NEVER trust user-provided IDs in request body/params for authorization
+ */
 export const sessionsRouter = Router();
+
+// SECURITY: Validate date format to prevent injection and ensure valid queries
+const isoDateRegex = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{3})?(Z|[+-]\d{2}:\d{2})?)?$/;
 
 const SessionsQuerySchema = z.object({
   limit: z.coerce.number().min(1).max(100).default(20),
   offset: z.coerce.number().min(0).default(0),
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
+  startDate: z.string().regex(isoDateRegex, 'Invalid date format. Use ISO 8601 format (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)').optional(),
+  endDate: z.string().regex(isoDateRegex, 'Invalid date format. Use ISO 8601 format (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)').optional(),
 });
 
 const CreateSessionSchema = z.object({
@@ -25,6 +39,10 @@ const CreateSessionSchema = z.object({
   }).optional(),
 });
 
+/**
+ * GET /v1/sessions
+ * Returns paginated practice sessions for the authenticated user.
+ */
 sessionsRouter.get('/', authMiddleware, async (req, res, next) => {
   try {
     const parsed = SessionsQuerySchema.safeParse(req.query);
@@ -34,6 +52,7 @@ sessionsRouter.get('/', authMiddleware, async (req, res, next) => {
     }
 
     const { limit, offset, startDate, endDate } = parsed.data;
+    // SECURITY: User ID from authenticated token, not from request params
     const userId = (req as AuthenticatedRequest).user.id;
     const supabase = createSupabaseAdminClient();
 
@@ -71,6 +90,10 @@ sessionsRouter.get('/', authMiddleware, async (req, res, next) => {
   }
 });
 
+/**
+ * POST /v1/sessions
+ * Creates a new practice session for the authenticated user.
+ */
 sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
   try {
     const parsed = CreateSessionSchema.safeParse(req.body);
@@ -79,6 +102,7 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       return;
     }
 
+    // SECURITY: User ID from authenticated token - session is created for the authenticated user only
     const userId = (req as AuthenticatedRequest).user.id;
     const supabase = createSupabaseAdminClient();
 

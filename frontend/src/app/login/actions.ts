@@ -3,6 +3,8 @@
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
+import { checkRateLimit, AUTH_RATE_LIMIT } from "@/lib/utils/rateLimit";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 function safeNextPath(value: unknown) {
@@ -12,10 +14,40 @@ function safeNextPath(value: unknown) {
   return raw;
 }
 
+/**
+ * Get client IP address for rate limiting.
+ * Checks x-forwarded-for header first (for proxied requests),
+ * then falls back to x-real-ip or a default.
+ */
+function getClientIP(): string {
+  const headersList = headers();
+  // x-forwarded-for may contain multiple IPs; take the first (original client)
+  const forwardedFor = headersList.get("x-forwarded-for");
+  if (forwardedFor) {
+    const firstIP = forwardedFor.split(",")[0].trim();
+    if (firstIP) return firstIP;
+  }
+  // Fall back to x-real-ip (common in nginx setups)
+  const realIP = headersList.get("x-real-ip");
+  if (realIP) return realIP;
+  // Default fallback - this shouldn't happen in production
+  return "unknown";
+}
+
 export async function login(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const nextPath = safeNextPath(formData.get("next"));
+
+  // SECURITY: Rate limit login attempts to prevent brute force attacks
+  const clientIP = getClientIP();
+  const rateLimitKey = `login:${clientIP}`;
+  const rateLimitResult = checkRateLimit(rateLimitKey, AUTH_RATE_LIMIT);
+
+  if (!rateLimitResult.allowed) {
+    const message = `Too many login attempts. Please try again in ${rateLimitResult.retryAfterSeconds} seconds.`;
+    redirect(`/login?error=${encodeURIComponent(message)}&next=${encodeURIComponent(nextPath)}`);
+  }
 
   const v = validateSupabaseClientEnv();
   if (!v.ok) {
@@ -27,7 +59,9 @@ export async function login(formData: FormData) {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
-      const message = encodeURIComponent(error.message);
+      // SECURITY: Use generic error message to prevent account enumeration
+      // Don't expose whether email exists or password is wrong
+      const message = encodeURIComponent("Invalid email or password");
       redirect(`/login?error=${message}&next=${encodeURIComponent(nextPath)}`);
     }
   } catch (err) {

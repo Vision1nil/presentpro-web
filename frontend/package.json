@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "overrides": {
+    "glob": "^10.3.10"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",

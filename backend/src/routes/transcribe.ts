@@ -48,13 +48,36 @@ transcribeRouter.post(
         return;
       }
 
+      // SECURITY: Validate audio MIME type to prevent arbitrary file uploads
+      const ALLOWED_AUDIO_TYPES = [
+        'audio/webm',
+        'audio/wav',
+        'audio/wave',
+        'audio/x-wav',
+        'audio/mp3',
+        'audio/mpeg',
+        'audio/mp4',
+        'audio/ogg',
+        'audio/flac',
+        'audio/aac',
+        'audio/x-m4a',
+      ];
+
+      const mimeType = req.file.mimetype || 'audio/webm';
+      if (!ALLOWED_AUDIO_TYPES.includes(mimeType)) {
+        res.status(400).json({
+          error: 'Invalid audio file type',
+          message: `Supported formats: webm, wav, mp3, mp4, ogg, flac, aac, m4a`,
+        });
+        return;
+      }
+
       const genAI = new GoogleGenerativeAI(apiKey);
       const model = genAI.getGenerativeModel({
         model: e.GEMINI_TRANSCRIBE_MODEL ?? 'gemini-2.0-flash',
       });
 
       const audioBase64 = req.file.buffer.toString('base64');
-      const mimeType = req.file.mimetype || 'audio/webm';
 
       const result = await model.generateContent([
         {

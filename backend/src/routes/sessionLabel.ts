@@ -2,10 +2,12 @@ import { Router } from 'express';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { coachLimiter } from '../middleware/rateLimit.js';
 
 export const sessionLabelRouter = Router();
 
-sessionLabelRouter.post('/', authMiddleware, async (req, res, next) => {
+// SECURITY: Rate limit AI-powered endpoint to prevent abuse of Gemini API
+sessionLabelRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
     const e = env();
     const apiKey = e.GEMINI_API_KEY;

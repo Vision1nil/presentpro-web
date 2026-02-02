@@ -1,186 +1,110 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code when working with this repository.
 
 ## Project Overview
 
-PresentPro Web is a privacy-first web application for practicing presentations. Currently in Phase 1 (auth, landing, dashboard) with Phase 2 planned for MediaPipe pose detection and optional LLM coaching.
+PresentPro Web is a privacy-first presentation practice app. Real-time coaching stays on-device; cloud/LLM features are opt-in and post-session only.
 
-**Privacy contract:** Real-time coaching stays on-device. Any cloud/LLM features are opt-in and post-session only.
-
-## Tech Stack
-
-- **Frontend:** Next.js 14 (App Router) + TypeScript + Tailwind CSS + Framer Motion
-- **Backend:** Express + TypeScript (minimal in Phase 1)
-- **Auth/DB:** Supabase (email/password auth, Postgres with RLS)
-- **Fonts:** Fraunces (serif headings), Instrument Sans (body)
+| Layer | Stack |
+|-------|-------|
+| Frontend | Next.js 14 (App Router), TypeScript, Tailwind CSS, Framer Motion |
+| Backend | Express + TypeScript |
+| Auth/DB | Supabase (email/password auth, Postgres with RLS) |
+| AI | Google Gemini API (coach notes, transcription) |
 
 ## Commands
 
 ```bash
-# Setup (first time)
-./scripts/setup                    # Creates .env files, installs deps
+./scripts/setup              # First-time setup (creates .env, installs deps)
+./scripts/dev                # Run frontend (:3000) + backend (:4000)
 
-# Development
-./scripts/dev                      # Runs frontend (3000) + backend (4000)
-
-# Individual services
-cd frontend && npm run dev         # Frontend only
-cd backend && npm run dev          # Backend only
-
-# Lint
-cd frontend && npm run lint        # ESLint
-
-# Build
-cd frontend && npm run build       # Production build
-cd backend && npm run build        # Compiles to dist/
+cd frontend && npm run dev   # Frontend only
+cd backend && npm run dev    # Backend only
+cd backend && npm test       # Run backend tests
+cd frontend && npm run lint  # ESLint
 ```
 
-## Architecture
+## Project Structure
 
-### Frontend Structure (`frontend/src/`)
-- `app/` — Next.js App Router pages (async Server Components by default)
-- `app/(auth)/` — Login/signup routes with Server Actions
-- `app/app/` — Protected area (dashboard, self-practice, drills, history, settings)
-- `components/ui/` — Reusable UI primitives (button, card, input, badge)
-- `components/landing/` — Landing page sections
-- `lib/supabase/` — Supabase client config (server.ts for SSR, config.ts for validation)
+```
+frontend/src/
+├── app/                    # Next.js App Router
+│   ├── (auth)/             # Login/signup (Server Actions)
+│   └── app/                # Protected routes (dashboard, practice, history)
+├── components/ui/          # Reusable primitives
+├── lib/supabase/           # Supabase client config
+└── lib/services/api.ts     # Backend API functions
 
-### Auth Flow
-- `middleware.ts` handles route protection for `/app/*`
-- Server Actions in `actions.ts` files handle login/signup/signout
-- Cookie-based sessions via `@supabase/ssr`
-
-### Database Tables
-- `profiles` — User profile data (keyed by auth.users.id)
-- `practice_sessions` — Practice tracking (mode, duration, subject, deca_cluster)
-- RLS policies ensure users access only their own data
-
-### Styling Pattern
-- CSS Modules for page-scoped styles (e.g., `dashboard.module.css`)
-- Tailwind utilities for additional styling
-- CSS variables in `globals.css` define the design system (colors, radius, shadows)
-- Primary accent: `#74c044` (green)
-
-## Key Patterns
-
-### Adding a Protected Page
-1. Create `frontend/src/app/app/new-page/page.tsx`
-2. Use async Server Component with `createSupabaseServerClient()`
-3. Check auth and redirect if needed
-4. Add CSS module for page-specific styles
-
-### Server Actions
-Place in `actions.ts` files with `"use server"` directive. Used for auth and form handling.
-
-### Dashboard Insights
-`/app/app/page.tsx` reads from `practice_sessions` via Supabase RPC or direct queries with RLS protection.
-
-### Backend API Calls
-All backend API calls that require authentication must include auth headers. Use `getAuthHeaders()` from `lib/services/api.ts`:
-
-```typescript
-const authHeaders = await getAuthHeaders();
-
-const response = await fetch(`${API_BASE_URL}/v1/endpoint`, {
-  method: 'POST',
-  headers: {
-    'Content-Type': 'application/json',
-    ...authHeaders,
-  },
-  body: JSON.stringify(data),
-});
+backend/src/
+├── routes/                 # Express routers (one file per feature)
+├── middleware/             # auth, rateLimit, errorHandler
+└── supabase.ts             # Admin client (bypasses RLS!)
 ```
 
-This passes the Supabase access token as a Bearer token for backend authentication.
+## Database Tables
 
-### Adding a New Backend Endpoint
+| Table | Purpose | Key Columns |
+|-------|---------|-------------|
+| `profiles` | User data | `id` (FK to auth.users), `email`, `role` |
+| `practice_sessions` | Session tracking | `user_id`, `mode`, `duration_seconds`, `subject` |
+| `llm_coach_notes` | AI feedback | `user_id`, `session_id`, `content` |
 
-The backend uses a modular router pattern. Each endpoint lives in its own file under `backend/src/routes/`.
+All tables have RLS enabled. Users can only access their own data.
 
-**1. Create the router file** (`backend/src/routes/myFeature.ts`):
+---
+
+## Adding a Backend Endpoint
+
+**1. Create router** (`backend/src/routes/myFeature.ts`):
 
 ```typescript
 import { Router } from 'express';
 import { z } from 'zod';
-import { authMiddleware } from '../middleware/auth.js';
+import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
+import { coachLimiter } from '../middleware/rateLimit.js';  // For AI endpoints
 
 export const myFeatureRouter = Router();
 
-// Define request/response schemas with Zod
-const MyRequestSchema = z.object({
-  field: z.string(),
+const MySchema = z.object({
+  sessionId: z.string().uuid(),
+  text: z.string().max(50000),        // Always limit string length
+  count: z.number().min(0).optional(), // Non-negative numbers
 });
 
-export type MyRequest = z.infer<typeof MyRequestSchema>;
-
-myFeatureRouter.post('/', authMiddleware, async (req, res, next) => {
+myFeatureRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
-    const parsed = MyRequestSchema.safeParse(req.body);
+    const parsed = MySchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid request', details: parsed.error.issues });
+      res.status(400).json({ error: 'Invalid request' });  // Generic message
       return;
     }
 
-    // Implementation here...
+    // CRITICAL: Get userId from token, NEVER from request body/params
+    const userId = (req as AuthenticatedRequest).user.id;
 
-    res.json({ result: 'success' });
+    // Always filter queries by userId
+    const { data } = await supabase
+      .from('my_table')
+      .select('*')
+      .eq('user_id', userId);
+
+    res.json({ data });
   } catch (error) {
-    console.error('[MyFeature] Error:', error);
-    next(error);
+    console.error('[MyFeature] Error:', error);  // Log server-side only
+    next(error);  // Returns generic message to client
   }
 });
 ```
 
-**2. Mount the router** in `backend/src/routes/index.ts`:
-
+**2. Mount router** in `backend/src/routes/index.ts`:
 ```typescript
-import { myFeatureRouter } from './myFeature.js';
-
 v1Router.use('/my-feature', myFeatureRouter);
 ```
 
-**3. Create tests** (`backend/src/routes/__tests__/myFeature.test.ts`):
-
+**3. Add frontend function** in `frontend/src/lib/services/api.ts`:
 ```typescript
-import { describe, it, expect, jest, beforeEach, beforeAll } from '@jest/globals';
-import request from 'supertest';
-import express from 'express';
-
-// Mock auth middleware
-jest.unstable_mockModule('../../middleware/auth.js', () => ({
-  authMiddleware: jest.fn((req: any, _res: any, next: any) => {
-    req.user = { id: 'test-user-id' };
-    next();
-  }),
-}));
-
-const { myFeatureRouter } = await import('../myFeature.js');
-const { errorHandler } = await import('../../middleware/errorHandler.js');
-
-describe('MyFeature Routes', () => {
-  let app;
-
-  beforeAll(() => {
-    app = express();
-    app.use(express.json());
-    app.use('/v1/my-feature', myFeatureRouter);
-    app.use(errorHandler);
-  });
-
-  it('returns success for valid request', async () => {
-    const res = await request(app)
-      .post('/v1/my-feature')
-      .send({ field: 'value' });
-    expect(res.status).toBe(200);
-  });
-});
-```
-
-**4. Add frontend API function** in `frontend/src/lib/services/api.ts`:
-
-```typescript
-export async function callMyFeature(data: { field: string }) {
+export async function callMyFeature(data: MyRequest) {
   const authHeaders = await getAuthHeaders();
   const response = await fetch(`${API_BASE_URL}/v1/my-feature`, {
     method: 'POST',
@@ -192,36 +116,140 @@ export async function callMyFeature(data: { field: string }) {
 }
 ```
 
-**Key conventions:**
-- Use `authMiddleware` for protected endpoints
-- Use rate limiters from `middleware/rateLimit.js` for expensive operations
-- Always validate input with Zod schemas
-- Use `next(error)` for error handling (centralized in `errorHandler.ts`)
-- Run tests: `./scripts/test` or `cd backend && npm test`
+---
 
-## Database Migrations
+## Security Rules
 
-Located in `backend/supabase/migrations/`. Run in Supabase SQL Editor in chronological order:
-1. `20260114075958_profiles_add_fields_and_trigger.sql`
-2. `20260117162300_practice_sessions_stats.sql`
-3. `20260117175500_practice_sessions_add_speech_stats.sql`
-4. `20260129120000_practice_sessions_add_deca_cluster.sql`
+> **The backend uses a Supabase admin client that bypasses RLS. Every route MUST implement authorization manually.**
+
+### Authorization Checklist
+
+| Rule | Implementation |
+|------|----------------|
+| Get user ID from token | `const userId = (req as AuthenticatedRequest).user.id` |
+| Filter all queries | `.eq('user_id', userId)` |
+| Verify resource ownership | Query with both `id` and `user_id`, return 403 if not found |
+| Never trust request params | Don't use `req.params.userId` or `req.body.userId` for auth |
+
+### Input Validation (Zod)
+
+| Field Type | Validation |
+|------------|------------|
+| UUIDs | `.uuid()` |
+| Large text | `.max(50000)` |
+| Numbers | `.min(0)` for counts/durations |
+| Dates | `.regex(/^\d{4}-\d{2}-\d{2}/)` for ISO format |
+
+### Rate Limiting
+
+| Endpoint Type | Limiter |
+|---------------|---------|
+| AI/LLM calls | `coachLimiter` |
+| File processing | `pdfLimiter` |
+| Auth (frontend) | 7/min login, 5/min signup |
+
+### Error Messages
+
+| Context | Message |
+|---------|---------|
+| Validation error | "Invalid request" |
+| Auth failure | "Invalid email or password" |
+| Signup failure | "Unable to create account. Please try again." |
+| Server error | "Internal server error" |
+
+Never expose stack traces, schema details, or database errors to clients.
+
+### External URLs (SSRF Prevention)
+
+When fetching user-provided URLs, use `validateUrlForSSRF()` from `backend/src/routes/ocr.ts`:
+- Blocks internal IPs (10.x, 172.x, 192.168.x, 127.x)
+- Blocks cloud metadata (169.254.169.254)
+- Only allows HTTP/HTTPS
+
+### File Uploads
+
+Validate MIME types against allowlist before processing:
+```typescript
+const ALLOWED = ['audio/webm', 'audio/wav', 'audio/mpeg', 'application/pdf'];
+if (!ALLOWED.includes(req.file.mimetype)) return res.status(400).json({ error: 'Invalid file type' });
+```
+
+---
+
+## Adding a Database Table
+
+```sql
+-- 1. Create table with user_id
+CREATE TABLE public.my_table (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  content text,
+  created_at timestamptz DEFAULT now()
+);
+
+-- 2. Enable RLS
+ALTER TABLE public.my_table ENABLE ROW LEVEL SECURITY;
+
+-- 3. Create policies (use SELECT wrapper for performance)
+CREATE POLICY "my_table_select_own" ON public.my_table
+  FOR SELECT TO authenticated
+  USING (user_id = (SELECT auth.uid()));
+
+CREATE POLICY "my_table_insert_own" ON public.my_table
+  FOR INSERT TO authenticated
+  WITH CHECK (user_id = (SELECT auth.uid()));
+
+CREATE POLICY "my_table_update_own" ON public.my_table
+  FOR UPDATE TO authenticated
+  USING (user_id = (SELECT auth.uid()))
+  WITH CHECK (user_id = (SELECT auth.uid()));
+
+CREATE POLICY "my_table_delete_own" ON public.my_table
+  FOR DELETE TO authenticated
+  USING (user_id = (SELECT auth.uid()));
+```
+
+---
+
+## Migrations
+
+Run in Supabase SQL Editor in order:
+
+| # | File | Purpose |
+|---|------|---------|
+| 1 | `20260114075958_profiles_add_fields_and_trigger.sql` | Profiles table + trigger |
+| 2 | `20260117162300_practice_sessions_stats.sql` | Practice sessions |
+| 3 | `20260117175500_practice_sessions_add_speech_stats.sql` | Speech stats columns |
+| 4 | `20260129120000_practice_sessions_add_deca_cluster.sql` | DECA cluster field |
+| 5 | `20260201200000_profiles_insert_policy.sql` | Block direct profile inserts |
+| 6 | `20260201210000_performance_optimizations.sql` | RLS + function optimizations |
+
+Located in `backend/supabase/migrations/`.
+
+---
 
 ## Environment Variables
 
 **Frontend** (`frontend/.env.local`):
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` or `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+```
+NEXT_PUBLIC_SUPABASE_URL=https://xxx.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
+```
 
 **Backend** (`backend/.env`):
-- `SUPABASE_URL`
-- `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY`
-- `PORT` (default: 4000)
+```
+SUPABASE_URL=https://xxx.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=eyJ...
+GEMINI_API_KEY=AIza...
+PORT=4000
+```
 
-## Phase 2 Context
+---
 
-When implementing Phase 2 features, refer to `docs/phase_2.md` and `docs/self_practice_flow.md`. Key points:
-- MediaPipe Pose Landmarker for skeleton overlay (client-side)
-- Services pattern: CameraService, VisionService, SpeechService, SessionRecorder
-- Route gating: users must complete setup before accessing session/transcript
-- localStorage for state handoff between pages
+## Styling
+
+- **CSS Modules** for page-scoped styles (`*.module.css`)
+- **Tailwind** for utilities
+- **CSS variables** in `globals.css` (colors, radius, shadows)
+- **Primary accent:** `#74c044` (green)
+- **Fonts:** Fraunces (headings), Instrument Sans (body)
