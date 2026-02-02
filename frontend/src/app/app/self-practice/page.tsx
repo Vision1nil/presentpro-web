@@ -46,8 +46,6 @@ export default function SelfPracticePage() {
             <div
               key={category.id}
               className={styles.cardWrapper}
-              onMouseEnter={() => setHoveredIndex(index)}
-              onMouseLeave={() => setHoveredIndex(null)}
             >
               <AnimatePresence>
                 {isHovered && (
@@ -63,6 +61,8 @@ export default function SelfPracticePage() {
               <Link
                 href={`/app/self-practice/setup?mode=${category.mode ?? category.id}`}
                 className={`${styles.card} ${isHovered ? styles.cardHovered : ""}`}
+                onMouseEnter={() => setHoveredIndex(index)}
+                onMouseLeave={() => setHoveredIndex(null)}
               >
                 <div className={styles.cardIcon}>{category.icon}</div>
                 <div className={styles.cardContent}>

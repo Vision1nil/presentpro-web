@@ -70,6 +70,12 @@
   border-radius: var(--pp-radius);
   background: rgba(116, 192, 68, 0.08);
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.cardWrapper:has(.card:hover) .hoverBackground {
+  opacity: 1;
 }
 
 .card {
