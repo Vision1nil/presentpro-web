@@ -77,11 +77,6 @@ export default function JobInterviewCategoryPage() {
             <div
               key={category.id}
               className={styles.categoryCardWrapper}
-              onMouseEnter={() => {
-                setHoveredIndex(idx);
-                router.prefetch(`/app/drills/job-interview/${category.id}`);
-              }}
-              onMouseLeave={() => setHoveredIndex(null)}
             >
               <AnimatePresence>
                 {hoveredIndex === idx && (
@@ -97,6 +92,11 @@ export default function JobInterviewCategoryPage() {
               <motion.div
                 variants={itemVariants}
                 onClick={() => handleCategorySelect(category)}
+                onMouseEnter={() => {
+                  setHoveredIndex(idx);
+                  router.prefetch(`/app/drills/job-interview/${category.id}`);
+                }}
+                onMouseLeave={() => setHoveredIndex(null)}
                 className={`${styles.categoryCard} ${hoveredIndex === idx ? styles.categoryCardHovered : ""}`}
                 role="button"
                 tabIndex={0}
