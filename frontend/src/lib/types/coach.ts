@@ -65,6 +65,6 @@ export interface CoachNotesResponse {
 }
 
 export const CHAT_LIMITS = {
-  MAX_MESSAGES: 10,
+  MAX_MESSAGES: 30,
   MAX_MESSAGE_CHARS: 1000,
 } as const;

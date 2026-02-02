@@ -57,8 +57,8 @@ export interface CoachNoteRow {
 
 // Constants (easily configurable for tiers)
 export const CHAT_LIMITS = {
-  MAX_MESSAGES: 10,
+  MAX_MESSAGES: 30,
   MAX_MESSAGE_CHARS: 1000,
-  SUMMARIZE_AFTER_MESSAGES: 5,
+  SUMMARIZE_AFTER_MESSAGES: 10,
   MAX_TRANSCRIPT_CONTEXT_TOKENS: 3500,
 } as const;
