@@ -372,12 +372,33 @@
   cursor: wait;
 }
 
-.pdfSuccess {
+.pdfSuccessRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
   margin-top: 10px;
+}
+
+.pdfSuccess {
+  margin: 0;
   font-size: 13px;
   font-weight: 600;
   color: var(--pp-accent-2);
-  text-align: center;
+}
+
+.pdfRemoveBtn {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ef4444;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.pdfRemoveBtn:hover {
+  text-decoration: underline;
 }
 
 .pdfError {

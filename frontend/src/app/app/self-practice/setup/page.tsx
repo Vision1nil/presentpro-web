@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useCallback, Suspense } from "react";
+import { useState, useCallback, Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import type { PracticeSubject, DecaCluster, InterviewCluster } from "@/lib/types/practice";
-import { saveDraft } from "@/lib/storage/draftStorage";
+import { saveDraft, clearStaleSessionData } from "@/lib/storage/draftStorage";
+import { resetSessionRecorder } from "@/lib/services/SessionRecorder";
+import { resetSpeechService } from "@/lib/services/SpeechService";
 import { extractPdfText } from "@/lib/services/api";
 import styles from "./setup.module.css";
 
@@ -182,6 +184,13 @@ function SetupPageContent() {
   const steps = getSteps(formData.mode, modePreSelected);
   const currentStepIndex = steps.indexOf(currentStep);
 
+  // Clear stale session data when entering setup page
+  useEffect(() => {
+    clearStaleSessionData();
+    resetSessionRecorder();
+    resetSpeechService();
+  }, []);
+
   const processPdfUpload = async (file: File) => {
     setPdfUploading(true);
     setPdfError(null);
@@ -245,6 +254,12 @@ function SetupPageContent() {
   const handleCancelPdfReplace = () => {
     setShowPdfReplaceConfirm(false);
     setPendingPdfFile(null);
+  };
+
+  const handleRemovePdf = () => {
+    setPdfText("");
+    setPdfFileName(null);
+    setPdfError(null);
   };
 
   const handleModeSelect = useCallback((mode: PracticeSubject) => {
@@ -559,9 +574,14 @@ function SetupPageContent() {
                 </label>
 
                 {pdfFileName && !pdfError && (
-                  <p className={styles.pdfSuccess}>
-                    Text extracted from {pdfFileName}
-                  </p>
+                  <div className={styles.pdfSuccessRow}>
+                    <p className={styles.pdfSuccess}>
+                      Text extracted from {pdfFileName}
+                    </p>
+                    <button type="button" className={styles.pdfRemoveBtn} onClick={handleRemovePdf}>
+                      Remove
+                    </button>
+                  </div>
                 )}
 
                 {pdfError && (
