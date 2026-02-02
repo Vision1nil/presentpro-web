@@ -76,6 +76,13 @@
   border-radius: var(--pp-radius);
   background: rgba(116, 192, 68, 0.08);
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.clusterCardWrapper:has(.clusterCard:hover) .hoverBackground,
+.eventCardWrapper:has(.eventCard:hover) .hoverBackground {
+  opacity: 1;
 }
 
 /* Cluster Selection (Step 1) */

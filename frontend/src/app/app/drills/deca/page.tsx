@@ -119,8 +119,6 @@ export default function DecaSelectionPage() {
               <div
                 key={cluster.id}
                 className={styles.clusterCardWrapper}
-                onMouseEnter={() => setHoveredClusterIndex(idx)}
-                onMouseLeave={() => setHoveredClusterIndex(null)}
               >
                 <AnimatePresence>
                   {hoveredClusterIndex === idx && (
@@ -136,6 +134,8 @@ export default function DecaSelectionPage() {
                 <motion.div
                   variants={itemVariants}
                   onClick={() => handleClusterSelect(cluster)}
+                  onMouseEnter={() => setHoveredClusterIndex(idx)}
+                  onMouseLeave={() => setHoveredClusterIndex(null)}
                   className={`${styles.clusterCard} ${hoveredClusterIndex === idx ? styles.clusterCardHovered : ""}`}
                   role="button"
                   tabIndex={0}
@@ -194,11 +194,6 @@ export default function DecaSelectionPage() {
                   <div
                     key={event.code}
                     className={styles.eventCardWrapper}
-                    onMouseEnter={() => {
-                      setHoveredEventIndex(idx);
-                      router.prefetch(`/app/drills/deca/${event.code.toLowerCase()}`);
-                    }}
-                    onMouseLeave={() => setHoveredEventIndex(null)}
                   >
                     <AnimatePresence>
                       {hoveredEventIndex === idx && (
@@ -214,6 +209,11 @@ export default function DecaSelectionPage() {
                     <motion.div
                       variants={itemVariants}
                       onClick={() => handleEventSelect(event)}
+                      onMouseEnter={() => {
+                        setHoveredEventIndex(idx);
+                        router.prefetch(`/app/drills/deca/${event.code.toLowerCase()}`);
+                      }}
+                      onMouseLeave={() => setHoveredEventIndex(null)}
                       className={`${styles.eventCard} ${hoveredEventIndex === idx ? styles.eventCardHovered : ""}`}
                       role="button"
                       tabIndex={0}
