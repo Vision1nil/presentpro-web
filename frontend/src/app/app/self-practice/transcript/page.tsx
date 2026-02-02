@@ -389,8 +389,18 @@ export default function TranscriptPage() {
     }
   }, [savedCoachNote]);
 
-  const handleNewSession = () => {
+  const handleNewSession = async () => {
     clearCompletedSession();
+
+    // Clean up any remaining audio data
+    if (session?.sessionId) {
+      try {
+        await deleteSessionAudio(session.sessionId);
+      } catch {
+        // Ignore - audio may already be deleted
+      }
+    }
+
     router.push("/app/self-practice/setup");
   };
 
