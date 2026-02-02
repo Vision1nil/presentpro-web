@@ -494,6 +494,8 @@ export default function SessionPage() {
   }, [phase.type, draft, router]);
 
   const handleRetry = useCallback(() => {
+    // Reset the init guard so initialization can run again
+    initStartedRef.current = false;
     setPhase({ type: "initializing" });
   }, []);
 
