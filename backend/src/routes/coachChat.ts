@@ -73,6 +73,20 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     }
 
     const coachNote = noteRow as CoachNoteRow;
+
+    // Fetch practice session to get mode/cluster for coaching guidelines
+    const { data: sessionRow } = await supabase
+      .from('practice_sessions')
+      .select('mode, deca_cluster, interview_cluster, duration_seconds')
+      .eq('id', sessionId)
+      .eq('user_id', userId)
+      .single();
+
+    const sessionMode = sessionRow?.mode as 'deca' | 'jobInterviewPrep' | 'classPresentation' | 'publicSpeaking' | undefined;
+    const sessionDecaCluster = sessionRow?.deca_cluster as 'marketing' | 'finance' | 'hospitalityTourism' | 'businessManagementAdmin' | 'entrepreneurship' | undefined;
+    const sessionInterviewCluster = sessionRow?.interview_cluster as 'general' | 'finance' | 'consulting' | 'technical' | undefined;
+    // Use actual duration as fallback until target_duration is stored
+    const sessionTargetDuration = sessionRow?.duration_seconds as number | undefined;
     const messages: ChatMessage[] = coachNote.messages || [];
 
     // Check message limit
@@ -105,6 +119,10 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       transcriptContext: coachNote.transcript_context,
       initialCoachNotes: coachNote.notes,
       messageSummary,
+      mode: sessionMode,
+      decaCluster: sessionDecaCluster,
+      interviewCluster: sessionInterviewCluster,
+      targetDurationSeconds: sessionTargetDuration,
     });
 
     // Get recent messages (after summary cutoff if summarized)
