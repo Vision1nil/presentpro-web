@@ -153,3 +153,12 @@ export function clearAllPracticeStorage(): void {
   clearDraft();
   clearCompletedSession();
 }
+
+/**
+ * Clear stale session data when entering setup flow
+ * Used to prevent state carryover from previous sessions
+ */
+export function clearStaleSessionData(): void {
+  clearDraft();
+  clearCompletedSession();
+}
