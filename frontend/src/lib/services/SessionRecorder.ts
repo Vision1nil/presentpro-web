@@ -278,3 +278,9 @@ export function getSessionRecorder(): SessionRecorderImpl {
   }
   return sessionRecorderInstance;
 }
+
+export function resetSessionRecorder(): void {
+  if (sessionRecorderInstance) {
+    sessionRecorderInstance.reset();
+  }
+}

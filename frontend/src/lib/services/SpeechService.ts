@@ -360,3 +360,9 @@ export function getSpeechService(): SpeechServiceImpl {
   }
   return speechServiceInstance;
 }
+
+export function resetSpeechService(): void {
+  if (speechServiceInstance) {
+    speechServiceInstance.reset();
+  }
+}
