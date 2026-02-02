@@ -501,6 +501,8 @@ export default function SessionPage() {
         unknownSeconds: sessionRecord.aggregates.postureBreakdownSeconds.unknown,
         framingHintCount: sessionRecord.aggregates.framingHintCount
       },
+      interviewerRole: draft.interviewerRole,
+      interviewingFor: draft.interviewingFor,
     });
 
     // Save audio blob for transcription

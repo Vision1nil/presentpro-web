@@ -212,6 +212,9 @@ export interface CompletedSessionContext {
   decaCluster?: DecaCluster;
   interviewCluster?: InterviewCluster;
   postureStats?: PracticePostureStats;
+  // Interview context for personalized coaching
+  interviewerRole?: string;
+  interviewingFor?: string;
 }
 
 export interface PracticePostureStats {

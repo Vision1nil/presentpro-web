@@ -104,6 +104,8 @@ export function saveCompletedSession(params: {
   decaCluster?: DecaCluster;
   interviewCluster?: InterviewCluster;
   postureStats?: CompletedSessionContext["postureStats"];
+  interviewerRole?: string;
+  interviewingFor?: string;
 }): CompletedSessionContext {
   const context: CompletedSessionContext = {
     sessionId: params.sessionId,
@@ -117,6 +119,8 @@ export function saveCompletedSession(params: {
     decaCluster: params.decaCluster,
     interviewCluster: params.interviewCluster,
     postureStats: params.postureStats,
+    interviewerRole: params.interviewerRole,
+    interviewingFor: params.interviewingFor,
   };
 
   if (typeof window !== 'undefined') {

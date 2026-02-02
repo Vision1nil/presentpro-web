@@ -294,6 +294,8 @@ export default function TranscriptPage() {
         mode: session.mode,
         decaCluster: session.decaCluster,
         interviewCluster: session.interviewCluster,
+        interviewerRole: session.interviewerRole,
+        interviewingFor: session.interviewingFor,
         speechStats: {
           wordCount: transcriptState.stats.wordCount,
           fillerWordCount: transcriptState.stats.fillerWordCount,
