@@ -174,6 +174,8 @@ export default function SessionPage() {
   // Track if component is mounted (using ref so it persists across effect runs)
   const isMountedRef = useRef(true);
   const initStartedRef = useRef(false);
+  const retryCountRef = useRef(0);
+  const MAX_RETRIES = 3;
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -315,6 +317,7 @@ export default function SessionPage() {
         // Start countdown
         if (isMountedRef.current) {
           console.log("[Session] Initialization complete, starting countdown");
+          retryCountRef.current = 0; // Reset retry counter on success
           setPhase({ type: "countdown", remaining: COUNTDOWN_SECONDS });
         }
       } catch (error) {
@@ -507,6 +510,16 @@ export default function SessionPage() {
   }, [phase.type, draft, router]);
 
   const handleRetry = useCallback(() => {
+    retryCountRef.current += 1;
+
+    if (retryCountRef.current > MAX_RETRIES) {
+      setPhase({
+        type: "error",
+        message: "Maximum retry attempts reached. Please refresh the page and try again.",
+      });
+      return;
+    }
+
     // Clean up any existing services from failed attempt
     cameraRef.current?.stop();
     cameraRef.current = null;
