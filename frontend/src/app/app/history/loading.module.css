@@ -1,0 +1,41 @@
+.searchInput {
+  height: 46px;
+  width: 100%;
+}
+
+.card {
+  padding: 1.25rem;
+  background: var(--pp-surface);
+  border: 2px solid var(--pp-border);
+  border-radius: var(--pp-radius);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.cardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.cardSnippet {
+  margin-bottom: 0.75rem;
+}
+
+.cardFooter {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--pp-border);
+}
+
+@media (max-width: 600px) {
+  .card {
+    padding: 1rem;
+  }
+}

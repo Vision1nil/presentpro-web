@@ -338,7 +338,7 @@
   color: white;
   cursor: pointer;
   box-shadow: 0 8px 24px rgba(116, 192, 68, 0.30);
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
   text-decoration: none;
 }
 
@@ -359,7 +359,7 @@
   font-size: 14px;
   color: var(--pp-text-muted);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, color 0.2s ease;
   text-decoration: none;
 }
 
@@ -395,7 +395,7 @@
   font-size: 13px;
   color: white;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
 }
 
 .transcribeBtn:hover {
@@ -414,7 +414,7 @@
   font-size: 13px;
   color: var(--pp-text);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, color 0.2s ease;
 }
 
 .retryBtn:hover {
@@ -492,7 +492,7 @@
   inset: 0;
   background: var(--pp-border);
   border-radius: 24px;
-  transition: 0.3s;
+  transition: background-color 0.2s ease;
 }
 
 .toggleSlider::before {
@@ -504,7 +504,7 @@
   bottom: 3px;
   background: white;
   border-radius: 50%;
-  transition: 0.3s;
+  transition: transform 0.2s ease-out;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 

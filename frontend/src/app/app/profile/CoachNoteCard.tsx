@@ -1,18 +1,20 @@
 "use client";
 
 import type { CoachNote } from "@/lib/types/profile";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { deleteCoachNote } from "./actions";
 import styles from "./profile.module.css";
 
 interface CoachNoteCardProps {
   note: CoachNote;
+  onDeleted?: (noteId: string) => void;
 }
 
-export function CoachNoteCard({ note }: CoachNoteCardProps) {
+export function CoachNoteCard({ note, onDeleted }: CoachNoteCardProps) {
   const [expanded, setExpanded] = useState(false);
-  const [isPending, startTransition] = useTransition();
-  const [deleted, setDeleted] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isHidden, setIsHidden] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const preview = note.notes.slice(0, 200);
   const hasMore = note.notes.length > 200;
@@ -24,20 +26,40 @@ export function CoachNoteCard({ note }: CoachNoteCardProps) {
     day: "numeric",
   });
 
-  function handleDelete() {
+  async function handleDelete() {
     if (!confirm("Delete this coach note?")) return;
-    startTransition(async () => {
+
+    // Optimistically hide the card immediately
+    setIsDeleting(true);
+    setIsHidden(true);
+    setError(null);
+
+    try {
       const result = await deleteCoachNote(note.id);
       if (result.success) {
-        setDeleted(true);
+        // Notify parent if callback provided
+        onDeleted?.(note.id);
+      } else {
+        // Revert on error
+        setIsHidden(false);
+        setError(result.error || "Failed to delete note");
       }
-    });
+    } catch {
+      // Revert on error
+      setIsHidden(false);
+      setError("Failed to delete note. Please try again.");
+    } finally {
+      setIsDeleting(false);
+    }
   }
 
-  if (deleted) return null;
+  if (isHidden && !error) return null;
 
   return (
-    <div className={styles.noteCard}>
+    <div
+      className={styles.noteCard}
+      style={{ opacity: isDeleting && !isHidden ? 0.5 : 1, transition: "opacity 0.15s" }}
+    >
       <div className={styles.noteHeader}>
         <span className={styles.noteDate}>{formattedDate}</span>
         {(note.session_title || note.session_subject) && (
@@ -45,6 +67,9 @@ export function CoachNoteCard({ note }: CoachNoteCardProps) {
         )}
       </div>
       <p className={styles.noteText}>{displayText}</p>
+      {error && (
+        <p className={styles.deleteError}>{error}</p>
+      )}
       <div className={styles.noteActions}>
         {hasMore && (
           <button
@@ -59,9 +84,9 @@ export function CoachNoteCard({ note }: CoachNoteCardProps) {
           type="button"
           className={styles.deleteBtn}
           onClick={handleDelete}
-          disabled={isPending}
+          disabled={isDeleting}
         >
-          {isPending ? "Deleting..." : "Delete"}
+          {isDeleting ? "Deleting..." : "Delete"}
         </button>
       </div>
     </div>

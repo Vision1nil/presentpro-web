@@ -98,7 +98,7 @@
   border: 2px solid var(--pp-border);
   background: var(--pp-surface);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease;
   text-decoration: none;
   color: inherit;
 }

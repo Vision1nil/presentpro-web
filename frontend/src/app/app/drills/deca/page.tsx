@@ -194,7 +194,10 @@ export default function DecaSelectionPage() {
                   <div
                     key={event.code}
                     className={styles.eventCardWrapper}
-                    onMouseEnter={() => setHoveredEventIndex(idx)}
+                    onMouseEnter={() => {
+                      setHoveredEventIndex(idx);
+                      router.prefetch(`/app/drills/deca/${event.code.toLowerCase()}`);
+                    }}
                     onMouseLeave={() => setHoveredEventIndex(null)}
                   >
                     <AnimatePresence>

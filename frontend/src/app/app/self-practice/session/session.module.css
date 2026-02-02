@@ -296,7 +296,7 @@
   font-size: 15px;
   color: white;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease-out, box-shadow 0.2s ease-out, background-color 0.2s ease;
 }
 
 .endBtn:hover {
@@ -317,7 +317,7 @@
   font-size: 13px;
   color: rgba(255, 255, 255, 0.8);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 .toggleBtn:hover {
@@ -379,7 +379,7 @@
   color: white;
   cursor: pointer;
   margin-top: 8px;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
 }
 
 .retryBtn:hover {

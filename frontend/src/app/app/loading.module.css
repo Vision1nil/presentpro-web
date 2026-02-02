@@ -1,0 +1,54 @@
+.hero {
+  padding: 24px 0 18px;
+}
+
+.greeting {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.tile {
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  padding: 16px;
+}
+
+.statCard {
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  padding: 14px;
+}
+
+.recentSessions {
+  margin-top: 14px;
+}
+
+.sessionList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sessionItem {
+  padding: 12px;
+  border-radius: var(--pp-radius-sm);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+}
+
+.sessionMain {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.sessionMeta {
+  margin-top: 6px;
+  display: flex;
+  gap: 14px;
+}

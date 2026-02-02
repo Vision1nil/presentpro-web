@@ -2,7 +2,7 @@
 
 import { Input, Label, FieldError } from "@/components/ui/Input";
 import type { UserProfile } from "@/lib/types/profile";
-import { useState, useTransition } from "react";
+import { useState, useRef, useEffect } from "react";
 import { updateProfile } from "./actions";
 import styles from "./profile.module.css";
 
@@ -10,19 +10,56 @@ interface ProfileFormProps {
   profile: UserProfile;
 }
 
-export function ProfileForm({ profile }: ProfileFormProps) {
-  const [isPending, startTransition] = useTransition();
-  const [state, setState] = useState<{ error?: string; success?: boolean } | null>(null);
+type FormState =
+  | { status: "idle" }
+  | { status: "saving" }
+  | { status: "saved" }
+  | { status: "error"; message: string };
 
-  function handleSubmit(formData: FormData) {
-    startTransition(async () => {
+export function ProfileForm({ profile }: ProfileFormProps) {
+  const [formState, setFormState] = useState<FormState>({ status: "idle" });
+  const formRef = useRef<HTMLFormElement>(null);
+  const successTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Clean up timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (successTimeoutRef.current) {
+        clearTimeout(successTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  async function handleSubmit(formData: FormData) {
+    // Clear any existing success timeout
+    if (successTimeoutRef.current) {
+      clearTimeout(successTimeoutRef.current);
+    }
+
+    // Optimistically show saving state (fast feedback)
+    setFormState({ status: "saving" });
+
+    try {
       const result = await updateProfile(formData);
-      setState(result);
-    });
+
+      if (result.error) {
+        setFormState({ status: "error", message: result.error });
+      } else {
+        // Show success state
+        setFormState({ status: "saved" });
+
+        // Auto-hide success message after 3 seconds
+        successTimeoutRef.current = setTimeout(() => {
+          setFormState({ status: "idle" });
+        }, 3000);
+      }
+    } catch {
+      setFormState({ status: "error", message: "Failed to save profile. Please try again." });
+    }
   }
 
   return (
-    <form action={handleSubmit} className={styles.form}>
+    <form ref={formRef} action={handleSubmit} className={styles.form}>
       <div className={styles.field}>
         <Label htmlFor="email">Email</Label>
         <Input
@@ -70,11 +107,15 @@ export function ProfileForm({ profile }: ProfileFormProps) {
         />
       </div>
 
-      {state?.error && <FieldError>{state.error}</FieldError>}
-      {state?.success && <p className={styles.success}>Profile updated</p>}
+      {formState.status === "error" && <FieldError>{formState.message}</FieldError>}
+      {formState.status === "saved" && <p className={styles.success}>Profile updated</p>}
 
-      <button type="submit" className={styles.saveBtn} disabled={isPending}>
-        {isPending ? "Saving..." : "Save Changes"}
+      <button
+        type="submit"
+        className={styles.saveBtn}
+        disabled={formState.status === "saving"}
+      >
+        {formState.status === "saving" ? "Saving..." : "Save Changes"}
       </button>
     </form>
   );

@@ -87,7 +87,12 @@ export default function DrillsPage() {
             <div
               key={option.id}
               className={styles.cardWrapper}
-              onMouseEnter={() => !option.disabled && setHoveredIndex(index)}
+              onMouseEnter={() => {
+                if (!option.disabled) {
+                  setHoveredIndex(index);
+                  router.prefetch(option.href);
+                }
+              }}
               onMouseLeave={() => setHoveredIndex(null)}
             >
               <AnimatePresence>

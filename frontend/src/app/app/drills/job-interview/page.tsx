@@ -77,7 +77,10 @@ export default function JobInterviewCategoryPage() {
             <div
               key={category.id}
               className={styles.categoryCardWrapper}
-              onMouseEnter={() => setHoveredIndex(idx)}
+              onMouseEnter={() => {
+                setHoveredIndex(idx);
+                router.prefetch(`/app/drills/job-interview/${category.id}`);
+              }}
               onMouseLeave={() => setHoveredIndex(null)}
             >
               <AnimatePresence>

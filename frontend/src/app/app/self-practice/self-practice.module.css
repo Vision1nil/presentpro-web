@@ -81,7 +81,7 @@
   border: 2px solid var(--pp-border);
   background: var(--pp-surface);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease;
   text-decoration: none;
 }
 
@@ -125,7 +125,7 @@
 
 .cardArrow {
   color: var(--pp-text-muted);
-  transition: all 0.2s ease;
+  transition: color 0.2s ease, transform 0.2s ease-out;
   flex-shrink: 0;
 }
 

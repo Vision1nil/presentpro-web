@@ -365,12 +365,23 @@ export default function TranscriptPage() {
 
   const handleDeleteSavedCoachNotes = useCallback(async () => {
     if (!savedCoachNote) return;
-    setCoachSaveState({ status: "saving" });
+
+    // Confirm before deletion
+    if (!window.confirm("Delete saved coach notes?")) return;
+
+    // Store the note for potential rollback
+    const noteToDelete = savedCoachNote;
+
+    // Optimistically update UI immediately
+    setSavedCoachNote(null);
+    setCoachSaveState({ status: "idle" });
+
     try {
-      await tryDeleteCoachNote(savedCoachNote.id);
-      setSavedCoachNote(null);
-      setCoachSaveState({ status: "idle" });
+      await tryDeleteCoachNote(noteToDelete.id);
+      // Success - UI already updated
     } catch (error) {
+      // Revert on error - restore the note
+      setSavedCoachNote(noteToDelete);
       setCoachSaveState({
         status: "error",
         message: error instanceof Error ? error.message : "Failed to delete coach notes"

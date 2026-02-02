@@ -8,7 +8,7 @@
   position: fixed;
   inset: 0;
   pointer-events: none;
-  transition: opacity 600ms ease;
+  transition: opacity 400ms ease;
   background: var(--pp-stage-bg);
   opacity: 0;
 }

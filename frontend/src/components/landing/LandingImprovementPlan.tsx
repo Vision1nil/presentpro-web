@@ -89,7 +89,7 @@ export function LandingImprovementPlan() {
                       <div
                         className={styles.bar}
                         style={{
-                          width: `${Math.round(row.progress * barWidth)}%`
+                          transform: `scaleX(${row.progress * barWidth / 100})`
                         }}
                       />
                     </div>

@@ -64,7 +64,7 @@
   height: 4px;
   border-radius: 999px;
   background: var(--pp-border);
-  transition: all 0.3s ease;
+  transition: background-color 0.3s ease, box-shadow 0.3s ease;
 }
 
 .progressStep.active {
@@ -142,7 +142,7 @@
   border: 2px solid var(--pp-border);
   background: var(--pp-bg-subtle);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
   width: 100%;
 }
 
@@ -196,7 +196,7 @@
   font-size: 12px;
   opacity: 0;
   transform: scale(0.8);
-  transition: all 0.2s ease;
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 .optionCard.selected .optionCheck {
@@ -225,7 +225,7 @@
   background: var(--pp-bg-subtle);
   font-size: 15px;
   color: var(--pp-text);
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .textInput:focus {
@@ -251,7 +251,7 @@
   color: var(--pp-text);
   resize: vertical;
   min-height: 120px;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .textArea:focus {
@@ -353,7 +353,7 @@
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
 }
 
 .pdfUploadLabel:hover {
@@ -454,7 +454,7 @@
   font-weight: 700;
   color: var(--pp-text-muted);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
 }
 
 .presetBtn:hover {
@@ -533,7 +533,7 @@
   font-size: 14px;
   color: var(--pp-text-muted);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, color 0.2s ease;
 }
 
 .backBtn:hover {
@@ -554,7 +554,7 @@
   color: white;
   cursor: pointer;
   box-shadow: 0 8px 24px rgba(116, 192, 68, 0.30);
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
 }
 
 .nextBtn:hover:not(:disabled) {
