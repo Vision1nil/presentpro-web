@@ -514,8 +514,15 @@ function SetupPageContent() {
                 placeholder="e.g., I'm presenting our Q4 marketing strategy to the executive team. The presentation covers three main initiatives: expanding into new markets, launching our rebrand campaign, and implementing our new CRM system. I need to convince them to approve the $2M budget increase..."
                 value={formData.subject}
                 onChange={(e) => {
-                  if (e.target.value.length <= MAX_CHARS_MANUAL) {
-                    setFormData((prev) => ({ ...prev, subject: e.target.value }));
+                  const newValue = e.target.value;
+                  const newCombinedLength = newValue.length + pdfText.length;
+
+                  if (newValue.length <= MAX_CHARS_MANUAL && newCombinedLength <= MAX_CHARS_TOTAL) {
+                    setFormData((prev) => ({ ...prev, subject: newValue }));
+                  } else if (newValue.length <= MAX_CHARS_MANUAL && newCombinedLength > MAX_CHARS_TOTAL) {
+                    // Truncate to fit within total limit
+                    const maxAllowedManual = MAX_CHARS_TOTAL - pdfText.length;
+                    setFormData((prev) => ({ ...prev, subject: newValue.slice(0, maxAllowedManual) }));
                   }
                 }}
                 rows={6}
