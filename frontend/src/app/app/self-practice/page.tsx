@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import { clearStaleSessionData } from "@/lib/storage/draftStorage";
+import { resetSessionRecorder } from "@/lib/services/SessionRecorder";
+import { resetSpeechService } from "@/lib/services/SpeechService";
 import styles from "./self-practice.module.css";
 
 const PRACTICE_CATEGORIES = [
@@ -24,6 +27,13 @@ const PRACTICE_CATEGORIES = [
 
 export default function SelfPracticePage() {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+
+  // Clear stale session data when entering landing page
+  useEffect(() => {
+    clearStaleSessionData();
+    resetSessionRecorder();
+    resetSpeechService();
+  }, []);
 
   return (
     <div className={styles.container}>
