@@ -315,7 +315,10 @@ function SetupPageContent() {
         const manualWordCount = countWords(formData.subject);
         const pdfWordCount = countWords(pdfText);
         const hasEnoughWords = manualWordCount >= MIN_WORDS || pdfWordCount >= MIN_WORDS;
-        return hasEnoughWords && formData.subject.length <= MAX_CHARS_MANUAL;
+        const combinedLength = formData.subject.length + pdfText.length;
+        const withinManualLimit = formData.subject.length <= MAX_CHARS_MANUAL;
+        const withinTotalLimit = combinedLength <= MAX_CHARS_TOTAL;
+        return hasEnoughWords && withinManualLimit && withinTotalLimit;
       case "duration":
         return formData.durationMinutes >= 1;
       case "review":
@@ -514,7 +517,9 @@ function SetupPageContent() {
                   {countWords(pdfText) >= MIN_WORDS && ` (PDF: ${countWords(pdfText)} words)`}
                   {countWords(formData.subject) < MIN_WORDS && countWords(pdfText) < MIN_WORDS && ` / ${MIN_WORDS} min`}
                 </span>
-                <span className={styles.charCount}>
+                <span className={`${styles.charCount} ${
+                  (formData.subject.length + pdfText.length) > MAX_CHARS_TOTAL ? styles.charCountOver : ''
+                }`}>
                   {(formData.subject.length + pdfText.length).toLocaleString()} / {MAX_CHARS_TOTAL.toLocaleString()} total
                   {pdfText.length > 0 && ` (${formData.subject.length.toLocaleString()} manual + ${pdfText.length.toLocaleString()} PDF)`}
                 </span>

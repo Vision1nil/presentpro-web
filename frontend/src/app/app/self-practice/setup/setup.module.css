@@ -311,6 +311,11 @@
   color: var(--pp-text-muted);
 }
 
+.charCountOver {
+  color: #ef4444;
+  font-weight: 600;
+}
+
 /* PDF Upload */
 .pdfUploadSection {
   margin-top: 20px;
