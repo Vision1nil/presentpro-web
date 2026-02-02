@@ -8,6 +8,7 @@ import { sessionLabelRouter } from './sessionLabel.js';
 import { insightsRouter } from './insights.js';
 import { coachChatRouter } from './coachChat.js';
 import { coachHistoryRouter } from './coachHistory.js';
+import { interviewQuestionsRouter } from './interviewQuestions.js';
 
 export const v1Router = Router();
 
@@ -21,6 +22,7 @@ v1Router.use('/coach-chat', coachChatRouter);
 v1Router.use('/coach-history', coachHistoryRouter);
 // Legacy alias - frontend may use either path
 v1Router.use('/coach-conversation', coachHistoryRouter);
+v1Router.use('/interview-questions', interviewQuestionsRouter);
 
 v1Router.get('/version', (_req, res) => {
   res.json({ name: 'presentpro-web-backend', phase: 3 });
