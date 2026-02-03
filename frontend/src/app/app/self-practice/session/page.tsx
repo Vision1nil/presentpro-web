@@ -11,6 +11,7 @@ import { SpeechServiceImpl } from "@/lib/services/SpeechService";
 import { getSessionRecorder, resetSessionRecorder } from "@/lib/services/SessionRecorder";
 import { resetSpeechService } from "@/lib/services/SpeechService";
 import { generateSessionLabel } from "@/lib/services/api";
+import { VideoRecorderService } from "@/lib/services/VideoRecorderService";
 import styles from "./session.module.css";
 
 const COUNTDOWN_SECONDS = 5;
@@ -126,6 +127,33 @@ async function tryCreatePracticeSessionRow(params: {
   }
 }
 
+async function uploadVideoInBackground(sessionId: string, videoBlob: Blob) {
+  try {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const filePath = `${user.id}/${sessionId}.webm`;
+
+    const { error } = await supabase.storage
+      .from('practice-videos')
+      .upload(filePath, videoBlob, {
+        contentType: 'video/webm',
+        upsert: false,
+      });
+
+    if (error) {
+      console.error('[Session] Video upload failed:', error);
+    } else {
+      console.log('[Session] Video uploaded successfully');
+    }
+  } catch (error) {
+    console.error('[Session] Video upload error:', error);
+  }
+}
+
 export default function SessionPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -137,11 +165,13 @@ export default function SessionPage() {
   const speechRef = useRef<SpeechServiceImpl | null>(null);
   const sessionStartTimeRef = useRef<number | null>(null);
   const sessionRecorderRef = useRef(getSessionRecorder());
+  const videoRecorderRef = useRef<VideoRecorderService | null>(null);
 
   // State
   const [draft, setDraft] = useState<SelfPracticeDraft | null>(null);
   const [phase, setPhase] = useState<SessionPhase>({ type: "idle" });
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [saveVideos, setSaveVideos] = useState(true);
   const phaseTypeRef = useRef<SessionPhase["type"]>("idle");
 
   // Validate draft and load on mount
@@ -175,6 +205,33 @@ export default function SessionPage() {
   useEffect(() => {
     phaseTypeRef.current = phase.type;
   }, [phase.type]);
+
+  // Load video preference from profile
+  useEffect(() => {
+    const loadVideoPreference = async () => {
+      try {
+        const supabase = getSupabaseBrowserClient();
+        if (!supabase) return;
+
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('save_practice_videos')
+          .eq('id', user.id)
+          .single();
+
+        if (profile) {
+          setSaveVideos(profile.save_practice_videos ?? true);
+        }
+      } catch (error) {
+        console.warn('[Session] Could not load video preference:', error);
+      }
+    };
+
+    loadVideoPreference();
+  }, []);
 
   // Initialize services when draft is loaded
   useEffect(() => {
@@ -247,6 +304,13 @@ export default function SessionPage() {
         camera.attachToVideo(videoElement);
         console.log("[Session] Camera attached to video");
 
+        // Start video recording if enabled
+        if (saveVideos && camera.stream) {
+          const videoRecorder = new VideoRecorderService();
+          videoRecorderRef.current = videoRecorder;
+          videoRecorder.startRecording(camera.stream);
+        }
+
         // Initialize speech service
         const speech = new SpeechServiceImpl();
         speechRef.current = speech;
@@ -274,7 +338,7 @@ export default function SessionPage() {
     };
 
     initServices();
-  }, [draft, phase.type]);
+  }, [draft, phase.type, saveVideos]);
 
   // Countdown timer
   useEffect(() => {
@@ -332,6 +396,7 @@ export default function SessionPage() {
     const handleBeforeUnload = () => {
       cameraRef.current?.stop();
       speechRef.current?.reset();
+      videoRecorderRef.current?.reset();
 
       // Clear draft if session was in progress (not finished naturally)
       if (phaseTypeRef.current === "running" || phaseTypeRef.current === "countdown") {
@@ -345,6 +410,7 @@ export default function SessionPage() {
       window.removeEventListener("beforeunload", handleBeforeUnload);
       cameraRef.current?.stop();
       speechRef.current?.reset();
+      videoRecorderRef.current?.reset();
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -357,6 +423,12 @@ export default function SessionPage() {
     // Stop services
     cameraRef.current?.stop();
     speechRef.current?.stopRecording();
+
+    // Stop video recording and prepare for upload
+    let videoBlob: Blob | null = null;
+    if (videoRecorderRef.current?.isRecording) {
+      videoBlob = await videoRecorderRef.current.stopRecording();
+    }
 
     // Calculate actual duration
     const actualDuration = sessionStartTimeRef.current
@@ -426,6 +498,11 @@ export default function SessionPage() {
       console.warn("[Session] No audio blob available - speech service may not have recorded");
     }
 
+    // Background upload video if we have one
+    if (videoBlob && videoBlob.size > 0) {
+      uploadVideoInBackground(sessionId, videoBlob);
+    }
+
     // Clear the draft
     clearDraft();
 
@@ -450,6 +527,9 @@ export default function SessionPage() {
 
     speechRef.current?.reset();
     speechRef.current = null;
+
+    videoRecorderRef.current?.reset();
+    videoRecorderRef.current = null;
 
     // Reset the init guard so initialization can run again
     initStartedRef.current = false;
