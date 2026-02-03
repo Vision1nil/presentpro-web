@@ -42,18 +42,6 @@ const PRACTICE_MODES: Array<{
     icon: "JI",
   },
   {
-    id: "classPresentation",
-    title: "Class Presentation",
-    desc: "Rehearse academic presentations",
-    icon: "CP",
-  },
-  {
-    id: "publicSpeaking",
-    title: "Public Speaking",
-    desc: "General speech and presentation practice",
-    icon: "PS",
-  },
-  {
     id: "deca",
     title: "DECA Competition",
     desc: "Prepare for DECA roleplay events",
@@ -141,7 +129,7 @@ function getSteps(mode: PracticeSubject | null, modePreSelected: boolean): Step[
 }
 
 // Valid modes that can be pre-selected via URL
-const VALID_MODES: PracticeSubject[] = ["jobInterviewPrep", "classPresentation", "publicSpeaking", "deca"];
+const VALID_MODES: PracticeSubject[] = ["jobInterviewPrep", "deca"];
 
 function SetupPageContent() {
   const router = useRouter();

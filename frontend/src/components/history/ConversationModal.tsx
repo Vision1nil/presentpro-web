@@ -65,8 +65,6 @@ export function ConversationModal({ sessionId, onClose }: ConversationModalProps
   const formatMode = (mode: string) => {
     const modeLabels: Record<string, string> = {
       jobInterviewPrep: "Interview Prep",
-      classPresentation: "Class Presentation",
-      publicSpeaking: "Public Speaking",
       deca: "DECA",
     };
     return modeLabels[mode] || mode;

@@ -194,7 +194,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req
     res.json({
       sessionId: note.session_id,
       title: session?.title || session?.subject || 'Practice Session',
-      mode: session?.mode || 'publicSpeaking',
+      mode: session?.mode || 'jobInterviewPrep',
       cluster: session?.deca_cluster || session?.interview_cluster || null,
       date: note.created_at,
       durationSeconds: session?.duration_seconds || 0,

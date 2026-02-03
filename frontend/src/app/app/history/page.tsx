@@ -13,8 +13,6 @@ const MODE_FILTERS = [
   { key: "all", label: "All" },
   { key: "deca", label: "DECA" },
   { key: "jobInterviewPrep", label: "Interview" },
-  { key: "classPresentation", label: "Presentation" },
-  { key: "publicSpeaking", label: "Public Speaking" },
 ] as const;
 
 type ModeFilterKey = (typeof MODE_FILTERS)[number]["key"];
@@ -93,8 +91,6 @@ export default function HistoryPage() {
   const formatMode = (mode: string) => {
     const modeLabels: Record<string, string> = {
       jobInterviewPrep: "Interview Prep",
-      classPresentation: "Class Presentation",
-      publicSpeaking: "Public Speaking",
       deca: "DECA",
     };
     return modeLabels[mode] || mode;
