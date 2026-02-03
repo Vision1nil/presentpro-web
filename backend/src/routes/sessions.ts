@@ -47,7 +47,7 @@ sessionsRouter.get('/', authMiddleware, async (req, res, next) => {
   try {
     const parsed = SessionsQuerySchema.safeParse(req.query);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid query parameters', details: parsed.error.issues });
+      res.status(400).json({ error: 'Invalid query parameters' });
       return;
     }
 
@@ -98,7 +98,7 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
   try {
     const parsed = CreateSessionSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid request body', details: parsed.error.issues });
+      res.status(400).json({ error: 'Invalid request body' });
       return;
     }
 

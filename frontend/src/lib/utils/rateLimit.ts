@@ -6,10 +6,18 @@
  * the number of attempts per IP address within a time window.
  *
  * Note: This uses in-memory storage which means:
- * - Rate limits reset on server restart
  * - In serverless/multi-instance deployments, each instance has its own limits
  * For production with multiple instances, consider using Redis (e.g., Upstash)
+ *
+ * OPTIONAL PERSISTENCE (dev-friendly):
+ * - When running on the Node.js runtime, this module can persist the rate limit
+ *   store to disk so limits survive server restarts on the same machine.
+ * - This is enabled by default in non-production. In production, set
+ *   RATE_LIMIT_STORE_PATH to enable (or keep it unset to stay in-memory).
  */
+
+import fs from "node:fs";
+import path from "node:path";
 
 interface RateLimitEntry {
   count: number;
@@ -19,21 +27,98 @@ interface RateLimitEntry {
 // Store: Map of identifier -> rate limit entry
 const rateLimitStore = new Map<string, RateLimitEntry>();
 
+function canUseFileStore(): boolean {
+  // Next.js Edge runtime cannot use node:fs.
+  // Also avoid persistence if Node isn't available for any reason.
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+  return typeof process !== "undefined" && !!process.versions?.node && process.env.NEXT_RUNTIME !== "edge";
+}
+
+const STORE_PATH =
+  (typeof process !== "undefined" ? process.env.RATE_LIMIT_STORE_PATH : undefined) ||
+  (typeof process !== "undefined" && process.env.NODE_ENV !== "production"
+    ? path.join(process.cwd(), ".next", "cache", "presentpro-rate-limit.json")
+    : "");
+
+const SHOULD_PERSIST =
+  canUseFileStore() &&
+  !!STORE_PATH &&
+  (typeof process === "undefined" ||
+    process.env.NODE_ENV !== "production" ||
+    !!process.env.RATE_LIMIT_STORE_PATH);
+
+let storeLoaded = false;
+let lastPersistAt = 0;
+const PERSIST_DEBOUNCE_MS = 1_000;
+
+function loadStoreFromDisk(): void {
+  if (!SHOULD_PERSIST || storeLoaded) return;
+  storeLoaded = true;
+
+  try {
+    if (!fs.existsSync(STORE_PATH)) return;
+    const raw = fs.readFileSync(STORE_PATH, "utf8");
+    const parsed = JSON.parse(raw) as Record<string, RateLimitEntry>;
+    if (!parsed || typeof parsed !== "object") return;
+
+    const now = Date.now();
+    for (const [key, entry] of Object.entries(parsed)) {
+      if (!entry || typeof entry !== "object") continue;
+      if (typeof entry.count !== "number" || typeof entry.resetTime !== "number") continue;
+      if (!Number.isFinite(entry.count) || !Number.isFinite(entry.resetTime)) continue;
+      if (entry.resetTime <= now) continue;
+      if (entry.count < 0) continue;
+      rateLimitStore.set(key, { count: entry.count, resetTime: entry.resetTime });
+    }
+  } catch {
+    // Best-effort; fall back to in-memory.
+  }
+}
+
+function persistStoreToDisk(): void {
+  if (!SHOULD_PERSIST) return;
+
+  const now = Date.now();
+  if (now - lastPersistAt < PERSIST_DEBOUNCE_MS) return;
+  lastPersistAt = now;
+
+  try {
+    fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true });
+
+    const obj: Record<string, RateLimitEntry> = {};
+    for (const [key, entry] of rateLimitStore.entries()) {
+      obj[key] = entry;
+    }
+
+    const tmpPath = `${STORE_PATH}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(obj), "utf8");
+    fs.renameSync(tmpPath, STORE_PATH);
+  } catch {
+    // Best-effort; ignore persistence errors.
+  }
+}
+
 // Cleanup old entries periodically to prevent memory leaks
 const CLEANUP_INTERVAL = 60 * 1000; // 1 minute
 let lastCleanup = Date.now();
 
 function cleanupExpiredEntries(): void {
+  loadStoreFromDisk();
+
   const now = Date.now();
   // Only run cleanup every CLEANUP_INTERVAL
   if (now - lastCleanup < CLEANUP_INTERVAL) return;
 
   lastCleanup = now;
+  let changed = false;
   for (const [key, entry] of rateLimitStore.entries()) {
     if (now > entry.resetTime) {
       rateLimitStore.delete(key);
+      changed = true;
     }
   }
+
+  if (changed) persistStoreToDisk();
 }
 
 export interface RateLimitConfig {
@@ -65,6 +150,8 @@ export function checkRateLimit(
   identifier: string,
   config: RateLimitConfig
 ): RateLimitResult {
+  loadStoreFromDisk();
+
   // Run periodic cleanup
   cleanupExpiredEntries();
 
@@ -78,6 +165,7 @@ export function checkRateLimit(
       resetTime: now + config.windowMs,
     };
     rateLimitStore.set(identifier, newEntry);
+    persistStoreToDisk();
 
     return {
       allowed: true,
@@ -101,6 +189,7 @@ export function checkRateLimit(
   // Increment count
   entry.count += 1;
   rateLimitStore.set(identifier, entry);
+  persistStoreToDisk();
 
   return {
     allowed: true,
