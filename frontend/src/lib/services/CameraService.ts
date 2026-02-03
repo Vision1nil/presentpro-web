@@ -89,14 +89,28 @@ export class CameraServiceImpl implements ICameraService {
     }
 
     this._videoElement = video;
-    video.srcObject = this._stream;
     video.muted = true;
     video.playsInline = true;
+    video.autoplay = true;
 
-    video.onloadedmetadata = () => {
+    let started = false;
+    const startPlaybackAndLoop = () => {
+      if (started) return;
+      started = true;
       video.play().catch(console.error);
       this._startFrameLoop();
     };
+
+    // Register handlers before assigning srcObject to avoid missing fast events.
+    video.onloadedmetadata = startPlaybackAndLoop;
+    video.onplaying = startPlaybackAndLoop;
+
+    video.srcObject = this._stream;
+
+    // If metadata is already available, kick off immediately.
+    if (video.readyState >= 1) {
+      queueMicrotask(startPlaybackAndLoop);
+    }
   }
 
   /**

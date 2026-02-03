@@ -155,6 +155,7 @@ export default function SessionPage() {
   const [showDebug, setShowDebug] = useState(false);
   const [perfStats, setPerfStats] = useState({ fps: 0, processingTime: 0 });
   const [liveCaptionsAvailable, setLiveCaptionsAvailable] = useState(true);
+  const phaseTypeRef = useRef<SessionPhase["type"]>("idle");
 
   // Validate draft and load on mount
   useEffect(() => {
@@ -183,6 +184,10 @@ export default function SessionPage() {
       isMountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    phaseTypeRef.current = phase.type;
+  }, [phase.type]);
 
   // Initialize services when draft is loaded
   useEffect(() => {
@@ -437,7 +442,7 @@ export default function SessionPage() {
       speechRef.current?.reset();
 
       // Clear draft if session was in progress (not finished naturally)
-      if (phase.type === "running" || phase.type === "countdown") {
+      if (phaseTypeRef.current === "running" || phaseTypeRef.current === "countdown") {
         clearDraft();
       }
     };
@@ -450,7 +455,7 @@ export default function SessionPage() {
       visionRef.current?.dispose();
       speechRef.current?.reset();
     };
-  }, [phase.type]);
+  }, [clearDraft]);
 
   const handleEndSession = useCallback(async () => {
     if (phase.type !== "running" || !draft) return;
