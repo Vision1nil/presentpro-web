@@ -1,11 +1,11 @@
 .container {
   min-height: 100vh;
-  background: var(--bg-page, #fafafa);
+  background: var(--pp-bg);
 }
 
 .header {
-  background: var(--bg-card, #fff);
-  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  background: var(--pp-surface);
+  border-bottom: 1px solid var(--pp-border);
   padding: 1rem 1.5rem;
 }
 
@@ -13,7 +13,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  color: var(--text-muted);
+  color: var(--pp-text-muted);
   font-size: 0.875rem;
   margin-bottom: 0.75rem;
   background: none;
@@ -23,7 +23,7 @@
 }
 
 .backLink:hover {
-  color: var(--text-primary);
+  color: var(--pp-text);
 }
 
 .headerInfo {
@@ -33,8 +33,10 @@
 }
 
 .title {
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
   font-size: 1.25rem;
   font-weight: 600;
+  color: var(--pp-text);
   margin: 0;
 }
 
@@ -43,11 +45,12 @@
   flex-wrap: wrap;
   gap: 0.75rem;
   font-size: 0.875rem;
-  color: var(--text-muted);
+  color: var(--pp-text-muted);
 }
 
 .badge {
-  background: var(--bg-muted, #f3f4f6);
+  background: var(--pp-bg-subtle);
+  color: var(--pp-text);
   padding: 0.125rem 0.5rem;
   border-radius: 4px;
   font-weight: 500;
@@ -65,6 +68,7 @@
   grid-template-columns: 1fr 1fr;
   gap: 1.5rem;
   align-items: start;
+  height: calc(100vh - 120px);
 }
 
 /* No video: chat takes full width */
@@ -78,11 +82,14 @@
 }
 
 .chatSection {
-  background: var(--bg-card, #fff);
-  border-radius: 8px;
-  border: 1px solid var(--border-color, #e5e7eb);
+  background: var(--pp-surface);
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-border);
   overflow: hidden;
-  min-height: 500px;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 160px);
+  max-height: 800px;
 }
 
 .loading,
@@ -93,13 +100,14 @@
   justify-content: center;
   min-height: 50vh;
   gap: 1rem;
+  color: var(--pp-text-muted);
 }
 
 .spinner {
   width: 2rem;
   height: 2rem;
-  border: 2px solid var(--border-color);
-  border-top-color: var(--primary);
+  border: 2px solid var(--pp-border);
+  border-top-color: var(--pp-accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -110,20 +118,30 @@
 
 .backBtn {
   padding: 0.5rem 1rem;
-  background: var(--primary);
+  background: var(--pp-accent);
   color: white;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--pp-radius-sm);
   cursor: pointer;
+}
+
+.backBtn:hover {
+  opacity: 0.9;
 }
 
 /* Mobile: stacked layout */
 @media (max-width: 1024px) {
   .content.withVideo {
     grid-template-columns: 1fr;
+    height: auto;
   }
 
   .videoSection {
     position: static;
+  }
+
+  .chatSection {
+    height: 600px;
+    max-height: none;
   }
 }
