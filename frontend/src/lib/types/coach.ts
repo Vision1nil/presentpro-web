@@ -51,6 +51,7 @@ export interface FullConversation {
   messageCount: number;
   limitReached: boolean;
   expiresAt: string;
+  videoUrl?: string | null;
 }
 
 export interface ChatResponse {

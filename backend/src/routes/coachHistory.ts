@@ -193,6 +193,18 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req
     const messages = (note.messages as Array<{ role: string; content: string; created_at: string }>) || [];
     const expandableSentences = (note.expandable_sentences as Array<{ text: string; topic: string }>) || [];
 
+    // Generate signed URL for video if it exists
+    let videoUrl: string | null = null;
+    const filePath = `${userId}/${sessionId}.webm`;
+
+    const { data: signedUrlData } = await supabase.storage
+      .from('practice-videos')
+      .createSignedUrl(filePath, 3600); // 1 hour
+
+    if (signedUrlData?.signedUrl) {
+      videoUrl = signedUrlData.signedUrl;
+    }
+
     res.json({
       sessionId: note.session_id,
       title: session?.title || session?.subject || 'Practice Session',
@@ -206,6 +218,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req
       messageCount: messages.length,
       limitReached: messages.length >= CHAT_LIMITS.MAX_MESSAGES,
       expiresAt: note.expires_at,
+      videoUrl,
     });
   } catch (error) {
     console.error('[CoachHistory] Error:', error);

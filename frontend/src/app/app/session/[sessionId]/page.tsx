@@ -4,7 +4,6 @@ import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getCoachConversation } from "@/lib/services/api";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { ChatInterface } from "@/components/coach/ChatInterface";
 import { VideoPlayer } from "@/components/video/VideoPlayer";
 import type { FullConversation } from "@/lib/types/coach";
@@ -23,24 +22,13 @@ export default function SessionDetailPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        // Fetch conversation data
+        // Fetch conversation data (video URL is included in API response)
         const data = await getCoachConversation(sessionId);
         setConversation(data);
 
-        // Try to get video URL
-        const supabase = getSupabaseBrowserClient();
-        if (supabase) {
-          const { data: { user } } = await supabase.auth.getUser();
-          if (user) {
-            const filePath = `${user.id}/${sessionId}.webm`;
-            const { data: signedUrl } = await supabase.storage
-              .from('practice-videos')
-              .createSignedUrl(filePath, 3600); // 1 hour expiry
-
-            if (signedUrl?.signedUrl) {
-              setVideoUrl(signedUrl.signedUrl);
-            }
-          }
+        // Video URL is now included in the API response
+        if (data.videoUrl) {
+          setVideoUrl(data.videoUrl);
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load session");
