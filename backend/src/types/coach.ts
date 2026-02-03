@@ -55,10 +55,30 @@ export interface CoachNoteRow {
   created_at: string;
 }
 
+export interface ExpandableSentence {
+  text: string;
+  topic: string;
+}
+
+export interface CoachFeedbackResponse {
+  feedback: string;
+  expandableSentences: ExpandableSentence[];
+  suggestedQuestions: string[];
+  transcriptContext: TranscriptContext | null;
+}
+
+export interface ChatTool {
+  name: 'get_full_transcript' | 'search_transcript' | 'get_domain_knowledge';
+  parameters?: Record<string, string>;
+}
+
 // Constants (easily configurable for tiers)
 export const CHAT_LIMITS = {
   MAX_MESSAGES: 30,
-  MAX_MESSAGE_CHARS: 1000,
-  SUMMARIZE_AFTER_MESSAGES: 10,
+  MAX_MESSAGE_CHARS: 1300,
+  MAX_MESSAGE_WORDS: 200,
+  MAX_LLM_RESPONSE_WORDS: 200,
+  ROLLING_WINDOW_SIZE: 5,
+  SUMMARIZE_EVERY: 5,
   MAX_TRANSCRIPT_CONTEXT_TOKENS: 3500,
 } as const;

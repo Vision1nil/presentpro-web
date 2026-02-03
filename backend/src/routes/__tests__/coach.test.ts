@@ -119,7 +119,11 @@ describe('Coach Routes', () => {
     it('generates coach notes successfully', async () => {
       mockGenerateContent.mockResolvedValue({
         response: {
-          text: () => '## Feedback\n\nGreat presentation!',
+          text: () => JSON.stringify({
+            feedback: 'Great presentation!',
+            expandableSentences: [],
+            suggestedQuestions: [],
+          }),
         },
       });
 
@@ -128,12 +132,16 @@ describe('Coach Routes', () => {
         .send(validRequest);
 
       expect(res.status).toBe(200);
-      expect(res.body.notes).toContain('Great presentation');
+      expect(res.body.feedback).toContain('Great presentation');
     });
 
     it('handles request with all optional fields', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => 'Detailed feedback' },
+        response: { text: () => JSON.stringify({
+          feedback: 'Detailed feedback',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }) },
       });
 
       const res = await request(app)
@@ -158,12 +166,16 @@ describe('Coach Routes', () => {
         });
 
       expect(res.status).toBe(200);
-      expect(res.body.notes).toBe('Detailed feedback');
+      expect(res.body.feedback).toBe('Detailed feedback');
     });
 
     it('handles request with jobInterviewPrep mode', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => 'Interview feedback' },
+        response: { text: () => JSON.stringify({
+          feedback: 'Interview feedback',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }) },
       });
 
       const res = await request(app)
@@ -174,39 +186,7 @@ describe('Coach Routes', () => {
         });
 
       expect(res.status).toBe(200);
-      expect(res.body.notes).toBe('Interview feedback');
-    });
-
-    it('handles request with classPresentation mode', async () => {
-      mockGenerateContent.mockResolvedValue({
-        response: { text: () => 'Class presentation feedback' },
-      });
-
-      const res = await request(app)
-        .post('/v1/coach-notes')
-        .send({
-          ...validRequest,
-          mode: 'classPresentation',
-        });
-
-      expect(res.status).toBe(200);
-      expect(res.body.notes).toBe('Class presentation feedback');
-    });
-
-    it('handles request with publicSpeaking mode', async () => {
-      mockGenerateContent.mockResolvedValue({
-        response: { text: () => 'Public speaking feedback' },
-      });
-
-      const res = await request(app)
-        .post('/v1/coach-notes')
-        .send({
-          ...validRequest,
-          mode: 'publicSpeaking',
-        });
-
-      expect(res.status).toBe(200);
-      expect(res.body.notes).toBe('Public speaking feedback');
+      expect(res.body.feedback).toBe('Interview feedback');
     });
 
     it('handles invalid mode gracefully', async () => {
@@ -246,7 +226,11 @@ describe('Coach Routes', () => {
 
     it('handles request with partial speechStats', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => 'feedback with speech stats' },
+        response: { text: () => JSON.stringify({
+          feedback: 'feedback with speech stats',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }) },
       });
 
       const res = await request(app)
@@ -262,12 +246,16 @@ describe('Coach Routes', () => {
         });
 
       expect(res.status).toBe(200);
-      expect(res.body.notes).toBe('feedback with speech stats');
+      expect(res.body.feedback).toBe('feedback with speech stats');
     });
 
     it('handles request with partial postureStats', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => 'feedback with posture stats' },
+        response: { text: () => JSON.stringify({
+          feedback: 'feedback with posture stats',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }) },
       });
 
       const res = await request(app)
@@ -283,7 +271,7 @@ describe('Coach Routes', () => {
         });
 
       expect(res.status).toBe(200);
-      expect(res.body.notes).toBe('feedback with posture stats');
+      expect(res.body.feedback).toBe('feedback with posture stats');
     });
 
     it('handles all DECA cluster types', async () => {
@@ -297,7 +285,11 @@ describe('Coach Routes', () => {
 
       for (const cluster of decaClusters) {
         mockGenerateContent.mockResolvedValue({
-          response: { text: () => `${cluster} feedback` },
+          response: { text: () => JSON.stringify({
+            feedback: `${cluster} feedback`,
+            expandableSentences: [],
+            suggestedQuestions: [],
+          }) },
         });
 
         const res = await request(app)
@@ -309,13 +301,17 @@ describe('Coach Routes', () => {
           });
 
         expect(res.status).toBe(200);
-        expect(res.body.notes).toBe(`${cluster} feedback`);
+        expect(res.body.feedback).toBe(`${cluster} feedback`);
       }
     });
 
     it('includes userId when provided', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => 'feedback' },
+        response: { text: () => JSON.stringify({
+          feedback: 'feedback',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }) },
       });
 
       const res = await request(app)

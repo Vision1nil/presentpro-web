@@ -4,7 +4,6 @@
  */
 
 import type { CoachPromptContext, PracticeMode, DecaCluster, InterviewCluster } from './types.js';
-import { buildGeneralPrompt } from './general.js';
 import { DECA_CORE_PROMPT } from './deca/core.js';
 import { DECA_OUTPUT_CONTRACT } from './deca/outputContract.js';
 import { getClusterPack } from './deca/clusters/index.js';
@@ -20,70 +19,42 @@ export { buildTranscriptContextPrompt, buildCoachChatSystemPrompt };
 /**
  * Build the full prompt for a coaching session
  */
-export function buildCoachPrompt(ctx: CoachPromptContext): string {
-  // DECA mode: compose core + cluster pack + output contract
-  if (ctx.mode === 'deca') {
-    if (!ctx.decaCluster) {
-      // Fallback to general if no cluster specified (shouldn't happen)
-      return buildGeneralPrompt({
-        sessionContext: ctx.sessionContext,
-        subject: ctx.subject,
-        transcript: ctx.transcript,
+export function buildCoachPrompt(context: CoachPromptContext): string {
+  const { mode, transcript, decaCluster, interviewCluster, sessionContext, performanceIndicators } = context;
+
+  let prompt = '';
+
+  if (mode === 'deca') {
+    prompt += DECA_CORE_PROMPT + '\n\n';
+
+    if (performanceIndicators && performanceIndicators.length > 0) {
+      prompt += `## PERFORMANCE INDICATORS FOR THIS EVENT\n\n`;
+      performanceIndicators.forEach((pi, i) => {
+        prompt += `${i + 1}. ${pi}\n`;
       });
+      prompt += '\n';
     }
 
-    const clusterPack = getClusterPack(ctx.decaCluster);
-    const userMessage = buildUserMessage(ctx);
-
-    return `${DECA_CORE_PROMPT}
-
-${clusterPack}
-
-${DECA_OUTPUT_CONTRACT}
-
----
-
-${userMessage}`;
+    if (decaCluster && isValidDecaCluster(decaCluster)) {
+      prompt += getClusterPack(decaCluster) + '\n\n';
+    }
+    prompt += DECA_OUTPUT_CONTRACT + '\n\n';
+  } else if (mode === 'jobInterviewPrep') {
+    prompt += INTERVIEW_CORE_PROMPT + '\n\n';
+    if (interviewCluster && isValidInterviewCluster(interviewCluster)) {
+      prompt += getInterviewClusterPack(interviewCluster) + '\n\n';
+    }
+    prompt += INTERVIEW_OUTPUT_CONTRACT + '\n\n';
+  } else {
+    // Default to interview mode for any unrecognized mode
+    prompt += INTERVIEW_CORE_PROMPT + '\n\n';
+    prompt += INTERVIEW_OUTPUT_CONTRACT + '\n\n';
   }
 
-  // Interview mode: compose core + cluster pack + output contract
-  if (ctx.mode === 'jobInterviewPrep') {
-    // Default to 'general' cluster if none specified
-    const cluster = ctx.interviewCluster || 'general';
-    const clusterPack = getInterviewClusterPack(cluster);
-    const userMessage = buildUserMessage(ctx);
+  prompt += `## SESSION CONTEXT\n${sessionContext}\n\n`;
+  prompt += `## TRANSCRIPT\n${transcript}`;
 
-    return `${INTERVIEW_CORE_PROMPT}
-
-${clusterPack}
-
-${INTERVIEW_OUTPUT_CONTRACT}
-
----
-
-${userMessage}`;
-  }
-
-  // Other modes (classPresentation, publicSpeaking) use the general prompt
-  return buildGeneralPrompt({
-    sessionContext: ctx.sessionContext,
-    subject: ctx.subject,
-    transcript: ctx.transcript,
-  });
-}
-
-/**
- * Build the user message with session data
- */
-function buildUserMessage(ctx: CoachPromptContext): string {
-  return `## Session Context
-${ctx.sessionContext}
-
-## Scenario/Topic Provided by Speaker
-${ctx.subject || '(No scenario provided)'}
-
-## Transcript
-${ctx.transcript}`;
+  return prompt;
 }
 
 /**

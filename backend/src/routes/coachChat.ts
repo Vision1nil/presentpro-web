@@ -7,7 +7,8 @@ import { buildCoachChatSystemPrompt } from '../prompts/coachChat.js';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { getGeminiClient } from '../gemini.js';
 import type { AuthenticatedRequest } from '../types/api.js';
-import { CHAT_LIMITS, type ChatMessage, type CoachNoteRow, type MessageSummary } from '../types/coach.js';
+import { CHAT_LIMITS, type ChatMessage, type CoachNoteRow } from '../types/coach.js';
+import { CHAT_TOOL_DEFINITIONS, executeToolCall, ToolCall } from '../services/chatTools.js';
 
 /**
  * Coach Chat Router
@@ -20,6 +21,46 @@ import { CHAT_LIMITS, type ChatMessage, type CoachNoteRow, type MessageSummary }
  * - We use the admin Supabase client which bypasses RLS, so authorization
  *   is enforced entirely at the application layer
  */
+
+async function generateRollingSummary(
+  messages: ChatMessage[],
+  existingSummary: string | null
+): Promise<string> {
+  const genAI = getGeminiClient();
+  if (!genAI) {
+    throw new Error('Gemini client not configured');
+  }
+
+  const e = env();
+  const model = genAI.getGenerativeModel({
+    model: e.GEMINI_COACH_MODEL ?? 'gemini-2.0-flash',
+  });
+
+  const conversationText = messages
+    .map((m: ChatMessage) => `${m.role}: ${m.content}`)
+    .join('\n');
+
+  const prompt = existingSummary
+    ? `You have an existing conversation summary:
+${existingSummary}
+
+New messages to incorporate:
+${conversationText}
+
+Create a consolidated summary (3-4 sentences) that:
+1. Merges the existing summary with new information
+2. Removes redundant or repeated themes
+3. Preserves key advice given and questions asked
+4. Keeps only the most important context for continuing the conversation`
+    : `Summarize this coaching conversation in 3-4 sentences:
+${conversationText}
+
+Include: main topics discussed, key advice given, any action items mentioned.`;
+
+  const result = await model.generateContent(prompt);
+  return result.response.text();
+}
+
 export const coachChatRouter = Router();
 
 const ChatRequestSchema = z.object({
@@ -82,31 +123,21 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       .eq('user_id', userId)
       .single();
 
-    const sessionMode = sessionRow?.mode as 'deca' | 'jobInterviewPrep' | 'classPresentation' | 'publicSpeaking' | undefined;
+    const sessionMode = sessionRow?.mode as 'deca' | 'jobInterviewPrep' | undefined;
     const sessionDecaCluster = sessionRow?.deca_cluster as 'marketing' | 'finance' | 'hospitalityTourism' | 'businessManagementAdmin' | 'entrepreneurship' | undefined;
     const sessionInterviewCluster = sessionRow?.interview_cluster as 'general' | 'finance' | 'consulting' | 'technical' | undefined;
     // Use actual duration as fallback until target_duration is stored
     const sessionTargetDuration = sessionRow?.duration_seconds as number | undefined;
-    const messages: ChatMessage[] = coachNote.messages || [];
+    const existingMessages: ChatMessage[] = coachNote.messages || [];
 
     // Check message limit
-    if (messages.length >= CHAT_LIMITS.MAX_MESSAGES) {
+    if (existingMessages.length >= CHAT_LIMITS.MAX_MESSAGES) {
       res.status(400).json({
         error: 'Conversation limit reached',
         limitReached: true,
-        messageCount: messages.length,
+        messageCount: existingMessages.length,
       });
       return;
-    }
-
-    // Check if we need to summarize older messages
-    let messageSummary = coachNote.message_summary;
-    if (messages.length >= CHAT_LIMITS.SUMMARIZE_AFTER_MESSAGES && !messageSummary) {
-      messageSummary = await generateMessageSummary(
-        messages.slice(0, CHAT_LIMITS.SUMMARIZE_AFTER_MESSAGES),
-        '', // apiKey no longer needed - using singleton client
-        e.GEMINI_COACH_MODEL
-      );
     }
 
     // Build context for LLM
@@ -115,55 +146,119 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       return;
     }
 
+    // Rolling window summarization
+    const messageCount = existingMessages.length;
+    const shouldSummarize = messageCount > 0 &&
+      messageCount % CHAT_LIMITS.SUMMARIZE_EVERY === 0 &&
+      messageCount >= CHAT_LIMITS.ROLLING_WINDOW_SIZE;
+
+    let messageSummary = coachNote.message_summary as { content: string; covers_through_index: number } | null;
+    let messagesToSend: ChatMessage[] = [];
+
+    if (shouldSummarize) {
+      // Summarize messages that will fall outside the rolling window
+      const messagesToSummarize = existingMessages.slice(
+        messageSummary?.covers_through_index ?? 0,
+        messageCount - CHAT_LIMITS.ROLLING_WINDOW_SIZE
+      );
+
+      if (messagesToSummarize.length > 0) {
+        const newSummary = await generateRollingSummary(
+          messagesToSummarize,
+          messageSummary?.content || null
+        );
+
+        messageSummary = {
+          content: newSummary,
+          covers_through_index: messageCount - CHAT_LIMITS.ROLLING_WINDOW_SIZE,
+        };
+      }
+    }
+
+    // Always send last ROLLING_WINDOW_SIZE messages
+    messagesToSend = existingMessages.slice(-CHAT_LIMITS.ROLLING_WINDOW_SIZE);
+
     const systemPrompt = buildCoachChatSystemPrompt({
       transcriptContext: coachNote.transcript_context,
-      initialCoachNotes: coachNote.notes,
-      messageSummary,
+      initialFeedback: coachNote.notes,
+      messageSummary: messageSummary?.content,
       mode: sessionMode,
-      decaCluster: sessionDecaCluster,
-      interviewCluster: sessionInterviewCluster,
-      targetDurationSeconds: sessionTargetDuration,
+      cluster: sessionDecaCluster || sessionInterviewCluster,
     });
-
-    // Get recent messages (after summary cutoff if summarized)
-    const startIndex = messageSummary ? messageSummary.covers_through_index + 1 : 0;
-    let recentMessages = messages.slice(startIndex);
 
     // Gemini requires history to start with a user message
     // Skip any leading assistant messages (they're captured in the summary/system prompt)
-    while (recentMessages.length > 0 && recentMessages[0].role === 'assistant') {
-      recentMessages = recentMessages.slice(1);
+    while (messagesToSend.length > 0 && messagesToSend[0].role === 'assistant') {
+      messagesToSend = messagesToSend.slice(1);
     }
 
-    // Build conversation for LLM
-    const conversationHistory = recentMessages.map(m => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
-    }));
+    // Build messages for Gemini
+    const geminiMessages = [
+      { role: 'user' as const, parts: [{ text: systemPrompt }] },
+      ...messagesToSend.map((m: ChatMessage) => ({
+        role: m.role === 'user' ? 'user' as const : 'model' as const,
+        parts: [{ text: m.content }],
+      })),
+      { role: 'user' as const, parts: [{ text: message }] },
+    ];
 
-    // Call LLM
+    // Call LLM with tools
     const model = genAI.getGenerativeModel({
       model: e.GEMINI_COACH_MODEL ?? 'gemini-2.0-flash',
-      systemInstruction: systemPrompt,
     });
 
-    const chat = model.startChat({ history: conversationHistory });
-    const result = await chat.sendMessage(message);
-    const reply = result.response.text();
+    // Start chat with tools
+    const chat = model.startChat({
+      history: geminiMessages.slice(0, -1),
+      tools: [{ functionDeclarations: CHAT_TOOL_DEFINITIONS }],
+    });
+
+    let response = await chat.sendMessage(message);
+    let responseText = '';
+
+    // Handle tool calls (loop until no more tool calls)
+    while (response.response.functionCalls()?.length) {
+      const toolCalls = response.response.functionCalls();
+      const toolResults = [];
+
+      for (const call of toolCalls!) {
+        const result = await executeToolCall(
+          { name: call.name, parameters: call.args } as ToolCall,
+          sessionId,
+          userId,
+          sessionMode || 'jobInterviewPrep',
+          sessionDecaCluster || sessionInterviewCluster
+        );
+        toolResults.push({
+          functionResponse: {
+            name: call.name,
+            response: { content: result.content },
+          },
+        });
+      }
+
+      response = await chat.sendMessage(toolResults);
+    }
+
+    responseText = response.response.text();
 
     // Append messages
     const now = new Date().toISOString();
     const newUserMessage: ChatMessage = { role: 'user', content: message, created_at: now };
-    const newAssistantMessage: ChatMessage = { role: 'assistant', content: reply, created_at: now };
+    const newAssistantMessage: ChatMessage = { role: 'assistant', content: responseText, created_at: now };
 
-    const updatedMessages = [...messages, newUserMessage, newAssistantMessage];
+    const updatedMessages = [...existingMessages, newUserMessage, newAssistantMessage];
 
     // Update database
     const updateData: Record<string, unknown> = {
       messages: updatedMessages,
     };
 
-    if (messageSummary && !coachNote.message_summary) {
+    // Update message_summary if we generated a new one
+    if (messageSummary && (
+      !coachNote.message_summary ||
+      messageSummary.covers_through_index !== coachNote.message_summary.covers_through_index
+    )) {
       updateData.message_summary = messageSummary;
     }
 
@@ -181,7 +276,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     }
 
     res.json({
-      reply,
+      reply: responseText,
       messageCount: updatedMessages.length,
       limitReached: updatedMessages.length >= CHAT_LIMITS.MAX_MESSAGES,
       persistenceError: !!updateError, // Let frontend know if save failed
@@ -192,35 +287,3 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
   }
 });
 
-async function generateMessageSummary(
-  messages: ChatMessage[],
-  _apiKey: string, // kept for backward compatibility
-  modelName?: string
-): Promise<MessageSummary> {
-  const genAI = getGeminiClient();
-  if (!genAI) {
-    throw new Error('Gemini client not configured');
-  }
-  const model = genAI.getGenerativeModel({
-    model: modelName ?? 'gemini-2.0-flash',
-  });
-
-  const conversationText = messages
-    .map(m => `${m.role === 'assistant' ? 'Coach' : 'Student'}: ${m.content}`)
-    .join('\n\n');
-
-  const prompt = `Summarize this coaching conversation in 2-3 sentences. Focus on: questions asked, advice given, topics covered.
-
-CONVERSATION:
-${conversationText}
-
-SUMMARY:`;
-
-  const result = await model.generateContent(prompt);
-  const summary = result.response.text();
-
-  return {
-    content: summary,
-    covers_through_index: messages.length - 1,
-  };
-}

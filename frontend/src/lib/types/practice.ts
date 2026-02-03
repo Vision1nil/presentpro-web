@@ -74,8 +74,6 @@ export const POSE_LANDMARKS = {
 
 export type PracticeSubject =
   | 'jobInterviewPrep'
-  | 'classPresentation'
-  | 'publicSpeaking'
   | 'deca';
 
 export type DecaCluster =

@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import type { ChatMessage } from "@/lib/types/coach";
 import { sendCoachMessage } from "@/lib/services/api";
 import { CHAT_LIMITS } from "@/lib/types/coach";
+import { SuggestedQuestions } from "./SuggestedQuestions";
 import styles from "./ChatInterface.module.css";
 
 interface ChatInterfaceProps {
@@ -15,7 +16,16 @@ interface ChatInterfaceProps {
   initialLimitReached?: boolean;
   expiresAt?: string;
   onMessageSent?: (messages: ChatMessage[]) => void;
+  suggestedQuestions?: string[];
 }
+
+// Helper function to trigger "learn more" from external components
+export const handleLearnMore = (
+  chatRef: { handleSubmit: (text: string) => void },
+  topic: string
+) => {
+  chatRef.handleSubmit(`Tell me more about: ${topic}`);
+};
 
 export function ChatInterface({
   sessionId,
@@ -25,6 +35,7 @@ export function ChatInterface({
   initialLimitReached = false,
   expiresAt,
   onMessageSent,
+  suggestedQuestions,
 }: ChatInterfaceProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [messageCount, setMessageCount] = useState(initialMessageCount);
@@ -33,7 +44,14 @@ export function ChatInterface({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [persistenceWarning, setPersistenceWarning] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(
+    suggestedQuestions && suggestedQuestions.length > 0
+  );
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+
+  // Character count tracking
+  const charCount = inputValue.length;
+  const isOverLimit = charCount > CHAT_LIMITS.MAX_MESSAGE_CHARS;
 
   const scrollToBottom = () => {
     // Scroll within the messages container only, not the entire page
@@ -46,12 +64,12 @@ export function ChatInterface({
     scrollToBottom();
   }, [messages]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputValue.trim() || isLoading || limitReached) return;
+  const handleSubmit = async (e?: React.FormEvent, messageText?: string) => {
+    if (e) e.preventDefault();
+    const textToSend = messageText || inputValue.trim();
+    if (!textToSend || isLoading || limitReached || isOverLimit) return;
 
-    const userMessage = inputValue.trim();
-    if (userMessage.length > CHAT_LIMITS.MAX_MESSAGE_CHARS) {
+    if (textToSend.length > CHAT_LIMITS.MAX_MESSAGE_CHARS) {
       setError(`Message must be under ${CHAT_LIMITS.MAX_MESSAGE_CHARS} characters`);
       return;
     }
@@ -59,17 +77,18 @@ export function ChatInterface({
     setInputValue("");
     setError(null);
     setIsLoading(true);
+    setShowSuggestions(false);
 
     // Optimistically add user message
     const tempUserMessage: ChatMessage = {
       role: "user",
-      content: userMessage,
+      content: textToSend,
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, tempUserMessage]);
 
     try {
-      const response = await sendCoachMessage(sessionId, userMessage);
+      const response = await sendCoachMessage(sessionId, textToSend);
 
       const assistantMessage: ChatMessage = {
         role: "assistant",
@@ -96,6 +115,10 @@ export function ChatInterface({
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleSelectQuestion = (question: string) => {
+    handleSubmit(undefined, question);
   };
 
   const daysUntilExpiry = expiresAt
@@ -157,19 +180,37 @@ export function ChatInterface({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className={styles.inputForm}>
-          <input
-            type="text"
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
-            placeholder={limitReached ? "Conversation limit reached" : "Type a follow-up question..."}
+        {showSuggestions && suggestedQuestions && (
+          <SuggestedQuestions
+            questions={suggestedQuestions}
+            onSelectQuestion={handleSelectQuestion}
             disabled={isLoading || limitReached}
-            maxLength={CHAT_LIMITS.MAX_MESSAGE_CHARS}
-            className={styles.input}
           />
+        )}
+
+        <form onSubmit={handleSubmit} className={styles.inputForm}>
+          <div className={styles.inputWrapper}>
+            <input
+              type="text"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              placeholder={limitReached ? "Conversation limit reached" : "Type a follow-up question..."}
+              disabled={isLoading || limitReached}
+              className={`${styles.input} ${isOverLimit ? styles.inputError : ""}`}
+            />
+            {charCount > 0 && (
+              <div className={styles.inputFooter}>
+                <span
+                  className={`${styles.charCount} ${isOverLimit ? styles.charCountError : ""}`}
+                >
+                  {charCount}/{CHAT_LIMITS.MAX_MESSAGE_CHARS}
+                </span>
+              </div>
+            )}
+          </div>
           <button
             type="submit"
-            disabled={!inputValue.trim() || isLoading || limitReached}
+            disabled={!inputValue.trim() || isLoading || limitReached || isOverLimit}
             className={styles.sendButton}
           >
             Send
@@ -177,7 +218,7 @@ export function ChatInterface({
         </form>
 
         <div className={styles.meta}>
-          <span>
+          <span className={styles.messageCount}>
             {messageCount}/{CHAT_LIMITS.MAX_MESSAGES} messages
           </span>
           {daysUntilExpiry !== null && (

@@ -35,7 +35,7 @@ export const CoachNotesRequestSchema = z.object({
   transcript: z.string().max(MAX_TRANSCRIPT_LENGTH, `Transcript exceeds maximum length of ${MAX_TRANSCRIPT_LENGTH} characters`),
   durationSeconds: z.number(),
   targetDurationSeconds: z.number().optional(),  // User's selected session length
-  mode: z.enum(['jobInterviewPrep', 'classPresentation', 'publicSpeaking', 'deca']).optional(),
+  mode: z.enum(['jobInterviewPrep', 'deca']).optional(),
   decaCluster: z.enum(['marketing', 'finance', 'hospitalityTourism', 'businessManagementAdmin', 'entrepreneurship']).optional(),
   interviewCluster: z.enum(['general', 'finance', 'consulting', 'technical']).optional(),
   interviewerRole: z.string().max(50).optional(),
@@ -53,6 +53,7 @@ export const CoachNotesRequestSchema = z.object({
     slouchingSeconds: z.number(),
   }).optional(),
   subject: z.string().optional(),
+  performanceIndicators: z.array(z.string()).optional(),
 });
 
 export type CoachNotesRequest = z.infer<typeof CoachNotesRequestSchema>;
@@ -79,7 +80,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       return;
     }
 
-    const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats, subject, mode, decaCluster, interviewCluster, interviewerRole, interviewingFor } = parsed.data;
+    const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats, subject, mode, decaCluster, interviewCluster, interviewerRole, interviewingFor, performanceIndicators } = parsed.data;
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
 
@@ -97,6 +98,18 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       if (sessionError || !session) {
         res.status(403).json({ error: 'You do not have access to this session' });
         return;
+      }
+
+      // Store transcript for chat tool retrieval
+      const { error: transcriptError } = await supabase
+        .from('practice_sessions')
+        .update({ transcript })
+        .eq('id', sessionId)
+        .eq('user_id', userId);
+
+      if (transcriptError) {
+        console.warn('[Coach] Failed to store transcript:', transcriptError);
+        // Non-blocking - continue even if transcript storage fails
       }
     }
 
@@ -145,18 +158,18 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     }
 
     const prompt = buildCoachPrompt({
-      mode: (mode as PracticeMode) || 'publicSpeaking',
+      mode: (mode as PracticeMode) || 'jobInterviewPrep',
       decaCluster: decaCluster as DecaCluster | undefined,
       interviewCluster: interviewCluster as InterviewCluster | undefined,
       sessionContext: contextParts.join('\n'),
-      subject: subject || '',
       transcript: transcript,
+      performanceIndicators,
     });
 
     const contextPrompt = buildTranscriptContextPrompt({
       transcript,
       subject: subject || '',
-      mode: (mode as PracticeMode) || 'publicSpeaking',
+      mode: (mode as PracticeMode) || 'jobInterviewPrep',
       decaCluster: decaCluster as DecaCluster | undefined,
       interviewCluster: interviewCluster as InterviewCluster | undefined,
       durationSeconds,
@@ -172,7 +185,24 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       }),
     ]);
 
-    const coachNotes = coachResult.response.text();
+    const notesResult = coachResult.response.text();
+
+    // Parse the structured response from the LLM
+    let feedback = '';
+    let expandableSentences: Array<{ text: string; topic: string }> = [];
+    let suggestedQuestions: string[] = [];
+
+    try {
+      const cleanedJson = notesResult.replace(/```json\n?|\n?```/g, '').trim();
+      const parsed = JSON.parse(cleanedJson);
+      feedback = parsed.feedback || notesResult;
+      expandableSentences = parsed.expandableSentences || [];
+      suggestedQuestions = parsed.suggestedQuestions || [];
+    } catch {
+      // If parsing fails, use raw response as feedback
+      feedback = notesResult;
+      console.warn('[Coach] Failed to parse structured response, using raw text');
+    }
 
     // Parse transcript context for follow-up chats
     let transcriptContext: TranscriptContext | null = null;
@@ -187,8 +217,27 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       }
     }
 
+    // Store feedback for chat context
+    if (supabase) {
+      const { error: insertError } = await supabase
+        .from('llm_coach_notes')
+        .insert({
+          session_id: sessionId,
+          user_id: userId,
+          notes: feedback,
+          transcript_context: transcriptContext,
+          expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        });
+
+      if (insertError) {
+        console.error('[Coach] Failed to store notes:', insertError);
+      }
+    }
+
     res.json({
-      notes: coachNotes,
+      feedback,
+      expandableSentences,
+      suggestedQuestions,
       transcriptContext,
     });
   } catch (error) {

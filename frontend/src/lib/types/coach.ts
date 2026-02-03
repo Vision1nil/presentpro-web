@@ -64,7 +64,20 @@ export interface CoachNotesResponse {
   transcriptContext: TranscriptContext | null;
 }
 
+export interface ExpandableSentence {
+  text: string;
+  topic: string;
+}
+
+export interface CoachFeedbackResponse {
+  feedback: string;
+  expandableSentences: ExpandableSentence[];
+  suggestedQuestions: string[];
+  transcriptContext: TranscriptContext | null;
+}
+
 export const CHAT_LIMITS = {
   MAX_MESSAGES: 30,
-  MAX_MESSAGE_CHARS: 1000,
+  MAX_MESSAGE_CHARS: 1300,
+  MAX_MESSAGE_WORDS: 200,
 } as const;
