@@ -174,6 +174,7 @@ export default function SessionPage() {
   const isMountedRef = useRef(true);
   const initStartedRef = useRef(false);
   const retryCountRef = useRef(0);
+  const forcePromptCameraRef = useRef(false);
   const MAX_RETRIES = 3;
 
   useEffect(() => {
@@ -268,17 +269,27 @@ export default function SessionPage() {
 
         if (!isMountedRef.current) return;
 
-        // Check camera permission state (but don't block on "denied" - try anyway as fallback)
+        // Check camera permission state before attempting to start
         console.log("[Session] Checking camera permission...");
         const permissionState = await CameraServiceImpl.checkPermission();
         console.log("[Session] Camera permission state:", permissionState);
+        console.log("[Session] Force prompt camera:", forcePromptCameraRef.current);
 
         if (permissionState === "unavailable") {
           throw new Error("Camera is not available on this device. Please use a device with a camera.");
         }
 
-        // Initialize camera - try even if permission check returned "denied"
-        // The permission API can be unreliable, but getUserMedia might still work
+        // If permission is denied and this is NOT a retry, show error
+        // On retry (forcePromptCameraRef.current = true), skip this and try getUserMedia anyway
+        // which will prompt the user for permission
+        if (permissionState === "denied" && !forcePromptCameraRef.current) {
+          throw new Error("Camera access was denied. Please allow camera access in your browser settings and try again.");
+        }
+
+        // Reset the flag after we've used it
+        forcePromptCameraRef.current = false;
+
+        // Initialize camera - this will prompt for permission if needed
         console.log("[Session] Starting camera...");
         const camera = new CameraServiceImpl();
         cameraRef.current = camera;
@@ -549,6 +560,10 @@ export default function SessionPage() {
 
     // Reset the init guard so initialization can run again
     initStartedRef.current = false;
+
+    // Force the next init to skip permission check and try getUserMedia directly
+    // This will prompt the user for camera access
+    forcePromptCameraRef.current = true;
 
     setPhase({ type: "initializing" });
   }, []);
