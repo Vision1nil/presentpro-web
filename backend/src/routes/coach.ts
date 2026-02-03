@@ -217,8 +217,15 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       }
     }
 
-    // Store feedback for chat context
+    // Store feedback for chat context (upsert to handle regeneration)
     if (supabase) {
+      // First, delete any existing notes for this session to avoid duplicates
+      await supabase
+        .from('llm_coach_notes')
+        .delete()
+        .eq('session_id', sessionId)
+        .eq('user_id', userId);
+
       const { error: insertError } = await supabase
         .from('llm_coach_notes')
         .insert({
@@ -226,6 +233,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
           user_id: userId,
           notes: feedback,
           transcript_context: transcriptContext,
+          messages: [],
           expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
         });
 

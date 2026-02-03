@@ -12,7 +12,6 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isUuid } from "@/lib/utils/isUuid";
 import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
 import { ChatInterface } from "@/components/coach/ChatInterface";
-import { ExpandableFeedback } from "@/components/coach/ExpandableFeedback";
 import type { TranscriptContext, CoachFeedbackResponse } from "@/lib/types/coach";
 import styles from "./transcript.module.css";
 
@@ -316,20 +315,14 @@ export default function TranscriptPage() {
       setCoachNotesState({ status: "complete", response });
       setTranscriptContext(response.transcriptContext || null);
 
-      // Auto-save coach notes immediately if this is a cloud session
+      // Backend already saves coach notes - just update UI state
       if (isUuid(session.sessionId)) {
-        setCoachSaveState({ status: "saving" });
-        try {
-          const saved = await trySaveCoachNote(session.sessionId, response.feedback, response.transcriptContext || null);
-          if (saved) {
-            setSavedCoachNote(saved);
-            setCoachSaveState({ status: "saved" });
-          } else {
-            setCoachSaveState({ status: "idle" });
-          }
-        } catch (saveError) {
-          console.warn("[CoachNotes] Auto-save failed:", saveError);
-          setCoachSaveState({ status: "idle" });
+        // Backend saved the notes during generation
+        setCoachSaveState({ status: "saved" });
+        // Load the saved note to get its ID for potential deletion
+        const savedNote = await tryLoadLatestCoachNote(session.sessionId);
+        if (savedNote) {
+          setSavedCoachNote(savedNote);
         }
       } else {
         setCoachSaveState({ status: "idle" });
@@ -663,16 +656,26 @@ export default function TranscriptPage() {
 
             {coachNotesState.status === "complete" && (
               <>
-                <div className={styles.coachNotes}>
-                  <ExpandableFeedback
-                    feedback={coachNotesState.response.feedback}
+                {/* Show chat interface with feedback inside - this is the only place feedback is shown */}
+                {isCloudSession && (
+                  <ChatInterface
+                    sessionId={session.sessionId}
+                    initialNotes={coachNotesState.response.feedback}
+                    initialMessages={[]}
+                    initialMessageCount={0}
+                    initialLimitReached={false}
+                    suggestedQuestions={coachNotesState.response.suggestedQuestions}
                     expandableSentences={coachNotesState.response.expandableSentences}
-                    onLearnMore={(sentence) => {
-                      // Scroll to chat section and log for now - can be enhanced later
-                      console.log('[Coach] Learn more about:', sentence.topic);
-                    }}
                   />
-                </div>
+                )}
+                {!isCloudSession && (
+                  <div className={styles.coachNotes}>
+                    <p>{coachNotesState.response.feedback}</p>
+                    <p className={styles.cloudNote} style={{ marginTop: 16 }}>
+                      Sign in to continue the conversation with your AI coach.
+                    </p>
+                  </div>
+                )}
                 <div className={styles.actions} style={{ marginTop: 16 }}>
                   <button className={styles.secondaryBtn} onClick={handleOpenCoachReview}>
                     Generate New
@@ -683,11 +686,6 @@ export default function TranscriptPage() {
                     </button>
                   )}
                 </div>
-                {coachSaveState.status === "saving" && (
-                  <p className={styles.cloudNote} style={{ marginTop: 12 }}>
-                    Saving notes...
-                  </p>
-                )}
                 {coachSaveState.status === "error" && (
                   <p className={styles.cloudNote} style={{ color: "#f44336", marginTop: 12 }}>
                     {coachSaveState.message}
@@ -696,28 +694,6 @@ export default function TranscriptPage() {
                 {coachSaveState.status === "saved" && savedCoachNote && (
                   <p className={styles.cloudNote} style={{ color: "var(--pp-accent)", marginTop: 12 }}>
                     Notes saved to your account
-                  </p>
-                )}
-
-                {/* Show chat interface immediately - works even before save completes */}
-                {isCloudSession && (
-                  <div style={{ marginTop: 24 }}>
-                    <h3 className={styles.comingSoonTitle} style={{ marginBottom: 16 }}>
-                      Continue the conversation
-                    </h3>
-                    <ChatInterface
-                      sessionId={session.sessionId}
-                      initialNotes={coachNotesState.response.feedback}
-                      initialMessages={[]}
-                      initialMessageCount={0}
-                      initialLimitReached={false}
-                      suggestedQuestions={coachNotesState.response.suggestedQuestions}
-                    />
-                  </div>
-                )}
-                {!isCloudSession && (
-                  <p className={styles.cloudNote} style={{ marginTop: 16 }}>
-                    Sign in to continue the conversation with your AI coach.
                   </p>
                 )}
               </>

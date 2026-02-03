@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import ReactMarkdown from "react-markdown";
-import type { ChatMessage } from "@/lib/types/coach";
+import type { ChatMessage, ExpandableSentence } from "@/lib/types/coach";
 import { sendCoachMessage } from "@/lib/services/api";
 import { CHAT_LIMITS } from "@/lib/types/coach";
 import { SuggestedQuestions } from "./SuggestedQuestions";
@@ -17,15 +17,8 @@ interface ChatInterfaceProps {
   expiresAt?: string;
   onMessageSent?: (messages: ChatMessage[]) => void;
   suggestedQuestions?: string[];
+  expandableSentences?: ExpandableSentence[];
 }
-
-// Helper function to trigger "learn more" from external components
-export const handleLearnMore = (
-  chatRef: { handleSubmit: (text: string) => void },
-  topic: string
-) => {
-  chatRef.handleSubmit(`Tell me more about: ${topic}`);
-};
 
 export function ChatInterface({
   sessionId,
@@ -36,6 +29,7 @@ export function ChatInterface({
   expiresAt,
   onMessageSent,
   suggestedQuestions,
+  expandableSentences = [],
 }: ChatInterfaceProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [messageCount, setMessageCount] = useState(initialMessageCount);
@@ -47,6 +41,7 @@ export function ChatInterface({
   const [showSuggestions, setShowSuggestions] = useState(
     suggestedQuestions && suggestedQuestions.length > 0
   );
+  const [activeSentence, setActiveSentence] = useState<ExpandableSentence | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
 
   // Character count tracking
@@ -64,10 +59,9 @@ export function ChatInterface({
     scrollToBottom();
   }, [messages]);
 
-  const handleSubmit = async (e?: React.FormEvent, messageText?: string) => {
-    if (e) e.preventDefault();
-    const textToSend = messageText || inputValue.trim();
-    if (!textToSend || isLoading || limitReached || isOverLimit) return;
+  // Core message submission logic
+  const submitMessage = useCallback(async (textToSend: string) => {
+    if (!textToSend) return;
 
     if (textToSend.length > CHAT_LIMITS.MAX_MESSAGE_CHARS) {
       setError(`Message must be under ${CHAT_LIMITS.MAX_MESSAGE_CHARS} characters`);
@@ -115,6 +109,83 @@ export function ChatInterface({
     } finally {
       setIsLoading(false);
     }
+  }, [sessionId, messages, onMessageSent]);
+
+  // Handle "learn more" by sending a message to the chat
+  const handleLearnMore = useCallback((sentence: ExpandableSentence) => {
+    setActiveSentence(null);
+    const learnMoreMessage = `Explain more about: ${sentence.topic}`;
+    submitMessage(learnMoreMessage);
+  }, [submitMessage]);
+
+  // Render feedback with clickable expandable sentences
+  const renderFeedbackWithExpandables = useCallback(() => {
+    if (expandableSentences.length === 0) {
+      return <ReactMarkdown>{initialNotes}</ReactMarkdown>;
+    }
+
+    let remainingText = initialNotes;
+    const parts: React.ReactNode[] = [];
+    let keyIndex = 0;
+
+    for (const sentence of expandableSentences) {
+      const lowerSentence = sentence.text.toLowerCase().trim();
+      const index = remainingText.toLowerCase().indexOf(lowerSentence);
+
+      if (index !== -1) {
+        // Add text before the sentence
+        if (index > 0) {
+          parts.push(
+            <span key={keyIndex++}>{remainingText.slice(0, index)}</span>
+          );
+        }
+
+        // Add the expandable sentence
+        const originalText = remainingText.slice(index, index + sentence.text.length);
+        parts.push(
+          <span
+            key={keyIndex++}
+            className={styles.expandable}
+            onClick={(e) => {
+              e.stopPropagation();
+              setActiveSentence(activeSentence?.text === sentence.text ? null : sentence);
+            }}
+          >
+            {originalText}
+            {activeSentence?.text === sentence.text && (
+              <span className={styles.tooltip}>
+                <span className={styles.tooltipTopic}>{sentence.topic}</span>
+                <button
+                  className={styles.learnMoreBtn}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleLearnMore(sentence);
+                  }}
+                >
+                  Learn more →
+                </button>
+              </span>
+            )}
+          </span>
+        );
+
+        remainingText = remainingText.slice(index + sentence.text.length);
+      }
+    }
+
+    // Add any remaining text
+    if (remainingText) {
+      parts.push(<span key={keyIndex++}>{remainingText}</span>);
+    }
+
+    return <div onClick={() => setActiveSentence(null)}>{parts}</div>;
+  }, [initialNotes, expandableSentences, activeSentence, handleLearnMore]);
+
+  const handleSubmit = async (e?: React.FormEvent, messageText?: string) => {
+    if (e) e.preventDefault();
+    const textToSend = messageText || inputValue.trim();
+    if (!textToSend || isLoading || limitReached || isOverLimit) return;
+    await submitMessage(textToSend);
   };
 
   const handleSelectQuestion = (question: string) => {
@@ -128,11 +199,11 @@ export function ChatInterface({
   return (
     <div className={styles.container}>
       <div className={styles.messagesContainer} ref={messagesContainerRef}>
-        {/* Initial coach notes as first message */}
+        {/* Initial coach notes as first message with expandable sentences */}
         <div className={styles.message} data-role="assistant">
           <div className={styles.coachLabel}>PresentPro Coach</div>
           <div className={styles.messageContent}>
-            <ReactMarkdown>{initialNotes}</ReactMarkdown>
+            {renderFeedbackWithExpandables()}
           </div>
         </div>
 
