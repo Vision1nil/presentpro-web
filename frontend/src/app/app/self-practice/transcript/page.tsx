@@ -12,7 +12,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isUuid } from "@/lib/utils/isUuid";
 import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
 import { ChatInterface } from "@/components/coach/ChatInterface";
-import type { TranscriptContext } from "@/lib/types/coach";
+import { ExpandableFeedback } from "@/components/coach/ExpandableFeedback";
+import type { TranscriptContext, CoachFeedbackResponse } from "@/lib/types/coach";
 import styles from "./transcript.module.css";
 
 type TranscriptState =
@@ -26,7 +27,7 @@ type TranscriptState =
 type CoachNotesState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "complete"; notes: string }
+  | { status: "complete"; response: CoachFeedbackResponse }
   | { status: "error"; message: string };
 
 type SavedCoachNote = {
@@ -312,14 +313,14 @@ export default function TranscriptPage() {
           : undefined
       });
 
-      setCoachNotesState({ status: "complete", notes: response.notes });
+      setCoachNotesState({ status: "complete", response });
       setTranscriptContext(response.transcriptContext || null);
 
       // Auto-save coach notes immediately if this is a cloud session
       if (isUuid(session.sessionId)) {
         setCoachSaveState({ status: "saving" });
         try {
-          const saved = await trySaveCoachNote(session.sessionId, response.notes, response.transcriptContext || null);
+          const saved = await trySaveCoachNote(session.sessionId, response.feedback, response.transcriptContext || null);
           if (saved) {
             setSavedCoachNote(saved);
             setCoachSaveState({ status: "saved" });
@@ -345,13 +346,13 @@ export default function TranscriptPage() {
   const handleSaveCoachNotes = useCallback(async () => {
     if (!session || coachNotesState.status !== "complete") return;
     if (!isUuid(session.sessionId)) {
-      setCoachSaveState({ status: "error", message: "This session isn’t synced to your account yet." });
+      setCoachSaveState({ status: "error", message: "This session isn't synced to your account yet." });
       return;
     }
 
     setCoachSaveState({ status: "saving" });
     try {
-      const saved = await trySaveCoachNote(session.sessionId, coachNotesState.notes, transcriptContext);
+      const saved = await trySaveCoachNote(session.sessionId, coachNotesState.response.feedback, transcriptContext);
       if (saved) {
         setSavedCoachNote(saved);
         setCoachSaveState({ status: "saved" });
@@ -663,7 +664,14 @@ export default function TranscriptPage() {
             {coachNotesState.status === "complete" && (
               <>
                 <div className={styles.coachNotes}>
-                  <ReactMarkdown>{coachNotesState.notes}</ReactMarkdown>
+                  <ExpandableFeedback
+                    feedback={coachNotesState.response.feedback}
+                    expandableSentences={coachNotesState.response.expandableSentences}
+                    onLearnMore={(sentence) => {
+                      // Scroll to chat section and log for now - can be enhanced later
+                      console.log('[Coach] Learn more about:', sentence.topic);
+                    }}
+                  />
                 </div>
                 <div className={styles.actions} style={{ marginTop: 16 }}>
                   <button className={styles.secondaryBtn} onClick={handleOpenCoachReview}>
@@ -687,7 +695,7 @@ export default function TranscriptPage() {
                 )}
                 {coachSaveState.status === "saved" && savedCoachNote && (
                   <p className={styles.cloudNote} style={{ color: "var(--pp-accent)", marginTop: 12 }}>
-                    ✓ Notes saved to your account
+                    Notes saved to your account
                   </p>
                 )}
 
@@ -699,10 +707,11 @@ export default function TranscriptPage() {
                     </h3>
                     <ChatInterface
                       sessionId={session.sessionId}
-                      initialNotes={coachNotesState.notes}
+                      initialNotes={coachNotesState.response.feedback}
                       initialMessages={[]}
                       initialMessageCount={0}
                       initialLimitReached={false}
+                      suggestedQuestions={coachNotesState.response.suggestedQuestions}
                     />
                   </div>
                 )}
