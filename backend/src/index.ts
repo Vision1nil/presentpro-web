@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { env } from './env.js';
 import { healthRouter, v1Router } from './routes/index.js';
 import { errorHandler, defaultLimiter } from './middleware/index.js';
+import { cleanupExpiredVideos } from './jobs/cleanupExpiredVideos.js';
 
 export const app = express();
 
@@ -38,4 +39,13 @@ if (process.env.NODE_ENV !== 'test') {
     // eslint-disable-next-line no-console
     console.log(`presentpro-web-backend listening on http://localhost:${port}`);
   });
+
+  // Run cleanup daily at 3 AM
+  const CLEANUP_INTERVAL = 24 * 60 * 60 * 1000; // 24 hours
+
+  // Initial run after 1 minute, then every 24 hours
+  setTimeout(() => {
+    cleanupExpiredVideos();
+    setInterval(cleanupExpiredVideos, CLEANUP_INTERVAL);
+  }, 60 * 1000);
 }
