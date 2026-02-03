@@ -107,6 +107,26 @@ export function ProfileForm({ profile }: ProfileFormProps) {
         />
       </div>
 
+      <div className={styles.preferencesSection}>
+        <h3 className={styles.preferencesHeading}>Preferences</h3>
+
+        <div className={styles.toggleField}>
+          <div className={styles.toggleInfo}>
+            <Label htmlFor="save_practice_videos">Save Practice Recordings</Label>
+            <p className={styles.toggleHint}>
+              Record and save your practice sessions for later review. Videos are automatically deleted after 7 days.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            id="save_practice_videos"
+            name="save_practice_videos"
+            defaultChecked={profile.save_practice_videos ?? true}
+            className={styles.toggle}
+          />
+        </div>
+      </div>
+
       {formState.status === "error" && <FieldError>{formState.message}</FieldError>}
       {formState.status === "saved" && <p className={styles.success}>Profile updated</p>}
 

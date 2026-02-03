@@ -21,6 +21,7 @@ export async function updateProfile(formData: FormData) {
       first_name: firstName,
       last_name: lastName,
       date_of_birth: dateOfBirth,
+      save_practice_videos: formData.get("save_practice_videos") === "on",
     })
     .eq("id", user.id);
 

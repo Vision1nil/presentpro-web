@@ -4,6 +4,7 @@ export interface UserProfile {
   first_name: string | null;
   last_name: string | null;
   date_of_birth: string | null;
+  save_practice_videos: boolean;
   created_at: string;
   updated_at: string;
 }
