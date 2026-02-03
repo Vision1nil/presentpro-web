@@ -35,7 +35,7 @@ export const CoachNotesRequestSchema = z.object({
   transcript: z.string().max(MAX_TRANSCRIPT_LENGTH, `Transcript exceeds maximum length of ${MAX_TRANSCRIPT_LENGTH} characters`),
   durationSeconds: z.number(),
   targetDurationSeconds: z.number().optional(),  // User's selected session length
-  mode: z.enum(['jobInterviewPrep', 'classPresentation', 'publicSpeaking', 'deca']).optional(),
+  mode: z.enum(['jobInterviewPrep', 'deca']).optional(),
   decaCluster: z.enum(['marketing', 'finance', 'hospitalityTourism', 'businessManagementAdmin', 'entrepreneurship']).optional(),
   interviewCluster: z.enum(['general', 'finance', 'consulting', 'technical']).optional(),
   interviewerRole: z.string().max(50).optional(),
@@ -148,18 +148,17 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     }
 
     const prompt = buildCoachPrompt({
-      mode: (mode as PracticeMode) || 'publicSpeaking',
+      mode: (mode as PracticeMode) || 'jobInterviewPrep',
       decaCluster: decaCluster as DecaCluster | undefined,
       interviewCluster: interviewCluster as InterviewCluster | undefined,
       sessionContext: contextParts.join('\n'),
-      subject: subject || '',
       transcript: transcript,
     });
 
     const contextPrompt = buildTranscriptContextPrompt({
       transcript,
       subject: subject || '',
-      mode: (mode as PracticeMode) || 'publicSpeaking',
+      mode: (mode as PracticeMode) || 'jobInterviewPrep',
       decaCluster: decaCluster as DecaCluster | undefined,
       interviewCluster: interviewCluster as InterviewCluster | undefined,
       durationSeconds,

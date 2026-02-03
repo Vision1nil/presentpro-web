@@ -82,7 +82,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       .eq('user_id', userId)
       .single();
 
-    const sessionMode = sessionRow?.mode as 'deca' | 'jobInterviewPrep' | 'classPresentation' | 'publicSpeaking' | undefined;
+    const sessionMode = sessionRow?.mode as 'deca' | 'jobInterviewPrep' | undefined;
     const sessionDecaCluster = sessionRow?.deca_cluster as 'marketing' | 'finance' | 'hospitalityTourism' | 'businessManagementAdmin' | 'entrepreneurship' | undefined;
     const sessionInterviewCluster = sessionRow?.interview_cluster as 'general' | 'finance' | 'consulting' | 'technical' | undefined;
     // Use actual duration as fallback until target_duration is stored
@@ -101,9 +101,9 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
 
     // Check if we need to summarize older messages
     let messageSummary = coachNote.message_summary;
-    if (messages.length >= CHAT_LIMITS.SUMMARIZE_AFTER_MESSAGES && !messageSummary) {
+    if (messages.length >= CHAT_LIMITS.SUMMARIZE_EVERY && !messageSummary) {
       messageSummary = await generateMessageSummary(
-        messages.slice(0, CHAT_LIMITS.SUMMARIZE_AFTER_MESSAGES),
+        messages.slice(0, CHAT_LIMITS.SUMMARIZE_EVERY),
         '', // apiKey no longer needed - using singleton client
         e.GEMINI_COACH_MODEL
       );
