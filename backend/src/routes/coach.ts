@@ -102,6 +102,18 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
         res.status(403).json({ error: 'You do not have access to this session' });
         return;
       }
+
+      // Store transcript for chat tool retrieval
+      const { error: transcriptError } = await supabase
+        .from('practice_sessions')
+        .update({ transcript })
+        .eq('id', sessionId)
+        .eq('user_id', userId);
+
+      if (transcriptError) {
+        console.warn('[Coach] Failed to store transcript:', transcriptError);
+        // Non-blocking - continue even if transcript storage fails
+      }
     }
 
     const model = genAI.getGenerativeModel({
