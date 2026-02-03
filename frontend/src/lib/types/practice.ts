@@ -4,7 +4,9 @@
  */
 
 // ============================================================================
-// Pose Models
+// Pose Models (DEPRECATED - kept for backwards compatibility)
+// Pose detection was removed on 2026-02-03. These types are retained
+// because existing session records may reference them.
 // ============================================================================
 
 /**
