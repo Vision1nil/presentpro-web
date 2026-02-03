@@ -208,6 +208,23 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       }
     }
 
+    // Store feedback for chat context
+    if (supabase) {
+      const { error: insertError } = await supabase
+        .from('llm_coach_notes')
+        .insert({
+          session_id: sessionId,
+          user_id: userId,
+          notes: feedback,
+          transcript_context: transcriptContext,
+          expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        });
+
+      if (insertError) {
+        console.error('[Coach] Failed to store notes:', insertError);
+      }
+    }
+
     res.json({
       feedback,
       expandableSentences,
