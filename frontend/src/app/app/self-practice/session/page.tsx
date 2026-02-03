@@ -2,18 +2,15 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { BodyPose, SessionPhase, SelfPracticeDraft, PostureState, FramingHint } from "@/lib/types/practice";
+import type { SessionPhase, SelfPracticeDraft } from "@/lib/types/practice";
 import { getDraft, saveCompletedSession, clearDraft } from "@/lib/storage/draftStorage";
 import { saveSessionAudio } from "@/lib/storage/audioStorage";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { CameraServiceImpl } from "@/lib/services/CameraService";
-import { VisionServiceImpl } from "@/lib/services/VisionService";
 import { SpeechServiceImpl } from "@/lib/services/SpeechService";
 import { getSessionRecorder, resetSessionRecorder } from "@/lib/services/SessionRecorder";
 import { resetSpeechService } from "@/lib/services/SpeechService";
 import { generateSessionLabel } from "@/lib/services/api";
-import { drawPose, getFramingHint } from "@/lib/utils/poseDrawing";
-import { evaluatePosture, getPostureFeedback } from "@/lib/utils/gestureRules";
 import styles from "./session.module.css";
 
 const COUNTDOWN_SECONDS = 5;
@@ -136,9 +133,7 @@ export default function SessionPage() {
 
   // Refs
   const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const cameraRef = useRef<CameraServiceImpl | null>(null);
-  const visionRef = useRef<VisionServiceImpl | null>(null);
   const speechRef = useRef<SpeechServiceImpl | null>(null);
   const sessionStartTimeRef = useRef<number | null>(null);
   const sessionRecorderRef = useRef(getSessionRecorder());
@@ -146,15 +141,7 @@ export default function SessionPage() {
   // State
   const [draft, setDraft] = useState<SelfPracticeDraft | null>(null);
   const [phase, setPhase] = useState<SessionPhase>({ type: "idle" });
-  const [currentPose, setCurrentPose] = useState<BodyPose | null>(null);
-  const [framingHint, setFramingHint] = useState<string | null>(null);
-  const [postureFeedback, setPostureFeedback] = useState<string | null>(null);
-  const [currentPosture, setCurrentPosture] = useState<PostureState>("unknown");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [showSkeleton, setShowSkeleton] = useState(true);
-  const [showDebug, setShowDebug] = useState(false);
-  const [perfStats, setPerfStats] = useState({ fps: 0, processingTime: 0 });
-  const [liveCaptionsAvailable, setLiveCaptionsAvailable] = useState(true);
   const phaseTypeRef = useRef<SessionPhase["type"]>("idle");
 
   // Validate draft and load on mount
@@ -229,51 +216,6 @@ export default function SessionPage() {
 
         if (!isMountedRef.current) return;
 
-        // Initialize vision service first (loads MediaPipe)
-        console.log("[Session] Initializing vision service...");
-        const vision = new VisionServiceImpl();
-        visionRef.current = vision;
-
-        let poseCallbackCount = 0;
-        vision.onPoseUpdate = (pose) => {
-          if (!isMountedRef.current) return;
-          poseCallbackCount++;
-          if (poseCallbackCount <= 3 || poseCallbackCount % 60 === 0) {
-            console.log("[Session] onPoseUpdate #", poseCallbackCount, "pose:", pose ? `${pose.landmarks.length} landmarks` : "null");
-          }
-          setCurrentPose(pose);
-
-          if (pose && canvasRef.current && videoRef.current) {
-            const hint = getFramingHint(
-              pose,
-              videoRef.current.videoWidth,
-              videoRef.current.videoHeight
-            );
-            sessionRecorderRef.current.recordFramingHint(hint);
-            setFramingHint(hint !== "none" ? getFramingHintText(hint) : null);
-
-            // Evaluate posture and update state (with debouncing in recorder)
-            const postureState = evaluatePosture(pose);
-            const postureChanged = sessionRecorderRef.current.recordPostureChange(postureState);
-            if (postureChanged) {
-              setCurrentPosture(postureState);
-              setPostureFeedback(getPostureFeedback(postureState));
-            }
-          } else {
-            sessionRecorderRef.current.recordFramingHint("none");
-            setFramingHint(null);
-          }
-        };
-
-        vision.onError = (error) => {
-          console.error("[Session] Vision error:", error);
-        };
-
-        await vision.initialize();
-        console.log("[Session] Vision service ready");
-
-        if (!isMountedRef.current) return;
-
         // Check camera permission state before attempting to start
         console.log("[Session] Checking camera permission...");
         const permissionState = await CameraServiceImpl.checkPermission();
@@ -299,19 +241,6 @@ export default function SessionPage() {
         const camera = new CameraServiceImpl();
         cameraRef.current = camera;
 
-        camera.onFrame = (video, timestamp) => {
-          if (visionRef.current) {
-            visionRef.current.process(video, timestamp);
-
-            // Update perf stats
-            const stats = visionRef.current.getPerformanceStats();
-            setPerfStats({
-              fps: stats.adaptedFPS,
-              processingTime: Math.round(stats.avgProcessingTime),
-            });
-          }
-        };
-
         await camera.start();
         console.log("[Session] Camera started, attaching to video element...");
 
@@ -325,9 +254,6 @@ export default function SessionPage() {
         // Listen for Web Speech API errors (live captions)
         speech.onWebSpeechError = (error: string) => {
           console.warn("[Session] Web Speech API unavailable:", error);
-          if (isMountedRef.current) {
-            setLiveCaptionsAvailable(false);
-          }
         };
 
         // Start countdown
@@ -401,44 +327,10 @@ export default function SessionPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase.type, draft]);
 
-  // Draw pose on canvas
-  const poseCountRef = useRef(0);
-  useEffect(() => {
-    if (!showSkeleton || !currentPose || !canvasRef.current || !videoRef.current) {
-      if (canvasRef.current) {
-        const ctx = canvasRef.current.getContext("2d");
-        if (ctx) {
-          ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-        }
-      }
-      return;
-    }
-
-    poseCountRef.current++;
-    if (poseCountRef.current <= 5 || poseCountRef.current % 30 === 0) {
-      console.log("[Session] Drawing pose #", poseCountRef.current, "landmarks:", currentPose.landmarks.length);
-    }
-
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    // Match canvas size to video
-    const video = videoRef.current;
-    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-      console.log("[Session] Resizing canvas to", video.videoWidth, "x", video.videoHeight);
-      canvas.width = video.videoWidth || 1280;
-      canvas.height = video.videoHeight || 720;
-    }
-
-    drawPose(ctx, currentPose, canvas.width, canvas.height);
-  }, [currentPose, showSkeleton]);
-
   // Cleanup on unmount and page refresh/close
   useEffect(() => {
     const handleBeforeUnload = () => {
       cameraRef.current?.stop();
-      visionRef.current?.dispose();
       speechRef.current?.reset();
 
       // Clear draft if session was in progress (not finished naturally)
@@ -452,10 +344,10 @@ export default function SessionPage() {
     return () => {
       window.removeEventListener("beforeunload", handleBeforeUnload);
       cameraRef.current?.stop();
-      visionRef.current?.dispose();
       speechRef.current?.reset();
     };
-  }, [clearDraft]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleEndSession = useCallback(async () => {
     if (phase.type !== "running" || !draft) return;
@@ -464,7 +356,6 @@ export default function SessionPage() {
 
     // Stop services
     cameraRef.current?.stop();
-    visionRef.current?.reset();
     speechRef.current?.stopRecording();
 
     // Calculate actual duration
@@ -473,7 +364,7 @@ export default function SessionPage() {
       : 0;
 
     // End session recording
-    const sessionRecord = sessionRecorderRef.current.endSession();
+    sessionRecorderRef.current.endSession();
 
     // Save completed session context
     const actualDurationSeconds = Math.max(0, actualDuration);
@@ -505,12 +396,12 @@ export default function SessionPage() {
       decaCluster: draft.decaCluster,
       interviewCluster: draft.interviewCluster,
       postureStats: {
-        goodSeconds: sessionRecord.aggregates.postureBreakdownSeconds.good,
-        armsCrossedSeconds: sessionRecord.aggregates.postureBreakdownSeconds.armsCrossed,
-        handsHiddenSeconds: sessionRecord.aggregates.postureBreakdownSeconds.handsHidden,
-        slouchingSeconds: sessionRecord.aggregates.postureBreakdownSeconds.slouching,
-        unknownSeconds: sessionRecord.aggregates.postureBreakdownSeconds.unknown,
-        framingHintCount: sessionRecord.aggregates.framingHintCount
+        goodSeconds: 0,
+        armsCrossedSeconds: 0,
+        handsHiddenSeconds: 0,
+        slouchingSeconds: 0,
+        unknownSeconds: 0,
+        framingHintCount: 0
       },
       interviewerRole: draft.interviewerRole,
       interviewingFor: draft.interviewingFor,
@@ -557,9 +448,6 @@ export default function SessionPage() {
     cameraRef.current?.stop();
     cameraRef.current = null;
 
-    visionRef.current?.dispose();
-    visionRef.current = null;
-
     speechRef.current?.reset();
     speechRef.current = null;
 
@@ -577,19 +465,6 @@ export default function SessionPage() {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins}:${secs.toString().padStart(2, "0")}`;
-  };
-
-  const getFramingHintText = (hint: FramingHint): string => {
-    switch (hint) {
-      case "moveBack":
-        return "Move back a bit";
-      case "moveCloser":
-        return "Move closer";
-      case "centerYourself":
-        return "Center yourself";
-      default:
-        return "";
-    }
   };
 
   const isPermissionError = (message: string | undefined): boolean => {
@@ -616,7 +491,7 @@ export default function SessionPage() {
             {phase.type === "idle" ? "Loading session..." : "Initializing camera and AI..."}
           </div>
           <div className={styles.loadingSubtext}>
-            This may take a few seconds while we load the pose detection model
+            Setting up your camera and microphone
           </div>
         </div>
       )}
@@ -694,7 +569,6 @@ export default function SessionPage() {
           playsInline
           muted
         />
-        <canvas ref={canvasRef} className={styles.canvas} />
 
         {phase.type === "countdown" && (
           <div className={styles.countdownOverlay}>
@@ -704,45 +578,17 @@ export default function SessionPage() {
             <div className={styles.countdownLabel}>Starting soon...</div>
           </div>
         )}
-
-        {framingHint && phase.type === "running" && (
-          <div className={styles.framingHint}>{framingHint}</div>
-        )}
-
-        {postureFeedback && phase.type === "running" && !framingHint && (
-          <div className={styles.postureFeedback}>{postureFeedback}</div>
-        )}
-
-        {showDebug && showSession && (
-          <div className={styles.perfStats}>
-            FPS: {perfStats.fps} | Processing: {perfStats.processingTime}ms | Posture: {currentPosture}
-          </div>
-        )}
       </div>
 
       {/* Controls - only show when session is active */}
       {showSession && (
         <div className={styles.controls}>
           <button
-            className={`${styles.toggleBtn} ${showSkeleton ? styles.active : ""}`}
-            onClick={() => setShowSkeleton(!showSkeleton)}
-          >
-            {showSkeleton ? "Skeleton On" : "Skeleton Off"}
-          </button>
-
-          <button
             className={styles.endBtn}
             onClick={handleEndSession}
             disabled={phase.type !== "running"}
           >
             End Session
-          </button>
-
-          <button
-            className={`${styles.toggleBtn} ${showDebug ? styles.active : ""}`}
-            onClick={() => setShowDebug(!showDebug)}
-          >
-            Debug
           </button>
         </div>
       )}
