@@ -3,7 +3,8 @@
  * Frontend client for backend API endpoints
  */
 
-import type { TranscriptResult, PracticeSpeechStats } from '../types/practice';
+import type { TranscriptResult, PracticeSpeechStats, PracticeSubject } from '../types/practice';
+import type { QuestionType } from '../types/drills';
 import type {
   ChatResponse,
   ConversationListItem,
@@ -69,7 +70,7 @@ export interface CoachNotesRequest {
   transcript: string;
   durationSeconds: number;  // Actual speaking time
   targetDurationSeconds?: number;  // User's selected session length
-  mode?: 'jobInterviewPrep' | 'deca';
+  mode?: PracticeSubject;
   decaCluster?: string;
   interviewCluster?: string;
   interviewerRole?: string;
@@ -291,7 +292,7 @@ export async function getCoachConversation(sessionId: string): Promise<FullConve
  */
 export interface InterviewQuestion {
   text: string;
-  type: string;
+  type: QuestionType;
 }
 
 /**
