@@ -30,7 +30,6 @@ const rateLimitStore = new Map<string, RateLimitEntry>();
 function canUseFileStore(): boolean {
   // Next.js Edge runtime cannot use node:fs.
   // Also avoid persistence if Node isn't available for any reason.
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   return typeof process !== "undefined" && !!process.versions?.node && process.env.NEXT_RUNTIME !== "edge";
 }
 
