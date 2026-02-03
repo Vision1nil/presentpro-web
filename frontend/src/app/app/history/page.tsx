@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { getCoachHistory } from "@/lib/services/api";
-import { ConversationModal } from "@/components/history/ConversationModal";
 import type { ConversationListItem } from "@/lib/types/coach";
 import { CHAT_LIMITS } from "@/lib/types/coach";
 import styles from "./history.module.css";
@@ -18,12 +18,12 @@ const MODE_FILTERS = [
 type ModeFilterKey = (typeof MODE_FILTERS)[number]["key"];
 
 export default function HistoryPage() {
+  const router = useRouter();
   const [conversations, setConversations] = useState<ConversationListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<ModeFilterKey>("all");
 
@@ -177,7 +177,7 @@ export default function HistoryPage() {
               <button
                 key={conv.sessionId}
                 className={styles.card}
-                onClick={() => setSelectedSessionId(conv.sessionId)}
+                onClick={() => router.push(`/app/session/${conv.sessionId}`)}
               >
                 <div className={styles.cardHeader}>
                   <h3 className={styles.cardTitle}>{conv.title}</h3>
@@ -224,12 +224,6 @@ export default function HistoryPage() {
         </>
       )}
 
-      {selectedSessionId && (
-        <ConversationModal
-          sessionId={selectedSessionId}
-          onClose={() => setSelectedSessionId(null)}
-        />
-      )}
     </div>
   );
 }
