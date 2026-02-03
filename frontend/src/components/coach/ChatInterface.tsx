@@ -38,9 +38,6 @@ export function ChatInterface({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [persistenceWarning, setPersistenceWarning] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(
-    suggestedQuestions && suggestedQuestions.length > 0
-  );
   const [activeSentence, setActiveSentence] = useState<ExpandableSentence | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
 
@@ -71,7 +68,6 @@ export function ChatInterface({
     setInputValue("");
     setError(null);
     setIsLoading(true);
-    setShowSuggestions(false);
 
     // Optimistically add user message
     const tempUserMessage: ChatMessage = {
@@ -118,6 +114,43 @@ export function ChatInterface({
     submitMessage(learnMoreMessage);
   }, [submitMessage]);
 
+  // Simple inline markdown: convert *text* to <em> and **text** to <strong>
+  const renderInlineMarkdown = useCallback((text: string): React.ReactNode => {
+    // Process **bold** first, then *italic*
+    const parts: React.ReactNode[] = [];
+    let remaining = text;
+    let key = 0;
+
+    // Regex for **bold** and *italic*
+    const pattern = /(\*\*(.+?)\*\*|\*(.+?)\*)/g;
+    let lastIndex = 0;
+    let match;
+
+    while ((match = pattern.exec(text)) !== null) {
+      // Add text before match
+      if (match.index > lastIndex) {
+        parts.push(text.slice(lastIndex, match.index));
+      }
+
+      if (match[2]) {
+        // **bold**
+        parts.push(<strong key={key++}>{match[2]}</strong>);
+      } else if (match[3]) {
+        // *italic*
+        parts.push(<em key={key++}>{match[3]}</em>);
+      }
+
+      lastIndex = pattern.lastIndex;
+    }
+
+    // Add remaining text
+    if (lastIndex < text.length) {
+      parts.push(text.slice(lastIndex));
+    }
+
+    return parts.length > 0 ? parts : text;
+  }, []);
+
   // Render feedback with clickable expandable sentences
   const renderFeedbackWithExpandables = useCallback(() => {
     if (expandableSentences.length === 0) {
@@ -133,14 +166,14 @@ export function ChatInterface({
       const index = remainingText.toLowerCase().indexOf(lowerSentence);
 
       if (index !== -1) {
-        // Add text before the sentence
+        // Add text before the sentence (with inline markdown)
         if (index > 0) {
           parts.push(
-            <span key={keyIndex++}>{remainingText.slice(0, index)}</span>
+            <span key={keyIndex++}>{renderInlineMarkdown(remainingText.slice(0, index))}</span>
           );
         }
 
-        // Add the expandable sentence
+        // Add the expandable sentence (with inline markdown)
         const originalText = remainingText.slice(index, index + sentence.text.length);
         parts.push(
           <span
@@ -151,7 +184,7 @@ export function ChatInterface({
               setActiveSentence(activeSentence?.text === sentence.text ? null : sentence);
             }}
           >
-            {originalText}
+            {renderInlineMarkdown(originalText)}
             {activeSentence?.text === sentence.text && (
               <span className={styles.tooltip}>
                 <span className={styles.tooltipTopic}>{sentence.topic}</span>
@@ -173,13 +206,13 @@ export function ChatInterface({
       }
     }
 
-    // Add any remaining text
+    // Add any remaining text (with inline markdown)
     if (remainingText) {
-      parts.push(<span key={keyIndex++}>{remainingText}</span>);
+      parts.push(<span key={keyIndex++}>{renderInlineMarkdown(remainingText)}</span>);
     }
 
     return <div onClick={() => setActiveSentence(null)}>{parts}</div>;
-  }, [initialNotes, expandableSentences, activeSentence, handleLearnMore]);
+  }, [initialNotes, expandableSentences, activeSentence, handleLearnMore, renderInlineMarkdown]);
 
   const handleSubmit = async (e?: React.FormEvent, messageText?: string) => {
     if (e) e.preventDefault();
@@ -251,7 +284,7 @@ export function ChatInterface({
           </div>
         )}
 
-        {showSuggestions && suggestedQuestions && (
+        {suggestedQuestions && suggestedQuestions.length > 0 && (
           <SuggestedQuestions
             questions={suggestedQuestions}
             onSelectQuestion={handleSelectQuestion}

@@ -9,6 +9,55 @@ import { getGeminiClient } from '../gemini.js';
 import { env } from '../env.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import type { TranscriptContext } from '../types/coach.js';
+import type { GoogleGenerativeAI } from '@google/generative-ai';
+
+/**
+ * Extract Performance Indicators from DECA scenario text using LLM
+ */
+async function extractPerformanceIndicators(
+  genAI: GoogleGenerativeAI,
+  subjectText: string,
+  modelName: string
+): Promise<string[]> {
+  try {
+    const model = genAI.getGenerativeModel({ model: modelName });
+
+    const prompt = `Extract the Performance Indicators (PIs) from this DECA roleplay scenario.
+
+SCENARIO TEXT:
+${subjectText.substring(0, 5000)}
+
+INSTRUCTIONS:
+- Find the Performance Indicators section (usually labeled "Performance Indicators" or "PIs")
+- Extract each PI as a separate item
+- Return ONLY a JSON array of strings, no other text
+- If no PIs are found, return an empty array []
+
+Example output: ["Explain the nature of effective communications", "Discuss the nature of emotional intelligence"]
+
+Return ONLY the JSON array:`;
+
+    const result = await model.generateContent(prompt);
+    const responseText = result.response.text().trim();
+
+    // Parse and validate the JSON array
+    const cleanedJson = responseText.replace(/```json\n?|\n?```/g, '').trim();
+    const pis = JSON.parse(cleanedJson);
+
+    // Validate: must be array of strings, max 20 PIs, max 500 chars each
+    if (Array.isArray(pis) && pis.every((pi) => typeof pi === 'string')) {
+      return pis
+        .slice(0, 20) // Max 20 PIs
+        .map((pi) => pi.substring(0, 500)) // Max 500 chars per PI
+        .filter((pi) => pi.trim().length > 0); // Remove empty strings
+    }
+
+    return [];
+  } catch (error) {
+    console.warn('[Coach] Failed to extract PIs from subject:', error);
+    return [];
+  }
+}
 
 /**
  * Coach Router
@@ -114,9 +163,22 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       }
     }
 
+    const modelName = e.GEMINI_COACH_MODEL ?? 'gemini-3.0-flash-preview';
+    // Limit output tokens to prevent abuse - initial feedback can be longer
     const model = genAI.getGenerativeModel({
-      model: e.GEMINI_COACH_MODEL ?? 'gemini-2.0-flash',
+      model: modelName,
+      generationConfig: {
+        maxOutputTokens: 700,
+      },
     });
+
+    // Extract PIs from subject text for DECA sessions if not provided
+    let extractedPIs = performanceIndicators || [];
+    if (mode === 'deca' && subject && subject.trim().length > 0 && (!performanceIndicators || performanceIndicators.length === 0)) {
+      console.log('[Coach] Extracting PIs from subject text for DECA session');
+      extractedPIs = await extractPerformanceIndicators(genAI, subject, modelName);
+      console.log('[Coach] Extracted PIs:', extractedPIs);
+    }
 
     const contextParts: string[] = [];
 
@@ -152,7 +214,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       interviewCluster: interviewCluster as InterviewCluster | undefined,
       sessionContext: contextParts.join('\n'),
       transcript: transcript,
-      performanceIndicators,
+      performanceIndicators: extractedPIs.length > 0 ? extractedPIs : undefined,
     });
 
     const contextPrompt = buildTranscriptContextPrompt({
@@ -223,6 +285,8 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
           notes: feedback,
           expandable_sentences: expandableSentences,
           transcript_context: transcriptContext,
+          scenario_text: mode === 'deca' ? (subject || null) : null,
+          performance_indicators: mode === 'deca' && extractedPIs.length > 0 ? extractedPIs : null,
           messages: [],
           expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
         });

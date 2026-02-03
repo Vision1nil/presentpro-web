@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
-import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats } from "@/lib/types/practice";
+import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats, SpeechLocationEvent, WPMBucket } from "@/lib/types/practice";
 import { getCompletedSession, clearCompletedSession } from "@/lib/storage/draftStorage";
 import { getSessionAudio, deleteSessionAudio } from "@/lib/storage/audioStorage";
 import { transcribeAudio, getCoachNotes, checkHealth } from "@/lib/services/api";
@@ -104,6 +104,51 @@ async function tryLoadLatestCoachNote(sessionId: string): Promise<SavedCoachNote
       id: String((data as { id: string }).id),
       notes: String((data as { notes: string }).notes),
       createdAt: (data as { created_at: string | null }).created_at ?? null
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface SavedSessionData {
+  transcript: string | null;
+  wordCount: number | null;
+  fillerWordCount: number | null;
+  weakLanguageCount: number | null;
+  avgWpm: number | null;
+  fillerEvents: SpeechLocationEvent[] | null;
+  weakLanguageEvents: SpeechLocationEvent[] | null;
+  wpmSeries: WPMBucket[] | null;
+}
+
+async function tryLoadSavedSessionData(sessionId: string): Promise<SavedSessionData | null> {
+  try {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return null;
+
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) return null;
+
+    const { data, error } = await supabase
+      .from("practice_sessions")
+      .select("transcript, word_count, filler_word_count, weak_language_count, avg_wpm, filler_events, weak_language_events, wpm_series")
+      .eq("id", sessionId)
+      .eq("user_id", user.id)
+      .single();
+
+    if (error || !data) return null;
+
+    return {
+      transcript: data.transcript as string | null,
+      wordCount: data.word_count as number | null,
+      fillerWordCount: data.filler_word_count as number | null,
+      weakLanguageCount: data.weak_language_count as number | null,
+      avgWpm: data.avg_wpm as number | null,
+      fillerEvents: data.filler_events as SpeechLocationEvent[] | null,
+      weakLanguageEvents: data.weak_language_events as SpeechLocationEvent[] | null,
+      wpmSeries: data.wpm_series as WPMBucket[] | null,
     };
   } catch {
     return null;
@@ -252,6 +297,32 @@ export default function TranscriptPage() {
             status: "error",
             message: error instanceof Error ? error.message : "Transcription failed",
           });
+        }
+      } else if (isUuid(loadedSession.sessionId)) {
+        // No audio available - try to load saved transcript and stats from database
+        console.log("[Transcript] No audio, attempting to load saved data from database");
+        const savedData = await tryLoadSavedSessionData(loadedSession.sessionId);
+
+        if (savedData?.transcript && savedData.wordCount !== null) {
+          // Reconstruct transcript and stats from saved data
+          const transcript: TranscriptResult = {
+            fullText: savedData.transcript,
+            tokens: [], // Tokens aren't saved, but we don't need them for display
+          };
+
+          const stats: PracticeSpeechStats = {
+            wordCount: savedData.wordCount ?? 0,
+            fillerWordCount: savedData.fillerWordCount ?? 0,
+            fillerEvents: savedData.fillerEvents ?? [],
+            weakLanguageCount: savedData.weakLanguageCount ?? 0,
+            weakLanguageEvents: savedData.weakLanguageEvents ?? [],
+            averageWPM: savedData.avgWpm ?? 0,
+            wpmSeries: savedData.wpmSeries ?? [],
+          };
+
+          setTranscriptState({ status: "complete", transcript, stats });
+          setCloudStatsSaved(true);
+          console.log("[Transcript] Loaded saved transcript and stats from database");
         }
       }
     };

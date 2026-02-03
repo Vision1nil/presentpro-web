@@ -32,8 +32,12 @@ async function generateRollingSummary(
   }
 
   const e = env();
+  // Rolling summaries use cheaper/faster model
   const model = genAI.getGenerativeModel({
-    model: e.GEMINI_COACH_MODEL ?? 'gemini-2.0-flash',
+    model: 'gemini-2.0-flash',
+    generationConfig: {
+      maxOutputTokens: 150,
+    },
   });
 
   const conversationText = messages
@@ -184,6 +188,9 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       messageSummary: messageSummary?.content,
       mode: sessionMode,
       cluster: sessionDecaCluster || sessionInterviewCluster,
+      scenarioText: coachNote.scenario_text,
+      performanceIndicators: coachNote.performance_indicators,
+      isFirstMessage: existingMessages.length === 0,
     });
 
     // Gemini requires history to start with a user message
@@ -202,9 +209,12 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       { role: 'user' as const, parts: [{ text: message }] },
     ];
 
-    // Call LLM with tools
+    // Call LLM with tools - limit tokens for follow-up responses
     const model = genAI.getGenerativeModel({
-      model: e.GEMINI_COACH_MODEL ?? 'gemini-2.0-flash',
+      model: e.GEMINI_COACH_MODEL ?? 'gemini-3.0-flash-preview',
+      generationConfig: {
+        maxOutputTokens: 375,
+      },
     });
 
     // Start chat with tools

@@ -9,7 +9,7 @@ export const INTERVIEW_OUTPUT_CONTRACT = `
 You MUST respond with valid JSON matching this exact structure:
 
 {
-  "feedback": "Your ~300 word feedback here. Be specific, reference their actual words. Structure: 1) What made their answer memorable, 2) The gap that could cost them the offer, 3) Specific reframe with example phrasing, 4) How to make it uniquely theirs.",
+  "feedback": "Your feedback here - STRICT LIMIT: 200-250 words, 1200 characters max",
   "expandableSentences": [
     {
       "text": "Exact sentence from your feedback that could be expanded",
@@ -17,16 +17,20 @@ You MUST respond with valid JSON matching this exact structure:
     }
   ],
   "suggestedQuestions": [
-    "Question the user should ask to get deeper feedback (e.g., 'How can I quantify my impact better?')",
-    "Second question targeting a different aspect of their answer"
+    "Question the user should ask to get deeper feedback",
+    "Second question targeting a different aspect"
   ]
 }
 
-REQUIREMENTS:
-- feedback: ~300 words maximum, direct and actionable
-- expandableSentences: exactly 3-5 sentences from your feedback worth expanding on
-- suggestedQuestions: exactly 2 questions that would help them improve most
-- STAR is ONE tool, not the only framework - suggest creative approaches
+CRITICAL LENGTH REQUIREMENTS:
+- feedback MUST be 200-250 words maximum (HARD LIMIT: 1200 characters)
+- If you exceed this, your response will be rejected
+- Be concise: 1) Memorable moment, 2) Gap to fix, 3) Specific reframe, 4) Make it theirs
+
+OTHER REQUIREMENTS:
+- expandableSentences: exactly 3-5 sentences from your feedback
+- suggestedQuestions: exactly 2 questions, keep each under 100 characters
+- STAR is ONE tool, not the only framework
 - Reference specific moments from their transcript
-- Be encouraging but honest - they need real feedback to land the job
+- Be encouraging but honest
 `;

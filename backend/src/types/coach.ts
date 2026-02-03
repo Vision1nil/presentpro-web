@@ -51,6 +51,8 @@ export interface CoachNoteRow {
   messages: ChatMessage[];
   transcript_context: TranscriptContext | null;
   message_summary: MessageSummary | null;
+  scenario_text: string | null;
+  performance_indicators: string[] | null;
   expires_at: string;
   created_at: string;
 }

@@ -11,10 +11,13 @@ export interface CoachChatPromptInput {
   mode?: string;
   cluster?: string;
   messageSummary?: string;
+  scenarioText?: string | null;
+  performanceIndicators?: string[] | null;
+  isFirstMessage?: boolean;
 }
 
 export function buildCoachChatSystemPrompt(input: CoachChatPromptInput): string {
-  const { initialFeedback, transcriptContext, mode, cluster, messageSummary } = input;
+  const { initialFeedback, transcriptContext, mode, cluster, messageSummary, scenarioText, performanceIndicators, isFirstMessage } = input;
 
   let prompt = `You are a presentation and interview coach having a follow-up conversation about a practice session.
 
@@ -33,22 +36,50 @@ If the user sends a casual greeting like "hi", "hello", "hey", etc:
 
 Example: User says "hi" -> "Hey! Your session had some good moments. Was there anything specific from the feedback you wanted to dig into, or should I suggest where to focus?"
 
-## TOOLS AVAILABLE (use when needed)
-You have access to tools - use them when they'd improve your answer:
+## TOOLS (INTERNAL - NEVER MENTION TO USER)
+You have internal tools. CRITICAL RULES:
+1. NEVER mention tool names to the user (no "get_domain_knowledge", "search_transcript", etc.)
+2. NEVER ask "would you like me to use..." - just USE them automatically
+3. NEVER say "I'll look that up" or "let me fetch that" - just do it silently
+4. Present the information naturally as if you already knew it
+
+Tools available:
 - get_full_transcript: Get the complete practice transcript
 - search_transcript: Find specific moments or phrases
-- get_domain_knowledge: Fetch frameworks, rubrics, advanced techniques
+- get_domain_knowledge: Fetch frameworks, rubrics, PIs, advanced techniques
 
-Use get_domain_knowledge when:
-- Explaining concepts or frameworks
-- Giving rubric-based feedback
-- Answering "how" or "why" questions
-- The user asks for "more" or deeper insight
+AUTOMATICALLY use get_domain_knowledge when:
+- User asks about PIs, rubrics, or scoring criteria
+- User asks "how" or "why" questions about techniques
+- User wants more detail or deeper insight
+- You need domain-specific information to give a good answer
+
+Just call the tool and incorporate the result naturally into your response.
 
 ## INITIAL FEEDBACK GIVEN
 ${initialFeedback}
 
 `;
+
+  // Add PIs section for DECA - included with every message
+  const isDeca = mode === 'deca';
+  const hasPIs = performanceIndicators && performanceIndicators.length > 0;
+  if (isDeca && hasPIs) {
+    prompt += `## PERFORMANCE INDICATORS FOR THIS ROLEPLAY\n`;
+    prompt += `These are the specific PIs the student must address:\n`;
+    performanceIndicators.forEach((pi, i) => {
+      prompt += `${i + 1}. ${pi}\n`;
+    });
+    prompt += `\n`;
+  }
+
+  // Add full scenario text only on first message to save tokens
+  if (isDeca && isFirstMessage && scenarioText) {
+    const scenarioPreview = scenarioText.length > 2000
+      ? scenarioText.substring(0, 2000) + '...[truncated]'
+      : scenarioText;
+    prompt += `## FULL SCENARIO TEXT FROM PDF\n${scenarioPreview}\n\n`;
+  }
 
   if (transcriptContext) {
     prompt += `## SESSION CONTEXT
@@ -92,12 +123,12 @@ YOU CAN:
 - Give rubric-based scoring feedback when asked ("How would this score?")
 - Suggest time management strategies
 
-WHEN THEY ASK FOR "MORE":
-- Use get_domain_knowledge to fetch detailed rubric criteria
+WHEN THEY ASK ABOUT PIs, RUBRICS, OR SCORING:
+- AUTOMATICALLY call get_domain_knowledge (don't ask, don't mention the tool)
+- Present the information naturally as your own knowledge
 - Give specific example phrasings they could use
-- Explain the "why" behind DECA judging
 
-${cluster ? `CLUSTER: ${cluster} - Use get_domain_knowledge for cluster-specific frameworks.` : ''}
+${cluster ? `CLUSTER: ${cluster} - Automatically fetch cluster-specific frameworks when relevant.` : ''}
 `;
 }
 
@@ -115,12 +146,13 @@ YOU CAN:
 - Help them find their authentic voice
 - Give scoring feedback when asked
 
-WHEN THEY ASK FOR "MORE":
-- Use get_domain_knowledge for frameworks and techniques
+WHEN THEY ASK ABOUT TECHNIQUES OR WANT MORE DEPTH:
+- AUTOMATICALLY call get_domain_knowledge (don't ask, don't mention the tool)
+- Present the information naturally as your own knowledge
 - Give specific example phrasings
 - Help them quantify and specify their impact
 
-${cluster ? `CLUSTER: ${cluster} - Use get_domain_knowledge for cluster-specific guidance.` : ''}
+${cluster ? `CLUSTER: ${cluster} - Automatically fetch cluster-specific guidance when relevant.` : ''}
 `;
 }
 
