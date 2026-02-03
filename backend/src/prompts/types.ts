@@ -2,11 +2,7 @@
  * Prompt system types
  */
 
-export type PracticeMode =
-  | 'jobInterviewPrep'
-  | 'classPresentation'
-  | 'publicSpeaking'
-  | 'deca';
+export type PracticeMode = 'jobInterviewPrep' | 'deca';
 
 export type DecaCluster =
   | 'marketing'
@@ -23,9 +19,9 @@ export type InterviewCluster =
 
 export interface CoachPromptContext {
   mode: PracticeMode;
+  transcript: string;
+  sessionContext: string;
   decaCluster?: DecaCluster;
   interviewCluster?: InterviewCluster;
-  sessionContext: string;
-  subject: string;
-  transcript: string;
+  performanceIndicators?: string[];
 }
