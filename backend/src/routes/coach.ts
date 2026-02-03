@@ -53,6 +53,7 @@ export const CoachNotesRequestSchema = z.object({
     slouchingSeconds: z.number(),
   }).optional(),
   subject: z.string().optional(),
+  performanceIndicators: z.array(z.string()).optional(),
 });
 
 export type CoachNotesRequest = z.infer<typeof CoachNotesRequestSchema>;
@@ -82,7 +83,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       return;
     }
 
-    const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats, subject, mode, decaCluster, interviewCluster, interviewerRole, interviewingFor } = parsed.data;
+    const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats, subject, mode, decaCluster, interviewCluster, interviewerRole, interviewingFor, performanceIndicators } = parsed.data;
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
 
@@ -153,6 +154,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       interviewCluster: interviewCluster as InterviewCluster | undefined,
       sessionContext: contextParts.join('\n'),
       transcript: transcript,
+      performanceIndicators,
     });
 
     const contextPrompt = buildTranscriptContextPrompt({
@@ -174,7 +176,24 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       }),
     ]);
 
-    const coachNotes = coachResult.response.text();
+    const notesResult = coachResult.response.text();
+
+    // Parse the structured response from the LLM
+    let feedback = '';
+    let expandableSentences: Array<{ text: string; topic: string }> = [];
+    let suggestedQuestions: string[] = [];
+
+    try {
+      const cleanedJson = notesResult.replace(/```json\n?|\n?```/g, '').trim();
+      const parsed = JSON.parse(cleanedJson);
+      feedback = parsed.feedback || notesResult;
+      expandableSentences = parsed.expandableSentences || [];
+      suggestedQuestions = parsed.suggestedQuestions || [];
+    } catch {
+      // If parsing fails, use raw response as feedback
+      feedback = notesResult;
+      console.warn('[Coach] Failed to parse structured response, using raw text');
+    }
 
     // Parse transcript context for follow-up chats
     let transcriptContext: TranscriptContext | null = null;
@@ -190,7 +209,9 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     }
 
     res.json({
-      notes: coachNotes,
+      feedback,
+      expandableSentences,
+      suggestedQuestions,
       transcriptContext,
     });
   } catch (error) {
