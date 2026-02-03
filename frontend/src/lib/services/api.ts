@@ -8,7 +8,7 @@ import type {
   ChatResponse,
   ConversationListItem,
   FullConversation,
-  CoachNotesResponse as CoachNotesResponseType,
+  CoachFeedbackResponse,
 } from '../types/coach';
 import { getSupabaseBrowserClient } from '../supabase/client';
 
@@ -66,13 +66,12 @@ export async function transcribeAudio(audioBlob: Blob): Promise<TranscriptResult
  */
 export interface CoachNotesRequest {
   sessionId: string;
-  userId?: string;
   transcript: string;
   durationSeconds: number;  // Actual speaking time
   targetDurationSeconds?: number;  // User's selected session length
-  mode?: 'jobInterviewPrep' | 'classPresentation' | 'publicSpeaking' | 'deca';
-  decaCluster?: 'marketing' | 'finance' | 'hospitalityTourism' | 'businessManagementAdmin' | 'entrepreneurship';
-  interviewCluster?: 'general' | 'finance' | 'consulting' | 'technical';
+  mode?: 'jobInterviewPrep' | 'deca';
+  decaCluster?: string;
+  interviewCluster?: string;
   interviewerRole?: string;
   interviewingFor?: string;
   speechStats?: {
@@ -88,20 +87,13 @@ export interface CoachNotesRequest {
     slouchingSeconds: number;
   };
   subject?: string;
-}
-
-/**
- * Response from coach notes endpoint
- */
-export interface CoachNotesResponse {
-  notes: string;
-  transcriptContext: import('../types/coach').TranscriptContext | null;
+  performanceIndicators?: string[];
 }
 
 /**
  * Get AI coach notes for a session
  */
-export async function getCoachNotes(request: CoachNotesRequest): Promise<CoachNotesResponse> {
+export async function getCoachNotes(request: CoachNotesRequest): Promise<CoachFeedbackResponse> {
   const authHeaders = await getAuthHeaders();
 
   const response = await fetch(`${API_BASE_URL}/v1/coach-notes`, {
