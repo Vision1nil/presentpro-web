@@ -94,7 +94,13 @@ async function getFullTranscript(sessionId: string, userId: string): Promise<Too
   return { name: 'get_full_transcript', content: data.transcript };
 }
 
+const MAX_SEARCH_QUERY_LENGTH = 100;
+const MAX_SENTENCE_LENGTH = 500;
+
 async function searchTranscript(sessionId: string, userId: string, query: string): Promise<ToolResult> {
+  // Limit query length to prevent ReDoS and excessive processing
+  const sanitizedQuery = query.slice(0, MAX_SEARCH_QUERY_LENGTH);
+
   const supabase = getSupabaseAdminClient();
   if (!supabase) {
     return { name: 'search_transcript', content: 'Transcript not available.' };
@@ -112,13 +118,13 @@ async function searchTranscript(sessionId: string, userId: string, query: string
   }
 
   const transcript = data.transcript as string;
-  const lowerQuery = query.toLowerCase();
+  const lowerQuery = sanitizedQuery.toLowerCase();
   const sentences = transcript.split(/[.!?]+/).filter(Boolean);
 
   const matches = sentences
     .filter((s: string) => s.toLowerCase().includes(lowerQuery))
-    .map((s: string) => s.trim())
-    .slice(0, 5);
+    .slice(0, 5) // Limit before map for efficiency
+    .map((s: string) => s.trim().slice(0, MAX_SENTENCE_LENGTH));
 
   if (matches.length === 0) {
     return { name: 'search_transcript', content: `No matches found for "${query}".` };

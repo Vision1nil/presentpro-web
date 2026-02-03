@@ -25,6 +25,7 @@ export default async function ProfilePage() {
     first_name: null,
     last_name: null,
     date_of_birth: null,
+    save_practice_videos: true,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };

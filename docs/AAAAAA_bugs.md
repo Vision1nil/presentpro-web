@@ -16,4 +16,5 @@ this is going to be used to list a bunch of bugs/fixes that i will get to throug
 
 
 Future Improvements:
-1) Label parts of the transcript 
+1) Label parts of the transcript
+2) Add during-session chunked streaming for video uploads (currently uploads after session ends) 

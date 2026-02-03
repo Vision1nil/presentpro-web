@@ -31,7 +31,7 @@ export const coachRouter = Router();
 const MAX_TRANSCRIPT_LENGTH = 50000;
 
 export const CoachNotesRequestSchema = z.object({
-  sessionId: z.string(),
+  sessionId: z.string().uuid(),
   transcript: z.string().max(MAX_TRANSCRIPT_LENGTH, `Transcript exceeds maximum length of ${MAX_TRANSCRIPT_LENGTH} characters`),
   durationSeconds: z.number(),
   targetDurationSeconds: z.number().optional(),  // User's selected session length
@@ -80,7 +80,8 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       return;
     }
 
-    const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats, subject, mode, decaCluster, interviewCluster, interviewerRole, interviewingFor, performanceIndicators } = parsed.data;
+    // NOTE: postureStats is destructured but unused - kept for backwards compatibility with old clients
+    const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats: _postureStats, subject, mode, decaCluster, interviewCluster, interviewerRole, interviewingFor, performanceIndicators } = parsed.data;
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
 
@@ -134,20 +135,8 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       }
     }
 
-    if (postureStats) {
-      const totalPostureTime = postureStats.goodSeconds + postureStats.armsCrossedSeconds +
-                               postureStats.handsHiddenSeconds + postureStats.slouchingSeconds;
-      if (totalPostureTime > 0) {
-        const goodPercent = Math.round((postureStats.goodSeconds / totalPostureTime) * 100);
-        contextParts.push(`Good posture: ${goodPercent}% of session`);
-        if (postureStats.armsCrossedSeconds > 5) {
-          contextParts.push(`Arms crossed: ${Math.round(postureStats.armsCrossedSeconds)}s`);
-        }
-        if (postureStats.handsHiddenSeconds > 5) {
-          contextParts.push(`Hands hidden: ${Math.round(postureStats.handsHiddenSeconds)}s`);
-        }
-      }
-    }
+    // NOTE: postureStats is kept in schema for backwards compatibility with old clients,
+    // but posture detection has been removed from the frontend
 
     // Add interview context if provided
     if (interviewerRole) {

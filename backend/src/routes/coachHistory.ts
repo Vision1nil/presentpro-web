@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { defaultLimiter } from '../middleware/rateLimit.js';
+import { defaultLimiter, coachLimiter } from '../middleware/rateLimit.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import { CHAT_LIMITS } from '../types/coach.js';
 
@@ -127,7 +127,7 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
  * Returns a specific coaching conversation with full details.
  * SECURITY: Session ownership verified by filtering on both session_id AND user_id
  */
-coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req, res, next) => {
+coachHistoryRouter.get('/:sessionId', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
@@ -193,6 +193,18 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req
     const messages = (note.messages as Array<{ role: string; content: string; created_at: string }>) || [];
     const expandableSentences = (note.expandable_sentences as Array<{ text: string; topic: string }>) || [];
 
+    // Generate signed URL for video if it exists
+    let videoUrl: string | null = null;
+    const filePath = `${userId}/${sessionId}.webm`;
+
+    const { data: signedUrlData } = await supabase.storage
+      .from('practice-videos')
+      .createSignedUrl(filePath, 14400); // 4 hours
+
+    if (signedUrlData?.signedUrl) {
+      videoUrl = signedUrlData.signedUrl;
+    }
+
     res.json({
       sessionId: note.session_id,
       title: session?.title || session?.subject || 'Practice Session',
@@ -206,6 +218,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req
       messageCount: messages.length,
       limitReached: messages.length >= CHAT_LIMITS.MAX_MESSAGES,
       expiresAt: note.expires_at,
+      videoUrl,
     });
   } catch (error) {
     console.error('[CoachHistory] Error:', error);
