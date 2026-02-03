@@ -1,0 +1,63 @@
+.container {
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.video {
+  width: 100%;
+  display: block;
+}
+
+.controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background: #111;
+}
+
+.speedControls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.label {
+  font-size: 0.875rem;
+  color: #888;
+}
+
+.speedBtn {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  background: #222;
+  border: 1px solid #333;
+  border-radius: 4px;
+  color: #fff;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.speedBtn:hover {
+  background: #333;
+}
+
+.speedBtn.active {
+  background: var(--primary, #74c044);
+  border-color: var(--primary, #74c044);
+}
+
+.fullscreenBtn {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.75rem;
+  background: #222;
+  border: 1px solid #333;
+  border-radius: 4px;
+  color: #fff;
+  cursor: pointer;
+}
+
+.fullscreenBtn:hover {
+  background: #333;
+}
