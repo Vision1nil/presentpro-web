@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { defaultLimiter } from '../middleware/rateLimit.js';
+import { defaultLimiter, coachLimiter } from '../middleware/rateLimit.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import { CHAT_LIMITS } from '../types/coach.js';
 
@@ -127,7 +127,7 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
  * Returns a specific coaching conversation with full details.
  * SECURITY: Session ownership verified by filtering on both session_id AND user_id
  */
-coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req, res, next) => {
+coachHistoryRouter.get('/:sessionId', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
@@ -199,7 +199,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req
 
     const { data: signedUrlData } = await supabase.storage
       .from('practice-videos')
-      .createSignedUrl(filePath, 3600); // 1 hour
+      .createSignedUrl(filePath, 14400); // 4 hours
 
     if (signedUrlData?.signedUrl) {
       videoUrl = signedUrlData.signedUrl;

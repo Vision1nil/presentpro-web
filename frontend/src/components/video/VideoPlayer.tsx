@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import styles from "./VideoPlayer.module.css";
 
 interface VideoPlayerProps {
@@ -14,6 +14,16 @@ export function VideoPlayer({ src, poster }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Sync fullscreen state with browser (handles Escape key exit)
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
 
   const handleSpeedChange = (speed: number) => {
     setPlaybackSpeed(speed);
@@ -28,12 +38,26 @@ export function VideoPlayer({ src, poster }: VideoPlayerProps) {
 
     if (!document.fullscreenElement) {
       await container.requestFullscreen();
-      setIsFullscreen(true);
     } else {
       await document.exitFullscreen();
-      setIsFullscreen(false);
     }
+    // State is updated by fullscreenchange event listener
   };
+
+  const handleVideoError = () => {
+    setError('Video unavailable. The link may have expired or the video was deleted.');
+  };
+
+  if (error) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.errorState}>
+          <p>{error}</p>
+          <p className={styles.errorHint}>Try refreshing the page to get a new video link.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.container}>
@@ -44,6 +68,7 @@ export function VideoPlayer({ src, poster }: VideoPlayerProps) {
         controls
         className={styles.video}
         playsInline
+        onError={handleVideoError}
       />
       <div className={styles.controls}>
         <div className={styles.speedControls}>

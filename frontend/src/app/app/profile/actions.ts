@@ -26,7 +26,8 @@ export async function updateProfile(formData: FormData) {
     .eq("id", user.id);
 
   if (error) {
-    return { error: error.message };
+    console.error('[Profile] Update error:', error);
+    return { error: 'Failed to update profile. Please try again.' };
   }
 
   revalidatePath("/app/profile");
@@ -48,7 +49,8 @@ export async function deleteCoachNote(noteId: string) {
     .eq("user_id", user.id);
 
   if (error) {
-    return { error: error.message };
+    console.error('[Profile] Delete coach note error:', error);
+    return { error: 'Failed to delete note. Please try again.' };
   }
 
   revalidatePath("/app/profile");

@@ -31,7 +31,7 @@ export const coachRouter = Router();
 const MAX_TRANSCRIPT_LENGTH = 50000;
 
 export const CoachNotesRequestSchema = z.object({
-  sessionId: z.string(),
+  sessionId: z.string().uuid(),
   transcript: z.string().max(MAX_TRANSCRIPT_LENGTH, `Transcript exceeds maximum length of ${MAX_TRANSCRIPT_LENGTH} characters`),
   durationSeconds: z.number(),
   targetDurationSeconds: z.number().optional(),  // User's selected session length

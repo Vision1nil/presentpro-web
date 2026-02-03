@@ -15,10 +15,17 @@ export class VideoRecorderService {
     this.stream = stream;
     this.chunks = [];
 
-    // Prefer WebM with VP9 for better compression, fallback to VP8
-    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-      ? 'video/webm;codecs=vp9'
-      : 'video/webm;codecs=vp8';
+    // Determine best supported MIME type with codec fallback chain
+    let mimeType = 'video/webm';
+    if (MediaRecorder.isTypeSupported('video/webm;codecs=vp9')) {
+      mimeType = 'video/webm;codecs=vp9';
+    } else if (MediaRecorder.isTypeSupported('video/webm;codecs=vp8')) {
+      mimeType = 'video/webm;codecs=vp8';
+    } else if (!MediaRecorder.isTypeSupported('video/webm')) {
+      // WebM not supported at all (rare, but possible on some browsers)
+      console.error('[VideoRecorder] WebM recording not supported on this browser');
+      return;
+    }
 
     this.mediaRecorder = new MediaRecorder(stream, {
       mimeType,
@@ -31,9 +38,13 @@ export class VideoRecorderService {
       }
     };
 
+    this.mediaRecorder.onerror = (event) => {
+      console.error('[VideoRecorder] Recording error:', event);
+      this.reset();
+    };
+
     // Request data every 10 seconds to avoid memory issues
     this.mediaRecorder.start(10000);
-    console.log('[VideoRecorder] Started recording with', mimeType);
   }
 
   /**
@@ -46,9 +57,19 @@ export class VideoRecorderService {
         return;
       }
 
+      // Timeout to prevent hanging if onstop never fires
+      const timeout = setTimeout(() => {
+        console.warn('[VideoRecorder] Stop timeout, resolving with collected chunks');
+        const blob = this.chunks.length > 0
+          ? new Blob(this.chunks, { type: 'video/webm' })
+          : null;
+        this.chunks = [];
+        resolve(blob);
+      }, 5000);
+
       this.mediaRecorder.onstop = () => {
+        clearTimeout(timeout);
         const blob = new Blob(this.chunks, { type: 'video/webm' });
-        console.log('[VideoRecorder] Stopped, blob size:', blob.size);
         this.chunks = [];
         resolve(blob);
       };

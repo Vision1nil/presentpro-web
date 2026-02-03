@@ -65,7 +65,7 @@ export const coachChatRouter = Router();
 
 const ChatRequestSchema = z.object({
   sessionId: z.string().uuid(),
-  message: z.string().min(1).max(1000),
+  message: z.string().min(1).max(CHAT_LIMITS.MAX_MESSAGE_CHARS),
 });
 
 /**

@@ -8,3 +8,5 @@ export type { CameraPermissionState, CameraServiceOptions } from './CameraServic
 export { SpeechServiceImpl, getSpeechService, resetSpeechService, SpeechServiceImpl as SpeechService } from './SpeechService';
 
 export { SessionRecorderImpl, getSessionRecorder, resetSessionRecorder, SessionRecorderImpl as SessionRecorder } from './SessionRecorder';
+
+export { VideoRecorderService } from './VideoRecorderService';

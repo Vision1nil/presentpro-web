@@ -127,8 +127,32 @@ async function tryCreatePracticeSessionRow(params: {
   }
 }
 
-async function uploadVideoInBackground(sessionId: string, videoBlob: Blob) {
+// Video size limit: 25 MB per minute, minimum 50 MB
+const MB_PER_MINUTE = 25;
+const MIN_VIDEO_SIZE_MB = 50;
+
+function getMaxVideoSizeBytes(durationSeconds: number): number {
+  const durationMinutes = Math.ceil(durationSeconds / 60);
+  const maxMB = Math.max(MIN_VIDEO_SIZE_MB, durationMinutes * MB_PER_MINUTE);
+  return maxMB * 1024 * 1024;
+}
+
+async function uploadVideoInBackground(sessionId: string, videoBlob: Blob, durationSeconds: number) {
   try {
+    // Validate video MIME type
+    if (!videoBlob.type.startsWith('video/')) {
+      console.error('[Session] Invalid video type:', videoBlob.type);
+      return;
+    }
+
+    // Validate video file size based on duration (25 MB/min)
+    const maxSizeBytes = getMaxVideoSizeBytes(durationSeconds);
+    if (videoBlob.size > maxSizeBytes) {
+      const maxSizeMB = Math.round(maxSizeBytes / 1024 / 1024);
+      console.error('[Session] Video too large:', Math.round(videoBlob.size / 1024 / 1024), 'MB, max:', maxSizeMB, 'MB');
+      return;
+    }
+
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
 
@@ -146,8 +170,6 @@ async function uploadVideoInBackground(sessionId: string, videoBlob: Blob) {
 
     if (error) {
       console.error('[Session] Video upload failed:', error);
-    } else {
-      console.log('[Session] Video uploaded successfully');
     }
   } catch (error) {
     console.error('[Session] Video upload error:', error);
@@ -498,9 +520,10 @@ export default function SessionPage() {
       console.warn("[Session] No audio blob available - speech service may not have recorded");
     }
 
-    // Background upload video if we have one
-    if (videoBlob && videoBlob.size > 0) {
-      uploadVideoInBackground(sessionId, videoBlob);
+    // Background upload video if we have a valid database session ID
+    // Only upload if persistedSessionId is valid (not the fallback session_${Date.now()})
+    if (persistedSessionId && videoBlob && videoBlob.size > 0) {
+      uploadVideoInBackground(persistedSessionId, videoBlob, actualDurationSeconds);
     }
 
     // Clear the draft

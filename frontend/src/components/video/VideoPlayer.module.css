@@ -61,3 +61,24 @@
 .fullscreenBtn:hover {
   background: #333;
 }
+
+.errorState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  padding: 2rem;
+  text-align: center;
+  color: #888;
+}
+
+.errorState p {
+  margin: 0;
+}
+
+.errorHint {
+  font-size: 0.875rem;
+  margin-top: 0.5rem !important;
+  color: #666;
+}
