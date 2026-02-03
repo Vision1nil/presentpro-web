@@ -152,6 +152,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req
         id,
         session_id,
         notes,
+        expandable_sentences,
         messages,
         transcript_context,
         expires_at,
@@ -190,6 +191,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req
     } | null;
 
     const messages = (note.messages as Array<{ role: string; content: string; created_at: string }>) || [];
+    const expandableSentences = (note.expandable_sentences as Array<{ text: string; topic: string }>) || [];
 
     res.json({
       sessionId: note.session_id,
@@ -199,6 +201,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, defaultLimiter, async (req
       date: note.created_at,
       durationSeconds: session?.duration_seconds || 0,
       notes: note.notes,
+      expandableSentences,
       messages,
       messageCount: messages.length,
       limitReached: messages.length >= CHAT_LIMITS.MAX_MESSAGES,

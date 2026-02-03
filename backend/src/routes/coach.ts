@@ -232,6 +232,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
           session_id: sessionId,
           user_id: userId,
           notes: feedback,
+          expandable_sentences: expandableSentences,
           transcript_context: transcriptContext,
           messages: [],
           expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),

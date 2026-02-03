@@ -84,7 +84,8 @@
 
 .body {
   flex: 1;
-  overflow: hidden;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   background: var(--pp-bg);

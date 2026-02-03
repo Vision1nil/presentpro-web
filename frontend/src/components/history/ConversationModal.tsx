@@ -116,6 +116,7 @@ export function ConversationModal({ sessionId, onClose }: ConversationModalProps
               initialMessageCount={conversation.messageCount}
               initialLimitReached={conversation.limitReached}
               expiresAt={conversation.expiresAt}
+              expandableSentences={conversation.expandableSentences}
             />
           )}
         </div>

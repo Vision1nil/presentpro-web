@@ -46,6 +46,7 @@ export interface FullConversation {
   date: string;
   durationSeconds: number;
   notes: string;
+  expandableSentences?: ExpandableSentence[];
   messages: ChatMessage[];
   messageCount: number;
   limitReached: boolean;
