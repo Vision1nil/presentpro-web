@@ -274,6 +274,7 @@ input {
   border: 1px solid var(--pp-border);
   background: var(--pp-surface);
   box-shadow: var(--pp-shadow-soft);
+  cursor: pointer;
 }
 
 .pp-card-3d-content {
@@ -355,6 +356,7 @@ input {
   border: 1px solid var(--pp-border);
   background: var(--pp-surface);
   overflow: hidden;
+  cursor: pointer;
 }
 
 .pp-card-spotlight-gradient {
