@@ -1,0 +1,43 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+}
+
+.label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.questions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.questionBtn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 8px 16px;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: left;
+  max-width: 100%;
+}
+
+.questionBtn:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-light, rgba(116, 192, 68, 0.1));
+}
+
+.questionBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
