@@ -35,11 +35,21 @@ jest.unstable_mockModule('@google/generative-ai', () => ({
     getGenerativeModel: () => ({
       startChat: () => ({
         sendMessage: async () => ({
-          response: { text: () => 'Test coach reply' },
+          response: {
+            text: () => 'Test coach reply',
+            functionCalls: () => null,
+          },
         }),
+      }),
+      generateContent: async () => ({
+        response: { text: () => 'Rolling summary' },
       }),
     }),
   })),
+  SchemaType: {
+    OBJECT: 'OBJECT',
+    STRING: 'STRING',
+  },
 }));
 
 const { coachChatRouter } = await import('../coachChat.js');
@@ -101,6 +111,7 @@ describe('Coach Chat Routes', () => {
     });
 
     it('returns 400 when message limit reached', async () => {
+      // MAX_MESSAGES is 30 according to CHAT_LIMITS
       mockSupabaseFrom.mockReturnValue({
         select: () => ({
           eq: () => ({
@@ -108,8 +119,17 @@ describe('Coach Chat Routes', () => {
               single: async () => ({
                 data: {
                   id: 'note-id',
-                  messages: Array(10).fill({ role: 'user', content: 'test', created_at: new Date().toISOString() }),
-                  transcript_context: { summary: 'test' },
+                  messages: Array(30).fill({ role: 'user', content: 'test', created_at: new Date().toISOString() }),
+                  transcript_context: {
+                    scenario: 'Test presentation',
+                    summary: 'A test presentation summary',
+                    structure: 'Good structure',
+                    deliveryNotes: 'Good delivery',
+                    keyPoints: ['Point 1'],
+                    strengths: ['Strength 1'],
+                    identifiedIssues: [],
+                    notableQuotes: [],
+                  },
                   notes: 'Initial notes',
                 },
                 error: null,

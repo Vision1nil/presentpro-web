@@ -39,7 +39,7 @@ describe('errorHandler', () => {
     expect(mockRes.status).toHaveBeenCalledWith(400);
     expect(mockRes.json).toHaveBeenCalledWith({
       error: 'Validation error',
-      details: expect.any(Array),
+      message: expect.stringContaining('Invalid request'),
     });
   });
 
@@ -53,7 +53,6 @@ describe('errorHandler', () => {
     expect(mockRes.status).toHaveBeenCalledWith(404);
     expect(mockRes.json).toHaveBeenCalledWith({
       error: 'Not found',
-      code: 'NOT_FOUND',
     });
   });
 
@@ -75,13 +74,14 @@ describe('errorHandler', () => {
     expect(mockRes.json).toHaveBeenCalledWith({ error: 'Internal server error' });
   });
 
-  it('shows error details in development for 500 errors', () => {
+  it('hides error details in development for 500 errors (security-first)', () => {
     process.env.NODE_ENV = 'development';
     const error = new Error('Debug info visible');
 
     errorHandler(error, mockReq as Request, mockRes as Response, mockNext);
 
-    expect(mockRes.json).toHaveBeenCalledWith({ error: 'Debug info visible' });
+    // Security-first: same generic message in all environments
+    expect(mockRes.json).toHaveBeenCalledWith({ error: 'Internal server error' });
   });
 
   it('logs error to console', () => {
