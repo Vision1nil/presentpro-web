@@ -466,6 +466,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
         message_summary: null,
         context,
         expires_at: expiresAt.toISOString(),
+        update_version: 0,
       };
 
       const { data: inserted, error: insertError } = await supabase
