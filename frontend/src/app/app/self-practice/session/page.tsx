@@ -19,6 +19,7 @@ import type { InterviewScenario, QuestionTiming } from "@/lib/types/drills";
 import styles from "./session.module.css";
 
 const COUNTDOWN_SECONDS = 5;
+const SECONDS_PER_QUESTION_DEFAULT = 180; // 3 minutes per question for real-time mode
 
 function getSessionDisplayLabel(draft: SelfPracticeDraft | null): string | null {
   if (!draft) return null;
@@ -225,6 +226,7 @@ export default function SessionPage() {
   const [isQuestionModalVisible, setIsQuestionModalVisible] = useState(false);
   const [questionTimings, setQuestionTimings] = useState<QuestionTiming[]>([]);
   const questionStartTimeRef = useRef<number>(0);
+  const isTransitioningQuestionRef = useRef(false);
 
   // Detect real-time mode from URL params
   useEffect(() => {
@@ -239,14 +241,16 @@ export default function SessionPage() {
         setRealTimeScenario(scenario);
 
         // Create a minimal draft for real-time mode
-        const interviewerRole = searchParams.get("interviewerRole") || undefined;
-        const interviewingFor = searchParams.get("interviewingFor") || undefined;
+        // Sanitize URL params to prevent injection
+        const MAX_CONTEXT_LENGTH = 100;
+        const interviewerRole = searchParams.get("interviewerRole")?.slice(0, MAX_CONTEXT_LENGTH) || undefined;
+        const interviewingFor = searchParams.get("interviewingFor")?.slice(0, MAX_CONTEXT_LENGTH) || undefined;
 
         const now = Date.now();
         const realtimeDraft: SelfPracticeDraft = {
           draftId: `realtime-${now}`,
           mode: "jobInterviewPrep",
-          targetDurationSeconds: scenario.questionCount * 180, // 3 min per question default
+          targetDurationSeconds: scenario.questionCount * SECONDS_PER_QUESTION_DEFAULT,
           subject: scenario.title,
           interviewCluster: scenario.category,
           interviewerRole,
@@ -526,7 +530,11 @@ export default function SessionPage() {
   }, []);
 
   const handleNextQuestion = useCallback(() => {
-    if (!realTimeScenario || !sessionStartTimeRef.current) return;
+    // Guard against rapid clicks causing race conditions
+    if (!realTimeScenario || !sessionStartTimeRef.current || isTransitioningQuestionRef.current) return;
+    if (currentQuestionIndex >= realTimeScenario.questions.length) return;
+
+    isTransitioningQuestionRef.current = true;
 
     const currentTime = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
     const currentQuestion = realTimeScenario.questions[currentQuestionIndex];
@@ -548,6 +556,9 @@ export default function SessionPage() {
       setIsQuestionModalVisible(true);
       questionStartTimeRef.current = currentTime;
     }
+
+    // Reset guard after a short delay
+    setTimeout(() => { isTransitioningQuestionRef.current = false; }, 300);
   }, [currentQuestionIndex, realTimeScenario]);
 
   const isLastQuestion = realTimeScenario
@@ -561,7 +572,7 @@ export default function SessionPage() {
 
     // Record final question timing for real-time mode
     let finalQuestionTimings = questionTimings;
-    if (isRealTimeMode && realTimeScenario && sessionStartTimeRef.current) {
+    if (isRealTimeMode && realTimeScenario && sessionStartTimeRef.current && currentQuestionIndex < realTimeScenario.questions.length) {
       const currentTime = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
       const currentQuestion = realTimeScenario.questions[currentQuestionIndex];
       const finalTiming: QuestionTiming = {
@@ -823,7 +834,7 @@ export default function SessionPage() {
           </div>
         )}
 
-        {isRealTimeMode && realTimeScenario && phase.type === "running" && (
+        {isRealTimeMode && realTimeScenario && phase.type === "running" && currentQuestionIndex < realTimeScenario.questions.length && (
           <QuestionModal
             question={realTimeScenario.questions[currentQuestionIndex].text}
             isVisible={isQuestionModalVisible}

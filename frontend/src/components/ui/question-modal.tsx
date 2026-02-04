@@ -26,6 +26,7 @@ export function QuestionModal({
 }: QuestionModalProps) {
   const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
   const onDismissRef = useRef(onDismiss);
+  const dismissedRef = useRef(false);
 
   // Keep ref updated with latest callback
   useEffect(() => {
@@ -37,6 +38,7 @@ export function QuestionModal({
   useEffect(() => {
     if (!isVisible) {
       setTimeRemaining(null);
+      dismissedRef.current = false; // Reset dismissed flag when modal becomes visible again
       return;
     }
 
@@ -46,7 +48,10 @@ export function QuestionModal({
       setTimeRemaining(prev => {
         if (prev === null || prev <= 1) {
           clearInterval(timer);
-          onDismissRef.current();
+          if (!dismissedRef.current) {
+            dismissedRef.current = true;
+            onDismissRef.current();
+          }
           return null;
         }
         return prev - 1;
@@ -55,6 +60,13 @@ export function QuestionModal({
 
     return () => clearInterval(timer);
   }, [isVisible, duration]);
+
+  const handleDismissClick = () => {
+    if (!dismissedRef.current) {
+      dismissedRef.current = true;
+      onDismiss();
+    }
+  };
 
   return (
     <AnimatePresence>
@@ -76,7 +88,7 @@ export function QuestionModal({
               )}
               <button
                 className={styles.dismissBtn}
-                onClick={onDismiss}
+                onClick={handleDismissClick}
               >
                 <Check size={16} />
                 Got it
