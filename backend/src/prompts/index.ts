@@ -3,7 +3,7 @@
  * Builds the appropriate prompt based on practice mode and cluster
  */
 
-import type { CoachPromptContext, PracticeMode, DecaCluster, InterviewCluster } from './types.js';
+import type { CoachPromptContext, PracticeMode, DecaCluster, InterviewCluster, QuestionTiming } from './types.js';
 import { DECA_CORE_PROMPT } from './deca/core.js';
 import { DECA_OUTPUT_CONTRACT } from './deca/outputContract.js';
 import { getClusterPack } from './deca/clusters/index.js';
@@ -13,14 +13,61 @@ import { getInterviewClusterPack } from './interview/clusters/index.js';
 import { buildTranscriptContextPrompt, type TranscriptContextExtractionInput } from './transcriptContext.js';
 import { buildCoachChatSystemPrompt, type CoachChatPromptInput } from './coachChat.js';
 
-export type { CoachPromptContext, PracticeMode, DecaCluster, InterviewCluster, TranscriptContextExtractionInput, CoachChatPromptInput };
+export type { CoachPromptContext, PracticeMode, DecaCluster, InterviewCluster, QuestionTiming, TranscriptContextExtractionInput, CoachChatPromptInput };
 export { buildTranscriptContextPrompt, buildCoachChatSystemPrompt };
+
+/**
+ * Format duration in seconds to MM:SS format
+ */
+function formatDuration(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+/**
+ * Capitalize the first letter of a question type for display
+ */
+function formatQuestionType(type: string): string {
+  return type.charAt(0).toUpperCase() + type.slice(1);
+}
+
+/**
+ * Build formatted question timing context for the prompt
+ */
+function buildQuestionTimingContext(questionTimings: QuestionTiming[], totalQuestions?: number): string {
+  if (!questionTimings || questionTimings.length === 0) {
+    return '';
+  }
+
+  const lines: string[] = [];
+  lines.push('Session Type: Real-Time Interview Drill');
+
+  if (totalQuestions) {
+    lines.push(`Questions answered: ${questionTimings.length} of ${totalQuestions}`);
+  } else {
+    lines.push(`Questions answered: ${questionTimings.length}`);
+  }
+  lines.push('');
+
+  for (const timing of questionTimings) {
+    const type = formatQuestionType(timing.questionType);
+    const duration = formatDuration(timing.durationSeconds);
+    // Truncate long questions for readability
+    const questionPreview = timing.questionText.length > 60
+      ? timing.questionText.substring(0, 57) + '...'
+      : timing.questionText;
+    lines.push(`Q${timing.questionNumber} (${type}): "${questionPreview}" - ${duration}`);
+  }
+
+  return lines.join('\n');
+}
 
 /**
  * Build the full prompt for a coaching session
  */
 export function buildCoachPrompt(context: CoachPromptContext): string {
-  const { mode, transcript, decaCluster, interviewCluster, sessionContext, performanceIndicators } = context;
+  const { mode, transcript, decaCluster, interviewCluster, sessionContext, performanceIndicators, questionTimings } = context;
 
   let prompt = '';
 
@@ -49,6 +96,12 @@ export function buildCoachPrompt(context: CoachPromptContext): string {
     // Default to interview mode for any unrecognized mode
     prompt += INTERVIEW_CORE_PROMPT + '\n\n';
     prompt += INTERVIEW_OUTPUT_CONTRACT + '\n\n';
+  }
+
+  // Add question timing context for real-time interview drills
+  if (questionTimings && questionTimings.length > 0) {
+    const timingContext = buildQuestionTimingContext(questionTimings);
+    prompt += `## QUESTION TIMING BREAKDOWN\n${timingContext}\n\n`;
   }
 
   prompt += `## SESSION CONTEXT\n${sessionContext}\n\n`;

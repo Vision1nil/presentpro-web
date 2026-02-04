@@ -4,7 +4,7 @@
  */
 
 import type { TranscriptResult, PracticeSpeechStats, PracticeSubject } from '../types/practice';
-import type { QuestionType } from '../types/drills';
+import type { QuestionType, QuestionTiming } from '../types/drills';
 import type {
   ChatResponse,
   ConversationListItem,
@@ -89,6 +89,7 @@ export interface CoachNotesRequest {
   };
   subject?: string;
   performanceIndicators?: string[];
+  questionTimings?: QuestionTiming[];
 }
 
 /**

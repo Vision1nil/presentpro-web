@@ -79,6 +79,18 @@ export const coachRouter = Router();
 // SECURITY: Limit transcript length to prevent abuse of Gemini API with huge payloads
 const MAX_TRANSCRIPT_LENGTH = 50000;
 
+/**
+ * Schema for question timing data in real-time interview drills
+ */
+const QuestionTimingSchema = z.object({
+  questionNumber: z.number().min(1),
+  questionText: z.string().max(2000),
+  questionType: z.enum(['behavioral', 'technical', 'motivational', 'situational', 'general']),
+  startTime: z.number().min(0),
+  endTime: z.number().min(0),
+  durationSeconds: z.number().min(0),
+});
+
 export const CoachNotesRequestSchema = z.object({
   sessionId: z.string().uuid(),
   transcript: z.string().max(MAX_TRANSCRIPT_LENGTH, `Transcript exceeds maximum length of ${MAX_TRANSCRIPT_LENGTH} characters`),
@@ -103,6 +115,7 @@ export const CoachNotesRequestSchema = z.object({
   }).optional(),
   subject: z.string().optional(),
   performanceIndicators: z.array(z.string()).optional(),
+  questionTimings: z.array(QuestionTimingSchema).max(10).optional(),
 });
 
 export type CoachNotesRequest = z.infer<typeof CoachNotesRequestSchema>;
@@ -130,7 +143,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     }
 
     // NOTE: postureStats is destructured but unused - kept for backwards compatibility with old clients
-    const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats: _postureStats, subject, mode, decaCluster, interviewCluster, interviewerRole, interviewingFor, performanceIndicators } = parsed.data;
+    const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats: _postureStats, subject, mode, decaCluster, interviewCluster, interviewerRole, interviewingFor, performanceIndicators, questionTimings } = parsed.data;
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
 
@@ -215,6 +228,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       sessionContext: contextParts.join('\n'),
       transcript: transcript,
       performanceIndicators: extractedPIs.length > 0 ? extractedPIs : undefined,
+      questionTimings: questionTimings,
     });
 
     const contextPrompt = buildTranscriptContextPrompt({
