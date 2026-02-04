@@ -3,6 +3,8 @@
  * Used to summarize individual sessions for improvement analysis
  */
 
+import { IMPROVEMENT_LIMITS } from '../types/improvements.js';
+
 export function buildSessionSummaryPrompt(params: {
   transcript: string;
   mode: 'deca' | 'interview';
@@ -34,8 +36,8 @@ Session stats:
 Coach feedback from this session:
 ${coachNotes}
 
-Transcript excerpt (first 3000 chars):
-${transcript.slice(0, 3000)}
+Transcript excerpt (first ${IMPROVEMENT_LIMITS.TRANSCRIPT_SUMMARY_LIMIT} chars):
+${transcript.slice(0, IMPROVEMENT_LIMITS.TRANSCRIPT_SUMMARY_LIMIT)}
 
 ---
 

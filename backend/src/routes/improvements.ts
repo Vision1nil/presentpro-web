@@ -10,7 +10,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth.js';
-import { coachLimiter } from '../middleware/rateLimit.js';
+import { coachLimiter, readLimiter } from '../middleware/rateLimit.js';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { getGeminiClient } from '../gemini.js';
 import {
@@ -272,7 +272,7 @@ improvementsRouter.post('/analysis/refresh', authMiddleware, coachLimiter, async
 /**
  * GET /v1/improvements/chat/:chatId
  */
-improvementsRouter.get('/chat/:chatId', authMiddleware, async (req, res, next) => {
+improvementsRouter.get('/chat/:chatId', authMiddleware, readLimiter, async (req, res, next) => {
   try {
     const userId = (req as AuthenticatedRequest).user.id;
     const { chatId } = req.params;
