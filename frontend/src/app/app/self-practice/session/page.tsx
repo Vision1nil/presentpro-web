@@ -12,6 +12,7 @@ import { getSessionRecorder, resetSessionRecorder } from "@/lib/services/Session
 import { resetSpeechService } from "@/lib/services/SpeechService";
 import { generateSessionLabel } from "@/lib/services/api";
 import { VideoRecorderService } from "@/lib/services/VideoRecorderService";
+import fixWebmDuration from "fix-webm-duration";
 import styles from "./session.module.css";
 
 const COUNTDOWN_SECONDS = 5;
@@ -153,6 +154,16 @@ async function uploadVideoInBackground(sessionId: string, videoBlob: Blob, durat
       return;
     }
 
+    // Fix WebM duration metadata (MediaRecorder doesn't set it correctly)
+    // This ensures the progress bar works properly on playback
+    let fixedBlob = videoBlob;
+    try {
+      fixedBlob = await fixWebmDuration(videoBlob, durationSeconds * 1000);
+      console.log('[Session] Fixed WebM duration metadata');
+    } catch (fixError) {
+      console.warn('[Session] Could not fix WebM duration, uploading original:', fixError);
+    }
+
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
 
@@ -163,7 +174,7 @@ async function uploadVideoInBackground(sessionId: string, videoBlob: Blob, durat
 
     const { error } = await supabase.storage
       .from('practice-videos')
-      .upload(filePath, videoBlob, {
+      .upload(filePath, fixedBlob, {
         contentType: 'video/webm',
         upsert: false,
       });
