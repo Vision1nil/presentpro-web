@@ -65,6 +65,7 @@ async function tryCreatePracticeSessionRow(params: {
   decaCluster?: string;
   interviewCluster?: string;
   title?: string;
+  questionTimings?: QuestionTiming[];
 }): Promise<string | null> {
   try {
     const supabase = getSupabaseBrowserClient();
@@ -92,6 +93,10 @@ async function tryCreatePracticeSessionRow(params: {
       payload.interview_cluster = params.interviewCluster;
     }
 
+    if (params.questionTimings && params.questionTimings.length > 0) {
+      payload.question_timings = params.questionTimings;
+    }
+
     const insertOnce = async (row: Record<string, unknown>) => {
       return supabase
         .from("practice_sessions")
@@ -115,6 +120,9 @@ async function tryCreatePracticeSessionRow(params: {
       }
       if (error.message.includes("interview_cluster")) {
         delete retryPayload.interview_cluster;
+      }
+      if (error.message.includes("question_timings")) {
+        delete retryPayload.question_timings;
       }
       ({ data, error } = await insertOnce(retryPayload));
     }
@@ -601,6 +609,7 @@ export default function SessionPage() {
         decaCluster: draft.decaCluster,
         interviewCluster: draft.interviewCluster,
         title: sessionTitle,
+        questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
       })) ?? null;
 
     const sessionId = persistedSessionId ?? `session_${Date.now()}`;

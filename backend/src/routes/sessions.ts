@@ -27,6 +27,15 @@ const SessionsQuerySchema = z.object({
   endDate: z.string().regex(isoDateRegex, 'Invalid date format. Use ISO 8601 format (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)').optional(),
 });
 
+const QuestionTimingSchema = z.object({
+  questionNumber: z.number().min(1),
+  questionText: z.string().max(2000),
+  questionType: z.string(),
+  startTime: z.number().min(0),
+  endTime: z.number().min(0),
+  durationSeconds: z.number().min(0),
+});
+
 const CreateSessionSchema = z.object({
   mode: z.string().min(1),
   durationSeconds: z.number().min(0),
@@ -37,6 +46,7 @@ const CreateSessionSchema = z.object({
     fillerWordCount: z.number(),
     avgWpm: z.number(),
   }).optional(),
+  questionTimings: z.array(QuestionTimingSchema).max(50).optional(),
 });
 
 /**
@@ -111,7 +121,7 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       return;
     }
 
-    const { mode, durationSeconds, subject, decaCluster, speechStats } = parsed.data;
+    const { mode, durationSeconds, subject, decaCluster, speechStats, questionTimings } = parsed.data;
 
     const { data, error } = await supabase
       .from('practice_sessions')
@@ -124,6 +134,7 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
         word_count: speechStats?.wordCount,
         filler_word_count: speechStats?.fillerWordCount,
         avg_wpm: speechStats?.avgWpm,
+        question_timings: questionTimings ?? [],
       })
       .select('id, created_at')
       .single();
