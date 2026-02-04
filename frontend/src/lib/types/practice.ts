@@ -3,6 +3,8 @@
  * Based on phase_2.md architecture specification
  */
 
+import type { QuestionTiming } from './drills';
+
 // ============================================================================
 // Pose Models (DEPRECATED - kept for backwards compatibility)
 // Pose detection was removed on 2026-02-03. These types are retained
@@ -215,6 +217,8 @@ export interface CompletedSessionContext {
   // Interview context for personalized coaching
   interviewerRole?: string;
   interviewingFor?: string;
+  // Real-time interview drill timing data
+  questionTimings?: QuestionTiming[];
 }
 
 export interface PracticePostureStats {
