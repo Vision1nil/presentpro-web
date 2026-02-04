@@ -1,0 +1,86 @@
+"use client";
+
+import { useEffect, useState, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Check } from "lucide-react";
+import styles from "./question-modal.module.css";
+
+export interface QuestionModalProps {
+  question: string;
+  isVisible: boolean;
+  onDismiss: () => void;
+  autoHideDuration?: number;
+}
+
+function calculateAutoHideDuration(questionLength: number): number {
+  if (questionLength < 100) return 10;
+  if (questionLength <= 200) return 15;
+  return 20;
+}
+
+export function QuestionModal({
+  question,
+  isVisible,
+  onDismiss,
+  autoHideDuration,
+}: QuestionModalProps) {
+  const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
+
+  const duration = autoHideDuration ?? calculateAutoHideDuration(question.length);
+
+  useEffect(() => {
+    if (!isVisible) {
+      setTimeRemaining(null);
+      return;
+    }
+
+    setTimeRemaining(duration);
+
+    const timer = setInterval(() => {
+      setTimeRemaining(prev => {
+        if (prev === null || prev <= 1) {
+          clearInterval(timer);
+          onDismiss();
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [isVisible, duration, onDismiss]);
+
+  return (
+    <AnimatePresence>
+      {isVisible && (
+        <motion.div
+          className={styles.container}
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.2 }}
+        >
+          <div className={styles.content}>
+            <p className={styles.questionText}>&ldquo;{question}&rdquo;</p>
+            <div className={styles.footer}>
+              {timeRemaining !== null && (
+                <span className={styles.timer}>
+                  Auto-hiding in {timeRemaining}s
+                </span>
+              )}
+              <button
+                className={styles.dismissBtn}
+                onClick={onDismiss}
+              >
+                <Check size={16} />
+                Got it
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export default QuestionModal;
