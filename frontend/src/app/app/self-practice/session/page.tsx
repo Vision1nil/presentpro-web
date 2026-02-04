@@ -13,6 +13,9 @@ import { resetSpeechService } from "@/lib/services/SpeechService";
 import { generateSessionLabel } from "@/lib/services/api";
 import { VideoRecorderService } from "@/lib/services/VideoRecorderService";
 import fixWebmDuration from "fix-webm-duration";
+import { QuestionModal } from "@/components/ui/question-modal";
+import { getScenarioById } from "@/lib/data/interview-scenarios";
+import type { InterviewScenario, QuestionTiming } from "@/lib/types/drills";
 import styles from "./session.module.css";
 
 const COUNTDOWN_SECONDS = 5;
@@ -207,8 +210,53 @@ export default function SessionPage() {
   const [saveVideos, setSaveVideos] = useState(true);
   const phaseTypeRef = useRef<SessionPhase["type"]>("idle");
 
+  // Real-time mode state
+  const [isRealTimeMode, setIsRealTimeMode] = useState(false);
+  const [realTimeScenario, setRealTimeScenario] = useState<InterviewScenario | null>(null);
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [isQuestionModalVisible, setIsQuestionModalVisible] = useState(false);
+  const [questionTimings, setQuestionTimings] = useState<QuestionTiming[]>([]);
+  const questionStartTimeRef = useRef<number>(0);
+
+  // Detect real-time mode from URL params
+  useEffect(() => {
+    const mode = searchParams.get("mode");
+    const scenarioId = searchParams.get("id");
+    const type = searchParams.get("type");
+
+    if (mode === "real-time" && scenarioId && type === "interview") {
+      const scenario = getScenarioById(scenarioId);
+      if (scenario) {
+        setIsRealTimeMode(true);
+        setRealTimeScenario(scenario);
+
+        // Create a minimal draft for real-time mode
+        const interviewerRole = searchParams.get("interviewerRole") || undefined;
+        const interviewingFor = searchParams.get("interviewingFor") || undefined;
+
+        const now = Date.now();
+        const realtimeDraft: SelfPracticeDraft = {
+          draftId: `realtime-${now}`,
+          mode: "jobInterviewPrep",
+          targetDurationSeconds: scenario.questionCount * 180, // 3 min per question default
+          subject: scenario.title,
+          interviewCluster: scenario.category,
+          interviewerRole,
+          interviewingFor,
+          createdAt: now,
+          expiresAt: now + 24 * 60 * 60 * 1000, // 24 hours from now
+        };
+        setDraft(realtimeDraft);
+        setPhase({ type: "initializing" });
+      }
+    }
+  }, [searchParams]);
+
   // Validate draft and load on mount
   useEffect(() => {
+    // Skip draft loading if we're in real-time mode
+    if (isRealTimeMode) return;
+
     const loadedDraft = getDraft();
 
     if (!loadedDraft || (draftIdParam && loadedDraft.draftId !== draftIdParam)) {
@@ -219,7 +267,7 @@ export default function SessionPage() {
 
     setDraft(loadedDraft);
     setPhase({ type: "initializing" });
-  }, [draftIdParam, router]);
+  }, [draftIdParam, router, isRealTimeMode]);
 
   // Track if component is mounted (using ref so it persists across effect runs)
   const isMountedRef = useRef(true);
@@ -382,6 +430,13 @@ export default function SessionPage() {
       sessionStartTimeRef.current = Date.now();
       setPhase({ type: "running" });
 
+      // Show first question for real-time mode
+      if (isRealTimeMode && realTimeScenario) {
+        setCurrentQuestionIndex(0);
+        setIsQuestionModalVisible(true);
+        questionStartTimeRef.current = 0;
+      }
+
       // Start session recorder
       if (draft) {
         sessionRecorderRef.current.startSession({
@@ -426,7 +481,13 @@ export default function SessionPage() {
 
   // Cleanup on unmount and page refresh/close
   useEffect(() => {
-    const handleBeforeUnload = () => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      // Show warning during recording
+      if (phaseTypeRef.current === "running" || phaseTypeRef.current === "countdown") {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+
       cameraRef.current?.stop();
       speechRef.current?.reset();
       videoRecorderRef.current?.reset();
@@ -448,10 +509,63 @@ export default function SessionPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const handleDismissQuestion = useCallback(() => {
+    setIsQuestionModalVisible(false);
+  }, []);
+
+  const handleShowQuestion = useCallback(() => {
+    setIsQuestionModalVisible(true);
+  }, []);
+
+  const handleNextQuestion = useCallback(() => {
+    if (!realTimeScenario || !sessionStartTimeRef.current) return;
+
+    const currentTime = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
+    const currentQuestion = realTimeScenario.questions[currentQuestionIndex];
+
+    const timing: QuestionTiming = {
+      questionNumber: currentQuestionIndex + 1,
+      questionText: currentQuestion.text,
+      questionType: currentQuestion.type,
+      startTime: questionStartTimeRef.current,
+      endTime: currentTime,
+      durationSeconds: currentTime - questionStartTimeRef.current,
+    };
+
+    setQuestionTimings(prev => [...prev, timing]);
+
+    const nextIndex = currentQuestionIndex + 1;
+    if (nextIndex < realTimeScenario.questions.length) {
+      setCurrentQuestionIndex(nextIndex);
+      setIsQuestionModalVisible(true);
+      questionStartTimeRef.current = currentTime;
+    }
+  }, [currentQuestionIndex, realTimeScenario]);
+
+  const isLastQuestion = realTimeScenario
+    ? currentQuestionIndex >= realTimeScenario.questions.length - 1
+    : false;
+
   const handleEndSession = useCallback(async () => {
     if (phase.type !== "running" || !draft) return;
 
     setPhase({ type: "finalizing" });
+
+    // Record final question timing for real-time mode
+    let finalQuestionTimings = questionTimings;
+    if (isRealTimeMode && realTimeScenario && sessionStartTimeRef.current) {
+      const currentTime = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
+      const currentQuestion = realTimeScenario.questions[currentQuestionIndex];
+      const finalTiming: QuestionTiming = {
+        questionNumber: currentQuestionIndex + 1,
+        questionText: currentQuestion.text,
+        questionType: currentQuestion.type,
+        startTime: questionStartTimeRef.current,
+        endTime: currentTime,
+        durationSeconds: currentTime - questionStartTimeRef.current,
+      };
+      finalQuestionTimings = [...questionTimings, finalTiming];
+    }
 
     // Stop services
     cameraRef.current?.stop();
@@ -664,9 +778,16 @@ export default function SessionPage() {
             )}
           </div>
 
-          <div className={styles.timer}>
-            <span className={styles.timerValue}>{formatTime(remainingSeconds)}</span>
-            <span className={styles.timerTotal}>/ {formatTime(targetDuration)}</span>
+          <div className={styles.headerRight}>
+            {isRealTimeMode && realTimeScenario && phase.type === "running" && (
+              <span className={styles.questionProgress}>
+                Q{currentQuestionIndex + 1} of {realTimeScenario.questions.length}
+              </span>
+            )}
+            <div className={styles.timer}>
+              <span className={styles.timerValue}>{formatTime(remainingSeconds)}</span>
+              <span className={styles.timerTotal}>/ {formatTime(targetDuration)}</span>
+            </div>
           </div>
         </header>
       )}
@@ -692,11 +813,28 @@ export default function SessionPage() {
             <div className={styles.countdownLabel}>Starting soon...</div>
           </div>
         )}
+
+        {isRealTimeMode && realTimeScenario && phase.type === "running" && (
+          <QuestionModal
+            question={realTimeScenario.questions[currentQuestionIndex].text}
+            isVisible={isQuestionModalVisible}
+            onDismiss={handleDismissQuestion}
+          />
+        )}
       </div>
 
       {/* Controls - only show when session is active */}
       {showSession && (
         <div className={styles.controls}>
+          {isRealTimeMode && phase.type === "running" && (
+            <button
+              className={styles.showQuestionBtn}
+              onClick={handleShowQuestion}
+            >
+              Show Question
+            </button>
+          )}
+
           <button
             className={styles.endBtn}
             onClick={handleEndSession}
@@ -704,6 +842,16 @@ export default function SessionPage() {
           >
             End Session
           </button>
+
+          {isRealTimeMode && phase.type === "running" && (
+            <button
+              className={styles.nextQuestionBtn}
+              onClick={handleNextQuestion}
+              disabled={isLastQuestion}
+            >
+              {isLastQuestion ? "Final Question" : "Next Question \u2192"}
+            </button>
+          )}
         </div>
       )}
     </div>
