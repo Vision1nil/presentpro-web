@@ -206,6 +206,13 @@ export default async function DashboardPage() {
                 <div className={styles.tileDesc}>Your info + coach notes.</div>
               </Link>
             </CardSpotlight>
+
+            <CardSpotlight className={styles.tile}>
+              <Link href="/app/improvements" className={styles.tileLink}>
+                <div className={styles.tileTitle}>Improvements</div>
+                <div className={styles.tileDesc}>AI-powered insights.</div>
+              </Link>
+            </CardSpotlight>
           </div>
         </div>
 
