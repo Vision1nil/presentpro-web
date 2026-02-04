@@ -45,6 +45,13 @@ function ChatContent() {
       return;
     }
 
+    // Validate mode is a valid value
+    if (mode !== "deca" && mode !== "interview") {
+      setError("Invalid mode. Must be 'deca' or 'interview'.");
+      setLoading(false);
+      return;
+    }
+
     const initChat = async () => {
       try {
         setError(null);

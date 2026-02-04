@@ -107,9 +107,10 @@ function ResourceCard({
       target="_blank"
       rel="noopener noreferrer"
       className={styles.resourceCard}
+      aria-label={`${title} (opens in new tab)`}
     >
       <div className={styles.resourceHeader}>
-        <span className={styles.resourceTitle}>
+        <span className={styles.resourceTitle} aria-hidden="true">
           {title}
           <ExternalLinkIcon />
         </span>
