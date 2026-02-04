@@ -457,7 +457,7 @@ export default function SessionPage() {
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [phase, draft]);
+  }, [phase, draft, isRealTimeMode, realTimeScenario]);
 
   // Session timer
   useEffect(() => {
@@ -656,7 +656,7 @@ export default function SessionPage() {
 
     // Navigate to transcript
     router.push(`/app/self-practice/transcript?sessionId=${sessionId}`);
-  }, [phase.type, draft, router]);
+  }, [phase.type, draft, router, questionTimings, isRealTimeMode, realTimeScenario, currentQuestionIndex]);
 
   const handleRetry = useCallback(() => {
     retryCountRef.current += 1;
