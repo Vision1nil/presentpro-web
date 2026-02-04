@@ -129,7 +129,7 @@ export function ChatInterface({
         </div>
       </div>
 
-      <div className={styles.chatMessages}>
+      <div className={styles.chatMessages} aria-live="polite">
         {messages.map((message, index) => (
           <div
             key={index}
