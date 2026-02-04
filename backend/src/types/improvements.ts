@@ -85,6 +85,7 @@ export interface ImprovementRow {
   context: TopicChatContext | PlanChatContext | null;
   created_at: string;
   expires_at: string | null;
+  update_version: number;
 }
 
 // API request/response types

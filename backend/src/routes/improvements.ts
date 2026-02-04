@@ -582,6 +582,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
 
       const updateData: Record<string, unknown> = {
         messages: updatedMessages,
+        update_version: (chatRow.update_version || 0) + 1,
       };
 
       if (messageSummary && (
@@ -591,11 +592,24 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
         updateData.message_summary = messageSummary;
       }
 
-      await supabase
+      // Use optimistic locking: only update if version hasn't changed
+      const { data: updateResult, error: updateError } = await supabase
         .from('improvements')
         .update(updateData)
         .eq('id', chatRow.id)
-        .eq('user_id', userId);
+        .eq('user_id', userId)
+        .eq('update_version', chatRow.update_version || 0)
+        .select('id')
+        .single();
+
+      if (updateError || !updateResult) {
+        // Version mismatch - another request updated the chat
+        console.error('[Improvements] Optimistic lock conflict:', updateError);
+        res.status(409).json({
+          error: 'Chat was updated by another request. Please refresh and try again.',
+        });
+        return;
+      }
 
       res.json({
         chatId: chatRow.id,
