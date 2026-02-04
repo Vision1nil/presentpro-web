@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import type { ImprovementMode } from '@/lib/types/improvements';
 import styles from './improvements.module.css';
 import {
   decaResources,
@@ -8,8 +9,6 @@ import {
   type ResourceCategory,
   type ResourceType,
 } from './resourcesData';
-
-type ImprovementMode = 'deca' | 'interview';
 
 interface ResourcesSectionProps {
   mode: ImprovementMode;

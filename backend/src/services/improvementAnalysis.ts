@@ -140,11 +140,12 @@ export async function generateImprovementAnalysis(
     }
 
     topIssues = topIssues.slice(0, 3).map(issue => ({
-      id: issue.id || issue.title.toLowerCase().replace(/\s+/g, '-'),
-      title: issue.title,
-      description: issue.description,
-      evidence: issue.evidence || [],
-      score: issue.score || 50,
+      // Limit ID length to prevent oversized values from AI
+      id: (issue.id || issue.title.toLowerCase().replace(/\s+/g, '-')).slice(0, 100),
+      title: String(issue.title || '').slice(0, 200),
+      description: String(issue.description || '').slice(0, 1000),
+      evidence: (issue.evidence || []).slice(0, 5).map((e: string) => String(e).slice(0, 500)),
+      score: Math.max(1, Math.min(100, Number(issue.score) || 50)),
     }));
   } catch (parseError) {
     console.error('[ImprovementAnalysis] Failed to parse aggregation response:', aggregationText);

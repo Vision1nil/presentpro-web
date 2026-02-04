@@ -1,8 +1,7 @@
 'use client';
 
+import type { ImprovementMode } from '@/lib/types/improvements';
 import styles from './improvements.module.css';
-
-export type ImprovementMode = 'deca' | 'interview';
 
 export interface ModeToggleProps {
   mode: ImprovementMode;

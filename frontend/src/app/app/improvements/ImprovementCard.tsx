@@ -39,7 +39,8 @@ function getScoreClass(score: number): string {
  */
 export function ImprovementCard({ issue, mode }: ImprovementCardProps) {
   const evidenceToShow = issue.evidence.slice(0, 3);
-  const scorePercentage = Math.round(issue.score * 100);
+  // Score is already 1-100 from backend
+  const scorePercentage = Math.round(issue.score);
 
   return (
     <Link

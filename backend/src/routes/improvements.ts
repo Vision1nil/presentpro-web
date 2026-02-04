@@ -145,7 +145,7 @@ improvementsRouter.get('/analysis', authMiddleware, coachLimiter, async (req, re
           const expiresAt = new Date(now.getTime() + IMPROVEMENT_LIMITS.ANALYSIS_EXPIRY_HOURS * 60 * 60 * 1000);
 
           // Insert both analysis and history records in a single batch
-          await supabase.from('improvements').insert([
+          const { error: insertError } = await supabase.from('improvements').insert([
             {
               user_id: userId,
               mode,
@@ -163,6 +163,10 @@ improvementsRouter.get('/analysis', authMiddleware, coachLimiter, async (req, re
               expires_at: null,
             },
           ]);
+
+          if (insertError) {
+            console.error(`[Improvements] Failed to save analysis for ${mode}:`, insertError);
+          }
 
           response[mode] = {
             topIssues,
@@ -230,7 +234,7 @@ improvementsRouter.post('/analysis/refresh', authMiddleware, coachLimiter, async
       .eq('type', 'analysis');
 
     // Insert both analysis and history records in a single batch
-    await supabase.from('improvements').insert([
+    const { error: insertError } = await supabase.from('improvements').insert([
       {
         user_id: userId,
         mode,
@@ -248,6 +252,10 @@ improvementsRouter.post('/analysis/refresh', authMiddleware, coachLimiter, async
         expires_at: null,
       },
     ]);
+
+    if (insertError) {
+      console.error('[Improvements] Failed to save refreshed analysis:', insertError);
+    }
 
     res.json({
       topIssues,
