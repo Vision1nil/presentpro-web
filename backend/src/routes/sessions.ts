@@ -30,7 +30,7 @@ const SessionsQuerySchema = z.object({
 const QuestionTimingSchema = z.object({
   questionNumber: z.number().min(1),
   questionText: z.string().max(2000),
-  questionType: z.string(),
+  questionType: z.enum(['behavioral', 'technical', 'motivational', 'situational', 'general']),
   startTime: z.number().min(0),
   endTime: z.number().min(0),
   durationSeconds: z.number().min(0),

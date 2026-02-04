@@ -413,7 +413,8 @@ export default function TranscriptPage() {
               handsHiddenSeconds: session.postureStats.handsHiddenSeconds,
               slouchingSeconds: session.postureStats.slouchingSeconds
             }
-          : undefined
+          : undefined,
+        questionTimings: questionTimings ?? undefined
       });
 
       setCoachNotesState({ status: "complete", response });
@@ -438,7 +439,7 @@ export default function TranscriptPage() {
         message: error instanceof Error ? error.message : "Failed to get coach notes"
       });
     }
-  }, [session, transcriptState]);
+  }, [session, transcriptState, questionTimings]);
 
   const handleSaveCoachNotes = useCallback(async () => {
     if (!session || coachNotesState.status !== "complete") return;
@@ -610,7 +611,7 @@ export default function TranscriptPage() {
           <div className={styles.cardBody}>
             <div className={styles.timingBreakdown}>
               {questionTimings.map((timing, index) => {
-                const maxDuration = Math.max(...questionTimings.map(t => t.durationSeconds));
+                const maxDuration = Math.max(...questionTimings.map(t => t.durationSeconds), 1);
                 const percentage = (timing.durationSeconds / maxDuration) * 100;
 
                 return (
