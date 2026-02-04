@@ -93,9 +93,15 @@ export type InterviewCategory =
  */
 export type QuestionType =
   | 'behavioral'
+  | 'technical'
+  | 'motivational'
   | 'situational'
-  | 'industry-specific'
   | 'general';
+
+/**
+ * Scenario mode - prep time vs real-time
+ */
+export type ScenarioMode = 'prep-time' | 'real-time';
 
 /**
  * A single interview question
@@ -111,6 +117,7 @@ export interface InterviewQuestion {
 export interface InterviewScenario {
   id: string;
   category: InterviewCategory;
+  mode: ScenarioMode;
   title: string;
   description: string;
   questionCount: 3 | 5 | 7;
@@ -125,6 +132,27 @@ export interface InterviewCategoryInfo {
   name: string;
   description: string;
   icon: string;
+}
+
+/**
+ * Timing data for a single question in real-time mode
+ */
+export interface QuestionTiming {
+  questionNumber: number;
+  questionText: string;
+  questionType: QuestionType;
+  startTime: number;
+  endTime: number;
+  durationSeconds: number;
+}
+
+/**
+ * Session data specific to real-time interview drills
+ */
+export interface RealTimeSessionData {
+  mode: 'real-time';
+  questionTimings: QuestionTiming[];
+  totalQuestions: number;
 }
 
 // ============================================================================
