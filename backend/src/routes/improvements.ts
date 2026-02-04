@@ -81,7 +81,7 @@ async function generateRollingSummary(
  * GET /v1/improvements/analysis
  * Returns cached analysis for user's mode(s), triggers generation if stale/missing
  */
-improvementsRouter.get('/analysis', authMiddleware, async (req, res, next) => {
+improvementsRouter.get('/analysis', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
     const userId = (req as AuthenticatedRequest).user.id;
     const supabase = createSupabaseAdminClient();
@@ -144,23 +144,25 @@ improvementsRouter.get('/analysis', authMiddleware, async (req, res, next) => {
 
           const expiresAt = new Date(now.getTime() + IMPROVEMENT_LIMITS.ANALYSIS_EXPIRY_HOURS * 60 * 60 * 1000);
 
-          await supabase.from('improvements').insert({
-            user_id: userId,
-            mode,
-            type: 'analysis',
-            top_issues: topIssues,
-            sessions_used: sessionsUsed,
-            expires_at: expiresAt.toISOString(),
-          });
-
-          await supabase.from('improvements').insert({
-            user_id: userId,
-            mode,
-            type: 'history',
-            top_issues: topIssues,
-            sessions_used: sessionsUsed,
-            expires_at: null,
-          });
+          // Insert both analysis and history records in a single batch
+          await supabase.from('improvements').insert([
+            {
+              user_id: userId,
+              mode,
+              type: 'analysis',
+              top_issues: topIssues,
+              sessions_used: sessionsUsed,
+              expires_at: expiresAt.toISOString(),
+            },
+            {
+              user_id: userId,
+              mode,
+              type: 'history',
+              top_issues: topIssues,
+              sessions_used: sessionsUsed,
+              expires_at: null,
+            },
+          ]);
 
           response[mode] = {
             topIssues,
@@ -227,23 +229,25 @@ improvementsRouter.post('/analysis/refresh', authMiddleware, coachLimiter, async
       .eq('mode', mode)
       .eq('type', 'analysis');
 
-    await supabase.from('improvements').insert({
-      user_id: userId,
-      mode,
-      type: 'analysis',
-      top_issues: topIssues,
-      sessions_used: sessionsUsed,
-      expires_at: expiresAt.toISOString(),
-    });
-
-    await supabase.from('improvements').insert({
-      user_id: userId,
-      mode,
-      type: 'history',
-      top_issues: topIssues,
-      sessions_used: sessionsUsed,
-      expires_at: null,
-    });
+    // Insert both analysis and history records in a single batch
+    await supabase.from('improvements').insert([
+      {
+        user_id: userId,
+        mode,
+        type: 'analysis',
+        top_issues: topIssues,
+        sessions_used: sessionsUsed,
+        expires_at: expiresAt.toISOString(),
+      },
+      {
+        user_id: userId,
+        mode,
+        type: 'history',
+        top_issues: topIssues,
+        sessions_used: sessionsUsed,
+        expires_at: null,
+      },
+    ]);
 
     res.json({
       topIssues,
@@ -264,6 +268,13 @@ improvementsRouter.get('/chat/:chatId', authMiddleware, async (req, res, next) =
   try {
     const userId = (req as AuthenticatedRequest).user.id;
     const { chatId } = req.params;
+
+    // Validate chatId is a valid UUID
+    if (!z.string().uuid().safeParse(chatId).success) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
     const supabase = createSupabaseAdminClient();
 
     if (!supabase) {
@@ -598,6 +609,13 @@ improvementsRouter.delete('/chat/:chatId', authMiddleware, async (req, res, next
   try {
     const userId = (req as AuthenticatedRequest).user.id;
     const { chatId } = req.params;
+
+    // Validate chatId is a valid UUID
+    if (!z.string().uuid().safeParse(chatId).success) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
     const supabase = createSupabaseAdminClient();
 
     if (!supabase) {

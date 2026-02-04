@@ -48,6 +48,23 @@ export interface ChatResponse {
   isNewChat: boolean;
 }
 
+export interface TopicChatContext {
+  topic: TopIssue;
+  evidence: string[];
+  profile: {
+    mode: ImprovementMode;
+    otherIssues: string[];
+    sessionCount: number;
+  };
+}
+
+export interface PlanChatContext {
+  topIssues: TopIssue[];
+  mode: ImprovementMode;
+  sessionCount: number;
+  hasBothModes: boolean;
+}
+
 export const IMPROVEMENT_LIMITS = {
   MIN_SESSIONS: 3,
   MAX_MESSAGE_CHARS: 1500,
