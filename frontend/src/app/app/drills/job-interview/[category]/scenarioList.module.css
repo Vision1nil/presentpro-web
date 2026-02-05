@@ -69,6 +69,39 @@
   line-height: 1.5;
 }
 
+/* Mode Tabs */
+.modeTabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 24px;
+  padding: 4px;
+  background: var(--pp-bg-subtle);
+  border-radius: var(--pp-radius);
+  width: fit-content;
+}
+
+.modeTab {
+  padding: 10px 20px;
+  border: none;
+  background: transparent;
+  border-radius: calc(var(--pp-radius) - 4px);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pp-text-muted);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.modeTab:hover {
+  color: var(--pp-text);
+}
+
+.modeTabActive {
+  background: var(--pp-surface);
+  color: var(--pp-text);
+  box-shadow: var(--pp-shadow-soft);
+}
+
 /* Search Section */
 .searchSection {
   display: flex;

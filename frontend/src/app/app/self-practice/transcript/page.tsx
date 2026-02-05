@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats, SpeechLocationEvent, WPMBucket } from "@/lib/types/practice";
+import type { QuestionTiming } from "@/lib/types/drills";
 import { getCompletedSession, clearCompletedSession } from "@/lib/storage/draftStorage";
 import { getSessionAudio, deleteSessionAudio } from "@/lib/storage/audioStorage";
 import { transcribeAudio, getCoachNotes, checkHealth } from "@/lib/services/api";
@@ -155,6 +156,28 @@ async function tryLoadSavedSessionData(sessionId: string): Promise<SavedSessionD
   }
 }
 
+async function tryLoadQuestionTimings(sessionId: string): Promise<QuestionTiming[] | null> {
+  try {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return null;
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+
+    const { data, error } = await supabase
+      .from("practice_sessions")
+      .select("question_timings")
+      .eq("id", sessionId)
+      .eq("user_id", user.id)
+      .single();
+
+    if (error || !data) return null;
+    return data.question_timings as QuestionTiming[] | null;
+  } catch {
+    return null;
+  }
+}
+
 async function trySaveCoachNote(
   sessionId: string,
   notes: string,
@@ -227,6 +250,7 @@ export default function TranscriptPage() {
   const [coachSaveState, setCoachSaveState] = useState<CoachSaveState>({ status: "idle" });
   const [coachReviewOpen, setCoachReviewOpen] = useState(false);
   const [transcriptContext, setTranscriptContext] = useState<TranscriptContext | null>(null);
+  const [questionTimings, setQuestionTimings] = useState<QuestionTiming[] | null>(null);
 
   // Validate session context on mount and auto-transcribe
   useEffect(() => {
@@ -343,6 +367,15 @@ export default function TranscriptPage() {
     loadSavedCoachNote();
   }, [session]);
 
+  useEffect(() => {
+    const loadQuestionTimings = async () => {
+      if (!session || !isUuid(session.sessionId)) return;
+      const timings = await tryLoadQuestionTimings(session.sessionId);
+      setQuestionTimings(timings);
+    };
+    loadQuestionTimings();
+  }, [session]);
+
   // Request coach notes
   const handleOpenCoachReview = useCallback(() => {
     if (!session || transcriptState.status !== "complete") return;
@@ -380,7 +413,8 @@ export default function TranscriptPage() {
               handsHiddenSeconds: session.postureStats.handsHiddenSeconds,
               slouchingSeconds: session.postureStats.slouchingSeconds
             }
-          : undefined
+          : undefined,
+        questionTimings: questionTimings ?? undefined
       });
 
       setCoachNotesState({ status: "complete", response });
@@ -405,7 +439,7 @@ export default function TranscriptPage() {
         message: error instanceof Error ? error.message : "Failed to get coach notes"
       });
     }
-  }, [session, transcriptState]);
+  }, [session, transcriptState, questionTimings]);
 
   const handleSaveCoachNotes = useCallback(async () => {
     if (!session || coachNotesState.status !== "complete") return;
@@ -561,6 +595,47 @@ export default function TranscriptPage() {
           <div className={styles.statLabel}>Filler Words</div>
         </div>
       </div>
+
+      {/* Question Breakdown - only for real-time mode */}
+      {questionTimings && questionTimings.length > 0 && (
+        <div className={styles.card} style={{ marginTop: 24 }}>
+          <div className={styles.cardHeader}>
+            <h2 className={styles.cardTitle}>
+              <svg className={styles.cardTitleIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <polyline points="12 6 12 12 16 14"/>
+              </svg>
+              Question Breakdown
+            </h2>
+          </div>
+          <div className={styles.cardBody}>
+            <div className={styles.timingBreakdown}>
+              {questionTimings.map((timing, index) => {
+                const maxDuration = Math.max(...questionTimings.map(t => t.durationSeconds), 1);
+                const percentage = (timing.durationSeconds / maxDuration) * 100;
+
+                return (
+                  <div key={index} className={styles.timingRow}>
+                    <span className={styles.timingLabel}>Q{timing.questionNumber}</span>
+                    <div className={styles.timingBarContainer}>
+                      <div
+                        className={styles.timingBar}
+                        style={{ width: `${percentage}%` }}
+                      />
+                    </div>
+                    <span className={styles.timingValue}>
+                      {formatDuration(timing.durationSeconds)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className={styles.timingTotal}>
+              Total: {formatDuration(questionTimings.reduce((sum, t) => sum + t.durationSeconds, 0))} / {formatDuration(session?.targetDurationSeconds ?? 0)}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Transcript Card */}
       <div className={styles.card}>
