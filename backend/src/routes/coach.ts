@@ -3,13 +3,44 @@ import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
 import { buildCoachPrompt, type PracticeMode, type DecaCluster, type InterviewCluster } from '../prompts/index.js';
-import { buildTranscriptContextPrompt } from '../prompts/transcriptContext.js';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { getGeminiClient } from '../gemini.js';
 import { env } from '../env.js';
 import type { AuthenticatedRequest } from '../types/api.js';
-import type { TranscriptContext } from '../types/coach.js';
 import type { GoogleGenerativeAI } from '@google/generative-ai';
+
+const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
+const INTERNAL_ANALYSIS_MODEL = 'gemini-2.0-flash';
+const COACH_FEEDBACK_MAX_OUTPUT_TOKENS = 1200;
+
+function extractFeedbackFromMalformedJson(rawText: string): string {
+  const cleaned = rawText.replace(/```json\n?|\n?```/g, '').trim();
+  const feedbackKey = /"feedback"\s*:\s*"/;
+  const match = cleaned.match(feedbackKey);
+
+  if (!match || match.index === undefined) {
+    return cleaned;
+  }
+
+  const start = match.index + match[0].length;
+  let segment = cleaned.slice(start);
+
+  // If other fields are present, keep only the feedback segment.
+  const nextFieldIndex = segment.search(/"\s*,\s*"(expandableSentences|suggestedQuestions|transcriptContext)"\s*:/);
+  if (nextFieldIndex !== -1) {
+    segment = segment.slice(0, nextFieldIndex);
+  }
+
+  // Remove trailing JSON punctuation and best-effort unescape.
+  segment = segment.replace(/"\s*[,}]?\s*$/, '');
+  segment = segment
+    .replace(/\\n/g, '\n')
+    .replace(/\\"/g, '"')
+    .replace(/\\\\/g, '\\')
+    .trim();
+
+  return segment || cleaned;
+}
 
 /**
  * Extract Performance Indicators from DECA scenario text using LLM
@@ -176,20 +207,28 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       }
     }
 
-    const modelName = e.GEMINI_COACH_MODEL ?? 'gemini-2.0-flash';
-    // Limit output tokens to prevent abuse - initial feedback can be longer
-    const model = genAI.getGenerativeModel({
-      model: modelName,
-      generationConfig: {
-        maxOutputTokens: 700,
-      },
-    });
+    // User-facing coach feedback uses configured coach model.
+    // Internal analysis tasks use a faster/cheaper stable model.
+    const userVisibleModelName = e.GEMINI_COACH_MODEL ?? USER_VISIBLE_MODEL_FALLBACK;
+    const internalModelName = INTERNAL_ANALYSIS_MODEL;
 
+    const coachFeedbackModel = genAI.getGenerativeModel({
+      model: userVisibleModelName,
+      generationConfig: {
+        maxOutputTokens: COACH_FEEDBACK_MAX_OUTPUT_TOKENS,
+        responseMimeType: 'application/json',
+        // Best-effort minimal reasoning for faster/shorter structured output.
+        // The installed SDK types may not include thinkingConfig yet.
+        thinkingConfig: {
+          thinkingBudget: 0,
+        },
+      } as any,
+    });
     // Extract PIs from subject text for DECA sessions if not provided
     let extractedPIs = performanceIndicators || [];
     if (mode === 'deca' && subject && subject.trim().length > 0 && (!performanceIndicators || performanceIndicators.length === 0)) {
       console.log('[Coach] Extracting PIs from subject text for DECA session');
-      extractedPIs = await extractPerformanceIndicators(genAI, subject, modelName);
+      extractedPIs = await extractPerformanceIndicators(genAI, subject, internalModelName);
       console.log('[Coach] Extracted PIs:', extractedPIs);
     }
 
@@ -231,26 +270,33 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       questionTimings: questionTimings,
     });
 
-    const contextPrompt = buildTranscriptContextPrompt({
-      transcript,
-      subject: subject || '',
-      mode: (mode as PracticeMode) || 'jobInterviewPrep',
-      decaCluster: decaCluster as DecaCluster | undefined,
-      interviewCluster: interviewCluster as InterviewCluster | undefined,
-      durationSeconds,
-      targetDurationSeconds,
-    });
-
-    // Run both AI calls in parallel to reduce response time
-    const [coachResult, contextResult] = await Promise.all([
-      model.generateContent(prompt),
-      model.generateContent(contextPrompt).catch((err) => {
-        console.error('[CoachNotes] Failed to generate transcript context:', err);
-        return null;
-      }),
-    ]);
+    // TEMP: transcript context generation disabled while debugging initial feedback quality.
+    const coachResult = await coachFeedbackModel.generateContent(prompt);
 
     const notesResult = coachResult.response.text();
+    const finishReason = coachResult.response.candidates?.[0]?.finishReason;
+    const usage = (coachResult.response.usageMetadata || {}) as Record<string, unknown>;
+    const promptTokenCount = Number(usage.promptTokenCount || 0);
+    const candidatesTokenCount = Number(usage.candidatesTokenCount || 0);
+    const totalTokenCount = Number(usage.totalTokenCount || 0);
+    const cachedContentTokenCount = Number(usage.cachedContentTokenCount || 0);
+    const thoughtsTokenCount = Number((usage as any).thoughtsTokenCount || 0);
+    const toolUsePromptTokenCount = Number((usage as any).toolUsePromptTokenCount || 0);
+    const unaccountedTokenCount =
+      totalTokenCount -
+      (promptTokenCount + candidatesTokenCount + cachedContentTokenCount + thoughtsTokenCount + toolUsePromptTokenCount);
+
+    console.log('[Coach] Feedback generation diagnostics:', {
+      finishReason,
+      promptTokenCount,
+      candidatesTokenCount,
+      thoughtsTokenCount,
+      toolUsePromptTokenCount,
+      cachedContentTokenCount,
+      totalTokenCount,
+      unaccountedTokenCount,
+      rawUsageMetadata: usage,
+    });
 
     // Parse the structured response from the LLM
     let feedback = '';
@@ -264,23 +310,13 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       expandableSentences = parsed.expandableSentences || [];
       suggestedQuestions = parsed.suggestedQuestions || [];
     } catch {
-      // If parsing fails, use raw response as feedback
-      feedback = notesResult;
-      console.warn('[Coach] Failed to parse structured response, using raw text');
+      // If parsing fails, extract best-effort feedback text and avoid rendering raw JSON blobs.
+      feedback = extractFeedbackFromMalformedJson(notesResult);
+      console.warn('[Coach] Failed to parse structured response, extracted best-effort feedback text');
     }
 
-    // Parse transcript context for follow-up chats
-    let transcriptContext: TranscriptContext | null = null;
-    if (contextResult) {
-      try {
-        const contextText = contextResult.response.text();
-        const cleanedJson = contextText.replace(/```json\n?|\n?```/g, '').trim();
-        transcriptContext = JSON.parse(cleanedJson) as TranscriptContext;
-      } catch (parseError) {
-        console.error('[CoachNotes] Failed to parse transcript context:', parseError);
-        // Continue without transcript context - chat will have limited context
-      }
-    }
+    // TEMP: transcript context generation disabled while debugging initial feedback quality.
+    const transcriptContext = null;
 
     // Store feedback for chat context (upsert to handle regeneration)
     if (supabase) {

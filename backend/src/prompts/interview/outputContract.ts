@@ -9,7 +9,7 @@ export const INTERVIEW_OUTPUT_CONTRACT = `
 You MUST respond with valid JSON matching this exact structure:
 
 {
-  "feedback": "Your feedback here - STRICT LIMIT: 200-250 words, 1200 characters max",
+  "feedback": "Your feedback here - target 140-190 words",
   "expandableSentences": [
     {
       "text": "Exact sentence from your feedback that could be expanded",
@@ -23,8 +23,8 @@ You MUST respond with valid JSON matching this exact structure:
 }
 
 CRITICAL LENGTH REQUIREMENTS:
-- feedback MUST be 200-250 words maximum (HARD LIMIT: 1200 characters)
-- If you exceed this, your response will be rejected
+- feedback should be 140-190 words
+- Keep it concise and high-signal
 - Be concise: 1) Memorable moment, 2) Gap to fix, 3) Specific reframe, 4) Make it theirs
 
 OTHER REQUIREMENTS:

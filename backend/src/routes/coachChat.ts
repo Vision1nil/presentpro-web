@@ -10,6 +10,8 @@ import type { AuthenticatedRequest } from '../types/api.js';
 import { CHAT_LIMITS, type ChatMessage, type CoachNoteRow } from '../types/coach.js';
 import { CHAT_TOOL_DEFINITIONS, executeToolCall, ToolCall } from '../services/chatTools.js';
 
+const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
+
 /**
  * Coach Chat Router
  *
@@ -145,10 +147,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     }
 
     // Build context for LLM
-    if (!coachNote.transcript_context) {
-      res.status(400).json({ error: 'No transcript context available for chat' });
-      return;
-    }
+    // Transcript context is optional while coach notes pipeline is being debugged.
 
     // Rolling window summarization
     const messageCount = existingMessages.length;
@@ -211,7 +210,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
 
     // Call LLM with tools - limit tokens for follow-up responses
     const model = genAI.getGenerativeModel({
-      model: e.GEMINI_COACH_MODEL ?? 'gemini-2.0-flash',
+      model: e.GEMINI_COACH_MODEL ?? USER_VISIBLE_MODEL_FALLBACK,
       generationConfig: {
         maxOutputTokens: 375,
       },
@@ -296,4 +295,3 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     next(error);
   }
 });
-
