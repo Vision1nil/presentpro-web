@@ -108,9 +108,12 @@ export function ChatInterface({
   }, [sessionId, messages, onMessageSent]);
 
   // Handle "learn more" by sending a message to the chat
+  // Include both the topic AND the full sentence text so the LLM knows exactly what was clicked
   const handleLearnMore = useCallback((sentence: ExpandableSentence) => {
     setActiveSentence(null);
-    const learnMoreMessage = `Explain more about: ${sentence.topic}`;
+    const learnMoreMessage = `Explain more about: "${sentence.text}"
+
+(Topic: ${sentence.topic})`;
     submitMessage(learnMoreMessage);
   }, [submitMessage]);
 

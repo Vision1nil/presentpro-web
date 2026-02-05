@@ -176,7 +176,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       }
     }
 
-    const modelName = e.GEMINI_COACH_MODEL ?? 'gemini-3.0-flash-preview';
+    const modelName = e.GEMINI_COACH_MODEL ?? 'gemini-2.0-flash';
     // Limit output tokens to prevent abuse - initial feedback can be longer
     const model = genAI.getGenerativeModel({
       model: modelName,

@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { Search } from "lucide-react";
+import { Search, Trash2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import { getCoachHistory } from "@/lib/services/api";
+import { getCoachHistory, deleteCoachSession } from "@/lib/services/api";
 import type { ConversationListItem } from "@/lib/types/coach";
 import { CHAT_LIMITS } from "@/lib/types/coach";
 import styles from "./history.module.css";
@@ -26,6 +26,8 @@ export default function HistoryPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<ModeFilterKey>("all");
+  const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchHistory = async () => {
@@ -72,6 +74,31 @@ export default function HistoryPage() {
       setError(err instanceof Error ? err.message : "Failed to load more");
     } finally {
       setIsLoadingMore(false);
+    }
+  };
+
+  const handleDeleteClick = (e: React.MouseEvent, sessionId: string) => {
+    e.stopPropagation();
+    setConfirmDeleteId(sessionId);
+  };
+
+  const handleCancelDelete = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setConfirmDeleteId(null);
+  };
+
+  const handleConfirmDelete = async (e: React.MouseEvent, sessionId: string) => {
+    e.stopPropagation();
+    setDeletingSessionId(sessionId);
+    setConfirmDeleteId(null);
+    try {
+      await deleteCoachSession(sessionId);
+      setConversations((prev) => prev.filter((c) => c.sessionId !== sessionId));
+      setTotal((prev) => Math.max(0, prev - 1));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete session");
+    } finally {
+      setDeletingSessionId(null);
     }
   };
 
@@ -174,10 +201,17 @@ export default function HistoryPage() {
           </div>
           <div className={styles.list}>
             {filteredConversations.map((conv) => (
-              <button
+              <div
                 key={conv.sessionId}
                 className={styles.card}
                 onClick={() => router.push(`/app/session/${conv.sessionId}`)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    router.push(`/app/session/${conv.sessionId}`);
+                  }
+                }}
               >
                 <div className={styles.cardHeader}>
                   <h3 className={styles.cardTitle}>{conv.title}</h3>
@@ -199,11 +233,40 @@ export default function HistoryPage() {
                   <span className={styles.expiry}>
                     Expires in {daysUntilExpiry(conv.expiresAt)} days
                   </span>
-                  {conv.messageCount >= CHAT_LIMITS.MAX_MESSAGES && (
-                    <span className={styles.limitBadge}>Limit reached</span>
-                  )}
+                  <div className={styles.footerActions}>
+                    {conv.messageCount >= CHAT_LIMITS.MAX_MESSAGES && (
+                      <span className={styles.limitBadge}>Limit reached</span>
+                    )}
+                    {confirmDeleteId === conv.sessionId ? (
+                      <div className={styles.confirmDelete}>
+                        <span className={styles.confirmText}>Delete?</span>
+                        <button
+                          className={styles.confirmYes}
+                          onClick={(e) => handleConfirmDelete(e, conv.sessionId)}
+                          disabled={deletingSessionId === conv.sessionId}
+                        >
+                          {deletingSessionId === conv.sessionId ? "..." : "Yes"}
+                        </button>
+                        <button
+                          className={styles.confirmNo}
+                          onClick={handleCancelDelete}
+                        >
+                          No
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        className={styles.deleteBtn}
+                        onClick={(e) => handleDeleteClick(e, conv.sessionId)}
+                        title="Delete session"
+                        disabled={deletingSessionId === conv.sessionId}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </button>
+              </div>
             ))}
           </div>
 

@@ -211,7 +211,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
 
     // Call LLM with tools - limit tokens for follow-up responses
     const model = genAI.getGenerativeModel({
-      model: e.GEMINI_COACH_MODEL ?? 'gemini-3.0-flash-preview',
+      model: e.GEMINI_COACH_MODEL ?? 'gemini-2.0-flash',
       generationConfig: {
         maxOutputTokens: 375,
       },

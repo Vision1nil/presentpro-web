@@ -266,8 +266,12 @@ export default function SessionPage() {
 
   // Validate draft and load on mount
   useEffect(() => {
-    // Skip draft loading if we're in real-time mode
-    if (isRealTimeMode) return;
+    // Check URL params directly to avoid race condition with isRealTimeMode state
+    const mode = searchParams.get("mode");
+    const isRealTimeModeFromUrl = mode === "real-time" && searchParams.get("id") && searchParams.get("type") === "interview";
+
+    // Skip draft loading if we're in real-time mode (either from state or URL)
+    if (isRealTimeMode || isRealTimeModeFromUrl) return;
 
     const loadedDraft = getDraft();
 
@@ -279,7 +283,7 @@ export default function SessionPage() {
 
     setDraft(loadedDraft);
     setPhase({ type: "initializing" });
-  }, [draftIdParam, router, isRealTimeMode]);
+  }, [draftIdParam, router, isRealTimeMode, searchParams]);
 
   // Track if component is mounted (using ref so it persists across effect runs)
   const isMountedRef = useRef(true);

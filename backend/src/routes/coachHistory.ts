@@ -225,3 +225,77 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, coachLimiter, async (req, 
     next(error);
   }
 });
+
+/**
+ * DELETE /v1/coach-history/:sessionId
+ * Deletes a coaching conversation and its associated practice session.
+ * SECURITY: Session ownership verified by filtering on both session_id AND user_id
+ */
+coachHistoryRouter.delete('/:sessionId', authMiddleware, defaultLimiter, async (req, res, next) => {
+  try {
+    // SECURITY: User ID from authenticated token, used to verify session ownership
+    const userId = (req as AuthenticatedRequest).user.id;
+    const { sessionId } = req.params;
+
+    if (!sessionId || !z.string().uuid().safeParse(sessionId).success) {
+      res.status(400).json({ error: 'Invalid session ID' });
+      return;
+    }
+
+    const supabase = createSupabaseAdminClient();
+    if (!supabase) {
+      res.status(500).json({ error: 'Database service unavailable' });
+      return;
+    }
+
+    // SECURITY: Verify ownership before deletion by checking user_id
+    const { data: existingNote, error: checkError } = await supabase
+      .from('llm_coach_notes')
+      .select('id')
+      .eq('session_id', sessionId)
+      .eq('user_id', userId)
+      .single();
+
+    if (checkError || !existingNote) {
+      res.status(404).json({ error: 'Session not found' });
+      return;
+    }
+
+    // Delete the coach notes (this will cascade or we delete explicitly)
+    const { error: deleteNotesError } = await supabase
+      .from('llm_coach_notes')
+      .delete()
+      .eq('session_id', sessionId)
+      .eq('user_id', userId);
+
+    if (deleteNotesError) {
+      console.error('[CoachHistory] Error deleting coach notes:', deleteNotesError);
+      res.status(500).json({ error: 'Failed to delete session' });
+      return;
+    }
+
+    // Delete the practice session
+    const { error: deleteSessionError } = await supabase
+      .from('practice_sessions')
+      .delete()
+      .eq('id', sessionId)
+      .eq('user_id', userId);
+
+    if (deleteSessionError) {
+      console.error('[CoachHistory] Error deleting practice session:', deleteSessionError);
+      // Coach notes already deleted, but session deletion failed
+      // Log this but still return success since the main data is gone
+    }
+
+    // Try to delete the video from storage (non-blocking)
+    const filePath = `${userId}/${sessionId}.webm`;
+    await supabase.storage.from('practice-videos').remove([filePath]).catch(() => {
+      // Ignore storage deletion errors - file may not exist
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('[CoachHistory] Error:', error);
+    next(error);
+  }
+});

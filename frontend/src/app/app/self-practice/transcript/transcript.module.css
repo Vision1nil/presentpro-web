@@ -523,6 +523,18 @@
   font-size: 15px;
   color: var(--pp-text);
   line-height: 1.75;
+  min-height: 200px;
+  padding: 8px 0;
+}
+
+.savedNotesIndicator {
+  margin: 0 0 20px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pp-accent);
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .coachNotes p {

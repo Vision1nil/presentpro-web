@@ -36,9 +36,11 @@ export function QuestionModal({
   const duration = autoHideDuration ?? calculateAutoHideDuration(question.length);
 
   useEffect(() => {
+    // Reset dismissed flag at the start so it resets when question changes
+    dismissedRef.current = false;
+
     if (!isVisible) {
       setTimeRemaining(null);
-      dismissedRef.current = false; // Reset dismissed flag when modal becomes visible again
       return;
     }
 
@@ -59,7 +61,7 @@ export function QuestionModal({
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isVisible, duration]);
+  }, [isVisible, duration, question]);
 
   const handleDismissClick = () => {
     if (!dismissedRef.current) {

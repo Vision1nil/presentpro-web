@@ -802,6 +802,16 @@ export default function TranscriptPage() {
 
             {coachNotesState.status === "complete" && (
               <>
+                {coachSaveState.status === "saved" && savedCoachNote && (
+                  <p className={styles.savedNotesIndicator}>
+                    Notes saved to your account
+                  </p>
+                )}
+                {coachSaveState.status === "error" && (
+                  <p className={styles.cloudNote} style={{ color: "#f44336", marginBottom: 16 }}>
+                    {coachSaveState.message}
+                  </p>
+                )}
                 {/* Show chat interface with feedback inside - this is the only place feedback is shown */}
                 {isCloudSession && (
                   <ChatInterface
@@ -822,26 +832,6 @@ export default function TranscriptPage() {
                     </p>
                   </div>
                 )}
-                <div className={styles.actions} style={{ marginTop: 16 }}>
-                  <button className={styles.secondaryBtn} onClick={handleOpenCoachReview}>
-                    Generate New
-                  </button>
-                  {coachSaveState.status === "saved" && savedCoachNote && (
-                    <button className={styles.secondaryBtn} onClick={handleDeleteSavedCoachNotes}>
-                      Delete Saved Notes
-                    </button>
-                  )}
-                </div>
-                {coachSaveState.status === "error" && (
-                  <p className={styles.cloudNote} style={{ color: "#f44336", marginTop: 12 }}>
-                    {coachSaveState.message}
-                  </p>
-                )}
-                {coachSaveState.status === "saved" && savedCoachNote && (
-                  <p className={styles.cloudNote} style={{ color: "var(--pp-accent)", marginTop: 12 }}>
-                    Notes saved to your account
-                  </p>
-                )}
               </>
             )}
 
@@ -851,13 +841,8 @@ export default function TranscriptPage() {
                 <div className={styles.coachNotes} style={{ marginTop: 12 }}>
                   <ReactMarkdown>{savedCoachNote.notes}</ReactMarkdown>
                 </div>
-                <div className={styles.actions} style={{ marginTop: 12 }}>
-                  <button className={styles.secondaryBtn} onClick={handleDeleteSavedCoachNotes}>
-                    Delete Saved Notes
-                  </button>
-                </div>
                 {coachSaveState.status === "error" && (
-                  <p className={styles.cloudNote} style={{ color: "#f44336" }}>
+                  <p className={styles.cloudNote} style={{ color: "#f44336", marginTop: 12 }}>
                     {coachSaveState.message}
                   </p>
                 )}

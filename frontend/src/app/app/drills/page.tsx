@@ -21,7 +21,7 @@ const drillOptions = [
     id: "job-interview",
     title: "Job Interview Practice",
     description: "Prepare for behavioral and situational interview questions.",
-    count: "48 scenarios",
+    count: "96 scenarios",
     icon: Briefcase,
     href: "/app/drills/job-interview",
     disabled: false,

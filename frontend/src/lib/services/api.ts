@@ -289,6 +289,22 @@ export async function getCoachConversation(sessionId: string): Promise<FullConve
 }
 
 /**
+ * Delete a coaching session
+ */
+export async function deleteCoachSession(sessionId: string): Promise<void> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(`${API_BASE_URL}/v1/coach-history/${sessionId}`, {
+    method: 'DELETE',
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to delete session');
+  }
+}
+
+/**
  * Interview question structure
  */
 export interface InterviewQuestion {
