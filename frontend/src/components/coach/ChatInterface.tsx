@@ -19,6 +19,8 @@ interface ChatInterfaceProps {
   suggestedQuestions?: string[];
   expandableSentences?: ExpandableSentence[];
   transcriptContextPending?: boolean;
+  /** Render without own border/background to sit flush inside a parent card */
+  embedded?: boolean;
 }
 
 export function ChatInterface({
@@ -32,6 +34,7 @@ export function ChatInterface({
   suggestedQuestions,
   expandableSentences = [],
   transcriptContextPending = false,
+  embedded = false,
 }: ChatInterfaceProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [currentSuggestedQuestions, setCurrentSuggestedQuestions] = useState<string[]>(suggestedQuestions || []);
@@ -327,7 +330,7 @@ export function ChatInterface({
     : null;
 
   return (
-    <div className={styles.container}>
+    <div className={`${styles.container} ${embedded ? styles.embedded : ''}`}>
       <div className={styles.messagesContainer} ref={messagesContainerRef}>
         {/* Initial coach notes as first message with expandable sentences */}
         <div className={styles.message} data-role="assistant">

@@ -828,87 +828,93 @@ export default function TranscriptPage() {
             )}
           </div>
         </div>
-          <div className={styles.cardBody}>
-            {coachNotesState.status === "idle" && (
-              <div className={styles.placeholder}>
-                <p className={styles.placeholderText}>
-                  Get personalized feedback on your presentation.
-                  Your transcript will be sent to our AI service for analysis.
-                </p>
-                <button className={styles.primaryBtn} onClick={handleOpenCoachReview} style={{ marginTop: 16 }}>
-                  Generate Coach Notes
-                </button>
-                {savedCoachNote && (
-                  <p className={styles.cloudNote} style={{ marginTop: 14 }}>
-                    You have saved coach notes for this session.
+          {/* Non-chat states use cardBody padding */}
+          {coachNotesState.status !== "complete" && (
+            <div className={styles.cardBody}>
+              {coachNotesState.status === "idle" && (
+                <div className={styles.placeholder}>
+                  <p className={styles.placeholderText}>
+                    Get personalized feedback on your presentation.
+                    Your transcript will be sent to our AI service for analysis.
                   </p>
-                )}
-              </div>
-            )}
+                  <button className={styles.primaryBtn} onClick={handleOpenCoachReview} style={{ marginTop: 16 }}>
+                    Generate Coach Notes
+                  </button>
+                  {savedCoachNote && (
+                    <p className={styles.cloudNote} style={{ marginTop: 14 }}>
+                      You have saved coach notes for this session.
+                    </p>
+                  )}
+                </div>
+              )}
 
-            {coachNotesState.status === "loading" && (
-              <div className={styles.placeholder}>
-                <div className={styles.spinner} />
-                <h3 className={styles.placeholderTitle}>Generating feedback...</h3>
-              </div>
-            )}
+              {coachNotesState.status === "loading" && (
+                <div className={styles.placeholder}>
+                  <div className={styles.spinner} />
+                  <h3 className={styles.placeholderTitle}>Generating feedback...</h3>
+                </div>
+              )}
 
-            {coachNotesState.status === "error" && (
-              <div className={styles.placeholder}>
-                <p className={styles.placeholderText} style={{ color: "#f44336" }}>
-                  {coachNotesState.message}
-                </p>
-                <button className={styles.retryBtn} onClick={handleOpenCoachReview}>
-                  Try Again
-                </button>
-              </div>
-            )}
-
-            {coachNotesState.status === "complete" && (
-              <>
-                {coachSaveState.status === "error" && (
-                  <p className={styles.cloudNote} style={{ color: "#f44336", marginBottom: 16 }}>
-                    {coachSaveState.message}
+              {coachNotesState.status === "error" && (
+                <div className={styles.placeholder}>
+                  <p className={styles.placeholderText} style={{ color: "#f44336" }}>
+                    {coachNotesState.message}
                   </p>
-                )}
-                {/* Show chat interface with feedback inside - this is the only place feedback is shown */}
-                {isCloudSession && (
-                  <ChatInterface
-                    sessionId={session.sessionId}
-                    initialNotes={coachNotesState.response.feedback}
-                    initialMessages={[]}
-                    initialMessageCount={0}
-                    initialLimitReached={false}
-                    suggestedQuestions={coachNotesState.response.suggestedQuestions}
-                    expandableSentences={coachNotesState.response.expandableSentences}
-                    transcriptContextPending={!!coachNotesState.response.transcriptContextPending}
-                  />
-                )}
-                {!isCloudSession && (
+                  <button className={styles.retryBtn} onClick={handleOpenCoachReview}>
+                    Try Again
+                  </button>
+                </div>
+              )}
+
+              {savedCoachNote && (
+                <div className={styles.comingSoon} style={{ marginTop: 16 }}>
+                  <h3 className={styles.comingSoonTitle}>Saved coach notes</h3>
+                  <div className={styles.coachNotes} style={{ marginTop: 12 }}>
+                    <ReactMarkdown>{savedCoachNote.notes}</ReactMarkdown>
+                  </div>
+                  {coachSaveState.status === "error" && (
+                    <p className={styles.cloudNote} style={{ color: "#f44336", marginTop: 12 }}>
+                      {coachSaveState.message}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Chat interface renders flush inside the card — no extra padding/border */}
+          {coachNotesState.status === "complete" && (
+            <>
+              {coachSaveState.status === "error" && (
+                <p className={styles.cloudNote} style={{ color: "#f44336", padding: "16px 32px 0" }}>
+                  {coachSaveState.message}
+                </p>
+              )}
+              {isCloudSession && (
+                <ChatInterface
+                  sessionId={session.sessionId}
+                  initialNotes={coachNotesState.response.feedback}
+                  initialMessages={[]}
+                  initialMessageCount={0}
+                  initialLimitReached={false}
+                  suggestedQuestions={coachNotesState.response.suggestedQuestions}
+                  expandableSentences={coachNotesState.response.expandableSentences}
+                  transcriptContextPending={!!coachNotesState.response.transcriptContextPending}
+                  embedded
+                />
+              )}
+              {!isCloudSession && (
+                <div className={styles.cardBody}>
                   <div className={styles.coachNotes}>
                     <p>{coachNotesState.response.feedback}</p>
                     <p className={styles.cloudNote} style={{ marginTop: 16 }}>
                       Sign in to continue the conversation with your AI coach.
                     </p>
                   </div>
-                )}
-              </>
-            )}
-
-            {coachNotesState.status !== "complete" && savedCoachNote && (
-              <div className={styles.comingSoon} style={{ marginTop: 16 }}>
-                <h3 className={styles.comingSoonTitle}>Saved coach notes</h3>
-                <div className={styles.coachNotes} style={{ marginTop: 12 }}>
-                  <ReactMarkdown>{savedCoachNote.notes}</ReactMarkdown>
                 </div>
-                {coachSaveState.status === "error" && (
-                  <p className={styles.cloudNote} style={{ color: "#f44336", marginTop: 12 }}>
-                    {coachSaveState.message}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
+              )}
+            </>
+          )}
         </div>
       )}
 
