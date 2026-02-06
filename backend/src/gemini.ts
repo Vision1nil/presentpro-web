@@ -1,27 +1,27 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenAI } from '@google/genai';
 import { env } from './env.js';
 
 /**
  * Singleton Gemini client
  *
- * Reuses the same GoogleGenerativeAI instance across all requests
+ * Reuses the same GoogleGenAI instance across all requests
  * to avoid the overhead of creating a new client for each API call.
  */
-let geminiClient: GoogleGenerativeAI | null = null;
+let geminiClient: GoogleGenAI | null = null;
 
 /**
- * Returns a singleton GoogleGenerativeAI client.
+ * Returns a singleton GoogleGenAI client.
  * Creates the client on first call, reuses it thereafter.
  *
- * @returns GoogleGenerativeAI instance or null if GEMINI_API_KEY is not configured
+ * @returns GoogleGenAI instance or null if GEMINI_API_KEY is not configured
  */
-export function getGeminiClient(): GoogleGenerativeAI | null {
+export function getGeminiClient(): GoogleGenAI | null {
   if (!geminiClient) {
     const apiKey = env().GEMINI_API_KEY;
     if (!apiKey) {
       return null;
     }
-    geminiClient = new GoogleGenerativeAI(apiKey);
+    geminiClient = new GoogleGenAI({ apiKey });
   }
   return geminiClient;
 }

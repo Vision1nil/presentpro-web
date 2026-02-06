@@ -30,26 +30,9 @@ jest.unstable_mockModule('@supabase/supabase-js', () => ({
   }),
 }));
 
-jest.unstable_mockModule('@google/generative-ai', () => ({
-  GoogleGenerativeAI: jest.fn().mockImplementation(() => ({
-    getGenerativeModel: () => ({
-      startChat: () => ({
-        sendMessage: async () => ({
-          response: {
-            text: () => 'Test coach reply',
-            functionCalls: () => null,
-          },
-        }),
-      }),
-      generateContent: async () => ({
-        response: { text: () => 'Rolling summary' },
-      }),
-    }),
-  })),
-  SchemaType: {
-    OBJECT: 'OBJECT',
-    STRING: 'STRING',
-  },
+const mockGetGeminiClient = jest.fn();
+jest.unstable_mockModule('../../gemini.js', () => ({
+  getGeminiClient: mockGetGeminiClient,
 }));
 
 const { coachChatRouter } = await import('../coachChat.js');
@@ -67,6 +50,21 @@ describe('Coach Chat Routes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetGeminiClient.mockReturnValue({
+      models: {
+        generateContent: async () => ({
+          text: 'Rolling summary',
+        }),
+      },
+      chats: {
+        create: () => ({
+          sendMessage: async () => ({
+            text: 'Test coach reply',
+            functionCalls: undefined,
+          }),
+        }),
+      },
+    });
   });
 
   describe('POST /v1/coach-chat', () => {
@@ -83,7 +81,7 @@ describe('Coach Chat Routes', () => {
         .post('/v1/coach-chat')
         .send({
           sessionId: '123e4567-e89b-12d3-a456-426614174000',
-          message: 'a'.repeat(1001),
+          message: 'a'.repeat(10000),
         });
 
       expect(res.status).toBe(400);

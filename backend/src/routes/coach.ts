@@ -3,15 +3,57 @@ import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
 import { buildCoachPrompt, type PracticeMode, type DecaCluster, type InterviewCluster } from '../prompts/index.js';
+import { buildTranscriptContextPrompt } from '../prompts/transcriptContext.js';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { getGeminiClient } from '../gemini.js';
 import { env } from '../env.js';
 import type { AuthenticatedRequest } from '../types/api.js';
-import type { GoogleGenerativeAI } from '@google/generative-ai';
+import type { TranscriptContext } from '../types/coach.js';
+import type { GoogleGenAI } from '@google/genai';
 
 const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
-const INTERNAL_ANALYSIS_MODEL = 'gemini-2.0-flash';
+const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
 const COACH_FEEDBACK_MAX_OUTPUT_TOKENS = 1200;
+const COACH_FEEDBACK_THINKING_BUDGET = 200;
+const INTERNAL_ANALYSIS_THINKING_BUDGET = 500;
+const TRANSCRIPT_CONTEXT_MAX_OUTPUT_TOKENS = 5000;
+const TRANSCRIPT_CONTEXT_THINKING_BUDGET = 1500;
+const PERFORMANCE_INDICATORS_MAX_OUTPUT_TOKENS = 1200;
+const SUGGESTED_QUESTION_MAX_CHARS = 100;
+const GENERIC_INTAKE_QUESTION_PATTERNS: RegExp[] = [
+  /\b(?:what|which)\s+(?:specific\s+)?(?:company|firm|bank|role|title|position)\s+(?:are|is)\s+you\s+(?:targeting|interviewing)\b/i,
+  /\b(?:what|which)\s+(?:specific\s+)?(?:company|firm|bank|role|title|position)\s+are\s+you\s+targeting\b/i,
+  /\b(?:what|which)\s+role(?:\s+or\s+internship)?\s+are\s+you\s+targeting\b/i,
+  /\b(?:are|r)\s+you\s+targeting\s+(?:for\s+)?this\s+interview\b/i,
+];
+
+function logGenerationDiagnostics(scope: string, result: { candidates?: Array<{ finishReason?: unknown }>; usageMetadata?: unknown }): void {
+  const finishReason = result.candidates?.[0]?.finishReason;
+  const usage = (result.usageMetadata || {}) as Record<string, unknown>;
+  const promptTokenCount = Number(usage.promptTokenCount || 0);
+  const responseTokenCount = Number(usage.responseTokenCount || 0);
+  const candidatesTokenCount = Number(usage.candidatesTokenCount || responseTokenCount || 0);
+  const totalTokenCount = Number(usage.totalTokenCount || 0);
+  const cachedContentTokenCount = Number(usage.cachedContentTokenCount || 0);
+  const thoughtsTokenCount = Number(usage.thoughtsTokenCount || 0);
+  const toolUsePromptTokenCount = Number(usage.toolUsePromptTokenCount || 0);
+  const unaccountedTokenCount =
+    totalTokenCount -
+    (promptTokenCount + candidatesTokenCount + cachedContentTokenCount + thoughtsTokenCount + toolUsePromptTokenCount);
+
+  console.log(`${scope} diagnostics:`, {
+    finishReason,
+    promptTokenCount,
+    candidatesTokenCount,
+    responseTokenCount,
+    thoughtsTokenCount,
+    toolUsePromptTokenCount,
+    cachedContentTokenCount,
+    totalTokenCount,
+    unaccountedTokenCount,
+    rawUsageMetadata: usage,
+  });
+}
 
 function extractFeedbackFromMalformedJson(rawText: string): string {
   const cleaned = rawText.replace(/```json\n?|\n?```/g, '').trim();
@@ -42,17 +84,125 @@ function extractFeedbackFromMalformedJson(rawText: string): string {
   return segment || cleaned;
 }
 
+function parseTranscriptContextFromRaw(rawText: string): TranscriptContext | null {
+  const cleaned = rawText.replace(/```json\n?|\n?```/g, '').trim();
+  try {
+    return JSON.parse(cleaned) as TranscriptContext;
+  } catch {
+    return null;
+  }
+}
+
+function firstNWords(text: string, limit: number): string {
+  return text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, limit)
+    .join(' ');
+}
+
+function fallbackTranscriptPoints(transcript: string, limit: number): string[] {
+  const sentenceCandidates = transcript
+    .split(/[.!?]+/)
+    .map((s) => s.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+  return sentenceCandidates.slice(0, limit).map((s) => firstNWords(s, 18));
+}
+
+function buildFallbackTranscriptContext(transcript: string, subject?: string): TranscriptContext {
+  const keyPoints = fallbackTranscriptPoints(transcript, 4);
+  const notableQuotes = keyPoints.slice(0, 2);
+
+  return {
+    summary: firstNWords(transcript, 50) || 'Transcript context fallback summary generated from transcript text.',
+    scenario: (subject || '').trim() || 'General practice session',
+    keyPoints,
+    notableQuotes,
+    structure: 'Fallback context generated from transcript text because structured JSON parsing failed.',
+    strengths: [],
+    identifiedIssues: ['Structured transcript context parsing failed; fallback context was used.'],
+    deliveryNotes: 'Limited delivery analysis available in fallback context.',
+    questionsAsked: null,
+    keyTerminology: null,
+    rubricGrading: null,
+  };
+}
+
+function normalizeQuestionText(question: string): string {
+  let normalized = question
+    .replace(/^[\s"'`-]+|[\s"'`]+$/g, '')
+    .replace(/^\d+[\).:\-]\s*/, '')
+    .replace(/^[-*]\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!normalized) {
+    return '';
+  }
+
+  if (!normalized.endsWith('?')) {
+    normalized = normalized.replace(/[.!]+$/, '').trim();
+    normalized = `${normalized}?`;
+  }
+
+  if (normalized.length > SUGGESTED_QUESTION_MAX_CHARS) {
+    const cutoff = normalized.slice(0, SUGGESTED_QUESTION_MAX_CHARS - 1).trim();
+    normalized = `${cutoff.replace(/[.?!]+$/, '')}?`;
+  }
+
+  return normalized;
+}
+
+function buildFallbackSuggestedQuestions(feedback: string): string[] {
+  const lower = feedback.toLowerCase();
+
+  const q1 = lower.includes('specific') || lower.includes('detail')
+    ? 'Can you rewrite one of my lines to make it more specific and memorable?'
+    : 'Can you show me the strongest rewrite of my answer in my own voice?';
+
+  const q2 = lower.includes('structure') || lower.includes('story')
+    ? 'What structure should I use next time to make this answer easier to follow?'
+    : 'What is the single highest-impact fix I should apply in my next attempt?';
+
+  return [q1, q2];
+}
+
+function isGenericIntakeQuestion(question: string): boolean {
+  return GENERIC_INTAKE_QUESTION_PATTERNS.some((pattern) => pattern.test(question));
+}
+
+function normalizeSuggestedQuestions(rawQuestions: unknown, feedback: string): string[] {
+  const candidateQuestions = Array.isArray(rawQuestions)
+    ? rawQuestions.map((q) => (typeof q === 'string' ? normalizeQuestionText(q) : '')).filter(Boolean)
+    : [];
+
+  const filtered = candidateQuestions.filter((q) =>
+    /^(how|what|which|can|could|would|should|why|where|when)\b/i.test(q)
+    && !isGenericIntakeQuestion(q)
+  );
+  const deduped = Array.from(new Set(filtered));
+
+  if (deduped.length >= 2) {
+    return deduped.slice(0, 2);
+  }
+
+  const fallback = buildFallbackSuggestedQuestions(feedback).map(normalizeQuestionText);
+  const merged = Array.from(new Set([...deduped, ...fallback])).filter(Boolean);
+  return merged.slice(0, 2);
+}
+
 /**
  * Extract Performance Indicators from DECA scenario text using LLM
  */
 async function extractPerformanceIndicators(
-  genAI: GoogleGenerativeAI,
+  genAI: GoogleGenAI,
   subjectText: string,
   modelName: string
 ): Promise<string[]> {
   try {
-    const model = genAI.getGenerativeModel({ model: modelName });
-
     const prompt = `Extract the Performance Indicators (PIs) from this DECA roleplay scenario.
 
 SCENARIO TEXT:
@@ -68,8 +218,18 @@ Example output: ["Explain the nature of effective communications", "Discuss the 
 
 Return ONLY the JSON array:`;
 
-    const result = await model.generateContent(prompt);
-    const responseText = result.response.text().trim();
+    const result = await genAI.models.generateContent({
+      model: modelName,
+      contents: prompt,
+      config: {
+        maxOutputTokens: PERFORMANCE_INDICATORS_MAX_OUTPUT_TOKENS,
+        thinkingConfig: {
+          thinkingBudget: INTERNAL_ANALYSIS_THINKING_BUDGET,
+        },
+      },
+    });
+    logGenerationDiagnostics('[Coach] PI extraction', result);
+    const responseText = (result.text || '').trim();
 
     // Parse and validate the JSON array
     const cleanedJson = responseText.replace(/```json\n?|\n?```/g, '').trim();
@@ -212,18 +372,6 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     const userVisibleModelName = e.GEMINI_COACH_MODEL ?? USER_VISIBLE_MODEL_FALLBACK;
     const internalModelName = INTERNAL_ANALYSIS_MODEL;
 
-    const coachFeedbackModel = genAI.getGenerativeModel({
-      model: userVisibleModelName,
-      generationConfig: {
-        maxOutputTokens: COACH_FEEDBACK_MAX_OUTPUT_TOKENS,
-        responseMimeType: 'application/json',
-        // Best-effort minimal reasoning for faster/shorter structured output.
-        // The installed SDK types may not include thinkingConfig yet.
-        thinkingConfig: {
-          thinkingBudget: 0,
-        },
-      } as any,
-    });
     // Extract PIs from subject text for DECA sessions if not provided
     let extractedPIs = performanceIndicators || [];
     if (mode === 'deca' && subject && subject.trim().length > 0 && (!performanceIndicators || performanceIndicators.length === 0)) {
@@ -270,33 +418,30 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       questionTimings: questionTimings,
     });
 
-    // TEMP: transcript context generation disabled while debugging initial feedback quality.
-    const coachResult = await coachFeedbackModel.generateContent(prompt);
-
-    const notesResult = coachResult.response.text();
-    const finishReason = coachResult.response.candidates?.[0]?.finishReason;
-    const usage = (coachResult.response.usageMetadata || {}) as Record<string, unknown>;
-    const promptTokenCount = Number(usage.promptTokenCount || 0);
-    const candidatesTokenCount = Number(usage.candidatesTokenCount || 0);
-    const totalTokenCount = Number(usage.totalTokenCount || 0);
-    const cachedContentTokenCount = Number(usage.cachedContentTokenCount || 0);
-    const thoughtsTokenCount = Number((usage as any).thoughtsTokenCount || 0);
-    const toolUsePromptTokenCount = Number((usage as any).toolUsePromptTokenCount || 0);
-    const unaccountedTokenCount =
-      totalTokenCount -
-      (promptTokenCount + candidatesTokenCount + cachedContentTokenCount + thoughtsTokenCount + toolUsePromptTokenCount);
-
-    console.log('[Coach] Feedback generation diagnostics:', {
-      finishReason,
-      promptTokenCount,
-      candidatesTokenCount,
-      thoughtsTokenCount,
-      toolUsePromptTokenCount,
-      cachedContentTokenCount,
-      totalTokenCount,
-      unaccountedTokenCount,
-      rawUsageMetadata: usage,
+    const contextPrompt = buildTranscriptContextPrompt({
+      transcript,
+      subject: subject || '',
+      mode: (mode as PracticeMode) || 'jobInterviewPrep',
+      decaCluster: decaCluster as DecaCluster | undefined,
+      interviewCluster: interviewCluster as InterviewCluster | undefined,
+      durationSeconds,
+      targetDurationSeconds,
     });
+
+    const coachResult = await genAI.models.generateContent({
+      model: userVisibleModelName,
+      contents: prompt,
+      config: {
+        maxOutputTokens: COACH_FEEDBACK_MAX_OUTPUT_TOKENS,
+        responseMimeType: 'application/json',
+        thinkingConfig: {
+          thinkingBudget: COACH_FEEDBACK_THINKING_BUDGET,
+        },
+      },
+    });
+
+    const notesResult = coachResult.text || '';
+    logGenerationDiagnostics('[Coach] Feedback generation', coachResult);
 
     // Parse the structured response from the LLM
     let feedback = '';
@@ -308,15 +453,16 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       const parsed = JSON.parse(cleanedJson);
       feedback = parsed.feedback || notesResult;
       expandableSentences = parsed.expandableSentences || [];
-      suggestedQuestions = parsed.suggestedQuestions || [];
+      suggestedQuestions = normalizeSuggestedQuestions(parsed.suggestedQuestions, feedback);
     } catch {
       // If parsing fails, extract best-effort feedback text and avoid rendering raw JSON blobs.
       feedback = extractFeedbackFromMalformedJson(notesResult);
+      suggestedQuestions = normalizeSuggestedQuestions([], feedback);
       console.warn('[Coach] Failed to parse structured response, extracted best-effort feedback text');
     }
 
-    // TEMP: transcript context generation disabled while debugging initial feedback quality.
     const transcriptContext = null;
+    const transcriptContextPending = !!supabase;
 
     // Store feedback for chat context (upsert to handle regeneration)
     if (supabase) {
@@ -344,6 +490,47 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       if (insertError) {
         console.error('[Coach] Failed to store notes:', insertError);
       }
+
+      // Generate transcript context in the background so feedback reaches UI immediately.
+      // Chat is gated until this context exists.
+      void (async () => {
+        try {
+          const contextResult = await genAI.models.generateContent({
+            model: internalModelName,
+            contents: contextPrompt,
+            config: {
+              maxOutputTokens: TRANSCRIPT_CONTEXT_MAX_OUTPUT_TOKENS,
+              responseMimeType: 'application/json',
+              thinkingConfig: {
+                thinkingBudget: TRANSCRIPT_CONTEXT_THINKING_BUDGET,
+              },
+            },
+          });
+          const contextText = contextResult.text || '';
+          const parsedContext = parseTranscriptContextFromRaw(contextText);
+          const contextToStore = parsedContext ?? buildFallbackTranscriptContext(transcript, subject);
+
+          logGenerationDiagnostics('[CoachNotes] Transcript context', contextResult);
+
+          if (!parsedContext) {
+            console.warn('[CoachNotes] Failed to parse transcript context; storing fallback context');
+          }
+
+          const { error: updateContextError } = await supabase
+            .from('llm_coach_notes')
+            .update({ transcript_context: contextToStore })
+            .eq('session_id', sessionId)
+            .eq('user_id', userId);
+
+          if (updateContextError) {
+            console.error('[CoachNotes] Failed to store transcript context:', updateContextError);
+          } else {
+            console.log('[CoachNotes] Transcript context ready for session', sessionId);
+          }
+        } catch (contextError) {
+          console.error('[CoachNotes] Transcript context background generation failed:', contextError);
+        }
+      })();
     }
 
     res.json({
@@ -351,6 +538,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       expandableSentences,
       suggestedQuestions,
       transcriptContext,
+      transcriptContextPending,
     });
   } catch (error) {
     console.error('[CoachNotes] Error:', error);

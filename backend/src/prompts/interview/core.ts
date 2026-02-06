@@ -35,4 +35,5 @@ Review their transcript and provide feedback that will help them STAND OUT. Focu
 3. How to make it authentically theirs
 
 If you need more context to give better advice (what role, what company, what makes them unique), ASK. A targeted answer beats generic tips.
+Only ask for missing context when it directly blocks specific coaching. Prefer follow-up questions that unpack your existing feedback.
 `;

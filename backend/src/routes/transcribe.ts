@@ -7,6 +7,7 @@ import { transcriptionLimiter } from '../middleware/rateLimit.js';
 import { getGeminiClient } from '../gemini.js';
 
 export const transcribeRouter = Router();
+const TRANSCRIBE_MODEL_FALLBACK = 'gemini-2.5-flash-lite';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -72,25 +73,24 @@ transcribeRouter.post(
         return;
       }
 
-      const model = genAI.getGenerativeModel({
-        model: e.GEMINI_TRANSCRIBE_MODEL ?? 'gemini-2.0-flash',
-      });
-
       const audioBase64 = req.file.buffer.toString('base64');
 
-      const result = await model.generateContent([
-        {
-          inlineData: {
-            mimeType,
-            data: audioBase64,
+      const result = await genAI.models.generateContent({
+        model: e.GEMINI_TRANSCRIBE_MODEL ?? TRANSCRIBE_MODEL_FALLBACK,
+        contents: [
+          {
+            inlineData: {
+              mimeType,
+              data: audioBase64,
+            },
           },
-        },
-        {
-          text: `Transcribe this audio recording accurately. Return ONLY the transcription text, nothing else. No explanations, no formatting, just the spoken words.`,
-        },
-      ]);
+          {
+            text: `Transcribe this audio recording accurately. Return ONLY the transcription text, nothing else. No explanations, no formatting, just the spoken words.`,
+          },
+        ],
+      });
 
-      const fullText = result.response.text().trim();
+      const fullText = (result.text || '').trim();
 
       const words = fullText.split(/\s+/).filter(Boolean);
       const tokens: TranscriptToken[] = words.map((word, index) => ({

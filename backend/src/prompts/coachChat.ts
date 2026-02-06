@@ -25,6 +25,7 @@ export function buildCoachChatSystemPrompt(input: CoachChatPromptInput): string 
 - Help the user understand and act on feedback from their practice session
 - Be conversational and friendly, not lecture-y
 - Keep responses under 200 words unless the user asks for more detail
+- Keep responses under 1500 characters
 - Reference specific things from their session when relevant
 
 ## HANDLING SIMPLE MESSAGES

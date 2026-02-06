@@ -1,5 +1,5 @@
 import { getSupabaseAdminClient } from '../supabase.js';
-import { SchemaType, type FunctionDeclaration } from '@google/generative-ai';
+import { Type, type FunctionDeclaration } from '@google/genai';
 
 export interface ToolCall {
   name: 'get_full_transcript' | 'search_transcript' | 'get_domain_knowledge';
@@ -20,7 +20,7 @@ export const CHAT_TOOL_DEFINITIONS: FunctionDeclaration[] = [
     name: 'get_full_transcript',
     description: 'Retrieve the full transcript of the practice session. Use when you need comprehensive context or the user asks about specific things they said.',
     parameters: {
-      type: SchemaType.OBJECT,
+      type: Type.OBJECT,
       properties: {},
       required: [],
     },
@@ -29,10 +29,10 @@ export const CHAT_TOOL_DEFINITIONS: FunctionDeclaration[] = [
     name: 'search_transcript',
     description: 'Search the transcript for specific content. Use when looking for particular phrases, topics, or moments the user mentioned.',
     parameters: {
-      type: SchemaType.OBJECT,
+      type: Type.OBJECT,
       properties: {
         query: {
-          type: SchemaType.STRING,
+          type: Type.STRING,
           description: 'The search term or phrase to find in the transcript',
         },
       },
@@ -43,10 +43,10 @@ export const CHAT_TOOL_DEFINITIONS: FunctionDeclaration[] = [
     name: 'get_domain_knowledge',
     description: 'Fetch detailed domain knowledge about frameworks, rubrics, or techniques. Use when explaining concepts, giving advanced tips, or answering how/why questions.',
     parameters: {
-      type: SchemaType.OBJECT,
+      type: Type.OBJECT,
       properties: {
         topic: {
-          type: SchemaType.STRING,
+          type: Type.STRING,
           description: 'The topic to get knowledge about (e.g., "STAR method", "MECE framework", "DECA marketing rubric")',
         },
       },

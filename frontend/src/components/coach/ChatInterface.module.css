@@ -3,7 +3,7 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  min-height: 400px;
+  min-height: 520px;
   border: 1px solid var(--pp-border);
   border-radius: var(--pp-radius);
   background: var(--pp-surface);
@@ -21,7 +21,7 @@
 
 .message {
   display: flex;
-  max-width: 85%;
+  max-width: 92%;
 }
 
 .message[data-role="user"] {
@@ -41,7 +41,7 @@
 .message[data-role="assistant"] {
   flex-direction: column;
   gap: 0;
-  max-width: 90%;
+  max-width: 96%;
 }
 
 .coachLabel {
@@ -105,7 +105,7 @@
 
 .inputArea {
   border-top: 1px solid var(--pp-border);
-  padding: 1.25rem 2rem;
+  padding: 1.5rem 2rem;
   background: var(--pp-bg);
 }
 
@@ -127,7 +127,7 @@
 .inputForm {
   display: flex;
   gap: 0.75rem;
-  align-items: flex-start;
+  align-items: flex-end;
 }
 
 .inputWrapper {
@@ -163,12 +163,19 @@
 
 .input {
   flex: 1;
-  padding: 0.875rem 1.25rem;
+  padding: 0.875rem 1.1rem;
   border: 1px solid var(--pp-border);
   border-radius: var(--pp-radius-sm);
   background: var(--pp-surface);
   color: var(--pp-text);
   font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.inputTextarea {
+  min-height: 64px;
+  max-height: 220px;
+  resize: vertical;
 }
 
 .input:focus {
@@ -182,6 +189,8 @@
 }
 
 .sendButton {
+  min-height: 64px;
+  min-width: 108px;
   padding: 0.875rem 1.5rem;
   background: var(--pp-accent);
   color: #ffffff;
@@ -387,7 +396,7 @@
 
 @media (max-width: 768px) {
   .container {
-    min-height: 400px;
+    min-height: 440px;
     border-radius: var(--pp-radius-sm);
   }
 
@@ -408,7 +417,14 @@
     padding: 0.75rem 1rem;
   }
 
+  .inputTextarea {
+    min-height: 56px;
+    max-height: 180px;
+  }
+
   .sendButton {
+    min-height: 56px;
+    min-width: 92px;
     padding: 0.75rem 1rem;
   }
 

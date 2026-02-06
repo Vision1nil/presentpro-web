@@ -239,7 +239,30 @@ export async function sendCoachMessage(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Request failed' }));
+    if (response.status === 409 && error.contextPending) {
+      throw new Error(error.error || 'Coach context is still being prepared');
+    }
     throw new Error(error.error || 'Failed to send message');
+  }
+
+  return response.json();
+}
+
+/**
+ * Check if transcript context is ready for coach chat
+ */
+export async function getCoachChatStatus(
+  sessionId: string
+): Promise<{ ready: boolean }> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(`${API_BASE_URL}/v1/coach-chat/status/${sessionId}`, {
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to check chat status' }));
+    throw new Error(error.error || 'Failed to check chat status');
   }
 
   return response.json();

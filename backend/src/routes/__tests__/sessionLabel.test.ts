@@ -21,15 +21,12 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
   }),
 }));
 
-// Mock Gemini
+// Mock Gemini client
 const mockGenerateContent = jest.fn() as MockFn;
+const mockGetGeminiClient = jest.fn() as MockFn;
 
-jest.unstable_mockModule('@google/generative-ai', () => ({
-  GoogleGenerativeAI: jest.fn(() => ({
-    getGenerativeModel: jest.fn(() => ({
-      generateContent: mockGenerateContent,
-    })),
-  })),
+jest.unstable_mockModule('../../gemini.js', () => ({
+  getGeminiClient: mockGetGeminiClient,
 }));
 
 const { sessionLabelRouter } = await import('../sessionLabel.js');
@@ -48,6 +45,11 @@ describe('Session Label Routes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockEnv.mockReturnValue({ GEMINI_API_KEY: 'test-api-key' });
+    mockGetGeminiClient.mockReturnValue({
+      models: {
+        generateContent: mockGenerateContent,
+      },
+    });
   });
 
   describe('POST /v1/generate-session-label', () => {
@@ -89,6 +91,7 @@ describe('Session Label Routes', () => {
 
     it('returns default label when GEMINI_API_KEY is not configured', async () => {
       mockEnv.mockReturnValue({});
+      mockGetGeminiClient.mockReturnValueOnce(null);
 
       const res = await request(app)
         .post('/v1/generate-session-label')
@@ -100,9 +103,7 @@ describe('Session Label Routes', () => {
 
     it('generates session label from prompt', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: {
-          text: () => 'Marketing Strategy Overview',
-        },
+        text: 'Marketing Strategy Overview',
       });
 
       const res = await request(app)
@@ -116,7 +117,7 @@ describe('Session Label Routes', () => {
     it('truncates label to 20 words', async () => {
       const longLabel = Array(25).fill('word').join(' ');
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => longLabel },
+        text: longLabel,
       });
 
       const res = await request(app)
@@ -129,7 +130,7 @@ describe('Session Label Routes', () => {
 
     it('strips leading quotes from label', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => '"Quoted Label"' },
+        text: '"Quoted Label"',
       });
 
       const res = await request(app)
@@ -142,7 +143,7 @@ describe('Session Label Routes', () => {
 
     it('strips single quotes from label', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => "'Single Quoted'" },
+        text: "'Single Quoted'",
       });
 
       const res = await request(app)
@@ -155,7 +156,7 @@ describe('Session Label Routes', () => {
 
     it('trims whitespace from label', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => '  Whitespace Padded Label  ' },
+        text: '  Whitespace Padded Label  ',
       });
 
       const res = await request(app)
@@ -179,7 +180,7 @@ describe('Session Label Routes', () => {
 
     it('returns default label when Gemini returns empty string', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => '' },
+        text: '',
       });
 
       const res = await request(app)
@@ -192,7 +193,7 @@ describe('Session Label Routes', () => {
 
     it('returns default label when Gemini returns whitespace only', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => '   ' },
+        text: '   ',
       });
 
       const res = await request(app)
@@ -206,7 +207,7 @@ describe('Session Label Routes', () => {
     it('handles long prompts by truncating to 2000 characters', async () => {
       const longPrompt = 'a'.repeat(3000);
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => 'Generated Label' },
+        text: 'Generated Label',
       });
 
       const res = await request(app)
@@ -247,7 +248,7 @@ describe('Session Label Routes', () => {
 
     it('handles special characters in prompt', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => 'Special Characters Label' },
+        text: 'Special Characters Label',
       });
 
       const res = await request(app)
@@ -260,7 +261,7 @@ describe('Session Label Routes', () => {
 
     it('handles unicode characters in prompt', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => 'Unicode Label' },
+        text: 'Unicode Label',
       });
 
       const res = await request(app)
@@ -273,7 +274,7 @@ describe('Session Label Routes', () => {
 
     it('handles unicode characters in generated label', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => 'Caf\u00e9 Culture Overview' },
+        text: 'Caf\u00e9 Culture Overview',
       });
 
       const res = await request(app)

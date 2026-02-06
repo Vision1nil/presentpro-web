@@ -757,13 +757,18 @@ export default function TranscriptPage() {
       {hasTranscript && (
         <div className={styles.card} style={{ marginTop: 24 }}>
           <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>
-              <svg className={styles.cardTitleIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-              </svg>
-              AI Coach Notes
-            </h2>
+          <h2 className={styles.cardTitle}>
+            <svg className={styles.cardTitleIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            AI Coach Notes
+          </h2>
+          <div className={styles.cardHeaderMeta}>
+            {coachNotesState.status === "complete" && coachSaveState.status === "saved" && savedCoachNote && (
+              <p className={styles.savedNotesIndicatorInline}>Notes saved to your account</p>
+            )}
           </div>
+        </div>
           <div className={styles.cardBody}>
             {coachNotesState.status === "idle" && (
               <div className={styles.placeholder}>
@@ -802,11 +807,6 @@ export default function TranscriptPage() {
 
             {coachNotesState.status === "complete" && (
               <>
-                {coachSaveState.status === "saved" && savedCoachNote && (
-                  <p className={styles.savedNotesIndicator}>
-                    Notes saved to your account
-                  </p>
-                )}
                 {coachSaveState.status === "error" && (
                   <p className={styles.cloudNote} style={{ color: "#f44336", marginBottom: 16 }}>
                     {coachSaveState.message}
@@ -822,6 +822,7 @@ export default function TranscriptPage() {
                     initialLimitReached={false}
                     suggestedQuestions={coachNotesState.response.suggestedQuestions}
                     expandableSentences={coachNotesState.response.expandableSentences}
+                    transcriptContextPending={!!coachNotesState.response.transcriptContextPending}
                   />
                 )}
                 {!isCloudSession && (

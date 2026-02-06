@@ -29,7 +29,12 @@ CRITICAL LENGTH REQUIREMENTS:
 
 OTHER REQUIREMENTS:
 - expandableSentences: exactly 3-5 sentences from your feedback
-- suggestedQuestions: exactly 2 questions, keep each under 100 characters
+- suggestedQuestions: exactly 2 clickable follow-up questions the user can ask YOU
+- Each suggested question must unpack a specific point from your feedback
+- Suggested questions must be written as direct questions (end with "?")
+- Prefer forms like "How...", "What...", "Can you...", "Could you..."
+- Avoid generic intake questions unless missing context blocks actionable coaching
+- keep each suggested question under 100 characters
 - Address Performance Indicators (PIs) if provided
 - Reference specific moments from their transcript
 - Be encouraging but honest

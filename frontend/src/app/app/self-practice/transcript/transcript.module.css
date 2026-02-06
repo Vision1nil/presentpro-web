@@ -236,6 +236,13 @@
   background: var(--pp-bg-subtle);
 }
 
+.cardHeaderMeta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 24px;
+}
+
 .cardTitle {
   font-weight: 800;
   font-size: 16px;
@@ -535,6 +542,14 @@
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.savedNotesIndicatorInline {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pp-accent);
+  white-space: nowrap;
 }
 
 .coachNotes p {

@@ -26,14 +26,12 @@ jest.unstable_mockModule('../../middleware/rateLimit.js', () => ({
   transcriptionLimiter: jest.fn((_req: any, _res: any, next: any) => next()),
 }));
 
-// Mock Gemini
+// Mock Gemini client
 const mockGenerateContent = jest.fn() as MockFn;
-const mockGetGenerativeModel = jest.fn() as MockFn;
+const mockGetGeminiClient = jest.fn() as MockFn;
 
-jest.unstable_mockModule('@google/generative-ai', () => ({
-  GoogleGenerativeAI: jest.fn(() => ({
-    getGenerativeModel: mockGetGenerativeModel,
-  })),
+jest.unstable_mockModule('../../gemini.js', () => ({
+  getGeminiClient: mockGetGeminiClient,
 }));
 
 const { transcribeRouter } = await import('../transcribe.js');
@@ -55,14 +53,17 @@ describe('Transcribe Routes', () => {
       GEMINI_API_KEY: 'test-api-key',
       GEMINI_TRANSCRIBE_MODEL: 'gemini-2.0-flash',
     });
-    mockGetGenerativeModel.mockReturnValue({
-      generateContent: mockGenerateContent,
+    mockGetGeminiClient.mockReturnValue({
+      models: {
+        generateContent: mockGenerateContent,
+      },
     });
   });
 
   describe('POST /v1/transcribe', () => {
     it('returns 501 when GEMINI_API_KEY is not configured', async () => {
       mockEnv.mockReturnValue({});
+      mockGetGeminiClient.mockReturnValueOnce(null);
 
       const res = await request(app)
         .post('/v1/transcribe')
@@ -81,9 +82,7 @@ describe('Transcribe Routes', () => {
 
     it('transcribes audio and returns tokens', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: {
-          text: () => 'Hello world this is a test',
-        },
+        text: 'Hello world this is a test',
       });
 
       const res = await request(app)
@@ -100,11 +99,30 @@ describe('Transcribe Routes', () => {
       expect(res.body.tokens[0].timeOffsetSeconds).toBe(0);
     });
 
+    it('uses gemini-2.5-flash-lite when no transcribe model override is set', async () => {
+      mockEnv.mockReturnValue({
+        GEMINI_API_KEY: 'test-api-key',
+      });
+      mockGenerateContent.mockResolvedValue({
+        text: 'Default model transcription check',
+      });
+
+      const res = await request(app)
+        .post('/v1/transcribe')
+        .attach('audio', Buffer.from('fake-audio-data'), {
+          filename: 'test.webm',
+          contentType: 'audio/webm',
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockGenerateContent).toHaveBeenCalledWith(expect.objectContaining({
+        model: 'gemini-2.5-flash-lite',
+      }));
+    });
+
     it('handles empty transcription', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: {
-          text: () => '   ',
-        },
+        text: '   ',
       });
 
       const res = await request(app)

@@ -70,25 +70,24 @@ pdfRouter.post(
           return;
         }
 
-        const model = genAI.getGenerativeModel({
-          model: 'gemini-2.0-flash',
-        });
-
         const base64Pdf = buffer.toString('base64');
 
-        const result = await model.generateContent([
-          {
-            inlineData: {
-              mimeType: 'application/pdf',
-              data: base64Pdf,
+        const result = await genAI.models.generateContent({
+          model: 'gemini-2.0-flash',
+          contents: [
+            {
+              inlineData: {
+                mimeType: 'application/pdf',
+                data: base64Pdf,
+              },
             },
-          },
-          {
-            text: 'Extract all text content from this PDF. Return only the extracted text, no commentary or formatting. If there are images with text, include that text as well. Maximum 10 pages.',
-          },
-        ]);
+            {
+              text: 'Extract all text content from this PDF. Return only the extracted text, no commentary or formatting. If there are images with text, include that text as well. Maximum 10 pages.',
+            },
+          ],
+        });
 
-        extractedText = result.response.text().trim();
+        extractedText = (result.text || '').trim();
 
         if (!extractedText) {
           res.status(422).json({
@@ -228,22 +227,24 @@ ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
         return;
       }
 
-      const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
       const base64Pdf = buffer.toString('base64');
 
-      const result = await model.generateContent([
-        {
-          inlineData: {
-            mimeType: 'application/pdf',
-            data: base64Pdf,
+      const result = await genAI.models.generateContent({
+        model: 'gemini-2.0-flash',
+        contents: [
+          {
+            inlineData: {
+              mimeType: 'application/pdf',
+              data: base64Pdf,
+            },
           },
-        },
-        {
-          text: 'Extract all text content from this PDF document. Return only the extracted text exactly as it appears, with no commentary, headers, or formatting changes. Preserve paragraph breaks.',
-        },
-      ]);
+          {
+            text: 'Extract all text content from this PDF document. Return only the extracted text exactly as it appears, with no commentary, headers, or formatting changes. Preserve paragraph breaks.',
+          },
+        ],
+      });
 
-      extractedText = result.response.text().trim();
+      extractedText = (result.text || '').trim();
 
       if (!extractedText) {
         res.status(422).json({
