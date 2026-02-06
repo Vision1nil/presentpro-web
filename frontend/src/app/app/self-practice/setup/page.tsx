@@ -297,6 +297,7 @@ function SetupPageContent() {
       interviewCluster: formData.mode === "jobInterviewPrep" ? formData.interviewCluster ?? undefined : undefined,
       subject: combinedSubject || undefined,
       targetDurationSeconds: formData.durationMinutes * 60,
+      origin: 'self-practice',
     });
 
     router.push(`/app/self-practice/session?draftId=${draft.draftId}`);

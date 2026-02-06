@@ -38,8 +38,6 @@ interviewQuestionsRouter.post('/tweak', authMiddleware, coachLimiter, async (req
       return;
     }
 
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
-
     const contextParts: string[] = [];
     if (interviewerRole) {
       contextParts.push(`Interviewer's role: ${interviewerRole}`);
@@ -67,8 +65,11 @@ Instructions:
 Return JSON array:
 [{"text": "tweaked question text", "type": "original type"}]`;
 
-    const result = await model.generateContent(prompt);
-    const responseText = result.response.text();
+    const result = await genAI.models.generateContent({
+      model: 'gemini-2.0-flash',
+      contents: prompt,
+    });
+    const responseText = result.text || '';
 
     try {
       const cleanedJson = responseText.replace(/```json\n?|\n?```/g, '').trim();

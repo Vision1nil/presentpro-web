@@ -3,6 +3,8 @@
  * Based on phase_2.md architecture specification
  */
 
+import type { QuestionTiming, QuestionType, ScenarioMode } from './drills';
+
 // ============================================================================
 // Pose Models (DEPRECATED - kept for backwards compatibility)
 // Pose detection was removed on 2026-02-03. These types are retained
@@ -198,6 +200,17 @@ export interface SelfPracticeDraft {
   // Interview context for personalized questions/coaching
   interviewerRole?: string;
   interviewingFor?: string;
+  // Interview drill metadata for question-runner sessions
+  interviewScenarioId?: string;
+  interviewScenarioMode?: ScenarioMode;
+  interviewQuestions?: Array<{
+    text: string;
+    type: QuestionType;
+  }>;
+  // Controls whether the recording auto-ends when targetDurationSeconds is reached
+  autoEndEnabled?: boolean;
+  // Where the session was started from
+  origin?: 'drills' | 'self-practice';
 }
 
 export interface CompletedSessionContext {
@@ -215,6 +228,10 @@ export interface CompletedSessionContext {
   // Interview context for personalized coaching
   interviewerRole?: string;
   interviewingFor?: string;
+  // Real-time interview drill timing data
+  questionTimings?: QuestionTiming[];
+  // Where the session was started from
+  origin?: 'drills' | 'self-practice';
 }
 
 export interface PracticePostureStats {

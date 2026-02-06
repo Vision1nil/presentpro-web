@@ -4,7 +4,7 @@
  */
 
 import type { TranscriptResult, PracticeSpeechStats, PracticeSubject } from '../types/practice';
-import type { QuestionType } from '../types/drills';
+import type { QuestionType, QuestionTiming } from '../types/drills';
 import type {
   ChatResponse,
   ConversationListItem,
@@ -95,6 +95,7 @@ export interface CoachNotesRequest {
   };
   subject?: string;
   performanceIndicators?: string[];
+  questionTimings?: QuestionTiming[];
 }
 
 /**
@@ -244,7 +245,30 @@ export async function sendCoachMessage(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Request failed' }));
+    if (response.status === 409 && error.contextPending) {
+      throw new Error(error.error || 'Coach context is still being prepared');
+    }
     throw new Error(error.error || 'Failed to send message');
+  }
+
+  return response.json();
+}
+
+/**
+ * Check if transcript context is ready for coach chat
+ */
+export async function getCoachChatStatus(
+  sessionId: string
+): Promise<{ ready: boolean }> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(`${API_BASE_URL}/v1/coach-chat/status/${sessionId}`, {
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to check chat status' }));
+    throw new Error(error.error || 'Failed to check chat status');
   }
 
   return response.json();
@@ -291,6 +315,22 @@ export async function getCoachConversation(sessionId: string): Promise<FullConve
   }
 
   return response.json();
+}
+
+/**
+ * Delete a coaching session
+ */
+export async function deleteCoachSession(sessionId: string): Promise<void> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(`${API_BASE_URL}/v1/coach-history/${sessionId}`, {
+    method: 'DELETE',
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to delete session');
+  }
 }
 
 /**

@@ -13,6 +13,7 @@ import type { DecaRoleplay, InterviewScenario } from "@/lib/types/drills";
 import styles from "./prepare.module.css";
 
 type DrillType = "deca" | "interview";
+const SECONDS_PER_QUESTION = 180; // 3 minutes per question
 type ExtractingState = "idle" | "extracting" | "error";
 
 function formatTime(seconds: number): string {
@@ -177,6 +178,7 @@ export default function PreparePage() {
           subject: result.text,
           targetDurationSeconds: 10 * 60,
           decaCluster: roleplay.cluster,
+          origin: 'drills',
         });
 
         router.push(`/app/self-practice/session?draftId=${draft.draftId}`);
@@ -194,9 +196,15 @@ export default function PreparePage() {
       const draft = saveDraft({
         mode: "jobInterviewPrep",
         subject: content,
-        targetDurationSeconds: 10 * 60,
+        targetDurationSeconds: tweakedScenario.questionCount * SECONDS_PER_QUESTION,
+        interviewCluster: tweakedScenario.category,
         interviewerRole,
         interviewingFor,
+        interviewScenarioId: tweakedScenario.id,
+        interviewScenarioMode: "prep-time",
+        interviewQuestions: tweakedScenario.questions,
+        autoEndEnabled: true,
+        origin: 'drills',
       });
 
       router.push(`/app/self-practice/session?draftId=${draft.draftId}`);

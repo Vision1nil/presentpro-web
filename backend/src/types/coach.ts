@@ -67,6 +67,7 @@ export interface CoachFeedbackResponse {
   expandableSentences: ExpandableSentence[];
   suggestedQuestions: string[];
   transcriptContext: TranscriptContext | null;
+  transcriptContextPending?: boolean;
 }
 
 export interface ChatTool {
@@ -80,6 +81,7 @@ export const CHAT_LIMITS = {
   MAX_MESSAGE_CHARS: 1300,
   MAX_MESSAGE_WORDS: 200,
   MAX_LLM_RESPONSE_WORDS: 200,
+  MAX_LLM_RESPONSE_CHARS: 1500,
   ROLLING_WINDOW_SIZE: 5,
   SUMMARIZE_EVERY: 5,
   MAX_TRANSCRIPT_CONTEXT_TOKENS: 3500,

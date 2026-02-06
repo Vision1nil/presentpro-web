@@ -9,7 +9,7 @@ export const INTERVIEW_OUTPUT_CONTRACT = `
 You MUST respond with valid JSON matching this exact structure:
 
 {
-  "feedback": "Your feedback here - STRICT LIMIT: 200-250 words, 1200 characters max",
+  "feedback": "Your feedback here - target 140-190 words",
   "expandableSentences": [
     {
       "text": "Exact sentence from your feedback that could be expanded",
@@ -23,13 +23,22 @@ You MUST respond with valid JSON matching this exact structure:
 }
 
 CRITICAL LENGTH REQUIREMENTS:
-- feedback MUST be 200-250 words maximum (HARD LIMIT: 1200 characters)
-- If you exceed this, your response will be rejected
+- feedback should be 140-190 words
+- Keep it concise and high-signal
 - Be concise: 1) Memorable moment, 2) Gap to fix, 3) Specific reframe, 4) Make it theirs
 
 OTHER REQUIREMENTS:
+- feedback must be clearly separated into short sections with visible spacing (use blank lines)
+- Include at least 1 specific strength the user should keep doing
+- Include 2-3 specific improvement actions the user can apply in their next attempt
+- Do NOT use em dashes
 - expandableSentences: exactly 3-5 sentences from your feedback
-- suggestedQuestions: exactly 2 questions, keep each under 100 characters
+- suggestedQuestions: exactly 2 clickable follow-up questions the user can ask YOU
+- Each suggested question must unpack a specific point from your feedback
+- Suggested questions must be written as direct questions (end with "?")
+- Prefer forms like "How...", "What...", "Can you...", "Could you..."
+- Avoid generic intake questions unless missing context blocks actionable coaching
+- keep each suggested question under 100 characters
 - STAR is ONE tool, not the only framework
 - Reference specific moments from their transcript
 - Be encouraging but honest

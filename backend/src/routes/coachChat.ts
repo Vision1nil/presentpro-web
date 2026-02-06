@@ -10,6 +10,225 @@ import type { AuthenticatedRequest } from '../types/api.js';
 import { CHAT_LIMITS, type ChatMessage, type CoachNoteRow } from '../types/coach.js';
 import { CHAT_TOOL_DEFINITIONS, executeToolCall, ToolCall } from '../services/chatTools.js';
 
+const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
+const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
+const CHAT_REPLY_MAX_OUTPUT_TOKENS = 375;
+const CHAT_REPLY_THINKING_BUDGET = 200;
+const ROLLING_SUMMARY_MAX_OUTPUT_TOKENS = 2000;
+// gemini-2.5-flash-lite enforces a minimum thinking budget of 512.
+const INTERNAL_ANALYSIS_THINKING_BUDGET = 512;
+const SUGGESTED_QUESTION_MAX_CHARS = 100;
+const SUGGESTED_QUESTIONS_MAX_OUTPUT_TOKENS = 1024;
+
+function logGenerationDiagnostics(scope: string, result: { candidates?: Array<{ finishReason?: unknown }>; usageMetadata?: unknown }): void {
+  const finishReason = result.candidates?.[0]?.finishReason;
+  const usage = (result.usageMetadata || {}) as Record<string, unknown>;
+  const promptTokenCount = Number(usage.promptTokenCount || 0);
+  const responseTokenCount = Number(usage.responseTokenCount || 0);
+  const candidatesTokenCount = Number(usage.candidatesTokenCount || responseTokenCount || 0);
+  const totalTokenCount = Number(usage.totalTokenCount || 0);
+  const cachedContentTokenCount = Number(usage.cachedContentTokenCount || 0);
+  const thoughtsTokenCount = Number(usage.thoughtsTokenCount || 0);
+  const toolUsePromptTokenCount = Number(usage.toolUsePromptTokenCount || 0);
+  const unaccountedTokenCount =
+    totalTokenCount -
+    (promptTokenCount + candidatesTokenCount + cachedContentTokenCount + thoughtsTokenCount + toolUsePromptTokenCount);
+
+  console.log(`${scope} diagnostics:`, {
+    finishReason,
+    promptTokenCount,
+    candidatesTokenCount,
+    responseTokenCount,
+    thoughtsTokenCount,
+    toolUsePromptTokenCount,
+    cachedContentTokenCount,
+    totalTokenCount,
+    unaccountedTokenCount,
+    rawUsageMetadata: usage,
+  });
+}
+
+function limitChatReplyLength(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= CHAT_LIMITS.MAX_LLM_RESPONSE_CHARS) {
+    return trimmed;
+  }
+
+  const hardCut = trimmed.slice(0, CHAT_LIMITS.MAX_LLM_RESPONSE_CHARS);
+  const sentenceBoundary = Math.max(
+    hardCut.lastIndexOf('. '),
+    hardCut.lastIndexOf('! '),
+    hardCut.lastIndexOf('? ')
+  );
+
+  if (sentenceBoundary > 400) {
+    return hardCut.slice(0, sentenceBoundary + 1).trim();
+  }
+
+  return `${hardCut.slice(0, CHAT_LIMITS.MAX_LLM_RESPONSE_CHARS - 1).trim()}…`;
+}
+
+function normalizeQuestionText(question: string): string {
+  let normalized = question
+    .replace(/^[\s"'`-]+|[\s"'`]+$/g, '')
+    .replace(/^\d+[\).:\-]\s*/, '')
+    .replace(/^[-*]\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!normalized) {
+    return '';
+  }
+
+  if (!normalized.endsWith('?')) {
+    normalized = normalized.replace(/[.!]+$/, '').trim();
+    normalized = `${normalized}?`;
+  }
+
+  if (normalized.length > SUGGESTED_QUESTION_MAX_CHARS) {
+    const cutoff = normalized.slice(0, SUGGESTED_QUESTION_MAX_CHARS - 1).trim();
+    normalized = `${cutoff.replace(/[.?!]+$/, '')}?`;
+  }
+
+  return normalized;
+}
+
+function buildFallbackChatSuggestedQuestions(reply: string): string[] {
+  const lower = reply.toLowerCase();
+
+  if (lower.includes('story') || lower.includes('narrative')) {
+    return [
+      'Can you turn my real example into a stronger 30-second story?',
+      'Which part of my story should I make more vivid and specific?',
+    ];
+  }
+
+  if (lower.includes('metric') || lower.includes('number') || lower.includes('impact')) {
+    return [
+      'What specific metrics would make my answer sound more credible?',
+      'Can you help me phrase my impact in one strong sentence?',
+    ];
+  }
+
+  return [
+    'Can you give me a sharper version of this answer in my own voice?',
+    'What is the next highest-impact fix I should make?',
+  ];
+}
+
+function normalizeSuggestedQuestions(
+  rawQuestions: unknown,
+  fallbackSource: string,
+  disallowedQuestions: string[]
+): string[] {
+  const disallowed = new Set(disallowedQuestions.map((q) => normalizeQuestionText(q).toLowerCase()).filter(Boolean));
+
+  const candidateQuestions = Array.isArray(rawQuestions)
+    ? rawQuestions.map((q) => (typeof q === 'string' ? normalizeQuestionText(q) : '')).filter(Boolean)
+    : [];
+
+  const filtered = candidateQuestions
+    .filter((q) => /^(how|what|which|can|could|would|should|why|where|when)\b/i.test(q))
+    .filter((q) => !disallowed.has(q.toLowerCase()));
+
+  const deduped = Array.from(new Set(filtered));
+  if (deduped.length >= 2) {
+    return deduped.slice(0, 2);
+  }
+
+  const fallback = buildFallbackChatSuggestedQuestions(fallbackSource)
+    .map(normalizeQuestionText)
+    .filter((q) => q.length > 0 && !disallowed.has(q.toLowerCase()));
+
+  const merged = Array.from(new Set([...deduped, ...fallback]));
+  if (merged.length >= 2) {
+    return merged.slice(0, 2);
+  }
+
+  const reserve = [
+    'Can you give me a stronger rewrite I can practice now?',
+    'What should I focus on first in my next attempt?',
+    'Can you quiz me with one follow-up interviewer question?',
+    'What is one concrete example I should add to sound more credible?',
+  ]
+    .map(normalizeQuestionText)
+    .filter((q) => q.length > 0 && !disallowed.has(q.toLowerCase()));
+
+  const final = Array.from(new Set([...merged, ...reserve]));
+  return final.slice(0, 2);
+}
+
+function parseSuggestedQuestionsResponse(rawText: string): unknown {
+  const cleaned = rawText.replace(/```json\n?|\n?```/g, '').trim();
+  if (!cleaned) {
+    return [];
+  }
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    // Best effort: extract quoted strings from partially-truncated JSON.
+    const matches = cleaned.match(/"((?:\\.|[^"\\])*)"/g) || [];
+    const extracted = matches
+      .map((m) => m.slice(1, -1).replace(/\\"/g, '"').replace(/\\n/g, ' ').trim())
+      .filter((q) => q.length > 0);
+    return extracted;
+  }
+}
+
+async function generateFollowUpSuggestions(params: {
+  reply: string;
+  userMessage: string;
+  recentUserMessages: string[];
+}): Promise<string[]> {
+  const genAI = getGeminiClient();
+  if (!genAI) {
+    return normalizeSuggestedQuestions([], params.reply, params.recentUserMessages);
+  }
+
+  try {
+    const recentContext = params.recentUserMessages.slice(-6).join('\n- ');
+    const prompt = `Generate exactly 2 fresh follow-up questions the user can ask next.
+
+Latest user message:
+${params.userMessage}
+
+Latest coach reply:
+${params.reply}
+
+Recent user messages to avoid repeating:
+- ${recentContext || '(none)'}
+
+Rules:
+- Return ONLY valid JSON array of 2 strings
+- Each question must be specific and actionable
+- Each question must be under ${SUGGESTED_QUESTION_MAX_CHARS} characters
+- End each question with "?"
+- Do not repeat or closely paraphrase recent user messages
+- No em dashes`;
+
+    const result = await genAI.models.generateContent({
+      model: INTERNAL_ANALYSIS_MODEL,
+      contents: prompt,
+      config: {
+        maxOutputTokens: SUGGESTED_QUESTIONS_MAX_OUTPUT_TOKENS,
+        responseMimeType: 'application/json',
+        thinkingConfig: {
+          thinkingBudget: INTERNAL_ANALYSIS_THINKING_BUDGET,
+        },
+      },
+    });
+
+    logGenerationDiagnostics('[CoachChat] Suggested questions', result);
+    const parsed = parseSuggestedQuestionsResponse(result.text || '');
+
+    return normalizeSuggestedQuestions(parsed, params.reply, params.recentUserMessages);
+  } catch (error) {
+    console.warn('[CoachChat] Failed to generate suggested questions:', error);
+    return normalizeSuggestedQuestions([], params.reply, params.recentUserMessages);
+  }
+}
+
 /**
  * Coach Chat Router
  *
@@ -31,38 +250,39 @@ async function generateRollingSummary(
     throw new Error('Gemini client not configured');
   }
 
-  const e = env();
   // Rolling summaries use cheaper/faster model
-  const model = genAI.getGenerativeModel({
-    model: 'gemini-2.0-flash',
-    generationConfig: {
-      maxOutputTokens: 150,
-    },
-  });
-
-  const conversationText = messages
-    .map((m: ChatMessage) => `${m.role}: ${m.content}`)
-    .join('\n');
-
-  const prompt = existingSummary
-    ? `You have an existing conversation summary:
+  const result = await genAI.models.generateContent({
+    model: INTERNAL_ANALYSIS_MODEL,
+    contents: existingSummary
+      ? `You have an existing conversation summary:
 ${existingSummary}
 
 New messages to incorporate:
-${conversationText}
+${messages
+  .map((m: ChatMessage) => `${m.role}: ${m.content}`)
+  .join('\n')}
 
 Create a consolidated summary (3-4 sentences) that:
 1. Merges the existing summary with new information
 2. Removes redundant or repeated themes
 3. Preserves key advice given and questions asked
 4. Keeps only the most important context for continuing the conversation`
-    : `Summarize this coaching conversation in 3-4 sentences:
-${conversationText}
+      : `Summarize this coaching conversation in 3-4 sentences:
+${messages
+  .map((m: ChatMessage) => `${m.role}: ${m.content}`)
+  .join('\n')}
 
-Include: main topics discussed, key advice given, any action items mentioned.`;
+Include: main topics discussed, key advice given, any action items mentioned.`,
+    config: {
+      maxOutputTokens: ROLLING_SUMMARY_MAX_OUTPUT_TOKENS,
+      thinkingConfig: {
+        thinkingBudget: INTERNAL_ANALYSIS_THINKING_BUDGET,
+      },
+    },
+  });
+  logGenerationDiagnostics('[CoachChat] Rolling summary', result);
 
-  const result = await model.generateContent(prompt);
-  return result.response.text();
+  return result.text || '';
 }
 
 export const coachChatRouter = Router();
@@ -70,6 +290,47 @@ export const coachChatRouter = Router();
 const ChatRequestSchema = z.object({
   sessionId: z.string().uuid(),
   message: z.string().min(1).max(CHAT_LIMITS.MAX_MESSAGE_CHARS),
+});
+
+/**
+ * GET /v1/coach-chat/status/:sessionId
+ * Returns whether transcript context is ready for chat.
+ */
+coachChatRouter.get('/status/:sessionId', authMiddleware, coachLimiter, async (req, res, next) => {
+  try {
+    const userId = (req as AuthenticatedRequest).user.id;
+    const { sessionId } = req.params;
+
+    if (!sessionId || !z.string().uuid().safeParse(sessionId).success) {
+      res.status(400).json({ error: 'Invalid session ID' });
+      return;
+    }
+
+    const supabase = createSupabaseAdminClient();
+    if (!supabase) {
+      res.status(500).json({ error: 'Database not configured' });
+      return;
+    }
+
+    const { data: noteRow, error: fetchError } = await supabase
+      .from('llm_coach_notes')
+      .select('transcript_context')
+      .eq('session_id', sessionId)
+      .eq('user_id', userId)
+      .single();
+
+    if (fetchError || !noteRow) {
+      res.status(404).json({ error: 'Coach notes not found for this session' });
+      return;
+    }
+
+    res.json({
+      ready: !!noteRow.transcript_context,
+    });
+  } catch (error) {
+    console.error('[CoachChatStatus] Error:', error);
+    next(error);
+  }
 });
 
 /**
@@ -146,7 +407,10 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
 
     // Build context for LLM
     if (!coachNote.transcript_context) {
-      res.status(400).json({ error: 'No transcript context available for chat' });
+      res.status(409).json({
+        error: 'Coach context is still being prepared. Please wait a moment and try again.',
+        contextPending: true,
+      });
       return;
     }
 
@@ -199,41 +463,43 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       messagesToSend = messagesToSend.slice(1);
     }
 
-    // Build messages for Gemini
-    const geminiMessages = [
+    // Build history for Gemini chat
+    const history = [
       { role: 'user' as const, parts: [{ text: systemPrompt }] },
       ...messagesToSend.map((m: ChatMessage) => ({
         role: m.role === 'user' ? 'user' as const : 'model' as const,
         parts: [{ text: m.content }],
       })),
-      { role: 'user' as const, parts: [{ text: message }] },
     ];
 
     // Call LLM with tools - limit tokens for follow-up responses
-    const model = genAI.getGenerativeModel({
-      model: e.GEMINI_COACH_MODEL ?? 'gemini-3.0-flash-preview',
-      generationConfig: {
-        maxOutputTokens: 375,
+    const chat = genAI.chats.create({
+      model: e.GEMINI_COACH_MODEL ?? USER_VISIBLE_MODEL_FALLBACK,
+      history,
+      config: {
+        maxOutputTokens: CHAT_REPLY_MAX_OUTPUT_TOKENS,
+        thinkingConfig: {
+          thinkingBudget: CHAT_REPLY_THINKING_BUDGET,
+        },
+        tools: [{ functionDeclarations: CHAT_TOOL_DEFINITIONS }],
       },
     });
 
-    // Start chat with tools
-    const chat = model.startChat({
-      history: geminiMessages.slice(0, -1),
-      tools: [{ functionDeclarations: CHAT_TOOL_DEFINITIONS }],
-    });
-
-    let response = await chat.sendMessage(message);
+    let response = await chat.sendMessage({ message });
+    logGenerationDiagnostics('[CoachChat] Assistant reply', response);
     let responseText = '';
 
     // Handle tool calls (loop until no more tool calls)
-    while (response.response.functionCalls()?.length) {
-      const toolCalls = response.response.functionCalls();
-      const toolResults = [];
+    while (response.functionCalls?.length) {
+      const toolCalls = response.functionCalls;
+      const toolResults: Array<{ functionResponse: { id?: string; name: string; response: { content: string } } }> = [];
 
-      for (const call of toolCalls!) {
+      for (const call of toolCalls) {
+        if (!call.name) {
+          continue;
+        }
         const result = await executeToolCall(
-          { name: call.name, parameters: call.args } as ToolCall,
+          { name: call.name as ToolCall['name'], parameters: call.args } as ToolCall,
           sessionId,
           userId,
           sessionMode || 'jobInterviewPrep',
@@ -241,16 +507,22 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
         );
         toolResults.push({
           functionResponse: {
+            id: call.id,
             name: call.name,
             response: { content: result.content },
           },
         });
       }
 
-      response = await chat.sendMessage(toolResults);
+      if (toolResults.length === 0) {
+        break;
+      }
+
+      response = await chat.sendMessage({ message: toolResults });
+      logGenerationDiagnostics('[CoachChat] Assistant reply (after tool results)', response);
     }
 
-    responseText = response.response.text();
+    responseText = limitChatReplyLength(response.text || '');
 
     // Append messages
     const now = new Date().toISOString();
@@ -258,6 +530,16 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     const newAssistantMessage: ChatMessage = { role: 'assistant', content: responseText, created_at: now };
 
     const updatedMessages = [...existingMessages, newUserMessage, newAssistantMessage];
+    const recentUserMessages = updatedMessages
+      .filter((entry) => entry.role === 'user')
+      .map((entry) => entry.content)
+      .slice(-8);
+
+    const suggestedQuestions = await generateFollowUpSuggestions({
+      reply: responseText,
+      userMessage: message,
+      recentUserMessages,
+    });
 
     // Update database
     const updateData: Record<string, unknown> = {
@@ -287,6 +569,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
 
     res.json({
       reply: responseText,
+      suggestedQuestions,
       messageCount: updatedMessages.length,
       limitReached: updatedMessages.length >= CHAT_LIMITS.MAX_MESSAGES,
       persistenceError: !!updateError, // Let frontend know if save failed
@@ -296,4 +579,3 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     next(error);
   }
 });
-

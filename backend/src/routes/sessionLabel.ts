@@ -21,17 +21,14 @@ sessionLabelRouter.post('/', authMiddleware, coachLimiter, async (req, res, next
       return;
     }
 
-    const model = genAI.getGenerativeModel({
+    const result = await genAI.models.generateContent({
       model: 'gemini-2.0-flash',
-    });
-
-    const result = await model.generateContent(
-      `Create a brief, descriptive title (maximum 20 words) for a presentation practice session based on this topic description. Return only the title, no quotes or extra formatting.
+      contents: `Create a brief, descriptive title (maximum 20 words) for a presentation practice session based on this topic description. Return only the title, no quotes or extra formatting.
 
 Topic: ${prompt.slice(0, 2000)}`
-    );
+    });
 
-    let label = result.response.text().trim() || 'Practice Session';
+    let label = (result.text || '').trim() || 'Practice Session';
 
     const words = label.split(/\s+/);
     if (words.length > 20) {

@@ -31,14 +31,12 @@ jest.unstable_mockModule('../../prompts/index.js', () => ({
   buildCoachPrompt: jest.fn(() => 'mock prompt'),
 }));
 
-// Mock Gemini
+// Mock Gemini client
 const mockGenerateContent = jest.fn() as MockFn;
-const mockGetGenerativeModel = jest.fn() as MockFn;
+const mockGetGeminiClient = jest.fn() as MockFn;
 
-jest.unstable_mockModule('@google/generative-ai', () => ({
-  GoogleGenerativeAI: jest.fn(() => ({
-    getGenerativeModel: mockGetGenerativeModel,
-  })),
+jest.unstable_mockModule('../../gemini.js', () => ({
+  getGeminiClient: mockGetGeminiClient,
 }));
 
 const { coachRouter } = await import('../coach.js');
@@ -60,13 +58,15 @@ describe('Coach Routes', () => {
       GEMINI_API_KEY: 'test-api-key',
       GEMINI_COACH_MODEL: 'gemini-2.0-flash',
     });
-    mockGetGenerativeModel.mockReturnValue({
-      generateContent: mockGenerateContent,
+    mockGetGeminiClient.mockReturnValue({
+      models: {
+        generateContent: mockGenerateContent,
+      },
     });
   });
 
   const validRequest = {
-    sessionId: 'session-123',
+    sessionId: '123e4567-e89b-12d3-a456-426614174000',
     transcript: 'This is my presentation transcript',
     durationSeconds: 300,
   };
@@ -74,6 +74,7 @@ describe('Coach Routes', () => {
   describe('POST /v1/coach-notes', () => {
     it('returns 501 when GEMINI_API_KEY is not configured', async () => {
       mockEnv.mockReturnValue({});
+      mockGetGeminiClient.mockReturnValueOnce(null);
 
       const res = await request(app)
         .post('/v1/coach-notes')
@@ -118,13 +119,11 @@ describe('Coach Routes', () => {
 
     it('generates coach notes successfully', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: {
-          text: () => JSON.stringify({
-            feedback: 'Great presentation!',
-            expandableSentences: [],
-            suggestedQuestions: [],
-          }),
-        },
+        text: JSON.stringify({
+          feedback: 'Great presentation!',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }),
       });
 
       const res = await request(app)
@@ -135,13 +134,59 @@ describe('Coach Routes', () => {
       expect(res.body.feedback).toContain('Great presentation');
     });
 
+    it('replaces generic intake suggested questions with feedback-specific fallbacks', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({
+          feedback: 'You need more specific details and clearer structure in your answer.',
+          expandableSentences: [],
+          suggestedQuestions: [
+            'Which specific bank are you targeting for this interview?',
+            'What specific role are you targeting?',
+          ],
+        }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send(validRequest);
+
+      expect(res.status).toBe(200);
+      expect(res.body.suggestedQuestions).toEqual([
+        'Can you rewrite one of my lines to make it more specific and memorable?',
+        'What structure should I use next time to make this answer easier to follow?',
+      ]);
+    });
+
+    it('keeps valid feedback-linked questions and fills missing slots with fallback', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({
+          feedback: 'Your story needs stronger specificity to feel memorable.',
+          expandableSentences: [],
+          suggestedQuestions: [
+            'How can I make my opening example more vivid without sounding rehearsed?',
+            'What specific firm are you targeting for this interview?',
+          ],
+        }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send(validRequest);
+
+      expect(res.status).toBe(200);
+      expect(res.body.suggestedQuestions).toEqual([
+        'How can I make my opening example more vivid without sounding rehearsed?',
+        'Can you rewrite one of my lines to make it more specific and memorable?',
+      ]);
+    });
+
     it('handles request with all optional fields', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => JSON.stringify({
+        text: JSON.stringify({
           feedback: 'Detailed feedback',
           expandableSentences: [],
           suggestedQuestions: [],
-        }) },
+        }),
       });
 
       const res = await request(app)
@@ -171,11 +216,11 @@ describe('Coach Routes', () => {
 
     it('handles request with jobInterviewPrep mode', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => JSON.stringify({
+        text: JSON.stringify({
           feedback: 'Interview feedback',
           expandableSentences: [],
           suggestedQuestions: [],
-        }) },
+        }),
       });
 
       const res = await request(app)
@@ -226,11 +271,11 @@ describe('Coach Routes', () => {
 
     it('handles request with partial speechStats', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => JSON.stringify({
+        text: JSON.stringify({
           feedback: 'feedback with speech stats',
           expandableSentences: [],
           suggestedQuestions: [],
-        }) },
+        }),
       });
 
       const res = await request(app)
@@ -251,11 +296,11 @@ describe('Coach Routes', () => {
 
     it('handles request with partial postureStats', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => JSON.stringify({
+        text: JSON.stringify({
           feedback: 'feedback with posture stats',
           expandableSentences: [],
           suggestedQuestions: [],
-        }) },
+        }),
       });
 
       const res = await request(app)
@@ -285,11 +330,11 @@ describe('Coach Routes', () => {
 
       for (const cluster of decaClusters) {
         mockGenerateContent.mockResolvedValue({
-          response: { text: () => JSON.stringify({
+          text: JSON.stringify({
             feedback: `${cluster} feedback`,
             expandableSentences: [],
             suggestedQuestions: [],
-          }) },
+          }),
         });
 
         const res = await request(app)
@@ -307,11 +352,11 @@ describe('Coach Routes', () => {
 
     it('includes userId when provided', async () => {
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => JSON.stringify({
+        text: JSON.stringify({
           feedback: 'feedback',
           expandableSentences: [],
           suggestedQuestions: [],
-        }) },
+        }),
       });
 
       const res = await request(app)

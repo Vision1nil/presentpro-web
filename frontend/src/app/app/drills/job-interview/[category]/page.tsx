@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { getScenariosByCategory, searchScenarios } from "@/lib/data/interview-scenarios";
-import { getInterviewCategory, InterviewScenario, InterviewCategory } from "@/lib/types/drills";
+import { getScenariosByCategoryAndMode, getScenarioCountsByMode, searchScenarios } from "@/lib/data/interview-scenarios";
+import { getInterviewCategory, InterviewScenario, InterviewCategory, ScenarioMode } from "@/lib/types/drills";
 import { HoverEffect, HoverEffectItem } from "@/components/ui/card-hover-effect";
 import DrillModal from "@/components/ui/drill-modal";
 import SearchInput from "@/components/ui/search-input";
@@ -23,9 +23,16 @@ const QUESTION_GROUP_LABELS: Record<QuestionCountGroup, string> = {
 export default function InterviewScenarioListPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   // Get category from URL
   const categoryId = params.category as InterviewCategory;
+
+  // Mode state - default to prep-time, but read from URL if available
+  const modeParam = searchParams.get('mode') as ScenarioMode | null;
+  const [selectedMode, setSelectedMode] = useState<ScenarioMode>(
+    modeParam === 'real-time' ? 'real-time' : 'prep-time'
+  );
 
   // State
   const [searchQuery, setSearchQuery] = useState("");
@@ -35,13 +42,24 @@ export default function InterviewScenarioListPage() {
   // Get category info
   const categoryInfo = getInterviewCategory(categoryId);
 
+  // Get scenario counts by mode
+  const scenarioCounts = useMemo(() => getScenarioCountsByMode(categoryId), [categoryId]);
+
   // Get scenarios, optionally filtered by search
   const scenarios = useMemo(() => {
     if (searchQuery.trim()) {
-      return searchScenarios(searchQuery, categoryId);
+      return searchScenarios(searchQuery, categoryId, selectedMode);
     }
-    return getScenariosByCategory(categoryId);
-  }, [categoryId, searchQuery]);
+    return getScenariosByCategoryAndMode(categoryId, selectedMode);
+  }, [categoryId, selectedMode, searchQuery]);
+
+  // Handle mode change
+  const handleModeChange = (mode: ScenarioMode) => {
+    setSelectedMode(mode);
+    const params = new URLSearchParams(window.location.search);
+    params.set('mode', mode);
+    window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
+  };
 
   // Group scenarios by question count
   const groupedScenarios = useMemo(() => {
@@ -80,6 +98,19 @@ export default function InterviewScenarioListPage() {
   // Handle modal start
   const handleStart = (prepTimeMinutes: number, interviewerRole?: string, interviewingFor?: string) => {
     if (!selectedScenario) return;
+
+    // For real-time mode, skip prep page and go directly to session
+    if (selectedScenario.mode === 'real-time') {
+      const params = new URLSearchParams({
+        type: 'interview',
+        id: selectedScenario.id,
+        mode: 'real-time',
+      });
+      if (interviewerRole) params.set('interviewerRole', interviewerRole);
+      if (interviewingFor) params.set('interviewingFor', interviewingFor);
+      router.push(`/app/self-practice/session?${params.toString()}`);
+      return;
+    }
 
     // Navigate to prepare page with drill config and context
     const params = new URLSearchParams({
@@ -149,6 +180,21 @@ export default function InterviewScenarioListPage() {
         </motion.div>
       </header>
 
+      <div className={styles.modeTabs}>
+        <button
+          className={`${styles.modeTab} ${selectedMode === 'prep-time' ? styles.modeTabActive : ''}`}
+          onClick={() => handleModeChange('prep-time')}
+        >
+          Prep Time ({scenarioCounts.prepTime})
+        </button>
+        <button
+          className={`${styles.modeTab} ${selectedMode === 'real-time' ? styles.modeTabActive : ''}`}
+          onClick={() => handleModeChange('real-time')}
+        >
+          Real-Time ({scenarioCounts.realTime})
+        </button>
+      </div>
+
       <div className={styles.searchSection}>
         <SearchInput
           value={searchQuery}
@@ -211,6 +257,7 @@ export default function InterviewScenarioListPage() {
         }
         description={selectedScenario?.description ?? ""}
         showInterviewContext
+        isRealTimeMode={selectedScenario?.mode === 'real-time'}
       />
     </div>
   );

@@ -18,6 +18,7 @@ export interface DrillModalProps {
   description: string;
   children?: React.ReactNode;
   showInterviewContext?: boolean; // Only show for interview scenarios
+  isRealTimeMode?: boolean; // Hide prep time selector for real-time mode
 }
 
 const PREP_TIME_OPTIONS = [5, 10, 15, 20, 'Custom'] as const;
@@ -32,6 +33,7 @@ export function DrillModal({
   description,
   children,
   showInterviewContext,
+  isRealTimeMode,
 }: DrillModalProps) {
   const modalRef = useRef<HTMLDivElement>(null) as React.RefObject<HTMLDivElement>;
   const [prepTime, setPrepTime] = useState<number | null>(10);
@@ -77,9 +79,10 @@ export function DrillModal({
   }, [isOpen]);
 
   const handleStart = useCallback(() => {
-    if (prepTime === null) return;
-    onStart(prepTime, interviewerRole || undefined, interviewingFor || undefined);
-  }, [onStart, prepTime, interviewerRole, interviewingFor]);
+    const effectivePrepTime = isRealTimeMode ? 0 : (prepTime ?? 0);
+    if (effectivePrepTime === null && !isRealTimeMode) return;
+    onStart(effectivePrepTime, interviewerRole || undefined, interviewingFor || undefined);
+  }, [onStart, prepTime, interviewerRole, interviewingFor, isRealTimeMode]);
 
   const handlePrepTimeSelect = useCallback((time: number | 'Custom') => {
     if (time === 'Custom') {
@@ -242,47 +245,72 @@ export function DrillModal({
               {/* Additional Content (e.g., questions) */}
               {children && <div className="mb-6">{children}</div>}
 
-              {/* Prep Time Selector */}
-              <div className="mb-6">
-                <label className="mb-2 flex items-center gap-2 text-sm font-medium text-[var(--pp-text)]">
-                  <Clock className="h-4 w-4 text-[var(--pp-accent)]" />
-                  Preparation Time
-                </label>
-                <div className="relative" ref={dropdownRef}>
-                  {isCustomTime ? (
-                    <div
-                      className={cn(
-                        "flex w-full items-center justify-between",
-                        "rounded-xl border border-[var(--pp-border)] bg-[var(--pp-bg)]",
-                        "px-4 py-3 text-sm font-medium",
-                        "transition-colors hover:border-[var(--pp-accent)]",
-                        "focus-within:ring-2 focus-within:ring-[var(--pp-accent)]"
-                      )}
-                    >
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="number"
-                          min={0}
-                          max={20}
-                          value={customTimeInput}
-                          onChange={handleCustomTimeChange}
-                          placeholder="0-20"
-                          className={cn(
-                            "w-16 bg-transparent text-sm",
-                            "focus:outline-none",
-                            "placeholder:text-[var(--pp-text-muted)]"
-                          )}
-                          autoFocus
-                        />
-                        <span className="text-[var(--pp-text-muted)]">minutes</span>
+              {/* Prep Time Selector - only show for prep-time mode */}
+              {!isRealTimeMode && (
+                <div className="mb-6">
+                  <label className="mb-2 flex items-center gap-2 text-sm font-medium text-[var(--pp-text)]">
+                    <Clock className="h-4 w-4 text-[var(--pp-accent)]" />
+                    Preparation Time
+                  </label>
+                  <div className="relative" ref={dropdownRef}>
+                    {isCustomTime ? (
+                      <div
+                        className={cn(
+                          "flex w-full items-center justify-between",
+                          "rounded-xl border border-[var(--pp-border)] bg-[var(--pp-bg)]",
+                          "px-4 py-3 text-sm font-medium",
+                          "transition-colors hover:border-[var(--pp-accent)]",
+                          "focus-within:ring-2 focus-within:ring-[var(--pp-accent)]"
+                        )}
+                      >
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={0}
+                            max={20}
+                            value={customTimeInput}
+                            onChange={handleCustomTimeChange}
+                            placeholder="0-20"
+                            className={cn(
+                              "w-16 bg-transparent text-sm",
+                              "focus:outline-none",
+                              "placeholder:text-[var(--pp-text-muted)]"
+                            )}
+                            autoFocus
+                          />
+                          <span className="text-[var(--pp-text-muted)]">minutes</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setDropdownOpen(!dropdownOpen)}
+                          className="p-1"
+                          aria-haspopup="listbox"
+                          aria-expanded={dropdownOpen}
+                        >
+                          <ChevronDown
+                            className={cn(
+                              "h-4 w-4 text-[var(--pp-text-muted)] transition-transform",
+                              dropdownOpen && "rotate-180"
+                            )}
+                          />
+                        </button>
                       </div>
+                    ) : (
                       <button
                         type="button"
                         onClick={() => setDropdownOpen(!dropdownOpen)}
-                        className="p-1"
+                        className={cn(
+                          "flex w-full items-center justify-between",
+                          "rounded-xl border border-[var(--pp-border)] bg-[var(--pp-bg)]",
+                          "px-4 py-3 text-sm font-medium",
+                          "transition-colors hover:border-[var(--pp-accent)]",
+                          "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pp-accent)]",
+                          dropdownOpen && "border-[var(--pp-accent)]"
+                        )}
                         aria-haspopup="listbox"
                         aria-expanded={dropdownOpen}
                       >
+                        <span>{prepTime} minutes</span>
                         <ChevronDown
                           className={cn(
                             "h-4 w-4 text-[var(--pp-text-muted)] transition-transform",
@@ -290,70 +318,57 @@ export function DrillModal({
                           )}
                         />
                       </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setDropdownOpen(!dropdownOpen)}
-                      className={cn(
-                        "flex w-full items-center justify-between",
-                        "rounded-xl border border-[var(--pp-border)] bg-[var(--pp-bg)]",
-                        "px-4 py-3 text-sm font-medium",
-                        "transition-colors hover:border-[var(--pp-accent)]",
-                        "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pp-accent)]",
-                        dropdownOpen && "border-[var(--pp-accent)]"
-                      )}
-                      aria-haspopup="listbox"
-                      aria-expanded={dropdownOpen}
-                    >
-                      <span>{prepTime} minutes</span>
-                      <ChevronDown
-                        className={cn(
-                          "h-4 w-4 text-[var(--pp-text-muted)] transition-transform",
-                          dropdownOpen && "rotate-180"
-                        )}
-                      />
-                    </button>
-                  )}
-
-                  {/* Dropdown Menu */}
-                  <AnimatePresence>
-                    {dropdownOpen && (
-                      <motion.ul
-                        role="listbox"
-                        className={cn(
-                          "absolute z-10 mt-2 w-full",
-                          "rounded-xl border border-[var(--pp-border)] bg-[var(--pp-surface)]",
-                          "py-1 shadow-[var(--pp-shadow-soft)]"
-                        )}
-                        initial={{ opacity: 0, y: -8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -8 }}
-                        transition={{ duration: 0.15 }}
-                      >
-                        {PREP_TIME_OPTIONS.map((time) => (
-                          <li key={time}>
-                            <button
-                              type="button"
-                              role="option"
-                              aria-selected={time === 'Custom' ? isCustomTime : prepTime === time && !isCustomTime}
-                              onClick={() => handlePrepTimeSelect(time)}
-                              className={cn(
-                                "w-full px-4 py-2 text-left text-sm",
-                                "transition-colors hover:bg-[var(--pp-bg-subtle)]",
-                                (time === 'Custom' ? isCustomTime : prepTime === time && !isCustomTime) &&
-                                  "bg-[var(--pp-accent)]/10 font-medium text-[var(--pp-accent)]"
-                              )}
-                            >
-                              {time === 'Custom' ? 'Custom' : `${time} minutes`}
-                            </button>
-                          </li>
-                        ))}
-                      </motion.ul>
                     )}
-                  </AnimatePresence>
+
+                    {/* Dropdown Menu */}
+                    <AnimatePresence>
+                      {dropdownOpen && (
+                        <motion.ul
+                          role="listbox"
+                          className={cn(
+                            "absolute z-10 mt-2 w-full",
+                            "rounded-xl border border-[var(--pp-border)] bg-[var(--pp-surface)]",
+                            "py-1 shadow-[var(--pp-shadow-soft)]"
+                          )}
+                          initial={{ opacity: 0, y: -8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.15 }}
+                        >
+                          {PREP_TIME_OPTIONS.map((time) => (
+                            <li key={time}>
+                              <button
+                                type="button"
+                                role="option"
+                                aria-selected={time === 'Custom' ? isCustomTime : prepTime === time && !isCustomTime}
+                                onClick={() => handlePrepTimeSelect(time)}
+                                className={cn(
+                                  "w-full px-4 py-2 text-left text-sm",
+                                  "transition-colors hover:bg-[var(--pp-bg-subtle)]",
+                                  (time === 'Custom' ? isCustomTime : prepTime === time && !isCustomTime) &&
+                                    "bg-[var(--pp-accent)]/10 font-medium text-[var(--pp-accent)]"
+                                )}
+                              >
+                                {time === 'Custom' ? 'Custom' : `${time} minutes`}
+                              </button>
+                            </li>
+                          ))}
+                        </motion.ul>
+                      )}
+                    </AnimatePresence>
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {/* Real-Time Mode Info */}
+              {isRealTimeMode && (
+                <div className="mb-6 rounded-xl border border-[var(--pp-border)] bg-[var(--pp-bg)] p-4">
+                  <p className="text-sm text-[var(--pp-text-muted)]">
+                    <span className="font-medium text-[var(--pp-text)]">Real-Time Mode:</span>{' '}
+                    Questions will appear one at a time during your recording. Each question shows briefly, then you respond before moving to the next.
+                  </p>
+                </div>
+              )}
 
               {/* Action Buttons */}
               <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

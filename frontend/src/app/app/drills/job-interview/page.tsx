@@ -113,7 +113,7 @@ export default function JobInterviewCategoryPage() {
                 <div className={styles.categoryContent}>
                   <h2 className={styles.categoryName}>{category.name}</h2>
                   <p className={styles.categoryDescription}>{category.description}</p>
-                  <span className={styles.categoryCount}>12 scenarios</span>
+                  <span className={styles.categoryCount}>24 scenarios</span>
                 </div>
                 <ChevronRight size={24} className={styles.categoryArrow} />
               </motion.div>

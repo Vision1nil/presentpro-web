@@ -236,6 +236,13 @@
   background: var(--pp-bg-subtle);
 }
 
+.cardHeaderMeta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 24px;
+}
+
 .cardTitle {
   font-weight: 800;
   font-size: 16px;
@@ -523,6 +530,26 @@
   font-size: 15px;
   color: var(--pp-text);
   line-height: 1.75;
+  min-height: 200px;
+  padding: 8px 0;
+}
+
+.savedNotesIndicator {
+  margin: 0 0 20px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pp-accent);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.savedNotesIndicatorInline {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pp-accent);
+  white-space: nowrap;
 }
 
 .coachNotes p {
@@ -668,6 +695,108 @@
   color: var(--pp-accent-2);
 }
 
+/* Question Timing Breakdown */
+.timingBreakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.timingItem {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.timingItem:hover,
+.timingItem:focus-within {
+  border-color: var(--pp-border);
+  background: color-mix(in srgb, var(--pp-bg-subtle) 55%, transparent);
+}
+
+.timingRowButton {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.timingRowButton:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--pp-accent) 70%, white);
+  outline-offset: 2px;
+}
+
+.timingLabel {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pp-text-muted);
+  min-width: 32px;
+}
+
+.timingBarContainer {
+  flex: 1;
+  height: 24px;
+  background: var(--pp-bg-subtle);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.timingBar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--pp-accent), #5a9a35);
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+
+.timingValue {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pp-text);
+  min-width: 48px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.timingDetails {
+  display: none;
+  padding: 0 10px 10px 54px;
+}
+
+.timingDetailsVisible {
+  display: block;
+}
+
+.timingQuestionText {
+  margin: 0;
+  font-size: 13px;
+  color: var(--pp-text);
+  line-height: 1.45;
+}
+
+.timingMeta {
+  margin-top: 6px;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--pp-text-muted);
+}
+
+.timingTotal {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pp-border);
+  font-size: 14px;
+  color: var(--pp-text-muted);
+  text-align: right;
+}
+
 @media (max-width: 768px) {
   .container {
     padding: 24px 0;
@@ -700,5 +829,14 @@
 
   .payloadGrid {
     grid-template-columns: 1fr;
+  }
+
+  .timingDetails {
+    padding-left: 10px;
+  }
+
+  .timingMeta {
+    flex-direction: column;
+    gap: 4px;
   }
 }

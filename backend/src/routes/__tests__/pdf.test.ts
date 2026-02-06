@@ -37,20 +37,11 @@ jest.unstable_mockModule('pdf-parse', () => ({
 }));
 
 // Mock Gemini singleton
-const mockGenerateContent = jest.fn<() => Promise<{ response: { text: () => string } }>>();
-const mockGetGeminiClient = jest.fn<() => { getGenerativeModel: () => { generateContent: typeof mockGenerateContent } } | null>();
+const mockGenerateContent = jest.fn<() => Promise<{ text?: string }>>();
+const mockGetGeminiClient = jest.fn<() => { models: { generateContent: typeof mockGenerateContent } } | null>();
 
 jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
-}));
-
-// Also mock @google/generative-ai for any direct usage
-jest.unstable_mockModule('@google/generative-ai', () => ({
-  GoogleGenerativeAI: jest.fn(() => ({
-    getGenerativeModel: jest.fn(() => ({
-      generateContent: mockGenerateContent,
-    })),
-  })),
 }));
 
 const { pdfRouter } = await import('../pdf.js');
@@ -72,9 +63,9 @@ describe('PDF Routes', () => {
     mockDestroy.mockResolvedValue(undefined);
     // Default: Gemini client available
     mockGetGeminiClient.mockReturnValue({
-      getGenerativeModel: () => ({
+      models: {
         generateContent: mockGenerateContent,
-      }),
+      },
     });
   });
 
@@ -119,9 +110,7 @@ describe('PDF Routes', () => {
     it('falls back to Gemini when pdf-parse returns insufficient text', async () => {
       mockGetText.mockResolvedValue({ text: 'short' });
       mockGenerateContent.mockResolvedValue({
-        response: {
-          text: () => 'Extracted via Gemini with sufficient content for the test to pass properly',
-        },
+        text: 'Extracted via Gemini with sufficient content for the test to pass properly',
       });
 
       const res = await request(app)
@@ -153,7 +142,7 @@ describe('PDF Routes', () => {
     it('returns 422 when Gemini returns empty text', async () => {
       mockGetText.mockResolvedValue({ text: 'short' });
       mockGenerateContent.mockResolvedValue({
-        response: { text: () => '' },
+        text: '',
       });
 
       const res = await request(app)

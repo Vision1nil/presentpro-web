@@ -56,9 +56,11 @@ export interface FullConversation {
 
 export interface ChatResponse {
   reply: string;
+  suggestedQuestions?: string[];
   messageCount: number;
   limitReached: boolean;
   persistenceError?: boolean; // True if message save failed (response still valid)
+  contextPending?: boolean;
 }
 
 export interface CoachNotesResponse {
@@ -76,6 +78,7 @@ export interface CoachFeedbackResponse {
   expandableSentences: ExpandableSentence[];
   suggestedQuestions: string[];
   transcriptContext: TranscriptContext | null;
+  transcriptContextPending?: boolean;
 }
 
 export const CHAT_LIMITS = {

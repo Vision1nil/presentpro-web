@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats, SpeechLocationEvent, WPMBucket } from "@/lib/types/practice";
+import type { QuestionTiming } from "@/lib/types/drills";
 import { getCompletedSession, clearCompletedSession } from "@/lib/storage/draftStorage";
 import { getSessionAudio, deleteSessionAudio } from "@/lib/storage/audioStorage";
 import { transcribeAudio, getCoachNotes, checkHealth } from "@/lib/services/api";
@@ -155,6 +156,28 @@ async function tryLoadSavedSessionData(sessionId: string): Promise<SavedSessionD
   }
 }
 
+async function tryLoadQuestionTimings(sessionId: string): Promise<QuestionTiming[] | null> {
+  try {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return null;
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+
+    const { data, error } = await supabase
+      .from("practice_sessions")
+      .select("question_timings")
+      .eq("id", sessionId)
+      .eq("user_id", user.id)
+      .single();
+
+    if (error || !data) return null;
+    return data.question_timings as QuestionTiming[] | null;
+  } catch {
+    return null;
+  }
+}
+
 async function trySaveCoachNote(
   sessionId: string,
   notes: string,
@@ -227,6 +250,9 @@ export default function TranscriptPage() {
   const [coachSaveState, setCoachSaveState] = useState<CoachSaveState>({ status: "idle" });
   const [coachReviewOpen, setCoachReviewOpen] = useState(false);
   const [transcriptContext, setTranscriptContext] = useState<TranscriptContext | null>(null);
+  const [questionTimings, setQuestionTimings] = useState<QuestionTiming[] | null>(null);
+  const [hoveredTimingIndex, setHoveredTimingIndex] = useState<number | null>(null);
+  const [expandedTimingIndex, setExpandedTimingIndex] = useState<number | null>(null);
 
   // Validate session context on mount and auto-transcribe
   useEffect(() => {
@@ -343,6 +369,25 @@ export default function TranscriptPage() {
     loadSavedCoachNote();
   }, [session]);
 
+  useEffect(() => {
+    const loadQuestionTimings = async () => {
+      if (!session) return;
+
+      const localTimings = session.questionTimings && session.questionTimings.length > 0
+        ? session.questionTimings
+        : null;
+      setQuestionTimings(localTimings);
+
+      if (!isUuid(session.sessionId)) return;
+
+      const timings = await tryLoadQuestionTimings(session.sessionId);
+      if (timings && timings.length > 0) {
+        setQuestionTimings(timings);
+      }
+    };
+    loadQuestionTimings();
+  }, [session]);
+
   // Request coach notes
   const handleOpenCoachReview = useCallback(() => {
     if (!session || transcriptState.status !== "complete") return;
@@ -380,7 +425,8 @@ export default function TranscriptPage() {
               handsHiddenSeconds: session.postureStats.handsHiddenSeconds,
               slouchingSeconds: session.postureStats.slouchingSeconds
             }
-          : undefined
+          : undefined,
+        questionTimings: questionTimings ?? undefined
       });
 
       setCoachNotesState({ status: "complete", response });
@@ -405,7 +451,7 @@ export default function TranscriptPage() {
         message: error instanceof Error ? error.message : "Failed to get coach notes"
       });
     }
-  }, [session, transcriptState]);
+  }, [session, transcriptState, questionTimings]);
 
   const handleSaveCoachNotes = useCallback(async () => {
     if (!session || coachNotesState.status !== "complete") return;
@@ -469,7 +515,10 @@ export default function TranscriptPage() {
       }
     }
 
-    router.push("/app/self-practice/setup");
+    const destination = session?.origin === 'drills'
+      ? '/app/drills'
+      : '/app/self-practice/setup';
+    router.push(destination);
   };
 
   const formatDuration = (seconds: number): string => {
@@ -488,6 +537,15 @@ export default function TranscriptPage() {
       hour12: true,
     });
   };
+
+  const formatTimecode = (seconds: number): string => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
+  };
+
+  const formatQuestionType = (type: QuestionTiming["questionType"]): string =>
+    type.charAt(0).toUpperCase() + type.slice(1);
 
   if (isLoading) {
     return (
@@ -512,6 +570,12 @@ export default function TranscriptPage() {
   const stats = hasTranscript ? transcriptState.stats : null;
   const transcriptPreview =
     hasTranscript ? transcriptState.transcript.fullText.slice(0, 800) : "";
+  const maxQuestionDuration = questionTimings && questionTimings.length > 0
+    ? Math.max(...questionTimings.map((timing) => timing.durationSeconds), 1)
+    : 1;
+  const totalQuestionDuration = questionTimings
+    ? questionTimings.reduce((sum, timing) => sum + timing.durationSeconds, 0)
+    : 0;
 
   return (
     <div className={styles.container}>
@@ -561,6 +625,76 @@ export default function TranscriptPage() {
           <div className={styles.statLabel}>Filler Words</div>
         </div>
       </div>
+
+      {/* Question Breakdown */}
+      {questionTimings && questionTimings.length > 0 && (
+        <div className={styles.card} style={{ marginTop: 24 }}>
+          <div className={styles.cardHeader}>
+            <h2 className={styles.cardTitle}>
+              <svg className={styles.cardTitleIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <polyline points="12 6 12 12 16 14"/>
+              </svg>
+              Question Breakdown
+            </h2>
+          </div>
+          <div className={styles.cardBody}>
+            <div className={styles.timingBreakdown}>
+              {questionTimings.map((timing, index) => {
+                const percentage = (timing.durationSeconds / maxQuestionDuration) * 100;
+                const isExpanded = expandedTimingIndex === index || hoveredTimingIndex === index;
+                const detailId = `timing-detail-${timing.questionNumber}`;
+
+                return (
+                  <div
+                    key={index}
+                    className={styles.timingItem}
+                    onMouseEnter={() => setHoveredTimingIndex(index)}
+                    onMouseLeave={() => setHoveredTimingIndex((prev) => (prev === index ? null : prev))}
+                  >
+                    <button
+                      type="button"
+                      className={styles.timingRowButton}
+                      onClick={() =>
+                        setExpandedTimingIndex((prev) => (prev === index ? null : index))
+                      }
+                      onFocus={() => setHoveredTimingIndex(index)}
+                      onBlur={() => setHoveredTimingIndex((prev) => (prev === index ? null : prev))}
+                      aria-expanded={isExpanded}
+                      aria-controls={detailId}
+                    >
+                      <span className={styles.timingLabel}>Q{timing.questionNumber}</span>
+                      <div className={styles.timingBarContainer}>
+                        <div
+                          className={styles.timingBar}
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
+                      <span className={styles.timingValue}>
+                        {formatDuration(timing.durationSeconds)}
+                      </span>
+                    </button>
+                    <div
+                      id={detailId}
+                      className={`${styles.timingDetails} ${isExpanded ? styles.timingDetailsVisible : ""}`}
+                      aria-hidden={!isExpanded}
+                    >
+                      <p className={styles.timingQuestionText}>{timing.questionText}</p>
+                      <div className={styles.timingMeta}>
+                        <span>{formatQuestionType(timing.questionType)}</span>
+                        <span>{formatTimecode(timing.startTime)} to {formatTimecode(timing.endTime)}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className={styles.timingTotal}>
+              Total: {formatDuration(totalQuestionDuration)} / {formatDuration(session?.targetDurationSeconds ?? 0)}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Transcript Card */}
       <div className={styles.card}>
@@ -682,13 +816,18 @@ export default function TranscriptPage() {
       {hasTranscript && (
         <div className={styles.card} style={{ marginTop: 24 }}>
           <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>
-              <svg className={styles.cardTitleIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-              </svg>
-              AI Coach Notes
-            </h2>
+          <h2 className={styles.cardTitle}>
+            <svg className={styles.cardTitleIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            AI Coach Notes
+          </h2>
+          <div className={styles.cardHeaderMeta}>
+            {coachNotesState.status === "complete" && coachSaveState.status === "saved" && savedCoachNote && (
+              <p className={styles.savedNotesIndicatorInline}>Notes saved to your account</p>
+            )}
           </div>
+        </div>
           <div className={styles.cardBody}>
             {coachNotesState.status === "idle" && (
               <div className={styles.placeholder}>
@@ -727,6 +866,11 @@ export default function TranscriptPage() {
 
             {coachNotesState.status === "complete" && (
               <>
+                {coachSaveState.status === "error" && (
+                  <p className={styles.cloudNote} style={{ color: "#f44336", marginBottom: 16 }}>
+                    {coachSaveState.message}
+                  </p>
+                )}
                 {/* Show chat interface with feedback inside - this is the only place feedback is shown */}
                 {isCloudSession && (
                   <ChatInterface
@@ -737,6 +881,7 @@ export default function TranscriptPage() {
                     initialLimitReached={false}
                     suggestedQuestions={coachNotesState.response.suggestedQuestions}
                     expandableSentences={coachNotesState.response.expandableSentences}
+                    transcriptContextPending={!!coachNotesState.response.transcriptContextPending}
                   />
                 )}
                 {!isCloudSession && (
@@ -747,26 +892,6 @@ export default function TranscriptPage() {
                     </p>
                   </div>
                 )}
-                <div className={styles.actions} style={{ marginTop: 16 }}>
-                  <button className={styles.secondaryBtn} onClick={handleOpenCoachReview}>
-                    Generate New
-                  </button>
-                  {coachSaveState.status === "saved" && savedCoachNote && (
-                    <button className={styles.secondaryBtn} onClick={handleDeleteSavedCoachNotes}>
-                      Delete Saved Notes
-                    </button>
-                  )}
-                </div>
-                {coachSaveState.status === "error" && (
-                  <p className={styles.cloudNote} style={{ color: "#f44336", marginTop: 12 }}>
-                    {coachSaveState.message}
-                  </p>
-                )}
-                {coachSaveState.status === "saved" && savedCoachNote && (
-                  <p className={styles.cloudNote} style={{ color: "var(--pp-accent)", marginTop: 12 }}>
-                    Notes saved to your account
-                  </p>
-                )}
               </>
             )}
 
@@ -776,13 +901,8 @@ export default function TranscriptPage() {
                 <div className={styles.coachNotes} style={{ marginTop: 12 }}>
                   <ReactMarkdown>{savedCoachNote.notes}</ReactMarkdown>
                 </div>
-                <div className={styles.actions} style={{ marginTop: 12 }}>
-                  <button className={styles.secondaryBtn} onClick={handleDeleteSavedCoachNotes}>
-                    Delete Saved Notes
-                  </button>
-                </div>
                 {coachSaveState.status === "error" && (
-                  <p className={styles.cloudNote} style={{ color: "#f44336" }}>
+                  <p className={styles.cloudNote} style={{ color: "#f44336", marginTop: 12 }}>
                     {coachSaveState.message}
                   </p>
                 )}

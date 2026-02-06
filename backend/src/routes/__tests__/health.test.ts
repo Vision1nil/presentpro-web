@@ -10,6 +10,7 @@ type MockFn = jest.Mock<(...args: any[]) => any>;
 jest.unstable_mockModule('../../env.js', () => ({
   env: jest.fn(() => ({
     GEMINI_API_KEY: 'test-key',
+    ASSEMBLY_AI_API_KEY: 'assembly-test-key',
   })),
 }));
 
@@ -43,7 +44,10 @@ describe('Health Routes', () => {
     mockSelect.mockReturnValue({ limit: mockLimit });
     mockLimit.mockResolvedValue({ error: null });
     mockedCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient as any);
-    mockedEnv.mockReturnValue({ GEMINI_API_KEY: 'test-key' } as any);
+    mockedEnv.mockReturnValue({
+      GEMINI_API_KEY: 'test-key',
+      ASSEMBLY_AI_API_KEY: 'assembly-test-key',
+    } as any);
   });
 
   describe('GET /health', () => {
@@ -54,6 +58,7 @@ describe('Health Routes', () => {
       expect(res.body.status).toBe('ok');
       expect(res.body.services.database).toBe('up');
       expect(res.body.services.gemini).toBe('up');
+      expect(res.body.services.assemblyai).toBe('up');
       expect(res.body.version).toBe('0.1.0');
       expect(res.body.timestamp).toBeDefined();
     });
@@ -84,6 +89,7 @@ describe('Health Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.services.gemini).toBe('unconfigured');
+      expect(res.body.services.assemblyai).toBe('unconfigured');
     });
 
     it('handles database query exception', async () => {

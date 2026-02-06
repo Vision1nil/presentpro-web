@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { BookOpen, Briefcase, Sparkles, ArrowLeft, ChevronRight } from "lucide-react";
-import Link from "next/link";
+import { BookOpen, Briefcase, Sparkles, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import styles from "./drills.module.css";
 
@@ -21,7 +20,7 @@ const drillOptions = [
     id: "job-interview",
     title: "Job Interview Practice",
     description: "Prepare for behavioral and situational interview questions.",
-    count: "48 scenarios",
+    count: "96 scenarios",
     icon: Briefcase,
     href: "/app/drills/job-interview",
     disabled: false,
@@ -62,11 +61,6 @@ export default function DrillsPage() {
 
   return (
     <div className={styles.container}>
-      <Link href="/app" className={styles.backLink}>
-        <ArrowLeft size={16} />
-        Back to Dashboard
-      </Link>
-
       <header className={styles.header}>
         <div className={styles.badge}>
           <span className={styles.badgeDot} />
