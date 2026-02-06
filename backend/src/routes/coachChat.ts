@@ -15,8 +15,10 @@ const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
 const CHAT_REPLY_MAX_OUTPUT_TOKENS = 375;
 const CHAT_REPLY_THINKING_BUDGET = 200;
 const ROLLING_SUMMARY_MAX_OUTPUT_TOKENS = 2000;
-const INTERNAL_ANALYSIS_THINKING_BUDGET = 500;
+// gemini-2.5-flash-lite enforces a minimum thinking budget of 512.
+const INTERNAL_ANALYSIS_THINKING_BUDGET = 512;
 const SUGGESTED_QUESTION_MAX_CHARS = 100;
+const SUGGESTED_QUESTIONS_MAX_OUTPUT_TOKENS = 1024;
 
 function logGenerationDiagnostics(scope: string, result: { candidates?: Array<{ finishReason?: unknown }>; usageMetadata?: unknown }): void {
   const finishReason = result.candidates?.[0]?.finishReason;
@@ -156,6 +158,24 @@ function normalizeSuggestedQuestions(
   return final.slice(0, 2);
 }
 
+function parseSuggestedQuestionsResponse(rawText: string): unknown {
+  const cleaned = rawText.replace(/```json\n?|\n?```/g, '').trim();
+  if (!cleaned) {
+    return [];
+  }
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    // Best effort: extract quoted strings from partially-truncated JSON.
+    const matches = cleaned.match(/"((?:\\.|[^"\\])*)"/g) || [];
+    const extracted = matches
+      .map((m) => m.slice(1, -1).replace(/\\"/g, '"').replace(/\\n/g, ' ').trim())
+      .filter((q) => q.length > 0);
+    return extracted;
+  }
+}
+
 async function generateFollowUpSuggestions(params: {
   reply: string;
   userMessage: string;
@@ -191,7 +211,7 @@ Rules:
       model: INTERNAL_ANALYSIS_MODEL,
       contents: prompt,
       config: {
-        maxOutputTokens: 300,
+        maxOutputTokens: SUGGESTED_QUESTIONS_MAX_OUTPUT_TOKENS,
         responseMimeType: 'application/json',
         thinkingConfig: {
           thinkingBudget: INTERNAL_ANALYSIS_THINKING_BUDGET,
@@ -200,8 +220,7 @@ Rules:
     });
 
     logGenerationDiagnostics('[CoachChat] Suggested questions', result);
-    const rawText = (result.text || '').replace(/```json\n?|\n?```/g, '').trim();
-    const parsed = JSON.parse(rawText);
+    const parsed = parseSuggestedQuestionsResponse(result.text || '');
 
     return normalizeSuggestedQuestions(parsed, params.reply, params.recentUserMessages);
   } catch (error) {

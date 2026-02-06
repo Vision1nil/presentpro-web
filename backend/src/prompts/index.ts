@@ -53,11 +53,9 @@ function buildQuestionTimingContext(questionTimings: QuestionTiming[], totalQues
   for (const timing of questionTimings) {
     const type = formatQuestionType(timing.questionType);
     const duration = formatDuration(timing.durationSeconds);
-    // Truncate long questions for readability
-    const questionPreview = timing.questionText.length > 60
-      ? timing.questionText.substring(0, 57) + '...'
-      : timing.questionText;
-    lines.push(`Q${timing.questionNumber} (${type}): "${questionPreview}" - ${duration}`);
+    lines.push(
+      `Q${timing.questionNumber} (${type}): "${timing.questionText}" - ${duration} (start ${formatDuration(timing.startTime)}, end ${formatDuration(timing.endTime)})`
+    );
   }
 
   return lines.join('\n');

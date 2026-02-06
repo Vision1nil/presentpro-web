@@ -3,7 +3,7 @@
  * Based on phase_2.md architecture specification
  */
 
-import type { QuestionTiming } from './drills';
+import type { QuestionTiming, QuestionType, ScenarioMode } from './drills';
 
 // ============================================================================
 // Pose Models (DEPRECATED - kept for backwards compatibility)
@@ -200,6 +200,15 @@ export interface SelfPracticeDraft {
   // Interview context for personalized questions/coaching
   interviewerRole?: string;
   interviewingFor?: string;
+  // Interview drill metadata for question-runner sessions
+  interviewScenarioId?: string;
+  interviewScenarioMode?: ScenarioMode;
+  interviewQuestions?: Array<{
+    text: string;
+    type: QuestionType;
+  }>;
+  // Controls whether the recording auto-ends when targetDurationSeconds is reached
+  autoEndEnabled?: boolean;
 }
 
 export interface CompletedSessionContext {

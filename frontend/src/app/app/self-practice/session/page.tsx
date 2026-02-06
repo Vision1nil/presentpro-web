@@ -10,12 +10,12 @@ import { CameraServiceImpl } from "@/lib/services/CameraService";
 import { SpeechServiceImpl } from "@/lib/services/SpeechService";
 import { getSessionRecorder, resetSessionRecorder } from "@/lib/services/SessionRecorder";
 import { resetSpeechService } from "@/lib/services/SpeechService";
-import { generateSessionLabel } from "@/lib/services/api";
+import { generateSessionLabel, tweakInterviewQuestions } from "@/lib/services/api";
 import { VideoRecorderService } from "@/lib/services/VideoRecorderService";
 import fixWebmDuration from "fix-webm-duration";
 import { QuestionModal } from "@/components/ui/question-modal";
 import { getScenarioById } from "@/lib/data/interview-scenarios";
-import type { InterviewScenario, QuestionTiming } from "@/lib/types/drills";
+import type { InterviewQuestion, QuestionTiming } from "@/lib/types/drills";
 import styles from "./session.module.css";
 
 const COUNTDOWN_SECONDS = 5;
@@ -221,7 +221,7 @@ export default function SessionPage() {
 
   // Real-time mode state
   const [isRealTimeMode, setIsRealTimeMode] = useState(false);
-  const [realTimeScenario, setRealTimeScenario] = useState<InterviewScenario | null>(null);
+  const [interviewQuestions, setInterviewQuestions] = useState<InterviewQuestion[]>([]);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [isQuestionModalVisible, setIsQuestionModalVisible] = useState(false);
   const [questionTimings, setQuestionTimings] = useState<QuestionTiming[]>([]);
@@ -234,34 +234,60 @@ export default function SessionPage() {
     const scenarioId = searchParams.get("id");
     const type = searchParams.get("type");
 
-    if (mode === "real-time" && scenarioId && type === "interview") {
-      const scenario = getScenarioById(scenarioId);
-      if (scenario) {
-        setIsRealTimeMode(true);
-        setRealTimeScenario(scenario);
+    if (!(mode === "real-time" && scenarioId && type === "interview")) return;
 
-        // Create a minimal draft for real-time mode
-        // Sanitize URL params to prevent injection
-        const MAX_CONTEXT_LENGTH = 100;
-        const interviewerRole = searchParams.get("interviewerRole")?.slice(0, MAX_CONTEXT_LENGTH) || undefined;
-        const interviewingFor = searchParams.get("interviewingFor")?.slice(0, MAX_CONTEXT_LENGTH) || undefined;
+    const scenario = getScenarioById(scenarioId);
+    if (!scenario) return;
 
-        const now = Date.now();
-        const realtimeDraft: SelfPracticeDraft = {
-          draftId: `realtime-${now}`,
-          mode: "jobInterviewPrep",
-          targetDurationSeconds: scenario.questionCount * SECONDS_PER_QUESTION_DEFAULT,
-          subject: scenario.title,
-          interviewCluster: scenario.category,
-          interviewerRole,
-          interviewingFor,
-          createdAt: now,
-          expiresAt: now + 24 * 60 * 60 * 1000, // 24 hours from now
-        };
-        setDraft(realtimeDraft);
-        setPhase({ type: "initializing" });
+    let cancelled = false;
+    const initRealTimeDraft = async () => {
+      setIsRealTimeMode(true);
+      // Sanitize URL params to prevent injection
+      const MAX_CONTEXT_LENGTH = 100;
+      const interviewerRole = searchParams.get("interviewerRole")?.slice(0, MAX_CONTEXT_LENGTH) || undefined;
+      const interviewingFor = searchParams.get("interviewingFor")?.slice(0, MAX_CONTEXT_LENGTH) || undefined;
+
+      let personalizedQuestions = scenario.questions;
+      if (interviewerRole || interviewingFor) {
+        try {
+          const result = await tweakInterviewQuestions({
+            questions: scenario.questions,
+            interviewerRole,
+            interviewingFor,
+          });
+          personalizedQuestions = result.questions;
+        } catch {
+          personalizedQuestions = scenario.questions;
+        }
       }
-    }
+
+      if (cancelled) return;
+
+      const now = Date.now();
+      const realtimeDraft: SelfPracticeDraft = {
+        draftId: `realtime-${now}`,
+        mode: "jobInterviewPrep",
+        targetDurationSeconds: scenario.questionCount * SECONDS_PER_QUESTION_DEFAULT,
+        subject: scenario.title,
+        interviewCluster: scenario.category,
+        interviewerRole,
+        interviewingFor,
+        interviewScenarioId: scenario.id,
+        interviewScenarioMode: "real-time",
+        interviewQuestions: personalizedQuestions,
+        autoEndEnabled: true,
+        createdAt: now,
+        expiresAt: now + 24 * 60 * 60 * 1000, // 24 hours from now
+      };
+      setInterviewQuestions(personalizedQuestions);
+      setDraft(realtimeDraft);
+      setPhase({ type: "initializing" });
+    };
+
+    void initRealTimeDraft();
+    return () => {
+      cancelled = true;
+    };
   }, [searchParams]);
 
   // Validate draft and load on mount
@@ -281,9 +307,66 @@ export default function SessionPage() {
       return;
     }
 
+    setIsRealTimeMode(false);
     setDraft(loadedDraft);
+    setInterviewQuestions(loadedDraft.interviewQuestions ?? []);
     setPhase({ type: "initializing" });
   }, [draftIdParam, router, isRealTimeMode, searchParams]);
+
+  // Resolve interview questions for prep-time drafts that don't already have them
+  useEffect(() => {
+    if (!draft || draft.mode !== "jobInterviewPrep") {
+      setInterviewQuestions([]);
+      return;
+    }
+
+    if (draft.interviewQuestions && draft.interviewQuestions.length > 0) {
+      setInterviewQuestions(draft.interviewQuestions);
+      return;
+    }
+
+    const scenarioId = draft.interviewScenarioId;
+    if (!scenarioId) return;
+
+    const scenario = getScenarioById(scenarioId);
+    if (!scenario) return;
+
+    let cancelled = false;
+    const resolveQuestions = async () => {
+      let resolvedQuestions = scenario.questions;
+
+      if (draft.interviewerRole || draft.interviewingFor) {
+        try {
+          const result = await tweakInterviewQuestions({
+            questions: scenario.questions,
+            interviewerRole: draft.interviewerRole,
+            interviewingFor: draft.interviewingFor,
+          });
+          resolvedQuestions = result.questions;
+        } catch {
+          resolvedQuestions = scenario.questions;
+        }
+      }
+
+      if (cancelled) return;
+
+      setInterviewQuestions(resolvedQuestions);
+      setDraft((prev) => {
+        if (!prev || prev.draftId !== draft.draftId) return prev;
+        return {
+          ...prev,
+          interviewCluster: prev.interviewCluster ?? scenario.category,
+          interviewScenarioMode: prev.interviewScenarioMode ?? "prep-time",
+          interviewQuestions: resolvedQuestions,
+        };
+      });
+    };
+
+    void resolveQuestions();
+    return () => {
+      cancelled = true;
+    };
+  }, [draft]);
 
   // Track if component is mounted (using ref so it persists across effect runs)
   const isMountedRef = useRef(true);
@@ -446,8 +529,8 @@ export default function SessionPage() {
       sessionStartTimeRef.current = Date.now();
       setPhase({ type: "running" });
 
-      // Show first question for real-time mode
-      if (isRealTimeMode && realTimeScenario) {
+      // Show first question for interview drill sessions
+      if (interviewQuestions.length > 0) {
         setCurrentQuestionIndex(0);
         setIsQuestionModalVisible(true);
         questionStartTimeRef.current = 0;
@@ -473,7 +556,7 @@ export default function SessionPage() {
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [phase, draft, isRealTimeMode, realTimeScenario]);
+  }, [phase, draft, interviewQuestions]);
 
   // Session timer
   useEffect(() => {
@@ -484,8 +567,8 @@ export default function SessionPage() {
         const elapsed = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
         setElapsedSeconds(elapsed);
 
-        // Auto-end if target duration reached
-        if (draft && elapsed >= draft.targetDurationSeconds) {
+        // Auto-end if target duration reached (when enabled)
+        if (draft && draft.autoEndEnabled !== false && elapsed >= draft.targetDurationSeconds) {
           handleEndSession();
         }
       }
@@ -535,13 +618,13 @@ export default function SessionPage() {
 
   const handleNextQuestion = useCallback(() => {
     // Guard against rapid clicks causing race conditions
-    if (!realTimeScenario || !sessionStartTimeRef.current || isTransitioningQuestionRef.current) return;
-    if (currentQuestionIndex >= realTimeScenario.questions.length) return;
+    if (!sessionStartTimeRef.current || isTransitioningQuestionRef.current) return;
+    if (currentQuestionIndex >= interviewQuestions.length) return;
 
     isTransitioningQuestionRef.current = true;
 
     const currentTime = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
-    const currentQuestion = realTimeScenario.questions[currentQuestionIndex];
+    const currentQuestion = interviewQuestions[currentQuestionIndex];
 
     const timing: QuestionTiming = {
       questionNumber: currentQuestionIndex + 1,
@@ -555,7 +638,7 @@ export default function SessionPage() {
     setQuestionTimings(prev => [...prev, timing]);
 
     const nextIndex = currentQuestionIndex + 1;
-    if (nextIndex < realTimeScenario.questions.length) {
+    if (nextIndex < interviewQuestions.length) {
       setCurrentQuestionIndex(nextIndex);
       setIsQuestionModalVisible(true);
       questionStartTimeRef.current = currentTime;
@@ -563,10 +646,11 @@ export default function SessionPage() {
 
     // Reset guard after a short delay
     setTimeout(() => { isTransitioningQuestionRef.current = false; }, 300);
-  }, [currentQuestionIndex, realTimeScenario]);
+  }, [currentQuestionIndex, interviewQuestions]);
 
-  const isLastQuestion = realTimeScenario
-    ? currentQuestionIndex >= realTimeScenario.questions.length - 1
+  const isInterviewQuestionFlow = interviewQuestions.length > 0;
+  const isLastQuestion = isInterviewQuestionFlow
+    ? currentQuestionIndex >= interviewQuestions.length - 1
     : false;
 
   const handleEndSession = useCallback(async () => {
@@ -574,11 +658,11 @@ export default function SessionPage() {
 
     setPhase({ type: "finalizing" });
 
-    // Record final question timing for real-time mode
+    // Record final question timing for interview question-flow sessions
     let finalQuestionTimings = questionTimings;
-    if (isRealTimeMode && realTimeScenario && sessionStartTimeRef.current && currentQuestionIndex < realTimeScenario.questions.length) {
+    if (isInterviewQuestionFlow && sessionStartTimeRef.current && currentQuestionIndex < interviewQuestions.length) {
       const currentTime = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
-      const currentQuestion = realTimeScenario.questions[currentQuestionIndex];
+      const currentQuestion = interviewQuestions[currentQuestionIndex];
       const finalTiming: QuestionTiming = {
         questionNumber: currentQuestionIndex + 1,
         questionText: currentQuestion.text,
@@ -648,6 +732,7 @@ export default function SessionPage() {
       },
       interviewerRole: draft.interviewerRole,
       interviewingFor: draft.interviewingFor,
+      questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
     });
 
     // Save audio blob for transcription
@@ -680,7 +765,7 @@ export default function SessionPage() {
 
     // Navigate to transcript
     router.push(`/app/self-practice/transcript?sessionId=${sessionId}`);
-  }, [phase.type, draft, router, questionTimings, isRealTimeMode, realTimeScenario, currentQuestionIndex]);
+  }, [phase.type, draft, router, questionTimings, isInterviewQuestionFlow, interviewQuestions, currentQuestionIndex]);
 
   const handleRetry = useCallback(() => {
     retryCountRef.current += 1;
@@ -726,6 +811,7 @@ export default function SessionPage() {
   };
 
   const targetDuration = draft?.targetDurationSeconds ?? 300;
+  const isAutoEndEnabled = draft?.autoEndEnabled !== false;
   const remainingSeconds = Math.max(0, targetDuration - elapsedSeconds);
 
   const isLoading = phase.type === "idle" || phase.type === "initializing";
@@ -803,14 +889,20 @@ export default function SessionPage() {
           </div>
 
           <div className={styles.headerRight}>
-            {isRealTimeMode && realTimeScenario && phase.type === "running" && (
+            {isInterviewQuestionFlow && phase.type === "running" && (
               <span className={styles.questionProgress}>
-                Q{currentQuestionIndex + 1} of {realTimeScenario.questions.length}
+                Q{currentQuestionIndex + 1} of {interviewQuestions.length}
               </span>
             )}
             <div className={styles.timer}>
-              <span className={styles.timerValue}>{formatTime(remainingSeconds)}</span>
-              <span className={styles.timerTotal}>/ {formatTime(targetDuration)}</span>
+              <span className={styles.timerValue}>
+                {formatTime(isAutoEndEnabled ? remainingSeconds : elapsedSeconds)}
+              </span>
+              {isAutoEndEnabled ? (
+                <span className={styles.timerTotal}>/ {formatTime(targetDuration)}</span>
+              ) : (
+                <span className={styles.timerTotal}>elapsed</span>
+              )}
             </div>
           </div>
         </header>
@@ -838,11 +930,12 @@ export default function SessionPage() {
           </div>
         )}
 
-        {isRealTimeMode && realTimeScenario && phase.type === "running" && currentQuestionIndex < realTimeScenario.questions.length && (
+        {isInterviewQuestionFlow && phase.type === "running" && currentQuestionIndex < interviewQuestions.length && (
           <QuestionModal
-            question={realTimeScenario.questions[currentQuestionIndex].text}
+            question={interviewQuestions[currentQuestionIndex].text}
             isVisible={isQuestionModalVisible}
             onDismiss={handleDismissQuestion}
+            autoHideDuration={isRealTimeMode ? undefined : 10}
           />
         )}
       </div>
@@ -850,7 +943,7 @@ export default function SessionPage() {
       {/* Controls - only show when session is active */}
       {showSession && (
         <div className={styles.controls}>
-          {isRealTimeMode && phase.type === "running" && (
+          {isInterviewQuestionFlow && phase.type === "running" && (
             <button
               className={styles.showQuestionBtn}
               onClick={handleShowQuestion}
@@ -867,7 +960,7 @@ export default function SessionPage() {
             End Session
           </button>
 
-          {isRealTimeMode && phase.type === "running" && (
+          {isInterviewQuestionFlow && phase.type === "running" && (
             <button
               className={styles.nextQuestionBtn}
               onClick={handleNextQuestion}

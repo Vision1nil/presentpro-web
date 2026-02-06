@@ -251,6 +251,8 @@ export default function TranscriptPage() {
   const [coachReviewOpen, setCoachReviewOpen] = useState(false);
   const [transcriptContext, setTranscriptContext] = useState<TranscriptContext | null>(null);
   const [questionTimings, setQuestionTimings] = useState<QuestionTiming[] | null>(null);
+  const [hoveredTimingIndex, setHoveredTimingIndex] = useState<number | null>(null);
+  const [expandedTimingIndex, setExpandedTimingIndex] = useState<number | null>(null);
 
   // Validate session context on mount and auto-transcribe
   useEffect(() => {
@@ -369,9 +371,19 @@ export default function TranscriptPage() {
 
   useEffect(() => {
     const loadQuestionTimings = async () => {
-      if (!session || !isUuid(session.sessionId)) return;
+      if (!session) return;
+
+      const localTimings = session.questionTimings && session.questionTimings.length > 0
+        ? session.questionTimings
+        : null;
+      setQuestionTimings(localTimings);
+
+      if (!isUuid(session.sessionId)) return;
+
       const timings = await tryLoadQuestionTimings(session.sessionId);
-      setQuestionTimings(timings);
+      if (timings && timings.length > 0) {
+        setQuestionTimings(timings);
+      }
     };
     loadQuestionTimings();
   }, [session]);
@@ -523,6 +535,15 @@ export default function TranscriptPage() {
     });
   };
 
+  const formatTimecode = (seconds: number): string => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
+  };
+
+  const formatQuestionType = (type: QuestionTiming["questionType"]): string =>
+    type.charAt(0).toUpperCase() + type.slice(1);
+
   if (isLoading) {
     return (
       <div className={styles.container}>
@@ -546,6 +567,12 @@ export default function TranscriptPage() {
   const stats = hasTranscript ? transcriptState.stats : null;
   const transcriptPreview =
     hasTranscript ? transcriptState.transcript.fullText.slice(0, 800) : "";
+  const maxQuestionDuration = questionTimings && questionTimings.length > 0
+    ? Math.max(...questionTimings.map((timing) => timing.durationSeconds), 1)
+    : 1;
+  const totalQuestionDuration = questionTimings
+    ? questionTimings.reduce((sum, timing) => sum + timing.durationSeconds, 0)
+    : 0;
 
   return (
     <div className={styles.container}>
@@ -596,7 +623,7 @@ export default function TranscriptPage() {
         </div>
       </div>
 
-      {/* Question Breakdown - only for real-time mode */}
+      {/* Question Breakdown */}
       {questionTimings && questionTimings.length > 0 && (
         <div className={styles.card} style={{ marginTop: 24 }}>
           <div className={styles.cardHeader}>
@@ -611,27 +638,56 @@ export default function TranscriptPage() {
           <div className={styles.cardBody}>
             <div className={styles.timingBreakdown}>
               {questionTimings.map((timing, index) => {
-                const maxDuration = Math.max(...questionTimings.map(t => t.durationSeconds), 1);
-                const percentage = (timing.durationSeconds / maxDuration) * 100;
+                const percentage = (timing.durationSeconds / maxQuestionDuration) * 100;
+                const isExpanded = expandedTimingIndex === index || hoveredTimingIndex === index;
+                const detailId = `timing-detail-${timing.questionNumber}`;
 
                 return (
-                  <div key={index} className={styles.timingRow}>
-                    <span className={styles.timingLabel}>Q{timing.questionNumber}</span>
-                    <div className={styles.timingBarContainer}>
-                      <div
-                        className={styles.timingBar}
-                        style={{ width: `${percentage}%` }}
-                      />
+                  <div
+                    key={index}
+                    className={styles.timingItem}
+                    onMouseEnter={() => setHoveredTimingIndex(index)}
+                    onMouseLeave={() => setHoveredTimingIndex((prev) => (prev === index ? null : prev))}
+                  >
+                    <button
+                      type="button"
+                      className={styles.timingRowButton}
+                      onClick={() =>
+                        setExpandedTimingIndex((prev) => (prev === index ? null : index))
+                      }
+                      onFocus={() => setHoveredTimingIndex(index)}
+                      onBlur={() => setHoveredTimingIndex((prev) => (prev === index ? null : prev))}
+                      aria-expanded={isExpanded}
+                      aria-controls={detailId}
+                    >
+                      <span className={styles.timingLabel}>Q{timing.questionNumber}</span>
+                      <div className={styles.timingBarContainer}>
+                        <div
+                          className={styles.timingBar}
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
+                      <span className={styles.timingValue}>
+                        {formatDuration(timing.durationSeconds)}
+                      </span>
+                    </button>
+                    <div
+                      id={detailId}
+                      className={`${styles.timingDetails} ${isExpanded ? styles.timingDetailsVisible : ""}`}
+                      aria-hidden={!isExpanded}
+                    >
+                      <p className={styles.timingQuestionText}>{timing.questionText}</p>
+                      <div className={styles.timingMeta}>
+                        <span>{formatQuestionType(timing.questionType)}</span>
+                        <span>{formatTimecode(timing.startTime)} to {formatTimecode(timing.endTime)}</span>
+                      </div>
                     </div>
-                    <span className={styles.timingValue}>
-                      {formatDuration(timing.durationSeconds)}
-                    </span>
                   </div>
                 );
               })}
             </div>
             <div className={styles.timingTotal}>
-              Total: {formatDuration(questionTimings.reduce((sum, t) => sum + t.durationSeconds, 0))} / {formatDuration(session?.targetDurationSeconds ?? 0)}
+              Total: {formatDuration(totalQuestionDuration)} / {formatDuration(session?.targetDurationSeconds ?? 0)}
             </div>
           </div>
         </div>

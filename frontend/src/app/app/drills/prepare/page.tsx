@@ -195,8 +195,13 @@ export default function PreparePage() {
         mode: "jobInterviewPrep",
         subject: content,
         targetDurationSeconds: 10 * 60,
+        interviewCluster: tweakedScenario.category,
         interviewerRole,
         interviewingFor,
+        interviewScenarioId: tweakedScenario.id,
+        interviewScenarioMode: "prep-time",
+        interviewQuestions: tweakedScenario.questions,
+        autoEndEnabled: false,
       });
 
       router.push(`/app/self-practice/session?draftId=${draft.draftId}`);

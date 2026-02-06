@@ -34,6 +34,10 @@ export function saveDraft(params: {
   targetDurationSeconds: number;
   interviewerRole?: string;
   interviewingFor?: string;
+  interviewScenarioId?: SelfPracticeDraft["interviewScenarioId"];
+  interviewScenarioMode?: SelfPracticeDraft["interviewScenarioMode"];
+  interviewQuestions?: SelfPracticeDraft["interviewQuestions"];
+  autoEndEnabled?: boolean;
 }): SelfPracticeDraft {
   const now = Date.now();
   const draft: SelfPracticeDraft = {
@@ -47,6 +51,10 @@ export function saveDraft(params: {
     expiresAt: now + DRAFT_TTL_MS,
     interviewerRole: params.interviewerRole,
     interviewingFor: params.interviewingFor,
+    interviewScenarioId: params.interviewScenarioId,
+    interviewScenarioMode: params.interviewScenarioMode,
+    interviewQuestions: params.interviewQuestions,
+    autoEndEnabled: params.autoEndEnabled,
   };
 
   if (typeof window !== 'undefined') {
@@ -106,6 +114,7 @@ export function saveCompletedSession(params: {
   postureStats?: CompletedSessionContext["postureStats"];
   interviewerRole?: string;
   interviewingFor?: string;
+  questionTimings?: CompletedSessionContext["questionTimings"];
 }): CompletedSessionContext {
   const context: CompletedSessionContext = {
     sessionId: params.sessionId,
@@ -121,6 +130,7 @@ export function saveCompletedSession(params: {
     postureStats: params.postureStats,
     interviewerRole: params.interviewerRole,
     interviewingFor: params.interviewingFor,
+    questionTimings: params.questionTimings,
   };
 
   if (typeof window !== 'undefined') {

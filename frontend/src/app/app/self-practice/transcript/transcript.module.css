@@ -702,10 +702,34 @@
   gap: 12px;
 }
 
-.timingRow {
+.timingItem {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.timingItem:hover,
+.timingItem:focus-within {
+  border-color: var(--pp-border);
+  background: color-mix(in srgb, var(--pp-bg-subtle) 55%, transparent);
+}
+
+.timingRowButton {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.timingRowButton:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--pp-accent) 70%, white);
+  outline-offset: 2px;
 }
 
 .timingLabel {
@@ -737,6 +761,31 @@
   min-width: 48px;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.timingDetails {
+  display: none;
+  padding: 0 10px 10px 54px;
+}
+
+.timingDetailsVisible {
+  display: block;
+}
+
+.timingQuestionText {
+  margin: 0;
+  font-size: 13px;
+  color: var(--pp-text);
+  line-height: 1.45;
+}
+
+.timingMeta {
+  margin-top: 6px;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--pp-text-muted);
 }
 
 .timingTotal {
@@ -780,5 +829,14 @@
 
   .payloadGrid {
     grid-template-columns: 1fr;
+  }
+
+  .timingDetails {
+    padding-left: 10px;
+  }
+
+  .timingMeta {
+    flex-direction: column;
+    gap: 4px;
   }
 }

@@ -9,6 +9,7 @@ healthRouter.get('/', async (_req, res) => {
   const services: HealthResponse['services'] = {
     database: 'unconfigured',
     gemini: 'unconfigured',
+    assemblyai: 'unconfigured',
   };
 
   const supabase = createSupabaseAdminClient();
@@ -24,8 +25,10 @@ healthRouter.get('/', async (_req, res) => {
   try {
     const config = env();
     services.gemini = config.GEMINI_API_KEY ? 'up' : 'unconfigured';
+    services.assemblyai = config.ASSEMBLY_AI_API_KEY ? 'up' : 'unconfigured';
   } catch {
     services.gemini = 'unconfigured';
+    services.assemblyai = 'unconfigured';
   }
 
   const allUp = Object.values(services).every(s => s === 'up' || s === 'unconfigured');
