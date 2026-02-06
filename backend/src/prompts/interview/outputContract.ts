@@ -28,6 +28,10 @@ CRITICAL LENGTH REQUIREMENTS:
 - Be concise: 1) Memorable moment, 2) Gap to fix, 3) Specific reframe, 4) Make it theirs
 
 OTHER REQUIREMENTS:
+- feedback must be clearly separated into short sections with visible spacing (use blank lines)
+- Include at least 1 specific strength the user should keep doing
+- Include 2-3 specific improvement actions the user can apply in their next attempt
+- Do NOT use em dashes
 - expandableSentences: exactly 3-5 sentences from your feedback
 - suggestedQuestions: exactly 2 clickable follow-up questions the user can ask YOU
 - Each suggested question must unpack a specific point from your feedback

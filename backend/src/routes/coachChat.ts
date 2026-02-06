@@ -16,6 +16,7 @@ const CHAT_REPLY_MAX_OUTPUT_TOKENS = 375;
 const CHAT_REPLY_THINKING_BUDGET = 200;
 const ROLLING_SUMMARY_MAX_OUTPUT_TOKENS = 2000;
 const INTERNAL_ANALYSIS_THINKING_BUDGET = 500;
+const SUGGESTED_QUESTION_MAX_CHARS = 100;
 
 function logGenerationDiagnostics(scope: string, result: { candidates?: Array<{ finishReason?: unknown }>; usageMetadata?: unknown }): void {
   const finishReason = result.candidates?.[0]?.finishReason;
@@ -63,6 +64,150 @@ function limitChatReplyLength(text: string): string {
   }
 
   return `${hardCut.slice(0, CHAT_LIMITS.MAX_LLM_RESPONSE_CHARS - 1).trim()}…`;
+}
+
+function normalizeQuestionText(question: string): string {
+  let normalized = question
+    .replace(/^[\s"'`-]+|[\s"'`]+$/g, '')
+    .replace(/^\d+[\).:\-]\s*/, '')
+    .replace(/^[-*]\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!normalized) {
+    return '';
+  }
+
+  if (!normalized.endsWith('?')) {
+    normalized = normalized.replace(/[.!]+$/, '').trim();
+    normalized = `${normalized}?`;
+  }
+
+  if (normalized.length > SUGGESTED_QUESTION_MAX_CHARS) {
+    const cutoff = normalized.slice(0, SUGGESTED_QUESTION_MAX_CHARS - 1).trim();
+    normalized = `${cutoff.replace(/[.?!]+$/, '')}?`;
+  }
+
+  return normalized;
+}
+
+function buildFallbackChatSuggestedQuestions(reply: string): string[] {
+  const lower = reply.toLowerCase();
+
+  if (lower.includes('story') || lower.includes('narrative')) {
+    return [
+      'Can you turn my real example into a stronger 30-second story?',
+      'Which part of my story should I make more vivid and specific?',
+    ];
+  }
+
+  if (lower.includes('metric') || lower.includes('number') || lower.includes('impact')) {
+    return [
+      'What specific metrics would make my answer sound more credible?',
+      'Can you help me phrase my impact in one strong sentence?',
+    ];
+  }
+
+  return [
+    'Can you give me a sharper version of this answer in my own voice?',
+    'What is the next highest-impact fix I should make?',
+  ];
+}
+
+function normalizeSuggestedQuestions(
+  rawQuestions: unknown,
+  fallbackSource: string,
+  disallowedQuestions: string[]
+): string[] {
+  const disallowed = new Set(disallowedQuestions.map((q) => normalizeQuestionText(q).toLowerCase()).filter(Boolean));
+
+  const candidateQuestions = Array.isArray(rawQuestions)
+    ? rawQuestions.map((q) => (typeof q === 'string' ? normalizeQuestionText(q) : '')).filter(Boolean)
+    : [];
+
+  const filtered = candidateQuestions
+    .filter((q) => /^(how|what|which|can|could|would|should|why|where|when)\b/i.test(q))
+    .filter((q) => !disallowed.has(q.toLowerCase()));
+
+  const deduped = Array.from(new Set(filtered));
+  if (deduped.length >= 2) {
+    return deduped.slice(0, 2);
+  }
+
+  const fallback = buildFallbackChatSuggestedQuestions(fallbackSource)
+    .map(normalizeQuestionText)
+    .filter((q) => q.length > 0 && !disallowed.has(q.toLowerCase()));
+
+  const merged = Array.from(new Set([...deduped, ...fallback]));
+  if (merged.length >= 2) {
+    return merged.slice(0, 2);
+  }
+
+  const reserve = [
+    'Can you give me a stronger rewrite I can practice now?',
+    'What should I focus on first in my next attempt?',
+    'Can you quiz me with one follow-up interviewer question?',
+    'What is one concrete example I should add to sound more credible?',
+  ]
+    .map(normalizeQuestionText)
+    .filter((q) => q.length > 0 && !disallowed.has(q.toLowerCase()));
+
+  const final = Array.from(new Set([...merged, ...reserve]));
+  return final.slice(0, 2);
+}
+
+async function generateFollowUpSuggestions(params: {
+  reply: string;
+  userMessage: string;
+  recentUserMessages: string[];
+}): Promise<string[]> {
+  const genAI = getGeminiClient();
+  if (!genAI) {
+    return normalizeSuggestedQuestions([], params.reply, params.recentUserMessages);
+  }
+
+  try {
+    const recentContext = params.recentUserMessages.slice(-6).join('\n- ');
+    const prompt = `Generate exactly 2 fresh follow-up questions the user can ask next.
+
+Latest user message:
+${params.userMessage}
+
+Latest coach reply:
+${params.reply}
+
+Recent user messages to avoid repeating:
+- ${recentContext || '(none)'}
+
+Rules:
+- Return ONLY valid JSON array of 2 strings
+- Each question must be specific and actionable
+- Each question must be under ${SUGGESTED_QUESTION_MAX_CHARS} characters
+- End each question with "?"
+- Do not repeat or closely paraphrase recent user messages
+- No em dashes`;
+
+    const result = await genAI.models.generateContent({
+      model: INTERNAL_ANALYSIS_MODEL,
+      contents: prompt,
+      config: {
+        maxOutputTokens: 300,
+        responseMimeType: 'application/json',
+        thinkingConfig: {
+          thinkingBudget: INTERNAL_ANALYSIS_THINKING_BUDGET,
+        },
+      },
+    });
+
+    logGenerationDiagnostics('[CoachChat] Suggested questions', result);
+    const rawText = (result.text || '').replace(/```json\n?|\n?```/g, '').trim();
+    const parsed = JSON.parse(rawText);
+
+    return normalizeSuggestedQuestions(parsed, params.reply, params.recentUserMessages);
+  } catch (error) {
+    console.warn('[CoachChat] Failed to generate suggested questions:', error);
+    return normalizeSuggestedQuestions([], params.reply, params.recentUserMessages);
+  }
 }
 
 /**
@@ -366,6 +511,16 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     const newAssistantMessage: ChatMessage = { role: 'assistant', content: responseText, created_at: now };
 
     const updatedMessages = [...existingMessages, newUserMessage, newAssistantMessage];
+    const recentUserMessages = updatedMessages
+      .filter((entry) => entry.role === 'user')
+      .map((entry) => entry.content)
+      .slice(-8);
+
+    const suggestedQuestions = await generateFollowUpSuggestions({
+      reply: responseText,
+      userMessage: message,
+      recentUserMessages,
+    });
 
     // Update database
     const updateData: Record<string, unknown> = {
@@ -395,6 +550,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
 
     res.json({
       reply: responseText,
+      suggestedQuestions,
       messageCount: updatedMessages.length,
       limitReached: updatedMessages.length >= CHAT_LIMITS.MAX_MESSAGES,
       persistenceError: !!updateError, // Let frontend know if save failed

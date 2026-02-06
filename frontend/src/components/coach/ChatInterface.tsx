@@ -34,6 +34,7 @@ export function ChatInterface({
   transcriptContextPending = false,
 }: ChatInterfaceProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const [currentSuggestedQuestions, setCurrentSuggestedQuestions] = useState<string[]>(suggestedQuestions || []);
   const [messageCount, setMessageCount] = useState(initialMessageCount);
   const [limitReached, setLimitReached] = useState(initialLimitReached);
   const [inputValue, setInputValue] = useState("");
@@ -58,6 +59,10 @@ export function ChatInterface({
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
+
+  useEffect(() => {
+    setCurrentSuggestedQuestions(suggestedQuestions || []);
+  }, [suggestedQuestions]);
 
   useEffect(() => {
     if (!transcriptContextPending) {
@@ -123,6 +128,11 @@ export function ChatInterface({
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
+      if (response.suggestedQuestions && response.suggestedQuestions.length > 0) {
+        setCurrentSuggestedQuestions(response.suggestedQuestions);
+      } else {
+        setCurrentSuggestedQuestions([]);
+      }
       setMessageCount(response.messageCount);
       setLimitReached(response.limitReached);
 
@@ -190,13 +200,50 @@ export function ChatInterface({
     return parts.length > 0 ? parts : text;
   }, []);
 
-  // Render feedback with clickable expandable sentences
-  const renderFeedbackWithExpandables = useCallback(() => {
-    if (expandableSentences.length === 0) {
-      return <ReactMarkdown>{initialNotes}</ReactMarkdown>;
+  // Preserve model paragraph breaks and add lightweight fallback spacing
+  // when the model returns one dense paragraph.
+  const formatInitialFeedbackText = useCallback((text: string): string => {
+    const normalized = text.replace(/\r\n/g, "\n").trim();
+    if (!normalized) {
+      return normalized;
     }
 
-    let remainingText = initialNotes;
+    if (/\n{2,}/.test(normalized)) {
+      return normalized;
+    }
+
+    let spaced = normalized.replace(
+      /\s+(One strength to (?:keep|maintain) is\b|To improve\b|Next,\b|Finally,\b|Quick reframe\b|Try this reframe\b)/gi,
+      "\n\n$1"
+    );
+
+    if (!/\n{2,}/.test(spaced)) {
+      const sentences = spaced
+        .split(/(?<=[.!?])\s+/)
+        .map((sentence) => sentence.trim())
+        .filter(Boolean);
+
+      if (sentences.length >= 4) {
+        const chunks: string[] = [];
+        for (let i = 0; i < sentences.length; i += 2) {
+          chunks.push(sentences.slice(i, i + 2).join(" "));
+        }
+        spaced = chunks.join("\n\n");
+      }
+    }
+
+    return spaced;
+  }, []);
+
+  // Render feedback with clickable expandable sentences
+  const renderFeedbackWithExpandables = useCallback(() => {
+    const formattedInitialNotes = formatInitialFeedbackText(initialNotes);
+
+    if (expandableSentences.length === 0) {
+      return <ReactMarkdown>{formattedInitialNotes}</ReactMarkdown>;
+    }
+
+    let remainingText = formattedInitialNotes;
     const parts: React.ReactNode[] = [];
     let keyIndex = 0;
 
@@ -250,8 +297,12 @@ export function ChatInterface({
       parts.push(<span key={keyIndex++}>{renderInlineMarkdown(remainingText)}</span>);
     }
 
-    return <div onClick={() => setActiveSentence(null)}>{parts}</div>;
-  }, [initialNotes, expandableSentences, activeSentence, handleLearnMore, renderInlineMarkdown]);
+    return (
+      <div className={styles.initialFeedbackText} onClick={() => setActiveSentence(null)}>
+        {parts}
+      </div>
+    );
+  }, [initialNotes, expandableSentences, activeSentence, handleLearnMore, renderInlineMarkdown, formatInitialFeedbackText]);
 
   const handleSubmit = async (e?: React.FormEvent, messageText?: string) => {
     if (e) e.preventDefault();
@@ -335,9 +386,9 @@ export function ChatInterface({
           </div>
         )}
 
-        {suggestedQuestions && suggestedQuestions.length > 0 && (
+        {currentSuggestedQuestions.length > 0 && (
           <SuggestedQuestions
-            questions={suggestedQuestions}
+            questions={currentSuggestedQuestions}
             onSelectQuestion={handleSelectQuestion}
             disabled={isLoading || limitReached || !contextReady}
           />

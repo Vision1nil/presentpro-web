@@ -56,6 +56,7 @@ export interface FullConversation {
 
 export interface ChatResponse {
   reply: string;
+  suggestedQuestions?: string[];
   messageCount: number;
   limitReached: boolean;
   persistenceError?: boolean; // True if message save failed (response still valid)

@@ -27,6 +27,7 @@ export function buildCoachChatSystemPrompt(input: CoachChatPromptInput): string 
 - Keep responses under 200 words unless the user asks for more detail
 - Keep responses under 1500 characters
 - Reference specific things from their session when relevant
+- Never use em dashes in your response
 
 ## HANDLING SIMPLE MESSAGES
 If the user sends a casual greeting like "hi", "hello", "hey", etc:

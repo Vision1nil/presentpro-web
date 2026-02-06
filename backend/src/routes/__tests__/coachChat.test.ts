@@ -53,7 +53,7 @@ describe('Coach Chat Routes', () => {
     mockGetGeminiClient.mockReturnValue({
       models: {
         generateContent: async () => ({
-          text: 'Rolling summary',
+          text: '["How should I sharpen this answer?","What should I improve next?"]',
         }),
       },
       chats: {
@@ -146,6 +146,87 @@ describe('Coach Chat Routes', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.limitReached).toBe(true);
+    });
+
+    it('returns refreshed suggested questions with each reply', async () => {
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        const tableName = String(table);
+
+        if (tableName === 'llm_coach_notes') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      id: 'note-id',
+                      notes: 'Initial notes',
+                      messages: [],
+                      transcript_context: {
+                        scenario: 'Test presentation',
+                        summary: 'A test presentation summary',
+                        structure: 'Good structure',
+                        deliveryNotes: 'Good delivery',
+                        keyPoints: ['Point 1'],
+                        strengths: ['Strength 1'],
+                        identifiedIssues: [],
+                        notableQuotes: [],
+                        questionsAsked: null,
+                        keyTerminology: null,
+                        rubricGrading: null,
+                      },
+                      scenario_text: null,
+                      performance_indicators: null,
+                      message_summary: null,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+            update: () => ({
+              eq: () => ({
+                eq: async () => ({ error: null }),
+              }),
+            }),
+          };
+        }
+
+        if (tableName === 'practice_sessions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      mode: 'jobInterviewPrep',
+                      deca_cluster: null,
+                      interview_cluster: 'general',
+                      duration_seconds: 300,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+
+        return {};
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-chat')
+        .send({
+          sessionId: '123e4567-e89b-12d3-a456-426614174000',
+          message: 'How can I improve?',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.reply).toBe('Test coach reply');
+      expect(Array.isArray(res.body.suggestedQuestions)).toBe(true);
+      expect(res.body.suggestedQuestions.length).toBe(2);
+      expect(res.body.suggestedQuestions).not.toContain('How can I improve?');
     });
   });
 });
