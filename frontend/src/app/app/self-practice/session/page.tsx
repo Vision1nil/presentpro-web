@@ -278,6 +278,7 @@ export default function SessionPage() {
         autoEndEnabled: true,
         createdAt: now,
         expiresAt: now + 24 * 60 * 60 * 1000, // 24 hours from now
+        origin: 'drills',
       };
       setInterviewQuestions(personalizedQuestions);
       setDraft(realtimeDraft);
@@ -733,6 +734,7 @@ export default function SessionPage() {
       interviewerRole: draft.interviewerRole,
       interviewingFor: draft.interviewingFor,
       questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
+      origin: draft.origin,
     });
 
     // Save audio blob for transcription

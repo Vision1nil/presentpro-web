@@ -515,7 +515,10 @@ export default function TranscriptPage() {
       }
     }
 
-    router.push("/app/self-practice/setup");
+    const destination = session?.origin === 'drills'
+      ? '/app/drills'
+      : '/app/self-practice/setup';
+    router.push(destination);
   };
 
   const formatDuration = (seconds: number): string => {
