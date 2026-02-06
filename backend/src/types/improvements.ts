@@ -110,6 +110,7 @@ export interface ChatRequest {
   chatType: 'topic' | 'plan';
   topicId?: string;
   message?: string;
+  createNew?: boolean;
 }
 
 export interface ChatResponse {
@@ -117,6 +118,8 @@ export interface ChatResponse {
   reply: string;
   messageCount: number;
   isNewChat: boolean;
+  messages?: ChatMessage[];
+  suggestions?: string[];
 }
 
 // Constants
@@ -124,8 +127,8 @@ export const IMPROVEMENT_LIMITS = {
   MIN_SESSIONS: 3,
   MAX_SESSIONS: 5,
   ANALYSIS_EXPIRY_HOURS: 24,
-  CHAT_EXPIRY_DAYS: 7,
-  MAX_MESSAGE_CHARS: 1500,
+  CHAT_EXPIRY_HOURS: 24,
+  MAX_MESSAGE_CHARS: 3000,
   MAX_MESSAGES: 30,
   ROLLING_WINDOW_SIZE: 5,
   SUMMARIZE_EVERY: 6,

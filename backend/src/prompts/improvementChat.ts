@@ -53,9 +53,8 @@ export function buildPlanChatSystemPrompt(params: {
   context: PlanChatContext;
   messageSummary?: string;
   isFirstMessage: boolean;
-  shouldAskAboutMode: boolean;
 }): string {
-  const { context, messageSummary, isFirstMessage, shouldAskAboutMode } = params;
+  const { context, messageSummary, isFirstMessage } = params;
   const { topIssues, mode, sessionCount } = context;
 
   const summarySection = messageSummary
@@ -66,18 +65,8 @@ export function buildPlanChatSystemPrompt(params: {
     .map((issue, i) => `${i + 1}. **${issue.title}**: ${issue.description}`)
     .join('\n');
 
-  let openingInstruction = '';
-  if (isFirstMessage) {
-    if (shouldAskAboutMode) {
-      openingInstruction = `\n\nThis is the START of the conversation. The user practices BOTH DECA and job interviews.
-Ask them what their current priority is:
-- Upcoming DECA competition?
-- Job interview coming up?
-- General improvement?
-
-Keep your opening message under 1500 characters.`;
-    } else {
-      openingInstruction = `\n\nThis is the START of the conversation. Generate a structured improvement plan:
+  const openingInstruction = isFirstMessage
+    ? `\n\nThis is the START of the conversation. Generate a structured improvement plan:
 
 **Your ${mode === 'deca' ? 'DECA' : 'Interview'} Improvement Plan**
 
@@ -88,9 +77,8 @@ For each of the 3 issues below, provide:
 
 End by asking which area they'd like to dive deeper into.
 
-Keep your opening message under 1500 characters.`;
-    }
-  }
+Keep your opening message under 1500 characters.`
+    : '';
 
   return `You are an expert presentation coach creating a personalized improvement plan.
 
@@ -105,6 +93,9 @@ Guidelines:
 - Provide concrete exercises and techniques
 - Reference their actual weaknesses, not generic advice
 - Be encouraging but honest about what needs work
+- This conversation is STRICTLY for ${mode === 'deca' ? 'DECA practice' : 'job interview practice'}
+- Do NOT ask the user whether this is for DECA or interviews
+- Do NOT blend DECA and interview framing in the same plan unless the user explicitly asks to compare both
 - Responses must be under 1500 characters
 - Use markdown for formatting
 ${openingInstruction}`;

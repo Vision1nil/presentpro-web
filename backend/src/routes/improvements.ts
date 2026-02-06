@@ -8,6 +8,7 @@
  */
 
 import { Router } from 'express';
+import type { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth.js';
 import { coachLimiter, readLimiter } from '../middleware/rateLimit.js';
@@ -46,7 +47,143 @@ const ChatRequestSchema = z.object({
   chatType: z.enum(['topic', 'plan']),
   topicId: z.string().max(100).optional(),
   message: z.string().max(IMPROVEMENT_LIMITS.MAX_MESSAGE_CHARS).optional(),
+  createNew: z.boolean().optional(),
 });
+
+const PLAN_CHAT_MODEL = 'gemini-3-flash-preview';
+const TOPIC_CHAT_MODEL = 'gemini-2.5-flash-lite';
+const SUGGESTION_MODEL = 'gemini-2.5-flash-lite';
+const CHAT_THINKING_BUDGET = 512;
+const ROLLING_SUMMARY_THINKING_BUDGET = 512;
+const SUGGESTION_MAX_OUTPUT_TOKENS = 180;
+
+function getDefaultPlanSuggestions(mode: ImprovementMode): string[] {
+  return mode === 'deca'
+    ? [
+        'What should I practice first before my next DECA round?',
+        'Turn this plan into a 7-day DECA practice schedule.',
+      ]
+    : [
+        'What should I practice first before my next interview?',
+        'Turn this plan into a 7-day interview practice schedule.',
+      ];
+}
+
+function extractSuggestionJson(raw: string): string[] | null {
+  const fencedMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fencedMatch ? fencedMatch[1] : raw;
+  const objectMatch = candidate.match(/\{[\s\S]*\}/);
+  const jsonText = objectMatch ? objectMatch[0] : candidate;
+
+  try {
+    const parsed = JSON.parse(jsonText) as { suggestions?: unknown };
+    if (!Array.isArray(parsed.suggestions)) return null;
+    const cleaned = parsed.suggestions
+      .filter((item): item is string => typeof item === 'string')
+      .map(item => item.trim())
+      .filter(Boolean);
+    if (cleaned.length < 2) return null;
+    return Array.from(new Set(cleaned)).slice(0, 2);
+  } catch {
+    return null;
+  }
+}
+
+async function generatePlanSuggestions(
+  genAI: GoogleGenAI,
+  params: {
+    mode: ImprovementMode;
+    messages: ChatMessage[];
+  }
+): Promise<string[]> {
+  const { mode, messages } = params;
+  const defaultSuggestions = getDefaultPlanSuggestions(mode);
+  const userTurnCount = messages.filter(m => m.role === 'user').length;
+  if (userTurnCount === 0) {
+    return defaultSuggestions;
+  }
+
+  const recentConversation = messages
+    .slice(-6)
+    .map(message => `${message.role}: ${message.content}`)
+    .join('\n\n');
+
+  const prompt = `Generate 2 short suggested next questions a user can tap in this coaching chat.
+
+Mode: ${mode === 'deca' ? 'DECA competitive events' : 'Job interview practice'}
+Recent conversation:
+${recentConversation || '(no recent messages)'}
+
+Rules:
+- Return exactly 2 suggestions.
+- Suggestions must be specific to the most recent exchange.
+- Keep each suggestion under 85 characters.
+- Use plain text only.
+- Do not use markdown, numbering, or bullet points.
+
+Return ONLY valid JSON in this exact format:
+{"suggestions":["...","..."]}`;
+
+  try {
+    const responseText = await generateModelText(genAI, {
+      model: SUGGESTION_MODEL,
+      prompt,
+      maxOutputTokens: SUGGESTION_MAX_OUTPUT_TOKENS,
+    });
+
+    return extractSuggestionJson(responseText) ?? defaultSuggestions;
+  } catch (error) {
+    console.error('[Improvements] Failed to generate plan suggestions:', error);
+    return defaultSuggestions;
+  }
+}
+
+async function generateModelText(
+  genAI: GoogleGenAI,
+  params: {
+    model: string;
+    prompt: string;
+    maxOutputTokens: number;
+    thinkingBudget?: number;
+  }
+): Promise<string> {
+  const buildConfig = (includeThinking: boolean) => ({
+    maxOutputTokens: params.maxOutputTokens,
+    ...(includeThinking && params.thinkingBudget !== undefined
+      ? {
+          thinkingConfig: {
+            thinkingBudget: params.thinkingBudget,
+          },
+        }
+      : {}),
+  });
+
+  let result;
+  try {
+    result = await genAI.models.generateContent({
+      model: params.model,
+      contents: params.prompt,
+      config: buildConfig(true),
+    });
+  } catch (error) {
+    const message =
+      (error as { message?: string })?.message ||
+      (error as { error?: { message?: string } })?.error?.message ||
+      '';
+    const unsupportedThinking = message.toLowerCase().includes('thinking is not supported');
+    if (!unsupportedThinking) {
+      throw error;
+    }
+
+    result = await genAI.models.generateContent({
+      model: params.model,
+      contents: params.prompt,
+      config: buildConfig(false),
+    });
+  }
+
+  return (result.text || '').trim();
+}
 
 /**
  * Helper: Generate rolling summary for chat messages
@@ -60,11 +197,6 @@ async function generateRollingSummary(
     throw new Error('Gemini client not configured');
   }
 
-  const model = genAI.getGenerativeModel({
-    model: 'gemini-2.0-flash',
-    generationConfig: { maxOutputTokens: 150 },
-  });
-
   const conversationText = messages
     .map(m => `${m.role}: ${m.content}`)
     .join('\n');
@@ -73,8 +205,12 @@ async function generateRollingSummary(
     ? `Existing summary:\n${existingSummary}\n\nNew messages:\n${conversationText}\n\nCreate a consolidated summary (3-4 sentences) that merges old and new information.`
     : `Summarize this coaching conversation in 3-4 sentences:\n${conversationText}`;
 
-  const result = await model.generateContent(prompt);
-  return result.response.text();
+  return generateModelText(genAI, {
+    model: 'gemini-2.5-flash-lite',
+    prompt,
+    maxOutputTokens: 150,
+    thinkingBudget: ROLLING_SUMMARY_THINKING_BUDGET,
+  });
 }
 
 /**
@@ -176,6 +312,12 @@ improvementsRouter.get('/analysis', authMiddleware, coachLimiter, async (req, re
           };
         } catch (analysisError) {
           console.error(`[Improvements] Analysis failed for ${mode}:`, analysisError);
+          response[mode] = {
+            topIssues: [],
+            generatedAt: now.toISOString(),
+            hasNewSessions: false,
+            sessionCount,
+          };
         }
       }
     }
@@ -343,7 +485,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
       return;
     }
 
-    const { mode, chatType, topicId, message } = parsed.data;
+    const { mode, chatType, topicId, message, createNew } = parsed.data;
     const userId = (req as AuthenticatedRequest).user.id;
     const supabase = createSupabaseAdminClient();
 
@@ -358,28 +500,49 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
     }
 
     // Find existing chat
-    let existingChatQuery = supabase
-      .from('improvements')
-      .select('*')
-      .eq('user_id', userId)
-      .eq('mode', mode)
-      .eq('type', chatType === 'topic' ? 'topic_chat' : 'plan_chat')
-      .gt('expires_at', new Date().toISOString());
+    let existingChat: ImprovementRow | null = null;
+    if (!createNew) {
+      let existingChatQuery = supabase
+        .from('improvements')
+        .select('*')
+        .eq('user_id', userId)
+        .eq('mode', mode)
+        .eq('type', chatType === 'topic' ? 'topic_chat' : 'plan_chat')
+        .gt('expires_at', new Date().toISOString());
 
-    if (chatType === 'topic') {
-      existingChatQuery = existingChatQuery.eq('topic_id', topicId);
+      if (chatType === 'topic') {
+        existingChatQuery = existingChatQuery.eq('topic_id', topicId);
+      }
+
+      const createdSince = new Date(Date.now() - IMPROVEMENT_LIMITS.CHAT_EXPIRY_HOURS * 60 * 60 * 1000);
+      const { data } = await existingChatQuery
+        .gte('created_at', createdSince.toISOString())
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .single();
+      existingChat = (data as ImprovementRow | null) || null;
     }
-
-    const { data: existingChat } = await existingChatQuery
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .single();
 
     let chatRow: ImprovementRow;
     let isNewChat = false;
 
     if (existingChat && !message) {
-      chatRow = existingChat as ImprovementRow;
+      chatRow = existingChat;
+      const suggestions = chatType === 'plan'
+        ? await generatePlanSuggestions(genAI, {
+            mode,
+            messages: chatRow.messages || [],
+          })
+        : undefined;
+      res.json({
+        chatId: chatRow.id,
+        reply: '',
+        messageCount: (chatRow.messages || []).length,
+        isNewChat: false,
+        messages: chatRow.messages || [],
+        suggestions,
+      });
+      return;
     } else if (!existingChat || !message) {
       isNewChat = true;
 
@@ -442,20 +605,18 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
         systemPrompt = buildPlanChatSystemPrompt({
           context: context as PlanChatContext,
           isFirstMessage: true,
-          shouldAskAboutMode: hasBothModes,
         });
       }
 
-      const model = genAI.getGenerativeModel({
-        model: 'gemini-3.0-flash-preview',
-        generationConfig: { maxOutputTokens: 500 },
+      const openingMessage = await generateModelText(genAI, {
+        model: chatType === 'plan' ? PLAN_CHAT_MODEL : TOPIC_CHAT_MODEL,
+        prompt: `${systemPrompt}\n\nGenerate your opening message now.`,
+        maxOutputTokens: 1800,
+        thinkingBudget: CHAT_THINKING_BUDGET,
       });
 
-      const result = await model.generateContent(systemPrompt + '\n\nGenerate your opening message now.');
-      const openingMessage = result.response.text();
-
       const now = new Date();
-      const expiresAt = new Date(now.getTime() + IMPROVEMENT_LIMITS.CHAT_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
+      const expiresAt = new Date(now.getTime() + IMPROVEMENT_LIMITS.CHAT_EXPIRY_HOURS * 60 * 60 * 1000);
 
       const newChat = {
         user_id: userId,
@@ -484,11 +645,18 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
       chatRow = inserted as ImprovementRow;
 
       if (!message) {
+        const suggestions = chatType === 'plan'
+          ? await generatePlanSuggestions(genAI, {
+              mode,
+              messages: chatRow.messages || [],
+            })
+          : undefined;
         res.json({
           chatId: chatRow.id,
           reply: openingMessage,
           messageCount: 1,
           isNewChat: true,
+          suggestions,
         });
         return;
       }
@@ -547,39 +715,43 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
             context: chatRow.context as PlanChatContext,
             messageSummary: messageSummary?.content,
             isFirstMessage: false,
-            shouldAskAboutMode: false,
           });
 
       while (messagesToSend.length > 0 && messagesToSend[0].role === 'assistant') {
         messagesToSend = messagesToSend.slice(1);
       }
 
-      const geminiMessages = [
-        { role: 'user' as const, parts: [{ text: systemPrompt }] },
-        ...messagesToSend.map(m => ({
-          role: m.role === 'user' ? 'user' as const : 'model' as const,
-          parts: [{ text: m.content }],
-        })),
-        { role: 'user' as const, parts: [{ text: message }] },
-      ];
+      const conversationHistory = messagesToSend
+        .map(m => `${m.role === 'assistant' ? 'assistant' : 'user'}: ${m.content}`)
+        .join('\n\n');
 
-      const model = genAI.getGenerativeModel({
-        model: 'gemini-3.0-flash-preview',
-        generationConfig: { maxOutputTokens: 500 },
+      const responsePrompt = `${systemPrompt}
+
+Conversation so far:
+${conversationHistory || '(No previous messages)'}
+
+user: ${message}
+
+Write the assistant response only.`;
+
+      const responseText = await generateModelText(genAI, {
+        model: chatRow.type === 'plan_chat' ? PLAN_CHAT_MODEL : TOPIC_CHAT_MODEL,
+        prompt: responsePrompt,
+        maxOutputTokens: 1800,
+        thinkingBudget: CHAT_THINKING_BUDGET,
       });
-
-      const chat = model.startChat({
-        history: geminiMessages.slice(0, -1),
-      });
-
-      const response = await chat.sendMessage(message);
-      const responseText = response.response.text();
 
       const now = new Date().toISOString();
       const newUserMessage: ChatMessage = { role: 'user', content: message, created_at: now };
       const newAssistantMessage: ChatMessage = { role: 'assistant', content: responseText, created_at: now };
 
       const updatedMessages = [...existingMessages, newUserMessage, newAssistantMessage];
+      const suggestions = chatRow.type === 'plan_chat'
+        ? await generatePlanSuggestions(genAI, {
+            mode,
+            messages: updatedMessages,
+          })
+        : undefined;
 
       const updateData: Record<string, unknown> = {
         messages: updatedMessages,
@@ -617,6 +789,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
         reply: responseText,
         messageCount: updatedMessages.length,
         isNewChat,
+        suggestions,
       });
     }
   } catch (error) {

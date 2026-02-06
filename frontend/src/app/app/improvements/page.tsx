@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { getImprovementAnalysis, refreshImprovementAnalysis } from "@/lib/services/api";
 import type { AnalysisResponse, ImprovementMode, ModeAnalysis } from "@/lib/types/improvements";
@@ -11,6 +11,7 @@ import styles from "./improvements.module.css";
 
 export default function ImprovementsPage() {
   const router = useRouter();
+  const hasFetchedRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +38,8 @@ export default function ImprovementsPage() {
   }, []);
 
   useEffect(() => {
+    if (hasFetchedRef.current) return;
+    hasFetchedRef.current = true;
     fetchAnalysis();
   }, [fetchAnalysis]);
 
@@ -174,7 +177,7 @@ export default function ImprovementsPage() {
             </div>
             <div className={styles.cardsGrid}>
               {currentAnalysis.topIssues.map((issue) => (
-                <ImprovementCard key={issue.id} issue={issue} mode={mode} />
+                <ImprovementCard key={issue.id} issue={issue} />
               ))}
             </div>
           </section>

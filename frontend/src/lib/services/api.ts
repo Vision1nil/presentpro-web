@@ -442,6 +442,7 @@ export async function sendImprovementChatMessage(params: {
   chatType: 'topic' | 'plan';
   topicId?: string;
   message?: string;
+  createNew?: boolean;
 }): Promise<ImprovementChatResponse> {
   const authHeaders = await getAuthHeaders();
 

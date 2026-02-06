@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { sendImprovementChatMessage, getImprovementChat } from "@/lib/services/api";
+import { sendImprovementChatMessage } from "@/lib/services/api";
 import type {
   ImprovementMode,
   ChatMessage,
@@ -21,6 +21,19 @@ function PlanChatContent() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [suggestionPrompts, setSuggestionPrompts] = useState<string[]>([]);
+
+  const getDefaultSuggestionPrompts = useCallback((currentMode: ImprovementMode): string[] => {
+    return currentMode === "deca"
+      ? [
+          "What should I practice first before my next DECA round?",
+          "Turn this plan into a 7-day DECA practice schedule.",
+        ]
+      : [
+          "What should I practice first before my next interview?",
+          "Turn this plan into a 7-day interview practice schedule.",
+        ];
+  }, []);
 
   // Initialize chat on mount
   useEffect(() => {
@@ -46,11 +59,11 @@ function PlanChatContent() {
         });
 
         setChatId(response.chatId);
+        setSuggestionPrompts(response.suggestions ?? getDefaultSuggestionPrompts(mode));
 
-        // If it's an existing chat, fetch the full conversation
-        if (!response.isNewChat) {
-          const fullChat = await getImprovementChat(response.chatId);
-          setMessages(fullChat.messages);
+        // Existing chats are returned inline by the backend.
+        if (!response.isNewChat && response.messages) {
+          setMessages(response.messages);
         } else {
           // For new chat, add the initial assistant response
           setMessages([
@@ -69,7 +82,7 @@ function PlanChatContent() {
     };
 
     initChat();
-  }, [mode]);
+  }, [getDefaultSuggestionPrompts, mode]);
 
   const handleSendMessage = useCallback(async (userMessage: string) => {
     if (!mode) return;
@@ -91,6 +104,7 @@ function PlanChatContent() {
         chatType: "plan",
         message: userMessage,
       });
+      setSuggestionPrompts(response.suggestions ?? getDefaultSuggestionPrompts(mode));
 
       // Add assistant response
       const assistantMsg: ChatMessage = {
@@ -108,11 +122,46 @@ function PlanChatContent() {
     } finally {
       setSending(false);
     }
-  }, [mode]);
+  }, [getDefaultSuggestionPrompts, mode]);
 
   const handleBack = useCallback(() => {
     router.push("/app/improvements");
   }, [router]);
+
+  const handleCreateNewPlan = useCallback(async () => {
+    if (!mode) return;
+    setLoading(true);
+    setError(null);
+    setMessages([]);
+    setChatId(null);
+    setSuggestionPrompts([]);
+
+    try {
+      const response: ChatResponse = await sendImprovementChatMessage({
+        mode,
+        chatType: "plan",
+        createNew: true,
+      });
+
+      setChatId(response.chatId);
+      setSuggestionPrompts(response.suggestions ?? getDefaultSuggestionPrompts(mode));
+      if (!response.isNewChat && response.messages) {
+        setMessages(response.messages);
+      } else {
+        setMessages([
+          {
+            role: "assistant",
+            content: response.reply,
+            created_at: new Date().toISOString(),
+          },
+        ]);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create a new plan");
+    } finally {
+      setLoading(false);
+    }
+  }, [getDefaultSuggestionPrompts, mode]);
 
   const modeLabel = mode === "deca" ? "DECA" : "Interview";
 
@@ -129,6 +178,9 @@ function PlanChatContent() {
       placeholder="Ask about your improvement plan..."
       loadingText="Creating your improvement plan..."
       chatInitialized={chatId !== null}
+      headerActionLabel="Create New Plan"
+      onHeaderAction={handleCreateNewPlan}
+      suggestionPrompts={suggestionPrompts}
     />
   );
 }

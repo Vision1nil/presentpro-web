@@ -46,6 +46,16 @@ export interface ChatResponse {
   reply: string;
   messageCount: number;
   isNewChat: boolean;
+  messages?: ChatMessage[];
+  suggestions?: string[];
+}
+
+export interface ImprovementChatRequest {
+  mode: ImprovementMode;
+  chatType: 'topic' | 'plan';
+  topicId?: string;
+  message?: string;
+  createNew?: boolean;
 }
 
 export interface TopicChatContext {
@@ -67,6 +77,6 @@ export interface PlanChatContext {
 
 export const IMPROVEMENT_LIMITS = {
   MIN_SESSIONS: 3,
-  MAX_MESSAGE_CHARS: 1500,
+  MAX_MESSAGE_CHARS: 3000,
   MAX_MESSAGES: 30,
 } as const;

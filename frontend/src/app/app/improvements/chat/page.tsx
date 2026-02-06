@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { sendImprovementChatMessage, getImprovementChat } from "@/lib/services/api";
+import { sendImprovementChatMessage } from "@/lib/services/api";
 import type {
   ImprovementMode,
   ChatMessage,
@@ -50,10 +50,9 @@ function ChatContent() {
 
         setChatId(response.chatId);
 
-        // If it's an existing chat, fetch the full conversation
-        if (!response.isNewChat) {
-          const fullChat = await getImprovementChat(response.chatId);
-          setMessages(fullChat.messages);
+        // Existing chats are returned inline by the backend.
+        if (!response.isNewChat && response.messages) {
+          setMessages(response.messages);
         } else {
           // For new chat, add the initial assistant response
           setMessages([

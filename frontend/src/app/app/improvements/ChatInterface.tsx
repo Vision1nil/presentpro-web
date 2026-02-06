@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useCallback, useState } from "react";
+import ReactMarkdown from "react-markdown";
 import type { ChatMessage } from "@/lib/types/improvements";
 import styles from "./improvements.module.css";
 
-const MAX_MESSAGE_CHARS = 1500;
+const MAX_MESSAGE_CHARS = 3000;
 
 export interface ChatInterfaceProps {
   title: string;
@@ -18,6 +19,9 @@ export interface ChatInterfaceProps {
   placeholder?: string;
   loadingText?: string;
   chatInitialized: boolean;
+  headerActionLabel?: string;
+  onHeaderAction?: () => void;
+  suggestionPrompts?: string[];
 }
 
 export function ChatInterface({
@@ -32,6 +36,9 @@ export function ChatInterface({
   placeholder = "Type your message...",
   loadingText = "Starting conversation...",
   chatInitialized,
+  headerActionLabel,
+  onHeaderAction,
+  suggestionPrompts = [],
 }: ChatInterfaceProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -47,10 +54,10 @@ export function ChatInterface({
     scrollToBottom();
   }, [messages, scrollToBottom]);
 
-  const handleSendMessage = async () => {
-    if (!inputValue.trim() || sending) return;
-
-    const userMessage = inputValue.trim();
+  const sendMessage = useCallback(async (rawMessage: string) => {
+    if (sending) return;
+    const userMessage = rawMessage.trim();
+    if (!userMessage) return;
     if (userMessage.length > MAX_MESSAGE_CHARS) {
       setLocalError(`Message too long. Maximum ${MAX_MESSAGE_CHARS} characters.`);
       return;
@@ -66,7 +73,15 @@ export function ChatInterface({
     } finally {
       inputRef.current?.focus();
     }
-  };
+  }, [onSendMessage, sending]);
+
+  const handleSendMessage = useCallback(async () => {
+    await sendMessage(inputValue);
+  }, [inputValue, sendMessage]);
+
+  const handleSuggestionClick = useCallback(async (suggestion: string) => {
+    await sendMessage(suggestion);
+  }, [sendMessage]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -127,6 +142,11 @@ export function ChatInterface({
           <h1 className={styles.chatTitle}>{title}</h1>
           <span className={styles.chatSubtitle}>{subtitle}</span>
         </div>
+        {headerActionLabel && onHeaderAction && (
+          <button onClick={onHeaderAction} className={styles.chatHeaderActionButton}>
+            {headerActionLabel}
+          </button>
+        )}
       </div>
 
       <div className={styles.chatMessages} aria-live="polite">
@@ -138,11 +158,17 @@ export function ChatInterface({
             }`}
           >
             <div className={styles.chatBubbleContent}>
-              {message.content.split("\n").map((line, lineIndex) => (
-                <p key={lineIndex} className={styles.chatBubbleLine}>
-                  {line || "\u00A0"}
-                </p>
-              ))}
+              {message.role === "assistant" ? (
+                <div className={styles.chatMarkdown}>
+                  <ReactMarkdown>{message.content}</ReactMarkdown>
+                </div>
+              ) : (
+                message.content.split("\n").map((line, lineIndex) => (
+                  <p key={lineIndex} className={styles.chatBubbleLine}>
+                    {line || "\u00A0"}
+                  </p>
+                ))
+              )}
             </div>
           </div>
         ))}
@@ -163,6 +189,24 @@ export function ChatInterface({
       {displayError && chatInitialized && (
         <div className={styles.chatError}>
           <p>{displayError}</p>
+        </div>
+      )}
+
+      {chatInitialized && suggestionPrompts.length > 0 && (
+        <div className={styles.chatSuggestions}>
+          {suggestionPrompts.map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              className={styles.chatSuggestionButton}
+              disabled={sending}
+              onClick={() => {
+                void handleSuggestionClick(suggestion);
+              }}
+            >
+              {suggestion}
+            </button>
+          ))}
         </div>
       )}
 
