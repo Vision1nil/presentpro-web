@@ -10,6 +10,13 @@
   overflow: hidden;
 }
 
+.embedded {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  min-height: 0;
+}
+
 .messagesContainer {
   flex: 1;
   overflow-y: auto;
@@ -402,6 +409,11 @@
   .container {
     min-height: 440px;
     border-radius: var(--pp-radius-sm);
+  }
+
+  .embedded {
+    min-height: 0;
+    border-radius: 0;
   }
 
   .messagesContainer {
