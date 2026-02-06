@@ -11,6 +11,12 @@ import type {
   FullConversation,
   CoachFeedbackResponse,
 } from '../types/coach';
+import type {
+  AnalysisResponse,
+  ImprovementMode,
+  ChatResponse as ImprovementChatResponse,
+  ImprovementChat,
+} from '../types/improvements';
 import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -361,4 +367,113 @@ export async function tweakInterviewQuestions(params: {
   }
 
   return response.json();
+}
+
+/**
+ * Get improvement analysis for all modes
+ */
+export async function getImprovementAnalysis(): Promise<AnalysisResponse> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(`${API_BASE_URL}/v1/improvements/analysis`, {
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to fetch improvement analysis');
+  }
+
+  return response.json();
+}
+
+/**
+ * Refresh improvement analysis for a specific mode
+ */
+export async function refreshImprovementAnalysis(mode: ImprovementMode): Promise<{
+  topIssues: Array<{ id: string; title: string; description: string; evidence: string[]; score: number }>;
+  generatedAt: string;
+  hasNewSessions: boolean;
+  sessionCount: number;
+}> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(`${API_BASE_URL}/v1/improvements/analysis/refresh`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify({ mode }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Refresh failed' }));
+    throw new Error(error.error || 'Failed to refresh analysis');
+  }
+
+  return response.json();
+}
+
+/**
+ * Get an existing improvement chat
+ */
+export async function getImprovementChat(chatId: string): Promise<ImprovementChat> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(`${API_BASE_URL}/v1/improvements/chat/${chatId}`, {
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    if (response.status === 410) {
+      throw new Error('This conversation has expired');
+    }
+    throw new Error('Failed to fetch chat');
+  }
+
+  return response.json();
+}
+
+/**
+ * Create or send message in improvement chat
+ */
+export async function sendImprovementChatMessage(params: {
+  mode: ImprovementMode;
+  chatType: 'topic' | 'plan';
+  topicId?: string;
+  message?: string;
+}): Promise<ImprovementChatResponse> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(`${API_BASE_URL}/v1/improvements/chat`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify(params),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Chat failed' }));
+    throw new Error(error.error || 'Failed to send message');
+  }
+
+  return response.json();
+}
+
+/**
+ * Delete (expire) an improvement chat
+ */
+export async function deleteImprovementChat(chatId: string): Promise<void> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(`${API_BASE_URL}/v1/improvements/chat/${chatId}`, {
+    method: 'DELETE',
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to delete chat');
+  }
 }

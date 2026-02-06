@@ -40,3 +40,11 @@ export const pdfLimiter = rateLimit({
   message: { error: 'Too many PDF extraction requests, please try again later' },
   validate: { xForwardedForHeader: false },
 });
+
+export const readLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyGenerator,
+  message: { error: 'Too many requests, please try again later' },
+  validate: { xForwardedForHeader: false },
+});

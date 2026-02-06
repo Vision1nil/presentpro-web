@@ -1,0 +1,206 @@
+"use client";
+
+import { useEffect, useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { getImprovementAnalysis, refreshImprovementAnalysis } from "@/lib/services/api";
+import type { AnalysisResponse, ImprovementMode, ModeAnalysis } from "@/lib/types/improvements";
+import { ImprovementCard } from "./ImprovementCard";
+import { ModeToggle } from "./ModeToggle";
+import { ResourcesSection } from "./ResourcesSection";
+import styles from "./improvements.module.css";
+
+export default function ImprovementsPage() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
+  const [mode, setMode] = useState<ImprovementMode>("deca");
+
+  const fetchAnalysis = useCallback(async () => {
+    try {
+      setError(null);
+      const data = await getImprovementAnalysis();
+      setAnalysis(data);
+
+      // Auto-select available mode
+      if (data.deca && !data.interview) {
+        setMode("deca");
+      } else if (data.interview && !data.deca) {
+        setMode("interview");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load analysis");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAnalysis();
+  }, [fetchAnalysis]);
+
+  const handleRefresh = async () => {
+    if (!analysis) return;
+
+    setRefreshing(true);
+    try {
+      const refreshed = await refreshImprovementAnalysis(mode);
+      setAnalysis((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          [mode]: {
+            topIssues: refreshed.topIssues,
+            generatedAt: refreshed.generatedAt,
+            hasNewSessions: refreshed.hasNewSessions,
+            sessionCount: refreshed.sessionCount,
+          },
+        };
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to refresh");
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleStartPlan = async () => {
+    router.push(`/app/improvements/plan?mode=${mode}`);
+  };
+
+  // Determine available modes
+  const availableModes: ImprovementMode[] = [];
+  if (analysis?.deca) availableModes.push("deca");
+  if (analysis?.interview) availableModes.push("interview");
+
+  const currentAnalysis: ModeAnalysis | null = analysis?.[mode] || null;
+  const hasNoSessions = !analysis?.deca && !analysis?.interview;
+  const minimumRequired = analysis?.minimumSessionsRequired || 3;
+
+  if (loading) {
+    return (
+      <div className={styles.pageContainer}>
+        <div className={styles.loadingState}>
+          <div className={styles.spinner} />
+          <p>Analyzing your practice sessions...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className={styles.pageContainer}>
+        <div className={styles.errorState}>
+          <p>{error}</p>
+          <button onClick={() => fetchAnalysis()} className={styles.retryButton}>
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (hasNoSessions) {
+    return (
+      <div className={styles.pageContainer}>
+        <div className={styles.pageHeader}>
+          <h1 className={styles.pageTitle}>Your Improvements</h1>
+        </div>
+        <div className={styles.emptyState}>
+          <div className={styles.emptyIcon}>
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+            </svg>
+          </div>
+          <h2 className={styles.emptyTitle}>Practice More to Unlock Insights</h2>
+          <p className={styles.emptyText}>
+            Complete at least {minimumRequired} practice sessions in either DECA or Interview mode
+            to receive personalized improvement recommendations.
+          </p>
+          <button
+            onClick={() => router.push("/app/self-practice")}
+            className={styles.primaryButton}
+          >
+            Start Practicing
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.pageContainer}>
+      <div className={styles.pageHeader}>
+        <h1 className={styles.pageTitle}>Your Improvements</h1>
+        {currentAnalysis && (
+          <p className={styles.pageSubtitle}>
+            Based on {currentAnalysis.sessionCount} recent{" "}
+            {mode === "deca" ? "DECA" : "interview"} sessions
+          </p>
+        )}
+      </div>
+
+      {availableModes.length > 1 && (
+        <ModeToggle
+          mode={mode}
+          onModeChange={setMode}
+          availableModes={availableModes}
+        />
+      )}
+
+      {currentAnalysis?.hasNewSessions && (
+        <div className={styles.refreshBanner}>
+          <span>New sessions available since last analysis</span>
+          <button
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className={styles.refreshButton}
+          >
+            {refreshing ? "Refreshing..." : "Refresh Analysis"}
+          </button>
+        </div>
+      )}
+
+      {currentAnalysis && currentAnalysis.topIssues.length > 0 ? (
+        <>
+          <section className={styles.issuesSection}>
+            <div className={styles.sectionHeader}>
+              <h2 className={styles.sectionTitle}>Top Areas to Improve</h2>
+              <span className={styles.sectionMeta}>
+                Updated {new Date(currentAnalysis.generatedAt).toLocaleDateString()}
+              </span>
+            </div>
+            <div className={styles.cardsGrid}>
+              {currentAnalysis.topIssues.map((issue) => (
+                <ImprovementCard key={issue.id} issue={issue} mode={mode} />
+              ))}
+            </div>
+          </section>
+
+          <section className={styles.planSection}>
+            <div className={styles.planCard}>
+              <div className={styles.planContent}>
+                <h3 className={styles.planTitle}>Create an Improvement Plan</h3>
+                <p className={styles.planDescription}>
+                  Get a personalized practice plan based on your top improvement areas
+                  with specific exercises and goals.
+                </p>
+              </div>
+              <button onClick={handleStartPlan} className={styles.planButton}>
+                Create Plan
+              </button>
+            </div>
+          </section>
+        </>
+      ) : (
+        <div className={styles.emptyAnalysis}>
+          <p>No improvement areas identified yet. Keep practicing!</p>
+        </div>
+      )}
+
+      <ResourcesSection mode={mode} />
+    </div>
+  );
+}
