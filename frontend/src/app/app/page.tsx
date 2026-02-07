@@ -4,7 +4,7 @@ import { RecentSessions, type RecentSession } from "@/components/dashboard/recen
 import { StatCard } from "@/components/dashboard/stat-card";
 import { ActivityChart } from "@/components/dashboard/activity-chart";
 import { PracticeGoal } from "@/components/dashboard/practice-goal";
-import { ActionCards } from "@/components/dashboard/action-cards";
+import { SkewActionCards } from "@/components/dashboard/skew-action-cards";
 import { formatDuration } from "@/lib/format";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serverGetActivityInsights, serverGetInsights, serverGetProfile, serverGetRecentSessions } from "@/lib/services/serverApi";
@@ -77,29 +77,7 @@ function mapActivityData(activity: ActivityBucket[]) {
   });
 }
 
-const topActionCards = [
-  {
-    id: "custom-practice",
-    title: "Custom Practice",
-    description: "Practice with your own prompts and scenarios.",
-    href: "/app/custom-practice",
-    primary: true,
-  },
-  {
-    id: "drills",
-    title: "Drills",
-    description: "Structured scenarios for DECA and interviews.",
-    href: "/app/drills",
-    primary: false,
-  },
-  {
-    id: "improvements",
-    title: "Improvements",
-    description: "AI-powered feedback and coaching insights.",
-    href: "/app/improvements",
-    primary: false,
-  },
-];
+
 
 
 export default async function DashboardPage() {
@@ -142,7 +120,7 @@ export default async function DashboardPage() {
       {/* Action Cards */}
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>Practice</h2>
-        <ActionCards cards={topActionCards} />
+        <SkewActionCards />
       </section>
 
       {/* Stats and Activity */}
