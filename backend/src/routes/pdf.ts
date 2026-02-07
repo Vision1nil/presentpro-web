@@ -6,6 +6,8 @@ import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { pdfLimiter } from '../middleware/rateLimit.js';
 import { getGeminiClient } from '../gemini.js';
+import { isPdfBuffer } from '../security/fileSignatures.js';
+import { validateUrlForSSRF } from '../security/ssrf.js';
 
 export const pdfRouter = Router();
 export const ocrRouter = Router();
@@ -31,6 +33,11 @@ pdfRouter.post(
 
       if (req.file.mimetype !== 'application/pdf') {
         res.status(400).json({ error: 'File must be a PDF' });
+        return;
+      }
+
+      if (!isPdfBuffer(req.file.buffer)) {
+        res.status(400).json({ error: 'File must be a valid PDF' });
         return;
       }
 
@@ -126,21 +133,9 @@ ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
 
     const { pdfUrl } = parsed.data;
 
-    let url: URL;
-    try {
-      url = new URL(pdfUrl);
-    } catch {
-      res.status(400).json({ error: 'Invalid URL' });
-      return;
-    }
-
-    if (!['http:', 'https:'].includes(url.protocol)) {
-      res.status(400).json({ error: 'Invalid URL' });
-      return;
-    }
-
-    if (url.username || url.password) {
-      res.status(400).json({ error: 'Invalid URL' });
+    const urlValidation = await validateUrlForSSRF(pdfUrl);
+    if (!urlValidation.valid) {
+      res.status(400).json({ error: urlValidation.error });
       return;
     }
 
@@ -199,6 +194,11 @@ ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
     }
 
     const buffer = Buffer.concat(chunks.map((c) => Buffer.from(c)));
+
+    if (!isPdfBuffer(buffer)) {
+      res.status(400).json({ error: 'URL does not point to a valid PDF file' });
+      return;
+    }
 
     let extractedText = '';
     let source = 'pdf-parse';

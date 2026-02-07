@@ -161,7 +161,7 @@ Never expose stack traces, schema details, or database errors to clients.
 
 ### External URLs (SSRF Prevention)
 
-When fetching user-provided URLs, use `validateUrlForSSRF()` from `backend/src/routes/ocr.ts`:
+When fetching user-provided URLs, use `validateUrlForSSRF()` from `backend/src/security/ssrf.ts`:
 - Blocks internal IPs (10.x, 172.x, 192.168.x, 127.x)
 - Blocks cloud metadata (169.254.169.254)
 - Only allows HTTP/HTTPS

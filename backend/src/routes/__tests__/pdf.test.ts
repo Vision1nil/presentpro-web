@@ -44,16 +44,19 @@ jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
 }));
 
-const { pdfRouter } = await import('../pdf.js');
+const { pdfRouter, ocrRouter } = await import('../pdf.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 
 describe('PDF Routes', () => {
   let app: Application;
+  const mockFetch = jest.fn<() => Promise<Response>>();
+  const validPdfBuffer = Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n');
 
   beforeAll(() => {
     app = express();
     app.use(express.json());
     app.use('/v1/extract-pdf', pdfRouter);
+    app.use('/v1/ocr-extract', ocrRouter);
     app.use(errorHandler);
   });
 
@@ -67,6 +70,9 @@ describe('PDF Routes', () => {
         generateContent: mockGenerateContent,
       },
     });
+
+    (global as typeof globalThis & { fetch: typeof fetch }).fetch = mockFetch as unknown as typeof fetch;
+    mockFetch.mockRejectedValue(new Error('test fetch failure'));
   });
 
   describe('POST /v1/extract-pdf', () => {
@@ -96,7 +102,7 @@ describe('PDF Routes', () => {
 
       const res = await request(app)
         .post('/v1/extract-pdf')
-        .attach('file', Buffer.from('fake-pdf-content'), {
+        .attach('file', validPdfBuffer, {
           filename: 'test.pdf',
           contentType: 'application/pdf',
         });
@@ -115,7 +121,7 @@ describe('PDF Routes', () => {
 
       const res = await request(app)
         .post('/v1/extract-pdf')
-        .attach('file', Buffer.from('fake-pdf-content'), {
+        .attach('file', validPdfBuffer, {
           filename: 'test.pdf',
           contentType: 'application/pdf',
         });
@@ -130,7 +136,7 @@ describe('PDF Routes', () => {
 
       const res = await request(app)
         .post('/v1/extract-pdf')
-        .attach('file', Buffer.from('fake-pdf-content'), {
+        .attach('file', validPdfBuffer, {
           filename: 'test.pdf',
           contentType: 'application/pdf',
         });
@@ -147,12 +153,53 @@ describe('PDF Routes', () => {
 
       const res = await request(app)
         .post('/v1/extract-pdf')
-        .attach('file', Buffer.from('fake-pdf-content'), {
+        .attach('file', validPdfBuffer, {
           filename: 'test.pdf',
           contentType: 'application/pdf',
         });
 
       expect(res.status).toBe(422);
+    });
+
+    it('returns 400 when MIME type is PDF but file signature is invalid', async () => {
+      const res = await request(app)
+        .post('/v1/extract-pdf')
+        .attach('file', Buffer.from('plain text disguised as PDF'), {
+          filename: 'test.pdf',
+          contentType: 'application/pdf',
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('File must be a valid PDF');
+    });
+  });
+
+  describe('POST /v1/ocr-extract', () => {
+    it('rejects localhost target URLs', async () => {
+      const res = await request(app)
+        .post('/v1/ocr-extract')
+        .send({ pdfUrl: 'http://localhost:3000/file.pdf' });
+
+      expect(res.status).toBe(400);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('rejects private IPv4 target URLs', async () => {
+      const res = await request(app)
+        .post('/v1/ocr-extract')
+        .send({ pdfUrl: 'http://192.168.1.10/file.pdf' });
+
+      expect(res.status).toBe(400);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('rejects link-local metadata target URLs', async () => {
+      const res = await request(app)
+        .post('/v1/ocr-extract')
+        .send({ pdfUrl: 'http://169.254.169.254/latest/meta-data/' });
+
+      expect(res.status).toBe(400);
+      expect(mockFetch).not.toHaveBeenCalled();
     });
   });
 });

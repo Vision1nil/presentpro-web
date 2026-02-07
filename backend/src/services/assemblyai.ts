@@ -1,5 +1,6 @@
 const ASSEMBLYAI_API_BASE = 'https://api.assemblyai.com/v2';
 const DEFAULT_SPEECH_MODELS = ['universal-2'] as const;
+const ASSEMBLYAI_LANGUAGE_CODE = 'en_us' as const;
 
 export interface AssemblyAITranscriptWord {
   text: string;
@@ -99,6 +100,8 @@ export async function submitTranscriptJob(apiKey: string, audioUrl: string): Pro
     body: JSON.stringify({
       audio_url: audioUrl,
       speech_models: [...DEFAULT_SPEECH_MODELS],
+      language_code: ASSEMBLYAI_LANGUAGE_CODE,
+      language_detection: false,
     }),
   });
 

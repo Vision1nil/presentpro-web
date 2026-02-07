@@ -1,13 +1,12 @@
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import type { Request } from 'express';
 import type { AuthenticatedRequest } from '../types/api.js';
 
 // Key generator that prefers user ID (for authenticated requests) over IP
 const keyGenerator = (req: Request): string => {
   const authReq = req as AuthenticatedRequest;
-  // Use user ID if authenticated, otherwise fall back to a static key
-  // (IP-based limiting is handled separately by defaultLimiter)
-  return authReq.user?.id ?? 'anonymous';
+  if (authReq.user?.id) return authReq.user.id;
+  return ipKeyGenerator(req.ip ?? 'unknown');
 };
 
 export const transcriptionLimiter = rateLimit({
@@ -15,7 +14,6 @@ export const transcriptionLimiter = rateLimit({
   max: 10,
   keyGenerator,
   message: { error: 'Too many transcription requests, try again later' },
-  validate: { xForwardedForHeader: false },
 });
 
 export const coachLimiter = rateLimit({
@@ -23,7 +21,6 @@ export const coachLimiter = rateLimit({
   max: 20,
   keyGenerator,
   message: { error: 'Too many coach requests, try again later' },
-  validate: { xForwardedForHeader: false },
 });
 
 export const defaultLimiter = rateLimit({
@@ -38,7 +35,6 @@ export const pdfLimiter = rateLimit({
   max: 10,
   keyGenerator,
   message: { error: 'Too many PDF extraction requests, please try again later' },
-  validate: { xForwardedForHeader: false },
 });
 
 export const readLimiter = rateLimit({
@@ -46,5 +42,4 @@ export const readLimiter = rateLimit({
   max: 60,
   keyGenerator,
   message: { error: 'Too many requests, please try again later' },
-  validate: { xForwardedForHeader: false },
 });

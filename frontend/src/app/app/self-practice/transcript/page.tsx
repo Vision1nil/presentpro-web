@@ -426,7 +426,8 @@ export default function TranscriptPage() {
               slouchingSeconds: session.postureStats.slouchingSeconds
             }
           : undefined,
-        questionTimings: questionTimings ?? undefined
+        questionTimings: questionTimings ?? undefined,
+        origin: session.origin
       });
 
       setCoachNotesState({ status: "complete", response });

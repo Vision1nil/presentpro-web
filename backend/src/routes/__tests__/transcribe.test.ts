@@ -79,6 +79,9 @@ const { errorHandler } = await import('../../middleware/errorHandler.js');
 
 describe('Transcribe Routes', () => {
   let app: Application;
+  const validWebmBuffer = Buffer.from([
+    0x1a, 0x45, 0xdf, 0xa3, 0x93, 0x42, 0x82, 0x88,
+  ]);
 
   beforeAll(() => {
     app = express();
@@ -128,7 +131,7 @@ describe('Transcribe Routes', () => {
 
       const res = await request(app)
         .post('/v1/transcribe')
-        .attach('audio', Buffer.from('fake-audio'), {
+        .attach('audio', validWebmBuffer, {
           filename: 'test.webm',
           contentType: 'audio/webm',
         });
@@ -159,7 +162,7 @@ describe('Transcribe Routes', () => {
     it('transcribes with AssemblyAI and returns timestamped tokens', async () => {
       const res = await request(app)
         .post('/v1/transcribe')
-        .attach('audio', Buffer.from('fake-audio-data'), {
+        .attach('audio', validWebmBuffer, {
           filename: 'test.webm',
           contentType: 'audio/webm',
         });
@@ -193,7 +196,7 @@ describe('Transcribe Routes', () => {
 
       const res = await request(app)
         .post('/v1/transcribe')
-        .attach('audio', Buffer.from('fake-audio-data'), {
+        .attach('audio', validWebmBuffer, {
           filename: 'test.webm',
           contentType: 'audio/webm',
         });
@@ -213,7 +216,7 @@ describe('Transcribe Routes', () => {
 
       const res = await request(app)
         .post('/v1/transcribe')
-        .attach('audio', Buffer.from('fake-audio-data'), {
+        .attach('audio', validWebmBuffer, {
           filename: 'test.webm',
           contentType: 'audio/webm',
         });
@@ -243,7 +246,7 @@ describe('Transcribe Routes', () => {
 
       const res = await request(app)
         .post('/v1/transcribe')
-        .attach('audio', Buffer.from('fake-audio-data'), {
+        .attach('audio', validWebmBuffer, {
           filename: 'test.webm',
           contentType: 'audio/webm',
         });
@@ -262,7 +265,7 @@ describe('Transcribe Routes', () => {
 
       const res = await request(app)
         .post('/v1/transcribe')
-        .attach('audio', Buffer.from('fake-audio-data'), {
+        .attach('audio', validWebmBuffer, {
           filename: 'test.webm',
           contentType: 'audio/webm',
         });
@@ -284,12 +287,24 @@ describe('Transcribe Routes', () => {
 
       const res = await request(app)
         .post('/v1/transcribe')
-        .attach('audio', Buffer.from('fake-audio-data'), {
+        .attach('audio', validWebmBuffer, {
           filename: 'test.webm',
           contentType: 'audio/webm',
         });
 
       expect(res.status).toBe(500);
+    });
+
+    it('returns 400 when MIME type is audio but file signature is invalid', async () => {
+      const res = await request(app)
+        .post('/v1/transcribe')
+        .attach('audio', Buffer.from('this is not audio'), {
+          filename: 'test.webm',
+          contentType: 'audio/webm',
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('Invalid audio file');
     });
   });
 });

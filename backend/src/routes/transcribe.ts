@@ -5,6 +5,7 @@ import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { transcriptionLimiter } from '../middleware/rateLimit.js';
 import { getGeminiClient } from '../gemini.js';
+import { isMatchingAudioMimeType } from '../security/fileSignatures.js';
 import {
   AssemblyAITranscriptionTimeoutError,
   normalizeAssemblyAITranscript,
@@ -110,6 +111,14 @@ transcribeRouter.post(
         res.status(400).json({
           error: 'Invalid audio file type',
           message: `Supported formats: webm, wav, mp3, mp4, ogg, flac, aac, m4a`,
+        });
+        return;
+      }
+
+      if (!isMatchingAudioMimeType(req.file.buffer, mimeType)) {
+        res.status(400).json({
+          error: 'Invalid audio file content',
+          message: 'File signature does not match the declared audio format.',
         });
         return;
       }
