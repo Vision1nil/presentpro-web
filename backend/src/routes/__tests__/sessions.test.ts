@@ -15,10 +15,16 @@ const mockRange = jest.fn() as MockFn;
 const mockGte = jest.fn() as MockFn;
 const mockLte = jest.fn() as MockFn;
 const mockInsert = jest.fn() as MockFn;
+const mockUpdate = jest.fn() as MockFn;
 const mockSingle = jest.fn() as MockFn;
+const mockStorageFrom = jest.fn() as MockFn;
+const mockUpload = jest.fn() as MockFn;
 
 const mockSupabaseClient = {
   from: mockFrom,
+  storage: {
+    from: mockStorageFrom,
+  },
 };
 
 jest.unstable_mockModule('../../supabase.js', () => ({
@@ -53,19 +59,10 @@ describe('Sessions Routes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
-    // Setup chain mocks
-    mockFrom.mockReturnValue({ select: mockSelect });
-    mockSelect.mockReturnValue({ eq: mockEq, count: 'exact' });
-    mockEq.mockReturnValue({ order: mockOrder });
-    mockOrder.mockReturnValue({ range: mockRange });
-    mockRange.mockReturnValue({ gte: mockGte, lte: mockLte });
-    mockGte.mockReturnValue({ lte: mockLte });
-    mockLte.mockReturnValue(mockRange);
-    mockInsert.mockReturnValue({ select: mockSelect });
-    mockSelect.mockReturnValue({ single: mockSingle });
-
     // Reset to return the mock client by default
     mockedCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient as any);
+    mockStorageFrom.mockReturnValue({ upload: mockUpload });
+    mockUpload.mockResolvedValue({ error: null });
   });
 
   describe('GET /v1/sessions', () => {
@@ -120,6 +117,28 @@ describe('Sessions Routes', () => {
       const res = await request(app).get('/v1/sessions');
       expect(res.status).toBe(500);
       expect(res.body.error).toBe('Failed to fetch sessions');
+    });
+
+    it('returns one session by id', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+      mockFrom.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValue({
+        data: { id: sessionId, user_id: 'test-user-id', mode: 'deca' },
+        error: null,
+      });
+
+      const res = await request(app).get(`/v1/sessions/${sessionId}`);
+      expect(res.status).toBe(200);
+      expect(res.body.session.id).toBe(sessionId);
+    });
+
+    it('validates session id for GET /:sessionId', async () => {
+      const res = await request(app).get('/v1/sessions/not-a-uuid');
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Invalid session ID');
     });
   });
 
@@ -182,6 +201,31 @@ describe('Sessions Routes', () => {
       expect(res.status).toBe(201);
     });
 
+    it('accepts optional interviewCluster and title', async () => {
+      mockFrom.mockReturnValue({ insert: mockInsert });
+      mockInsert.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ single: mockSingle });
+      mockSingle.mockResolvedValue({
+        data: { id: 'new-id', created_at: '2026-01-30T12:00:00Z' },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post('/v1/sessions')
+        .send({
+          mode: 'jobInterviewPrep',
+          durationSeconds: 300,
+          interviewCluster: 'consulting',
+          title: 'Consulting practice',
+        });
+
+      expect(res.status).toBe(201);
+      expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({
+        interview_cluster: 'consulting',
+        title: 'Consulting practice',
+      }));
+    });
+
     it('returns 500 when database is unavailable', async () => {
       mockedCreateSupabaseAdminClient.mockReturnValue(null);
 
@@ -208,6 +252,51 @@ describe('Sessions Routes', () => {
 
       expect(res.status).toBe(500);
       expect(res.body.error).toBe('Failed to create session');
+    });
+  });
+
+  describe('PATCH /v1/sessions/:sessionId/speech-stats', () => {
+    it('updates session speech stats', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+      mockFrom.mockReturnValue({ update: mockUpdate });
+      mockUpdate.mockReturnValue({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockResolvedValueOnce({ error: null });
+
+      const res = await request(app)
+        .patch(`/v1/sessions/${sessionId}/speech-stats`)
+        .send({
+          wordCount: 100,
+          fillerWordCount: 3,
+          weakLanguageCount: 2,
+          averageWPM: 110,
+          fillerEvents: [],
+          weakLanguageEvents: [],
+          wpmSeries: [],
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+    });
+
+    it('validates body for speech stats patch', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+      const res = await request(app)
+        .patch(`/v1/sessions/${sessionId}/speech-stats`)
+        .send({ wordCount: -1 });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Invalid request body');
+    });
+  });
+
+  describe('POST /v1/sessions/:sessionId/video', () => {
+    it('requires a video file', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+      const res = await request(app).post(`/v1/sessions/${sessionId}/video`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('No video file provided');
     });
   });
 });

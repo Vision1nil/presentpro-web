@@ -69,8 +69,8 @@ describe('Insights Routes', () => {
     it('returns aggregated insights for authenticated user', async () => {
       mockEq.mockResolvedValue({
         data: [
-          { duration_seconds: 300, created_at: '2026-01-30T10:00:00Z' },
-          { duration_seconds: 600, created_at: '2026-01-31T10:00:00Z' },
+          { duration_seconds: 300, word_count: 450, filler_word_count: 9, created_at: '2026-01-30T10:00:00Z' },
+          { duration_seconds: 600, word_count: 600, filler_word_count: 12, created_at: '2026-01-31T10:00:00Z' },
         ],
         error: null,
       });
@@ -82,6 +82,8 @@ describe('Insights Routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.totalSessions).toBe(2);
       expect(res.body.totalSeconds).toBe(900);
+      expect(res.body.totalWords).toBe(1050);
+      expect(res.body.totalFillerWords).toBe(21);
       expect(res.body.lastPracticedAt).toBe('2026-01-31T10:00:00Z');
 
       // SECURITY: Verify the query was filtered by the authenticated user's ID
@@ -116,6 +118,8 @@ describe('Insights Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.totalSessions).toBe(0);
+      expect(res.body.totalWords).toBe(0);
+      expect(res.body.totalFillerWords).toBe(0);
     });
 
     it('returns 500 on database error', async () => {
@@ -135,8 +139,8 @@ describe('Insights Routes', () => {
     it('handles sessions with null duration_seconds', async () => {
       mockEq.mockResolvedValue({
         data: [
-          { duration_seconds: null, created_at: '2026-01-30T10:00:00Z' },
-          { duration_seconds: 300, created_at: '2026-01-31T10:00:00Z' },
+          { duration_seconds: null, word_count: null, filler_word_count: null, created_at: '2026-01-30T10:00:00Z' },
+          { duration_seconds: 300, word_count: 250, filler_word_count: 5, created_at: '2026-01-31T10:00:00Z' },
         ],
         error: null,
       });
@@ -147,6 +151,8 @@ describe('Insights Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.totalSeconds).toBe(300);
+      expect(res.body.totalWords).toBe(250);
+      expect(res.body.totalFillerWords).toBe(5);
     });
 
     it('uses authenticated user ID for all queries', async () => {
@@ -162,7 +168,7 @@ describe('Insights Routes', () => {
       // SECURITY: Verify the query uses the authenticated user's ID from the token,
       // not from URL params or request body
       expect(mockFrom).toHaveBeenCalledWith('practice_sessions');
-      expect(mockSelect).toHaveBeenCalledWith('duration_seconds, created_at');
+      expect(mockSelect).toHaveBeenCalledWith('duration_seconds, created_at, word_count, filler_word_count');
       expect(mockEq).toHaveBeenCalledWith('user_id', TEST_USER_ID);
     });
   });

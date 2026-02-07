@@ -23,6 +23,9 @@ const HistoryQuerySchema = z.object({
   limit: z.coerce.number().min(1).max(50).default(20),
   offset: z.coerce.number().min(0).default(0),
 });
+const NoteIdParamsSchema = z.object({
+  noteId: z.string().uuid(),
+});
 
 /**
  * GET /v1/coach-history
@@ -123,6 +126,45 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
 });
 
 /**
+ * DELETE /v1/coach-history/note/:noteId
+ * Deletes a single coach note row owned by the authenticated user.
+ */
+coachHistoryRouter.delete('/note/:noteId', authMiddleware, defaultLimiter, async (req, res, next) => {
+  try {
+    const parsed = NoteIdParamsSchema.safeParse(req.params);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid note ID' });
+      return;
+    }
+
+    const userId = (req as AuthenticatedRequest).user.id;
+    const supabase = createSupabaseAdminClient();
+    if (!supabase) {
+      res.status(500).json({ error: 'Database service unavailable' });
+      return;
+    }
+
+    const { noteId } = parsed.data;
+    const { error } = await supabase
+      .from('llm_coach_notes')
+      .delete()
+      .eq('id', noteId)
+      .eq('user_id', userId);
+
+    if (error) {
+      console.error('[CoachHistory] Error deleting coach note:', error);
+      res.status(500).json({ error: 'Failed to delete note' });
+      return;
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('[CoachHistory] Error:', error);
+    next(error);
+  }
+});
+
+/**
  * GET /v1/coach-history/:sessionId
  * Returns a specific coaching conversation with full details.
  * SECURITY: Session ownership verified by filtering on both session_id AND user_id
@@ -206,6 +248,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, coachLimiter, async (req, 
     }
 
     res.json({
+      noteId: note.id,
       sessionId: note.session_id,
       title: session?.title || session?.subject || 'Practice Session',
       mode: session?.mode || 'jobInterviewPrep',

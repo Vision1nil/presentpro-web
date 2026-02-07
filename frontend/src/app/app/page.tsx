@@ -6,6 +6,7 @@ import { RecentSessions, type RecentSession } from "@/components/dashboard/recen
 import { StatCard } from "@/components/dashboard/stat-card";
 import { formatDuration } from "@/lib/format";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { serverGetInsights, serverGetProfile, serverGetRecentSessions } from "@/lib/services/serverApi";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import styles from "./dashboard.module.css";
@@ -20,85 +21,27 @@ type PracticeInsights = {
   total_filler_words: number;
 };
 
-function normalizeInsights(data: unknown): PracticeInsights {
-  const row = Array.isArray(data) ? data[0] : data;
-  const obj = (row ?? {}) as Partial<PracticeInsights>;
+function normalizeInsights(data: {
+  totalSessions: number;
+  totalSeconds: number;
+  lastPracticedAt: string | null;
+  totalWords: number;
+  totalFillerWords: number;
+}): PracticeInsights {
+  const obj = (data ?? {}) as Partial<{
+    totalSessions: number;
+    totalSeconds: number;
+    lastPracticedAt: string | null;
+    totalWords: number;
+    totalFillerWords: number;
+  }>;
   return {
-    total_sessions: Number(obj.total_sessions ?? 0),
-    total_seconds: Number(obj.total_seconds ?? 0),
+    total_sessions: Number(obj.totalSessions ?? 0),
+    total_seconds: Number(obj.totalSeconds ?? 0),
     last_practiced_at:
-      typeof obj.last_practiced_at === "string" ? obj.last_practiced_at : null,
-    total_words: Number(obj.total_words ?? 0),
-    total_filler_words: Number(obj.total_filler_words ?? 0),
-  };
-}
-
-async function computeInsightsFallback(
-  supabase: ReturnType<typeof createSupabaseServerClient>,
-  userId: string
-): Promise<{ insights: PracticeInsights; error: string | null }> {
-  const { count, error: countError } = await supabase
-    .from("practice_sessions")
-    .select("*", { count: "exact", head: true })
-    .eq("user_id", userId);
-
-  if (countError) return { insights: normalizeInsights(null), error: countError.message };
-
-  const totalSessions = count ?? 0;
-
-  const { data: lastRow, error: lastError } = await supabase
-    .from("practice_sessions")
-    .select("created_at")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(1);
-
-  if (lastError) return { insights: normalizeInsights(null), error: lastError.message };
-
-  const lastPracticedAt =
-    lastRow && lastRow.length > 0 ? (lastRow[0]?.created_at as string | null) : null;
-
-  let totalSeconds = 0;
-  let totalWords = 0;
-  let totalFillerWords = 0;
-  const pageSize = 1000;
-  const hardCap = 20000;
-
-  for (let from = 0; from <= hardCap; from += pageSize) {
-    const { data, error } = await supabase
-      .from("practice_sessions")
-      .select("duration_seconds, word_count, filler_word_count")
-      .eq("user_id", userId)
-      .range(from, from + pageSize - 1);
-
-    if (error) return { insights: normalizeInsights(null), error: error.message };
-    if (!data || data.length === 0) break;
-
-    totalSeconds += data.reduce(
-      (sum, row) => sum + Number((row as { duration_seconds: number | null }).duration_seconds ?? 0),
-      0
-    );
-    totalWords += data.reduce(
-      (sum, row) => sum + Number((row as { word_count: number | null }).word_count ?? 0),
-      0
-    );
-    totalFillerWords += data.reduce(
-      (sum, row) => sum + Number((row as { filler_word_count: number | null }).filler_word_count ?? 0),
-      0
-    );
-
-    if (data.length < pageSize) break;
-  }
-
-  return {
-    insights: {
-      total_sessions: totalSessions,
-      total_seconds: totalSeconds,
-      last_practiced_at: lastPracticedAt,
-      total_words: totalWords,
-      total_filler_words: totalFillerWords,
-    },
-    error: null
+      typeof obj.lastPracticedAt === "string" ? obj.lastPracticedAt : null,
+    total_words: Number(obj.totalWords ?? 0),
+    total_filler_words: Number(obj.totalFillerWords ?? 0),
   };
 }
 
@@ -143,28 +86,21 @@ export default async function DashboardPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  // Run all independent queries in parallel for better performance
-  const [rpc, { data: profile }, { data: recentSessionsData }] = await Promise.all([
-    supabase.rpc("get_practice_insights"),
-    supabase.from("profiles").select("full_name").eq("id", user.id).single(),
-    supabase
-      .from("practice_sessions")
-      .select("id, created_at, duration_seconds, word_count, title, mode")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(5),
+  const [insightsData, profileResponse, recentSessionsResponse] = await Promise.all([
+    serverGetInsights(),
+    serverGetProfile(),
+    serverGetRecentSessions(5),
   ]);
 
-  const fallback = rpc.error ? await computeInsightsFallback(supabase, user.id) : null;
-  const insights = rpc.error ? fallback!.insights : normalizeInsights(rpc.data);
-  const insightsError = rpc.error ? fallback!.error : null;
+  const insights = normalizeInsights(insightsData);
+  const insightsError = null;
   const hasSessions = insights.total_sessions > 0;
   const averageWpm =
     insights.total_seconds > 0 && insights.total_words > 0
       ? Math.round((insights.total_words / insights.total_seconds) * 60)
       : null;
 
-  const recentSessions: RecentSession[] = recentSessionsData || [];
+  const recentSessions: RecentSession[] = recentSessionsResponse.sessions || [];
 
   // Calculate streak (simplified: consecutive days with sessions)
   const streakDays = calculateStreak(recentSessions);
@@ -172,7 +108,7 @@ export default async function DashboardPage() {
   return (
     <div>
       <HeroWelcome
-        userName={profile?.full_name || null}
+        userName={profileResponse.profile.full_name || null}
         streakDays={streakDays}
         totalSessions={insights.total_sessions}
       />

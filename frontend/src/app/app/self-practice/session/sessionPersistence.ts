@@ -2,7 +2,7 @@
 
 import fixWebmDuration from "fix-webm-duration";
 import type { QuestionTiming } from "@/lib/types/drills";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { createPracticeSession, uploadPracticeVideo } from "@/lib/services/api";
 
 interface CreatePracticeSessionRowParams {
   mode: string;
@@ -18,62 +18,38 @@ export async function createPracticeSessionRow(
   params: CreatePracticeSessionRowParams,
 ): Promise<string | null> {
   try {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) return null;
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return null;
-
-    const payload: Record<string, unknown> = {
-      mode: params.mode,
-      duration_seconds: params.durationSeconds,
-      subject: params.subject ?? null,
-      title: params.title ?? null,
+    const payload: {
+      mode: "jobInterviewPrep" | "deca";
+      durationSeconds: number;
+      subject?: string;
+      decaCluster?: string;
+      interviewCluster?: string;
+      title?: string;
+      questionTimings?: QuestionTiming[];
+    } = {
+      mode: params.mode === "deca" ? "deca" : "jobInterviewPrep",
+      durationSeconds: params.durationSeconds,
+      subject: params.subject,
+      title: params.title,
     };
 
     if (typeof params.decaCluster === "string" && params.decaCluster.trim().length > 0) {
-      payload.deca_cluster = params.decaCluster;
+      payload.decaCluster = params.decaCluster;
     }
 
     if (
       typeof params.interviewCluster === "string" &&
       params.interviewCluster.trim().length > 0
     ) {
-      payload.interview_cluster = params.interviewCluster;
+      payload.interviewCluster = params.interviewCluster;
     }
 
     if (params.questionTimings && params.questionTimings.length > 0) {
-      payload.question_timings = params.questionTimings;
+      payload.questionTimings = params.questionTimings;
     }
 
-    const insertOnce = async (row: Record<string, unknown>) => {
-      return supabase.from("practice_sessions").insert(row).select("id").single();
-    };
-
-    let { data, error } = await insertOnce(payload);
-
-    if (error && typeof error.message === "string" && error.message.includes("does not exist")) {
-      const retryPayload = { ...payload };
-      if (error.message.includes("deca_cluster")) {
-        delete retryPayload.deca_cluster;
-      }
-      if (error.message.includes("interview_cluster")) {
-        delete retryPayload.interview_cluster;
-      }
-      if (error.message.includes("question_timings")) {
-        delete retryPayload.question_timings;
-      }
-      ({ data, error } = await insertOnce(retryPayload));
-    }
-
-    if (error) {
-      console.warn("[Session] Failed to insert practice_sessions row:", error);
-      return null;
-    }
-
-    return data?.id ?? null;
+    const created = await createPracticeSession(payload);
+    return created.id;
   } catch (error) {
     console.warn("[Session] Failed to insert practice_sessions row:", error);
     return null;
@@ -121,24 +97,7 @@ export async function uploadVideoInBackground(
       console.warn("[Session] Could not fix WebM duration, uploading original:", fixError);
     }
 
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) return;
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const filePath = `${user.id}/${sessionId}.webm`;
-
-    const { error } = await supabase.storage.from("practice-videos").upload(filePath, fixedBlob, {
-      contentType: "video/webm",
-      upsert: false,
-    });
-
-    if (error) {
-      console.error("[Session] Video upload failed:", error);
-    }
+    await uploadPracticeVideo(sessionId, fixedBlob);
   } catch (error) {
     console.error("[Session] Video upload error:", error);
   }

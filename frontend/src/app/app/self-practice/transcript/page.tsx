@@ -8,12 +8,19 @@ import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats, Sp
 import type { QuestionTiming } from "@/lib/types/drills";
 import { getCompletedSession, clearCompletedSession } from "@/lib/storage/draftStorage";
 import { getSessionAudio, deleteSessionAudio } from "@/lib/storage/audioStorage";
-import { transcribeAudio, getCoachNotes, checkHealth } from "@/lib/services/api";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  transcribeAudio,
+  getCoachNotes,
+  checkHealth,
+  getCoachConversation,
+  getPracticeSession,
+  patchPracticeSessionSpeechStats,
+  deleteCoachNoteById,
+} from "@/lib/services/api";
 import { isUuid } from "@/lib/utils/isUuid";
 import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
 import { ChatInterface } from "@/components/coach/ChatInterface";
-import type { TranscriptContext, CoachFeedbackResponse } from "@/lib/types/coach";
+import type { CoachFeedbackResponse, FullConversation } from "@/lib/types/coach";
 import styles from "./transcript.module.css";
 
 type TranscriptState =
@@ -47,32 +54,15 @@ async function tryUpdatePracticeSessionSpeechStats(
   stats: PracticeSpeechStats
 ): Promise<boolean> {
   try {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) return false;
-
-    const {
-      data: { user }
-    } = await supabase.auth.getUser();
-    if (!user) return false;
-
-    const { error } = await supabase
-      .from("practice_sessions")
-      .update({
-        word_count: stats.wordCount,
-        filler_word_count: stats.fillerWordCount,
-        filler_events: stats.fillerEvents,
-        weak_language_count: stats.weakLanguageCount,
-        weak_language_events: stats.weakLanguageEvents,
-        avg_wpm: stats.averageWPM,
-        wpm_series: stats.wpmSeries
-      })
-      .eq("id", sessionId);
-
-    if (error) {
-      console.warn("[Transcript] Failed to update practice_sessions speech stats:", error);
-      return false;
-    }
-
+    await patchPracticeSessionSpeechStats(sessionId, {
+      wordCount: stats.wordCount,
+      fillerWordCount: stats.fillerWordCount,
+      weakLanguageCount: stats.weakLanguageCount,
+      averageWPM: stats.averageWPM,
+      fillerEvents: stats.fillerEvents,
+      weakLanguageEvents: stats.weakLanguageEvents,
+      wpmSeries: stats.wpmSeries,
+    });
     return true;
   } catch (error) {
     console.warn("[Transcript] Failed to update practice_sessions speech stats:", error);
@@ -82,29 +72,11 @@ async function tryUpdatePracticeSessionSpeechStats(
 
 async function tryLoadLatestCoachNote(sessionId: string): Promise<SavedCoachNote | null> {
   try {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) return null;
-
-    const {
-      data: { user }
-    } = await supabase.auth.getUser();
-    if (!user) return null;
-
-    const { data, error } = await supabase
-      .from("llm_coach_notes")
-      .select("id, notes, created_at")
-      .eq("session_id", sessionId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (error) return null;
-    if (!data) return null;
-
+    const conversation = await getCoachConversation(sessionId);
     return {
-      id: String((data as { id: string }).id),
-      notes: String((data as { notes: string }).notes),
-      createdAt: (data as { created_at: string | null }).created_at ?? null
+      id: String(conversation.noteId ?? conversation.sessionId),
+      notes: String(conversation.notes),
+      createdAt: conversation.date ?? null,
     };
   } catch {
     return null;
@@ -124,32 +96,18 @@ interface SavedSessionData {
 
 async function tryLoadSavedSessionData(sessionId: string): Promise<SavedSessionData | null> {
   try {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) return null;
-
-    const {
-      data: { user }
-    } = await supabase.auth.getUser();
-    if (!user) return null;
-
-    const { data, error } = await supabase
-      .from("practice_sessions")
-      .select("transcript, word_count, filler_word_count, weak_language_count, avg_wpm, filler_events, weak_language_events, wpm_series")
-      .eq("id", sessionId)
-      .eq("user_id", user.id)
-      .single();
-
-    if (error || !data) return null;
+    const { session } = await getPracticeSession(sessionId);
+    if (!session) return null;
 
     return {
-      transcript: data.transcript as string | null,
-      wordCount: data.word_count as number | null,
-      fillerWordCount: data.filler_word_count as number | null,
-      weakLanguageCount: data.weak_language_count as number | null,
-      avgWpm: data.avg_wpm as number | null,
-      fillerEvents: data.filler_events as SpeechLocationEvent[] | null,
-      weakLanguageEvents: data.weak_language_events as SpeechLocationEvent[] | null,
-      wpmSeries: data.wpm_series as WPMBucket[] | null,
+      transcript: session.transcript,
+      wordCount: session.word_count,
+      fillerWordCount: session.filler_word_count,
+      weakLanguageCount: session.weak_language_count,
+      avgWpm: session.avg_wpm,
+      fillerEvents: session.filler_events as SpeechLocationEvent[] | null,
+      weakLanguageEvents: session.weak_language_events as SpeechLocationEvent[] | null,
+      wpmSeries: session.wpm_series as WPMBucket[] | null,
     };
   } catch {
     return null;
@@ -158,81 +116,15 @@ async function tryLoadSavedSessionData(sessionId: string): Promise<SavedSessionD
 
 async function tryLoadQuestionTimings(sessionId: string): Promise<QuestionTiming[] | null> {
   try {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) return null;
-
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return null;
-
-    const { data, error } = await supabase
-      .from("practice_sessions")
-      .select("question_timings")
-      .eq("id", sessionId)
-      .eq("user_id", user.id)
-      .single();
-
-    if (error || !data) return null;
-    return data.question_timings as QuestionTiming[] | null;
+    const { session } = await getPracticeSession(sessionId);
+    return session.question_timings ?? null;
   } catch {
     return null;
   }
 }
 
-async function trySaveCoachNote(
-  sessionId: string,
-  notes: string,
-  transcriptCtx: TranscriptContext | null
-): Promise<SavedCoachNote | null> {
-  const supabase = getSupabaseBrowserClient();
-  if (!supabase) {
-    throw new Error("Supabase is not configured in this environment.");
-  }
-
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
-  if (!user) {
-    throw new Error("You must be signed in to save coach notes.");
-  }
-
-  const { data, error } = await supabase
-    .from("llm_coach_notes")
-    .insert({
-      session_id: sessionId,
-      user_id: user.id,
-      notes,
-      transcript_context: transcriptCtx,
-      messages: [],
-    })
-    .select("id, notes, created_at")
-    .single();
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  return {
-    id: String((data as { id: string }).id),
-    notes: String((data as { notes: string }).notes),
-    createdAt: (data as { created_at: string | null }).created_at ?? null
-  };
-}
-
 async function tryDeleteCoachNote(noteId: string): Promise<void> {
-  const supabase = getSupabaseBrowserClient();
-  if (!supabase) {
-    throw new Error("Supabase is not configured in this environment.");
-  }
-
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
-  if (!user) {
-    throw new Error("You must be signed in to delete coach notes.");
-  }
-
-  const { error } = await supabase.from("llm_coach_notes").delete().eq("id", noteId);
-  if (error) throw new Error(error.message);
+  await deleteCoachNoteById(noteId);
 }
 
 export default function TranscriptPage() {
@@ -249,10 +141,10 @@ export default function TranscriptPage() {
   const [savedCoachNote, setSavedCoachNote] = useState<SavedCoachNote | null>(null);
   const [coachSaveState, setCoachSaveState] = useState<CoachSaveState>({ status: "idle" });
   const [coachReviewOpen, setCoachReviewOpen] = useState(false);
-  const [transcriptContext, setTranscriptContext] = useState<TranscriptContext | null>(null);
   const [questionTimings, setQuestionTimings] = useState<QuestionTiming[] | null>(null);
   const [hoveredTimingIndex, setHoveredTimingIndex] = useState<number | null>(null);
   const [expandedTimingIndex, setExpandedTimingIndex] = useState<number | null>(null);
+  const [loadedConversation, setLoadedConversation] = useState<FullConversation | null>(null);
 
   // Validate session context on mount and auto-transcribe
   useEffect(() => {
@@ -364,6 +256,24 @@ export default function TranscriptPage() {
       if (note) {
         setSavedCoachNote(note);
         setCoachSaveState({ status: "saved" });
+
+        // Load the full conversation so we can resume the chat interface
+        try {
+          const conversation = await getCoachConversation(session.sessionId);
+          setLoadedConversation(conversation);
+          setCoachNotesState({
+            status: "complete",
+            response: {
+              feedback: conversation.notes,
+              expandableSentences: conversation.expandableSentences || [],
+              suggestedQuestions: [],
+              transcriptContext: null,
+              transcriptContextPending: false,
+            },
+          });
+        } catch {
+          // If loading conversation fails, fall back to showing saved notes normally
+        }
       }
     };
     loadSavedCoachNote();
@@ -399,6 +309,7 @@ export default function TranscriptPage() {
 
     setCoachNotesState({ status: "loading" });
     setCoachReviewOpen(false);
+    setLoadedConversation(null);
 
     try {
       const response = await getCoachNotes({
@@ -431,7 +342,6 @@ export default function TranscriptPage() {
       });
 
       setCoachNotesState({ status: "complete", response });
-      setTranscriptContext(response.transcriptContext || null);
 
       // Backend already saves coach notes - just update UI state
       if (isUuid(session.sessionId)) {
@@ -453,30 +363,6 @@ export default function TranscriptPage() {
       });
     }
   }, [session, transcriptState, questionTimings]);
-
-  const handleSaveCoachNotes = useCallback(async () => {
-    if (!session || coachNotesState.status !== "complete") return;
-    if (!isUuid(session.sessionId)) {
-      setCoachSaveState({ status: "error", message: "This session isn't synced to your account yet." });
-      return;
-    }
-
-    setCoachSaveState({ status: "saving" });
-    try {
-      const saved = await trySaveCoachNote(session.sessionId, coachNotesState.response.feedback, transcriptContext);
-      if (saved) {
-        setSavedCoachNote(saved);
-        setCoachSaveState({ status: "saved" });
-      } else {
-        setCoachSaveState({ status: "error", message: "Failed to save coach notes." });
-      }
-    } catch (error) {
-      setCoachSaveState({
-        status: "error",
-        message: error instanceof Error ? error.message : "Failed to save coach notes"
-      });
-    }
-  }, [coachNotesState, session, transcriptContext]);
 
   const handleDeleteSavedCoachNotes = useCallback(async () => {
     if (!savedCoachNote) return;
@@ -895,9 +781,10 @@ export default function TranscriptPage() {
                 <ChatInterface
                   sessionId={session.sessionId}
                   initialNotes={coachNotesState.response.feedback}
-                  initialMessages={[]}
-                  initialMessageCount={0}
-                  initialLimitReached={false}
+                  initialMessages={loadedConversation?.messages ?? []}
+                  initialMessageCount={loadedConversation?.messageCount ?? 0}
+                  initialLimitReached={loadedConversation?.limitReached ?? false}
+                  expiresAt={loadedConversation?.expiresAt}
                   suggestedQuestions={coachNotesState.response.suggestedQuestions}
                   expandableSentences={coachNotesState.response.expandableSentences}
                   transcriptContextPending={!!coachNotesState.response.transcriptContextPending}

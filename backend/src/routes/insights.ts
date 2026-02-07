@@ -37,7 +37,7 @@ insightsRouter.get('/', authMiddleware, async (req, res, next) => {
     // SECURITY: Filter by authenticated user's ID - never trust client-provided userId
     const { data, error } = await supabase
       .from('practice_sessions')
-      .select('duration_seconds, created_at')
+      .select('duration_seconds, created_at, word_count, filler_word_count')
       .eq('user_id', userId);
 
     if (error) {
@@ -52,6 +52,14 @@ insightsRouter.get('/', authMiddleware, async (req, res, next) => {
       (sum, row) => sum + (row.duration_seconds ?? 0),
       0
     );
+    const totalWords = (data ?? []).reduce(
+      (sum, row) => sum + (row.word_count ?? 0),
+      0
+    );
+    const totalFillerWords = (data ?? []).reduce(
+      (sum, row) => sum + (row.filler_word_count ?? 0),
+      0
+    );
     const lastPracticedAt =
       (data ?? [])
         .map((r) => r.created_at as string | null)
@@ -59,7 +67,7 @@ insightsRouter.get('/', authMiddleware, async (req, res, next) => {
         .sort()
         .at(-1) ?? null;
 
-    res.json({ totalSessions, totalSeconds, lastPracticedAt });
+    res.json({ totalSessions, totalSeconds, lastPracticedAt, totalWords, totalFillerWords });
   } catch (err) {
     next(err);
   }

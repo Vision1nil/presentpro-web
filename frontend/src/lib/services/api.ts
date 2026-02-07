@@ -21,6 +21,37 @@ import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
+type PracticeSessionMode = 'jobInterviewPrep' | 'deca';
+
+export interface PracticeSessionResponse {
+  session: {
+    id: string;
+    transcript: string | null;
+    word_count: number | null;
+    filler_word_count: number | null;
+    weak_language_count: number | null;
+    avg_wpm: number | null;
+    filler_events: Array<{ text: string; timeOffsetSeconds: number; type: 'filler' | 'weakLanguage' }> | null;
+    weak_language_events: Array<{ text: string; timeOffsetSeconds: number; type: 'filler' | 'weakLanguage' }> | null;
+    wpm_series: Array<{ startSeconds: number; endSeconds: number; wpm: number; wordCount: number }> | null;
+    question_timings: QuestionTiming[] | null;
+  };
+}
+
+export interface ProfileResponse {
+  profile: {
+    id: string;
+    email: string | null;
+    first_name: string | null;
+    last_name: string | null;
+    date_of_birth: string | null;
+    save_practice_videos: boolean;
+    full_name?: string | null;
+    created_at: string;
+    updated_at: string;
+  };
+}
+
 /**
  * Get auth headers with Supabase access token
  */
@@ -131,6 +162,144 @@ export async function checkHealth(): Promise<boolean> {
     return response.ok;
   } catch {
     return false;
+  }
+}
+
+export async function createPracticeSession(payload: {
+  mode: PracticeSessionMode;
+  durationSeconds: number;
+  subject?: string;
+  decaCluster?: string;
+  interviewCluster?: string;
+  title?: string;
+  questionTimings?: QuestionTiming[];
+}): Promise<{ id: string; createdAt: string }> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/sessions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to create session' }));
+    throw new Error(error.error || 'Failed to create session');
+  }
+
+  return response.json();
+}
+
+export async function getPracticeSession(sessionId: string): Promise<PracticeSessionResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/sessions/${sessionId}`, {
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    if (response.status === 404) {
+      throw new Error('Session not found');
+    }
+    const error = await response.json().catch(() => ({ error: 'Failed to fetch session' }));
+    throw new Error(error.error || 'Failed to fetch session');
+  }
+
+  return response.json();
+}
+
+export async function patchPracticeSessionSpeechStats(
+  sessionId: string,
+  payload: {
+    wordCount: number;
+    fillerWordCount: number;
+    weakLanguageCount: number;
+    averageWPM: number;
+    fillerEvents: Array<{ text: string; timeOffsetSeconds: number; type: 'filler' | 'weakLanguage' }>;
+    weakLanguageEvents: Array<{ text: string; timeOffsetSeconds: number; type: 'filler' | 'weakLanguage' }>;
+    wpmSeries: Array<{ startSeconds: number; endSeconds: number; wpm: number; wordCount: number }>;
+  }
+): Promise<void> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/sessions/${sessionId}/speech-stats`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to update speech stats' }));
+    throw new Error(error.error || 'Failed to update speech stats');
+  }
+}
+
+export async function uploadPracticeVideo(sessionId: string, videoFile: Blob): Promise<void> {
+  const authHeaders = await getAuthHeaders();
+  const formData = new FormData();
+  formData.append('video', videoFile, 'recording.webm');
+
+  const response = await fetch(`${API_BASE_URL}/v1/sessions/${sessionId}/video`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: formData,
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to upload video' }));
+    throw new Error(error.error || 'Failed to upload video');
+  }
+}
+
+export async function getProfile(): Promise<ProfileResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/profile`, {
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to fetch profile' }));
+    throw new Error(error.error || 'Failed to fetch profile');
+  }
+
+  return response.json();
+}
+
+export async function updateProfileViaApi(payload: {
+  first_name: string | null;
+  last_name: string | null;
+  date_of_birth: string | null;
+  save_practice_videos: boolean;
+}): Promise<void> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/profile`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to update profile' }));
+    throw new Error(error.error || 'Failed to update profile');
+  }
+}
+
+export async function deleteCoachNoteById(noteId: string): Promise<void> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/coach-history/note/${noteId}`, {
+    method: 'DELETE',
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to delete note' }));
+    throw new Error(error.error || 'Failed to delete note');
   }
 }
 

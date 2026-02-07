@@ -4,11 +4,10 @@ import { useEffect, useRef, useState, useCallback, useReducer } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { SessionPhase, SelfPracticeDraft } from "@/lib/types/practice";
 import { getDraft } from "@/lib/storage/draftStorage";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { CameraServiceImpl } from "@/lib/services/CameraService";
 import { SpeechServiceImpl } from "@/lib/services/SpeechService";
 import { getSessionRecorder } from "@/lib/services/SessionRecorder";
-import { tweakInterviewQuestions } from "@/lib/services/api";
+import { tweakInterviewQuestions, getProfile } from "@/lib/services/api";
 import { VideoRecorderService } from "@/lib/services/VideoRecorderService";
 import { getScenarioById } from "@/lib/data/interview-scenarios";
 import type { InterviewQuestion } from "@/lib/types/drills";
@@ -246,21 +245,8 @@ export default function SessionPage() {
   useEffect(() => {
     const loadVideoPreference = async () => {
       try {
-        const supabase = getSupabaseBrowserClient();
-        if (!supabase) return;
-
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
-
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('save_practice_videos')
-          .eq('id', user.id)
-          .single();
-
-        if (profile) {
-          setSaveVideos(profile.save_practice_videos ?? true);
-        }
+        const profileResponse = await getProfile();
+        setSaveVideos(profileResponse.profile.save_practice_videos ?? true);
       } catch (error) {
         console.warn('[Session] Could not load video preference:', error);
       }

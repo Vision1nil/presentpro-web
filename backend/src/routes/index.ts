@@ -10,6 +10,7 @@ import { coachChatRouter } from './coachChat.js';
 import { coachHistoryRouter } from './coachHistory.js';
 import { interviewQuestionsRouter } from './interviewQuestions.js';
 import { improvementsRouter } from './improvements.js';
+import { profileRouter } from './profile.js';
 
 export const v1Router = Router();
 
@@ -20,6 +21,7 @@ v1Router.use('/ocr-extract', ocrRouter);
 v1Router.use('/coach-notes', coachRouter);
 v1Router.use('/generate-session-label', sessionLabelRouter);
 v1Router.use('/insights', insightsRouter);
+v1Router.use('/profile', profileRouter);
 v1Router.use('/coach-chat', coachChatRouter);
 v1Router.use('/coach-history', coachHistoryRouter);
 // Legacy alias - frontend may use either path

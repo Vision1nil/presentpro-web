@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { serverGetProfile } from "@/lib/services/serverApi";
 import { redirect } from "next/navigation";
 import type { UserProfile } from "@/lib/types/profile";
 import { ProfileForm } from "./ProfileForm";
@@ -12,12 +13,13 @@ export default async function ProfilePage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  // Fetch profile
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
+  let profile: UserProfile | null = null;
+  try {
+    const profileResponse = await serverGetProfile();
+    profile = profileResponse.profile as UserProfile;
+  } catch {
+    profile = null;
+  }
 
   const userProfile: UserProfile = profile ?? {
     id: user.id,

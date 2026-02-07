@@ -39,6 +39,7 @@ export interface ConversationListItem {
 }
 
 export interface FullConversation {
+  noteId?: string;
   sessionId: string;
   title: string;
   mode: string;

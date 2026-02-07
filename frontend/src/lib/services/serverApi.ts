@@ -1,0 +1,105 @@
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+
+async function getServerAuthHeaders(): Promise<Record<string, string>> {
+  const supabase = createSupabaseServerClient();
+  let {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (!session?.access_token) {
+    const refreshed = await supabase.auth.refreshSession();
+    session = refreshed.data.session;
+  }
+
+  if (!session?.access_token) {
+    return {};
+  }
+
+  return {
+    Authorization: `Bearer ${session.access_token}`,
+  };
+}
+
+async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const authHeaders = await getServerAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers: {
+      ...(init?.headers ?? {}),
+      ...authHeaders,
+    },
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: "Request failed" }));
+    throw new Error(error.error || `Request failed: ${response.status}`);
+  }
+
+  return response.json();
+}
+
+export async function serverGetProfile() {
+  return fetchJson<{
+    profile: {
+      id: string;
+      email: string | null;
+      first_name: string | null;
+      last_name: string | null;
+      date_of_birth: string | null;
+      save_practice_videos: boolean;
+      full_name?: string | null;
+      created_at: string;
+      updated_at: string;
+    };
+  }>("/v1/profile");
+}
+
+export async function serverPatchProfile(payload: {
+  first_name: string | null;
+  last_name: string | null;
+  date_of_birth: string | null;
+  save_practice_videos: boolean;
+}) {
+  await fetchJson<{ success: true }>("/v1/profile", {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function serverDeleteCoachNote(noteId: string) {
+  await fetchJson<{ success: true }>(`/v1/coach-history/note/${noteId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function serverGetInsights() {
+  return fetchJson<{
+    totalSessions: number;
+    totalSeconds: number;
+    lastPracticedAt: string | null;
+    totalWords: number;
+    totalFillerWords: number;
+  }>("/v1/insights");
+}
+
+export async function serverGetRecentSessions(limit = 5) {
+  return fetchJson<{
+    sessions: Array<{
+      id: string;
+      created_at: string;
+      duration_seconds: number;
+      word_count: number | null;
+      title: string | null;
+      mode: string;
+    }>;
+    total: number;
+    limit: number;
+    offset: number;
+  }>(`/v1/sessions?limit=${limit}&offset=0`);
+}
