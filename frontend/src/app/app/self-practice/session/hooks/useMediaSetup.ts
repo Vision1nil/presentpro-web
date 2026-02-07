@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, type MutableRefObject, type RefObject } from "react";
-import type { Dispatch, SetStateAction } from "react";
 import type { SessionPhase, SelfPracticeDraft } from "@/lib/types/practice";
 import { CameraServiceImpl } from "@/lib/services/CameraService";
 import { SpeechServiceImpl, resetSpeechService } from "@/lib/services/SpeechService";
 import { resetSessionRecorder } from "@/lib/services/SessionRecorder";
 import { VideoRecorderService } from "@/lib/services/VideoRecorderService";
+import { getSessionErrorMessage } from "../sessionErrors";
 
 const MAX_RETRIES = 3;
 
@@ -19,7 +19,7 @@ interface UseMediaSetupParams {
   cameraRef: MutableRefObject<CameraServiceImpl | null>;
   speechRef: MutableRefObject<SpeechServiceImpl | null>;
   videoRecorderRef: MutableRefObject<VideoRecorderService | null>;
-  setPhase: Dispatch<SetStateAction<SessionPhase>>;
+  setPhase: (phase: SessionPhase) => void;
 }
 
 interface UseMediaSetupResult {
@@ -142,7 +142,7 @@ export function useMediaSetup({
         if (isMountedRef.current) {
           setPhase({
             type: "error",
-            message: error instanceof Error ? error.message : "Failed to initialize",
+            message: getSessionErrorMessage(error, "Failed to initialize"),
           });
         }
       }

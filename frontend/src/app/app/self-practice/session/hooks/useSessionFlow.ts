@@ -11,7 +11,7 @@ interface UseSessionFlowParams {
   phase: SessionPhase;
   draft: SelfPracticeDraft | null;
   sessionStartTimeRef: MutableRefObject<number | null>;
-  setPhase: Dispatch<SetStateAction<SessionPhase>>;
+  setPhase: (phase: SessionPhase) => void;
   setElapsedSeconds: Dispatch<SetStateAction<number>>;
   onSessionStart: () => void;
   onAutoEnd: () => void;

@@ -1,0 +1,152 @@
+"use client";
+
+import { useCallback, type MutableRefObject } from "react";
+import type { SessionPhase, SelfPracticeDraft, SessionRecorderService } from "@/lib/types/practice";
+import type { QuestionTiming } from "@/lib/types/drills";
+import { saveCompletedSession, clearDraft } from "@/lib/storage/draftStorage";
+import { saveSessionAudio } from "@/lib/storage/audioStorage";
+import { generateSessionLabel } from "@/lib/services/api";
+import { CameraServiceImpl } from "@/lib/services/CameraService";
+import { SpeechServiceImpl } from "@/lib/services/SpeechService";
+import { VideoRecorderService } from "@/lib/services/VideoRecorderService";
+import { getSessionErrorMessage } from "../sessionErrors";
+import { createPracticeSessionRow, uploadVideoInBackground } from "../sessionPersistence";
+
+interface UseSessionFinalizationParams {
+  phase: SessionPhase;
+  draft: SelfPracticeDraft | null;
+  setPhase: (phase: SessionPhase) => void;
+  pushToTranscript: (sessionId: string) => void;
+  sessionStartTimeRef: MutableRefObject<number | null>;
+  sessionRecorderRef: MutableRefObject<SessionRecorderService>;
+  cameraRef: MutableRefObject<CameraServiceImpl | null>;
+  speechRef: MutableRefObject<SpeechServiceImpl | null>;
+  videoRecorderRef: MutableRefObject<VideoRecorderService | null>;
+  getFinalQuestionTimings: () => QuestionTiming[];
+}
+
+interface UseSessionFinalizationResult {
+  handleEndSession: () => Promise<void>;
+}
+
+export function useSessionFinalization({
+  phase,
+  draft,
+  setPhase,
+  pushToTranscript,
+  sessionStartTimeRef,
+  sessionRecorderRef,
+  cameraRef,
+  speechRef,
+  videoRecorderRef,
+  getFinalQuestionTimings,
+}: UseSessionFinalizationParams): UseSessionFinalizationResult {
+  const handleEndSession = useCallback(async () => {
+    if (phase.type !== "running" || !draft) return;
+
+    setPhase({ type: "finalizing" });
+
+    try {
+      const finalQuestionTimings = getFinalQuestionTimings();
+
+      cameraRef.current?.stop();
+      speechRef.current?.stopRecording();
+
+      let videoBlob: Blob | null = null;
+      if (videoRecorderRef.current?.isRecording) {
+        videoBlob = await videoRecorderRef.current.stopRecording();
+      }
+
+      const actualDuration = sessionStartTimeRef.current
+        ? Math.floor((Date.now() - sessionStartTimeRef.current) / 1000)
+        : 0;
+
+      sessionRecorderRef.current.endSession();
+      const actualDurationSeconds = Math.max(0, actualDuration);
+
+      const sessionTitle = draft.subject
+        ? await generateSessionLabel(draft.subject)
+        : "Practice Session";
+
+      const persistedSessionId =
+        (await createPracticeSessionRow({
+          mode: draft.mode,
+          durationSeconds: actualDurationSeconds,
+          subject: draft.subject,
+          decaCluster: draft.decaCluster,
+          interviewCluster: draft.interviewCluster,
+          title: sessionTitle,
+          questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
+        })) ?? null;
+
+      const sessionId = persistedSessionId ?? `session_${Date.now()}`;
+      saveCompletedSession({
+        sessionId,
+        draftId: draft.draftId,
+        actualDurationSeconds,
+        targetDurationSeconds: draft.targetDurationSeconds,
+        mode: draft.mode,
+        subject: draft.subject,
+        title: sessionTitle,
+        decaCluster: draft.decaCluster,
+        interviewCluster: draft.interviewCluster,
+        postureStats: {
+          goodSeconds: 0,
+          armsCrossedSeconds: 0,
+          handsHiddenSeconds: 0,
+          slouchingSeconds: 0,
+          unknownSeconds: 0,
+          framingHintCount: 0,
+        },
+        interviewerRole: draft.interviewerRole,
+        interviewingFor: draft.interviewingFor,
+        questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
+        origin: draft.origin,
+      });
+
+      const audioBlob = speechRef.current?.getAudioBlob();
+      if (audioBlob) {
+        console.log("[Session] Audio blob size:", audioBlob.size, "bytes, type:", audioBlob.type);
+
+        if (audioBlob.size < 1000) {
+          console.warn("[Session] Audio blob is suspiciously small - microphone may not be capturing");
+        }
+
+        try {
+          await saveSessionAudio(sessionId, audioBlob);
+          console.log("[Session] Audio saved for transcription");
+        } catch (error) {
+          console.error("[Session] Failed to save audio:", error);
+        }
+      } else {
+        console.warn("[Session] No audio blob available - speech service may not have recorded");
+      }
+
+      if (persistedSessionId && videoBlob && videoBlob.size > 0) {
+        void uploadVideoInBackground(persistedSessionId, videoBlob, actualDurationSeconds);
+      }
+
+      clearDraft();
+      pushToTranscript(sessionId);
+    } catch (error) {
+      console.error("[Session] Failed to finalize session:", error);
+      setPhase({
+        type: "error",
+        message: getSessionErrorMessage(error, "Failed to finalize session. Please try again."),
+      });
+    }
+  }, [
+    phase.type,
+    draft,
+    setPhase,
+    getFinalQuestionTimings,
+    cameraRef,
+    speechRef,
+    videoRecorderRef,
+    sessionStartTimeRef,
+    sessionRecorderRef,
+    pushToTranscript,
+  ]);
+
+  return { handleEndSession };
+}
