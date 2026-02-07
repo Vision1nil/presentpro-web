@@ -216,6 +216,7 @@ export async function patchPracticeSessionSpeechStats(
     fillerWordCount: number;
     weakLanguageCount: number;
     averageWPM: number;
+    transcript?: string;
     fillerEvents: Array<{ text: string; timeOffsetSeconds: number; type: 'filler' | 'weakLanguage' }>;
     weakLanguageEvents: Array<{ text: string; timeOffsetSeconds: number; type: 'filler' | 'weakLanguage' }>;
     wpmSeries: Array<{ startSeconds: number; endSeconds: number; wpm: number; wordCount: number }>;

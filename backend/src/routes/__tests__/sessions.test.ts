@@ -279,6 +279,32 @@ describe('Sessions Routes', () => {
       expect(res.body.success).toBe(true);
     });
 
+    it('stores transcript when provided in speech stats patch', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+      mockFrom.mockReturnValue({ update: mockUpdate });
+      mockUpdate.mockReturnValue({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockResolvedValueOnce({ error: null });
+
+      const res = await request(app)
+        .patch(`/v1/sessions/${sessionId}/speech-stats`)
+        .send({
+          wordCount: 120,
+          fillerWordCount: 4,
+          weakLanguageCount: 1,
+          averageWPM: 115,
+          transcript: 'This is the persisted transcript text.',
+          fillerEvents: [],
+          weakLanguageEvents: [],
+          wpmSeries: [],
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        transcript: 'This is the persisted transcript text.',
+      }));
+    });
+
     it('validates body for speech stats patch', async () => {
       const sessionId = '550e8400-e29b-41d4-a716-446655440000';
       const res = await request(app)

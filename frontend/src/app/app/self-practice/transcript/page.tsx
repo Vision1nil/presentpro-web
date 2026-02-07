@@ -51,7 +51,8 @@ type CoachSaveState =
 
 async function tryUpdatePracticeSessionSpeechStats(
   sessionId: string,
-  stats: PracticeSpeechStats
+  stats: PracticeSpeechStats,
+  transcript: string
 ): Promise<boolean> {
   try {
     await patchPracticeSessionSpeechStats(sessionId, {
@@ -59,6 +60,7 @@ async function tryUpdatePracticeSessionSpeechStats(
       fillerWordCount: stats.fillerWordCount,
       weakLanguageCount: stats.weakLanguageCount,
       averageWPM: stats.averageWPM,
+      transcript,
       fillerEvents: stats.fillerEvents,
       weakLanguageEvents: stats.weakLanguageEvents,
       wpmSeries: stats.wpmSeries,
@@ -202,7 +204,11 @@ export default function TranscriptPage() {
           setTranscriptState({ status: "complete", transcript, stats });
 
           if (isUuid(loadedSession.sessionId)) {
-            const saved = await tryUpdatePracticeSessionSpeechStats(loadedSession.sessionId, stats);
+            const saved = await tryUpdatePracticeSessionSpeechStats(
+              loadedSession.sessionId,
+              stats,
+              transcript.fullText
+            );
             setCloudStatsSaved(saved);
           } else {
             setCloudStatsSaved(false);

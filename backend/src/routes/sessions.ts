@@ -59,6 +59,7 @@ const SpeechStatsPatchSchema = z.object({
   fillerWordCount: z.number().min(0),
   weakLanguageCount: z.number().min(0),
   averageWPM: z.number().min(0),
+  transcript: z.string().max(100_000).optional(),
   fillerEvents: z.array(SpeechLocationEventSchema).optional(),
   weakLanguageEvents: z.array(SpeechLocationEventSchema).optional(),
   wpmSeries: z.array(WpmBucketSchema).optional(),
@@ -270,22 +271,26 @@ sessionsRouter.patch('/:sessionId/speech-stats', authMiddleware, async (req, res
       fillerWordCount,
       weakLanguageCount,
       averageWPM,
+      transcript,
       fillerEvents = [],
       weakLanguageEvents = [],
       wpmSeries = [],
     } = parsedBody.data;
 
+    const updatePayload: Record<string, unknown> = {
+      word_count: wordCount,
+      filler_word_count: fillerWordCount,
+      weak_language_count: weakLanguageCount,
+      avg_wpm: averageWPM,
+      filler_events: fillerEvents,
+      weak_language_events: weakLanguageEvents,
+      wpm_series: wpmSeries,
+      ...(transcript !== undefined ? { transcript } : {}),
+    };
+
     const { error } = await supabase
       .from('practice_sessions')
-      .update({
-        word_count: wordCount,
-        filler_word_count: fillerWordCount,
-        weak_language_count: weakLanguageCount,
-        avg_wpm: averageWPM,
-        filler_events: fillerEvents,
-        weak_language_events: weakLanguageEvents,
-        wpm_series: wpmSeries,
-      })
+      .update(updatePayload)
       .eq('id', sessionId)
       .eq('user_id', userId);
 

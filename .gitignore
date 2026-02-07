@@ -10,6 +10,7 @@ build/
 .turbo/
 
 *.tsbuildinfo
+frontend/tsconfig.tsbuildinfo
 
 *.log
 npm-debug.log*
