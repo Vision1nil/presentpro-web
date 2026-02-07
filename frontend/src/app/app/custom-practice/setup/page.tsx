@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, Suspense, useEffect } from "react";
+import { useState, useCallback, Suspense, useEffect, MouseEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import type { PracticeSubject, DecaCluster, InterviewCluster } from "@/lib/types/practice";
@@ -9,6 +9,13 @@ import { resetSessionRecorder } from "@/lib/services/SessionRecorder";
 import { resetSpeechService } from "@/lib/services/SpeechService";
 import { extractPdfText } from "@/lib/services/api";
 import styles from "./setup.module.css";
+
+interface Ripple {
+  x: number;
+  y: number;
+  size: number;
+  key: number;
+}
 
 // Word counting utility
 function countWords(text: string): number {
@@ -148,6 +155,9 @@ function SetupPageContent() {
     durationMinutes: 5,
   });
 
+  // Ripple state for option cards
+  const [ripples, setRipples] = useState<Record<string, Ripple[]>>({});
+
   // Determine initial step based on whether mode was pre-selected
   const getInitialStep = (): Step => {
     if (isValidMode) {
@@ -252,6 +262,28 @@ function SetupPageContent() {
 
   const handleModeSelect = useCallback((mode: PracticeSubject) => {
     setFormData((prev) => ({ ...prev, mode }));
+  }, []);
+
+  const createRipple = useCallback((event: MouseEvent<HTMLButtonElement>, id: string) => {
+    const button = event.currentTarget;
+    const rect = button.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    const x = event.clientX - rect.left - size / 2;
+    const y = event.clientY - rect.top - size / 2;
+
+    const newRipple: Ripple = { x, y, size, key: Date.now() };
+    setRipples((prev) => ({
+      ...prev,
+      [id]: [...(prev[id] || []), newRipple],
+    }));
+
+    // Remove ripple after animation
+    setTimeout(() => {
+      setRipples((prev) => ({
+        ...prev,
+        [id]: prev[id]?.filter((r) => r.key !== newRipple.key) || [],
+      }));
+    }, 600);
   }, []);
 
   const handleClusterSelect = useCallback((cluster: DecaCluster) => {
@@ -374,10 +406,27 @@ function SetupPageContent() {
                     <button
                       type="button"
                       className={`${styles.optionCard} ${isSelected ? styles.selected : ""} ${isHovered && !isSelected ? styles.optionHovered : ""}`}
-                      onClick={() => handleModeSelect(mode.id)}
+                      onClick={(e) => {
+                        createRipple(e, `mode-${mode.id}`);
+                        handleModeSelect(mode.id);
+                      }}
                       onMouseEnter={() => setHoveredOption(`mode-${mode.id}`)}
                       onMouseLeave={() => setHoveredOption(null)}
                     >
+                      <span className={styles.rippleContainer}>
+                        {ripples[`mode-${mode.id}`]?.map((ripple) => (
+                          <span
+                            key={ripple.key}
+                            className={styles.ripple}
+                            style={{
+                              width: `${ripple.size}px`,
+                              height: `${ripple.size}px`,
+                              top: `${ripple.y}px`,
+                              left: `${ripple.x}px`,
+                            }}
+                          />
+                        ))}
+                      </span>
                       <div className={styles.optionIcon}>{mode.icon}</div>
                       <div className={styles.optionTitle}>{mode.title}</div>
                       <div className={styles.optionDesc}>{mode.desc}</div>
@@ -419,10 +468,27 @@ function SetupPageContent() {
                       <button
                         type="button"
                         className={`${styles.optionCard} ${isSelected ? styles.selected : ""} ${isHovered && !isSelected ? styles.optionHovered : ""}`}
-                        onClick={() => handleClusterSelect(cluster.id)}
+                        onClick={(e) => {
+                          createRipple(e, `deca-${cluster.id}`);
+                          handleClusterSelect(cluster.id);
+                        }}
                         onMouseEnter={() => setHoveredOption(`deca-${cluster.id}`)}
                         onMouseLeave={() => setHoveredOption(null)}
                       >
+                        <span className={styles.rippleContainer}>
+                          {ripples[`deca-${cluster.id}`]?.map((ripple) => (
+                            <span
+                              key={ripple.key}
+                              className={styles.ripple}
+                              style={{
+                                width: `${ripple.size}px`,
+                                height: `${ripple.size}px`,
+                                top: `${ripple.y}px`,
+                                left: `${ripple.x}px`,
+                              }}
+                            />
+                          ))}
+                        </span>
                         <div className={styles.optionTitle}>{cluster.title}</div>
                         <div className={styles.optionDesc}>{cluster.desc}</div>
                         <div className={styles.optionCheck}>✓</div>
@@ -462,10 +528,27 @@ function SetupPageContent() {
                       <button
                         type="button"
                         className={`${styles.optionCard} ${isSelected ? styles.selected : ""} ${isHovered && !isSelected ? styles.optionHovered : ""}`}
-                        onClick={() => handleInterviewClusterSelect(cluster.id)}
+                        onClick={(e) => {
+                          createRipple(e, `interview-${cluster.id}`);
+                          handleInterviewClusterSelect(cluster.id);
+                        }}
                         onMouseEnter={() => setHoveredOption(`interview-${cluster.id}`)}
                         onMouseLeave={() => setHoveredOption(null)}
                       >
+                        <span className={styles.rippleContainer}>
+                          {ripples[`interview-${cluster.id}`]?.map((ripple) => (
+                            <span
+                              key={ripple.key}
+                              className={styles.ripple}
+                              style={{
+                                width: `${ripple.size}px`,
+                                height: `${ripple.size}px`,
+                                top: `${ripple.y}px`,
+                                left: `${ripple.x}px`,
+                              }}
+                            />
+                          ))}
+                        </span>
                         <div className={styles.optionTitle}>{cluster.title}</div>
                         <div className={styles.optionDesc}>{cluster.desc}</div>
                         <div className={styles.optionCheck}>✓</div>
@@ -727,10 +810,6 @@ function SetupPageContent() {
   return (
     <div className={styles.container}>
       <header className={styles.header}>
-        <div className={styles.badge}>
-          <span className={styles.badgeDot} />
-          Custom Practice
-        </div>
         <h1 className={styles.title}>Set up your session</h1>
         <p className={styles.subtitle}>
           Configure your practice session and get ready to improve

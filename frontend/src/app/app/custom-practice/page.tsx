@@ -23,6 +23,12 @@ const PRACTICE_CATEGORIES = [
     // For now, routes directly to DECA. In future, will show competition selector
     mode: "deca",
   },
+  {
+    id: "other",
+    title: "Other",
+    desc: "Input what you are presenting for and AI will give you general feedback",
+    icon: "OT",
+  },
 ];
 
 export default function SelfPracticePage() {
@@ -38,10 +44,6 @@ export default function SelfPracticePage() {
   return (
     <div className={styles.container}>
       <header className={styles.header}>
-        <div className={styles.badge}>
-          <span className={styles.badgeDot} />
-          Custom Practice
-        </div>
         <h1 className={styles.title}>What are you practicing for?</h1>
         <p className={styles.subtitle}>
           Choose a practice type to get started with personalized coaching

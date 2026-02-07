@@ -11,29 +11,6 @@
   margin-bottom: 40px;
 }
 
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: rgba(116, 192, 68, 0.10);
-  border: 1px solid rgba(116, 192, 68, 0.18);
-  color: var(--pp-text);
-  font-size: 12px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin-bottom: 16px;
-}
-
-.badgeDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--pp-accent);
-}
-
 .title {
   margin: 0;
   font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
@@ -55,25 +32,26 @@
 .progress {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   margin-bottom: 32px;
 }
 
 .progressStep {
-  width: 40px;
-  height: 4px;
+  width: 48px;
+  height: 6px;
   border-radius: 999px;
-  background: var(--pp-border);
-  transition: background-color 0.3s ease, box-shadow 0.3s ease;
+  background: rgba(13, 61, 13, 0.15);
+  transition: background-color 0.3s ease, box-shadow 0.3s ease, transform 0.2s ease;
 }
 
 .progressStep.active {
-  background: var(--pp-accent);
-  box-shadow: 0 0 12px rgba(116, 192, 68, 0.35);
+  background: #0d3d0d;
+  box-shadow: 0 0 16px rgba(13, 61, 13, 0.4);
+  transform: scaleY(1.2);
 }
 
 .progressStep.completed {
-  background: var(--pp-accent-2);
+  background: #155915;
 }
 
 /* Card */
@@ -150,6 +128,31 @@
   cursor: pointer;
   transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
   width: 100%;
+  overflow: hidden;
+}
+
+.rippleContainer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(116, 192, 68, 0.4);
+  transform: scale(0);
+  animation: rippleEffect 600ms ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes rippleEffect {
+  to {
+    transform: scale(4);
+    opacity: 0;
+  }
 }
 
 .optionHovered {
@@ -192,17 +195,19 @@
   position: absolute;
   top: 12px;
   right: 12px;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
-  background: var(--pp-accent);
+  background: #0d3d0d;
   color: white;
   display: grid;
   place-items: center;
-  font-size: 12px;
+  font-size: 14px;
+  font-weight: 700;
   opacity: 0;
-  transform: scale(0.8);
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transform: scale(0.5);
+  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  box-shadow: 0 2px 8px rgba(13, 61, 13, 0.4);
 }
 
 .optionCard.selected .optionCheck {
@@ -621,8 +626,8 @@
   justify-content: space-between;
   align-items: center;
   padding: 20px 32px;
-  border-top: 1px solid var(--pp-border);
-  background: var(--pp-bg-subtle);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: #0d3d0d;
 }
 
 .backBtn {
@@ -631,18 +636,19 @@
   gap: 6px;
   padding: 12px 18px;
   border-radius: 999px;
-  border: 1px solid var(--pp-border);
-  background: var(--pp-surface);
+  border: none;
+  background: var(--pp-bg);
   font-weight: 700;
   font-size: 14px;
-  color: var(--pp-text-muted);
+  color: #061123;
   cursor: pointer;
-  transition: border-color 0.2s ease, color 0.2s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
 }
 
 .backBtn:hover {
-  border-color: var(--pp-text-muted);
-  color: var(--pp-text);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
 }
 
 .nextBtn {
@@ -652,18 +658,18 @@
   padding: 14px 24px;
   border-radius: 999px;
   border: none;
-  background: var(--pp-accent);
+  background: var(--pp-bg);
   font-weight: 800;
   font-size: 14px;
-  color: white;
+  color: #061123;
   cursor: pointer;
-  box-shadow: 0 8px 24px rgba(116, 192, 68, 0.30);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
   transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
 }
 
 .nextBtn:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 12px 32px rgba(116, 192, 68, 0.40);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
 }
 
 .nextBtn:disabled {
