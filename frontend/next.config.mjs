@@ -2,6 +2,8 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Tell Next.js this is the project root (silences lockfile warning)
+  outputFileTracingRoot: process.cwd(),
   // Disable webpack caching in development to fix CSS hot reload issues
   webpack: (config, { dev }) => {
     if (dev) {
