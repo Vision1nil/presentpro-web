@@ -43,9 +43,13 @@
 
 .ctaPrimary,
 .ctaSecondary {
-  border-radius: 999px !important;
+  border-radius: var(--pp-radius) !important;
   padding-left: 22px !important;
   padding-right: 22px !important;
+}
+
+.ctaPrimary {
+  color: white !important;
 }
 
 .subnote {
@@ -122,9 +126,9 @@
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border-radius: 999px;
-  background: rgba(116, 192, 68, 0.10);
-  border: 1px solid rgba(116, 192, 68, 0.18);
+  border-radius: var(--pp-radius);
+  background: rgba(21, 89, 21, 0.10);
+  border: 1px solid rgba(21, 89, 21, 0.18);
   color: var(--pp-text);
   font-size: 12px;
   font-weight: 800;
@@ -133,9 +137,9 @@
 .pulse {
   width: 8px;
   height: 8px;
-  border-radius: 999px;
-  background: var(--pp-accent);
-  box-shadow: 0 0 0 6px rgba(116, 192, 68, 0.16);
+  border-radius: 2px;
+  background: var(--pp-primary);
+  box-shadow: 0 0 0 4px rgba(21, 89, 21, 0.16);
   animation: pp-pulse-dot 1.8s ease-in-out infinite;
 }
 
@@ -180,10 +184,10 @@
 }
 
 .kickerDot {
-  width: 9px;
-  height: 9px;
-  border-radius: 999px;
-  background: rgba(2, 138, 61, 0.60);
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--pp-primary);
 }
 
 .bottomLine {

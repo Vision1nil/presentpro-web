@@ -71,7 +71,7 @@ export function LandingPersonas() {
   return (
     <section
       id="personas"
-      className="py-20 bg-[#070807] text-white"
+      className="py-8 bg-black text-white"
       aria-label="Who it's for"
       style={
         {
@@ -96,7 +96,7 @@ export function LandingPersonas() {
       }
     >
       <div className="pp-container">
-        <div className="text-center mb-10">
+        <div className="text-center mb-4">
           <p className="text-xs font-semibold tracking-[0.2em] uppercase text-[#9ECA83]">
             Who it&apos;s for
           </p>

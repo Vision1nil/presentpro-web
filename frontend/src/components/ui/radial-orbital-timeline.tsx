@@ -154,18 +154,20 @@ export default function RadialOrbitalTimeline({
 
   return (
     <div
-      className="relative w-full h-screen flex flex-col items-center justify-center bg-black overflow-hidden"
+      className="relative w-full h-[70vh] min-h-[500px] flex flex-col items-center justify-center bg-black overflow-hidden"
       ref={containerRef}
       onClick={handleContainerClick}
     >
       <div
-        className="absolute inset-0 opacity-40 pointer-events-none"
+        className="absolute inset-0 pointer-events-none"
         aria-hidden
         style={{
           backgroundImage:
-            "linear-gradient(to right, rgba(158,202,131,0.10) 1px, transparent 1px), linear-gradient(to bottom, rgba(158,202,131,0.08) 1px, transparent 1px)",
-          backgroundSize: "56px 56px",
-          backgroundPosition: "-8px -8px",
+            "linear-gradient(to right, rgba(158,202,131,0.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(158,202,131,0.03) 1px, transparent 1px)",
+          backgroundSize: "80px 80px",
+          backgroundPosition: "0 0",
+          maskImage: "linear-gradient(to bottom, transparent 0%, black 20%, black 100%)",
+          WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 20%, black 100%)",
         }}
       />
 
@@ -327,7 +329,7 @@ export default function RadialOrbitalTimeline({
                                   key={relatedId}
                                   variant="outline"
                                   size="sm"
-                                  className="flex items-center h-7 px-3 py-0 text-xs rounded-full border-[#9ECA83]/35 bg-transparent hover:bg-[#74C044]/10 text-white/85 hover:text-white transition-all"
+                                  className="flex items-center h-7 px-3 py-0 text-xs rounded-sm border-[#9ECA83]/35 bg-transparent hover:bg-[#74C044]/10 text-white/85 hover:text-white transition-all"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     toggleItem(relatedId);
