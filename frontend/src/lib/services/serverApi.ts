@@ -103,3 +103,15 @@ export async function serverGetRecentSessions(limit = 5) {
     offset: number;
   }>(`/v1/sessions?limit=${limit}&offset=0`);
 }
+
+export async function serverGetActivityInsights(days = 7) {
+  return fetchJson<{
+    activity: Array<{
+      date: string;
+      sessions: number;
+    }>;
+    weeklySessions: number;
+    streakDays: number;
+    days: number;
+  }>(`/v1/insights/activity?days=${days}`);
+}

@@ -1,5 +1,5 @@
 .hero {
-  padding: 32px 0 24px;
+  padding: 32px 0 12px;
 }
 
 .greeting {
@@ -7,14 +7,6 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: baseline;
-}
-
-.greetingText {
-  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
-  font-size: 36px;
-  font-weight: 500;
-  letter-spacing: -0.03em;
-  color: var(--pp-text-muted);
 }
 
 .userName {
@@ -32,36 +24,7 @@
   max-width: 50ch;
 }
 
-.streak {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 16px;
-  padding: 8px 14px;
-  border-radius: var(--pp-radius);
-  background: var(--pp-gold-light);
-  border: 1px solid rgba(217, 183, 119, 0.25);
-}
-
-.streakIcon {
-  color: var(--pp-gold);
-}
-
-.streakNumber {
-  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--pp-text);
-}
-
-.streakLabel {
-  font-size: 13px;
-  color: var(--pp-text-muted);
-}
-
 @media (max-width: 560px) {
-  .greetingText,
   .userName {
     font-size: 28px;
   }

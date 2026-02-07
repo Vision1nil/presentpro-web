@@ -1,4 +1,4 @@
-import { describe, it, expect, jest, beforeEach, beforeAll } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 import express from 'express';
 import type { Application, Request, Response, NextFunction } from 'express';
@@ -18,6 +18,8 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
 // Mock supabase
 const mockSelect = jest.fn() as MockFn;
 const mockEq = jest.fn() as MockFn;
+const mockGte = jest.fn() as MockFn;
+const mockLt = jest.fn() as MockFn;
 const mockFrom = jest.fn() as MockFn;
 const mockSupabaseClient = { from: mockFrom };
 
@@ -35,10 +37,17 @@ describe('Insights Routes', () => {
   let app: Application;
 
   beforeAll(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-02-07T12:00:00Z'));
+
     app = express();
     app.use(express.json());
     app.use('/v1/insights', insightsRouter);
     app.use(errorHandler);
+  });
+
+  afterAll(() => {
+    jest.useRealTimers();
   });
 
   beforeEach(() => {
@@ -170,6 +179,105 @@ describe('Insights Routes', () => {
       expect(mockFrom).toHaveBeenCalledWith('practice_sessions');
       expect(mockSelect).toHaveBeenCalledWith('duration_seconds, created_at, word_count, filler_word_count');
       expect(mockEq).toHaveBeenCalledWith('user_id', TEST_USER_ID);
+    });
+  });
+
+  describe('GET /v1/insights/activity', () => {
+    it('returns 501 when Supabase is not configured', async () => {
+      mockedCreateSupabaseAdminClient.mockReturnValue(null);
+
+      const res = await request(app)
+        .get('/v1/insights/activity')
+        .set('Authorization', 'Bearer test-token');
+
+      expect(res.status).toBe(501);
+      expect(res.body.error).toContain('Backend not configured');
+    });
+
+    it('returns activity buckets and weekly session count from database data', async () => {
+      mockEq.mockReturnValue({ gte: mockGte });
+      mockGte.mockReturnValue({ lt: mockLt });
+      mockLt.mockResolvedValue({
+        data: [
+          { created_at: '2026-02-01T08:00:00Z' },
+          { created_at: '2026-02-01T14:00:00Z' },
+          { created_at: '2026-02-05T10:00:00Z' },
+          { created_at: '2026-02-05T11:00:00Z' },
+          { created_at: '2026-02-06T10:00:00Z' },
+        ],
+        error: null,
+      });
+
+      const res = await request(app)
+        .get('/v1/insights/activity')
+        .set('Authorization', 'Bearer test-token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.days).toBe(7);
+      expect(res.body.weeklySessions).toBe(5);
+      expect(res.body.streakDays).toBe(2);
+      expect(res.body.activity).toEqual([
+        { date: '2026-02-01', sessions: 2 },
+        { date: '2026-02-02', sessions: 0 },
+        { date: '2026-02-03', sessions: 0 },
+        { date: '2026-02-04', sessions: 0 },
+        { date: '2026-02-05', sessions: 2 },
+        { date: '2026-02-06', sessions: 1 },
+        { date: '2026-02-07', sessions: 0 },
+      ]);
+
+      expect(mockFrom).toHaveBeenCalledWith('practice_sessions');
+      expect(mockSelect).toHaveBeenCalledWith('created_at');
+      expect(mockEq).toHaveBeenCalledWith('user_id', TEST_USER_ID);
+      expect(mockGte).toHaveBeenCalledWith('created_at', '2025-02-07T00:00:00.000Z');
+      expect(mockLt).toHaveBeenCalledWith('created_at', '2026-02-08T00:00:00.000Z');
+    });
+
+    it('supports custom days query parameter', async () => {
+      mockEq.mockReturnValue({ gte: mockGte });
+      mockGte.mockReturnValue({ lt: mockLt });
+      mockLt.mockResolvedValue({
+        data: [{ created_at: '2026-02-07T05:00:00Z' }],
+        error: null,
+      });
+
+      const res = await request(app)
+        .get('/v1/insights/activity?days=3')
+        .set('Authorization', 'Bearer test-token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.days).toBe(3);
+      expect(res.body.streakDays).toBe(1);
+      expect(res.body.activity).toEqual([
+        { date: '2026-02-05', sessions: 0 },
+        { date: '2026-02-06', sessions: 0 },
+        { date: '2026-02-07', sessions: 1 },
+      ]);
+    });
+
+    it('returns 400 for invalid days query parameter', async () => {
+      const res = await request(app)
+        .get('/v1/insights/activity?days=0')
+        .set('Authorization', 'Bearer test-token');
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Invalid query parameters');
+    });
+
+    it('returns 500 on database error', async () => {
+      mockEq.mockReturnValue({ gte: mockGte });
+      mockGte.mockReturnValue({ lt: mockLt });
+      mockLt.mockResolvedValue({
+        data: null,
+        error: { message: 'failed' },
+      });
+
+      const res = await request(app)
+        .get('/v1/insights/activity')
+        .set('Authorization', 'Bearer test-token');
+
+      expect(res.status).toBe(500);
+      expect(res.body.error).toBe('Database error');
     });
   });
 });

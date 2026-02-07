@@ -6,7 +6,7 @@ import { ActivityChart } from "@/components/dashboard/activity-chart";
 import { PracticeGoal } from "@/components/dashboard/practice-goal";
 import { formatDuration } from "@/lib/format";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { serverGetInsights, serverGetProfile, serverGetRecentSessions } from "@/lib/services/serverApi";
+import { serverGetActivityInsights, serverGetInsights, serverGetProfile, serverGetRecentSessions } from "@/lib/services/serverApi";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import styles from "./dashboard.module.css";
@@ -19,6 +19,11 @@ type PracticeInsights = {
   last_practiced_at: string | null;
   total_words: number;
   total_filler_words: number;
+};
+
+type ActivityBucket = {
+  date: string;
+  sessions: number;
 };
 
 function normalizeInsights(data: {
@@ -45,75 +50,30 @@ function normalizeInsights(data: {
   };
 }
 
-function calculateStreak(sessions: RecentSession[]): number {
-  if (sessions.length === 0) return 0;
+function mapActivityData(activity: ActivityBucket[]) {
+  const todayKey = new Date().toISOString().slice(0, 10);
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  return activity.map((item) => {
+    const date = new Date(`${item.date}T00:00:00Z`);
+    const day =
+      item.date === todayKey
+        ? "Today"
+        : date.toLocaleDateString("en-US", {
+            weekday: "short",
+            timeZone: "UTC",
+          });
 
-  let streak = 0;
-  let checkDate = new Date(today);
-
-  const sessionDates = new Set(
-    sessions.map((s) => {
-      const d = new Date(s.created_at);
-      d.setHours(0, 0, 0, 0);
-      return d.getTime();
-    })
-  );
-
-  // Check if practiced today or yesterday to start streak
-  if (!sessionDates.has(today.getTime())) {
-    checkDate.setDate(checkDate.getDate() - 1);
-    if (!sessionDates.has(checkDate.getTime())) {
-      return 0;
-    }
-  }
-
-  // Count consecutive days
-  while (sessionDates.has(checkDate.getTime())) {
-    streak++;
-    checkDate.setDate(checkDate.getDate() - 1);
-  }
-
-  return streak;
-}
-
-// Generate last 7 days of activity data
-function generateActivityData(sessions: RecentSession[]) {
-  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const data = [];
-  const today = new Date();
-  
-  for (let i = 6; i >= 0; i--) {
-    const date = new Date(today);
-    date.setDate(date.getDate() - i);
-    date.setHours(0, 0, 0, 0);
-    
-    const dayName = i === 0 ? "Today" : days[date.getDay()];
-    const count = sessions.filter(s => {
-      const sDate = new Date(s.created_at);
-      sDate.setHours(0, 0, 0, 0);
-      return sDate.getTime() === date.getTime();
-    }).length;
-    
-    data.push({ day: dayName, value: count });
-  }
-  
-  return data;
-}
-
-// Count sessions in current week
-function getWeeklySessionCount(sessions: RecentSession[]): number {
-  const today = new Date();
-  const weekStart = new Date(today);
-  weekStart.setDate(today.getDate() - today.getDay());
-  weekStart.setHours(0, 0, 0, 0);
-  
-  return sessions.filter(s => {
-    const sDate = new Date(s.created_at);
-    return sDate >= weekStart;
-  }).length;
+    return {
+      day,
+      value: item.sessions,
+      fullDate: date.toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      }),
+    };
+  });
 }
 
 const topActionCards = [
@@ -169,10 +129,11 @@ export default async function DashboardPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [insightsData, profileResponse, recentSessionsResponse] = await Promise.all([
+  const [insightsData, profileResponse, recentSessionsResponse, activityResponse] = await Promise.all([
     serverGetInsights(),
     serverGetProfile(),
     serverGetRecentSessions(10),
+    serverGetActivityInsights(7),
   ]);
 
   const insights = normalizeInsights(insightsData);
@@ -183,15 +144,18 @@ export default async function DashboardPage() {
       : null;
 
   const recentSessions: RecentSession[] = recentSessionsResponse.sessions || [];
-  const streakDays = calculateStreak(recentSessions);
-  const activityData = generateActivityData(recentSessions);
-  const weeklyCount = getWeeklySessionCount(recentSessions);
+  const activityData = mapActivityData(activityResponse.activity ?? []);
+  const weeklyCount = activityResponse.weeklySessions ?? 0;
+  const streakDays = activityResponse.streakDays ?? 0;
+  const firstName =
+    profileResponse.profile.first_name?.trim() ||
+    profileResponse.profile.full_name?.trim().split(/\s+/)[0] ||
+    null;
 
   return (
     <div className={styles.page}>
       <HeroWelcome
-        userName={profileResponse.profile.full_name || null}
-        streakDays={streakDays}
+        firstName={firstName}
         totalSessions={insights.total_sessions}
       />
 
@@ -236,6 +200,7 @@ export default async function DashboardPage() {
             current={weeklyCount} 
             target={10} 
             weekLabel="This week" 
+            streakDays={streakDays}
           />
         </div>
 

@@ -1,15 +1,22 @@
 "use client";
 
-import { Target } from "lucide-react";
+import { Flame, Target } from "lucide-react";
 import styles from "./practice-goal.module.css";
+import { NumberTicker } from "@/components/ui/number-ticker";
 
 interface PracticeGoalProps {
   current: number;
   target: number;
   weekLabel?: string;
+  streakDays?: number;
 }
 
-export function PracticeGoal({ current, target, weekLabel = "This week" }: PracticeGoalProps) {
+export function PracticeGoal({
+  current,
+  target,
+  weekLabel = "This week",
+  streakDays = 0,
+}: PracticeGoalProps) {
   const isComplete = current >= target;
   const displayCurrent = current;
   
@@ -19,10 +26,19 @@ export function PracticeGoal({ current, target, weekLabel = "This week" }: Pract
   return (
     <div className={styles.container}>
       <div className={styles.header}>
-        <div className={styles.icon}>
-          <Target size={18} />
+        <div className={styles.headerLeft}>
+          <div className={styles.icon}>
+            <Target size={18} />
+          </div>
+          <span className={styles.label}>{weekLabel}</span>
         </div>
-        <span className={styles.label}>{weekLabel}</span>
+        {streakDays > 0 && (
+          <div className={styles.streak} aria-label={`${streakDays} day streak`}>
+            <Flame size={14} className={styles.streakIcon} />
+            <NumberTicker value={streakDays} className={styles.streakValue} />
+            <span className={styles.streakLabel}>day streak</span>
+          </div>
+        )}
       </div>
       
       <div className={styles.main}>
