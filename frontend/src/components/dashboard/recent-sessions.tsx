@@ -25,9 +25,6 @@ export function RecentSessions({ sessions }: RecentSessionsProps) {
 
   return (
     <div className={styles.container}>
-      <div className={styles.header}>
-        <span className={styles.title}>Recent Sessions</span>
-      </div>
       <ul className={styles.list}>
         {sessions.map((session) => {
           const wpm =

@@ -1,18 +1,5 @@
 .container {
-  margin-top: 14px;
-}
-
-.header {
-  margin-bottom: 10px;
-}
-
-.title {
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--pp-text-muted);
-  opacity: 0.7;
+  margin-top: 0;
 }
 
 .list {
@@ -25,15 +12,15 @@
 }
 
 .item {
-  padding: 12px;
-  border-radius: var(--pp-radius-sm);
+  padding: 16px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-border);
   background: var(--pp-surface);
   transition: border-color 150ms ease;
 }
 
 .item:hover {
-  border-color: rgba(116, 192, 68, 0.30);
+  border-color: rgba(21, 89, 21, 0.3);
 }
 
 .itemMain {
@@ -46,23 +33,25 @@
 .itemSubject {
   font-weight: 600;
   font-size: 14px;
+  color: var(--pp-text);
 }
 
 .itemTime {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--pp-text-muted);
+  flex-shrink: 0;
 }
 
 .itemMeta {
-  margin-top: 6px;
+  margin-top: 8px;
   display: flex;
-  gap: 14px;
+  gap: 16px;
 }
 
 .metaItem {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 12px;
+  gap: 6px;
+  font-size: 13px;
   color: var(--pp-text-muted);
 }

@@ -1,9 +1,9 @@
 import { ButtonLink } from "@/components/ui/button-link";
-import { Card3D, Card3DContent, Card3DTitle, Card3DDescription } from "@/components/ui/card-3d";
-import { CardSpotlight } from "@/components/ui/card-spotlight";
 import { HeroWelcome } from "@/components/dashboard/hero-welcome";
 import { RecentSessions, type RecentSession } from "@/components/dashboard/recent-sessions";
 import { StatCard } from "@/components/dashboard/stat-card";
+import { ActivityChart } from "@/components/dashboard/activity-chart";
+import { PracticeGoal } from "@/components/dashboard/practice-goal";
 import { formatDuration } from "@/lib/format";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serverGetInsights, serverGetProfile, serverGetRecentSessions } from "@/lib/services/serverApi";
@@ -79,6 +79,89 @@ function calculateStreak(sessions: RecentSession[]): number {
   return streak;
 }
 
+// Generate last 7 days of activity data
+function generateActivityData(sessions: RecentSession[]) {
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const data = [];
+  const today = new Date();
+  
+  for (let i = 6; i >= 0; i--) {
+    const date = new Date(today);
+    date.setDate(date.getDate() - i);
+    date.setHours(0, 0, 0, 0);
+    
+    const dayName = i === 0 ? "Today" : days[date.getDay()];
+    const count = sessions.filter(s => {
+      const sDate = new Date(s.created_at);
+      sDate.setHours(0, 0, 0, 0);
+      return sDate.getTime() === date.getTime();
+    }).length;
+    
+    data.push({ day: dayName, value: count });
+  }
+  
+  return data;
+}
+
+// Count sessions in current week
+function getWeeklySessionCount(sessions: RecentSession[]): number {
+  const today = new Date();
+  const weekStart = new Date(today);
+  weekStart.setDate(today.getDate() - today.getDay());
+  weekStart.setHours(0, 0, 0, 0);
+  
+  return sessions.filter(s => {
+    const sDate = new Date(s.created_at);
+    return sDate >= weekStart;
+  }).length;
+}
+
+const topActionCards = [
+  {
+    id: "custom-practice",
+    title: "Custom Practice",
+    description: "Practice with your own prompts and scenarios.",
+    mark: "CP",
+    href: "/app/custom-practice",
+    primary: true,
+  },
+  {
+    id: "drills",
+    title: "Drills",
+    description: "Structured scenarios for DECA and interviews.",
+    mark: "DR",
+    href: "/app/drills",
+    primary: false,
+  },
+  {
+    id: "improvements",
+    title: "Improvements",
+    description: "AI-powered feedback and coaching insights.",
+    mark: "IM",
+    href: "/app/improvements",
+    primary: false,
+  },
+];
+
+const bottomActionCards = [
+  {
+    id: "history",
+    title: "History",
+    description: "Review past sessions and track progress.",
+    mark: "HI",
+    href: "/app/history",
+    primary: false,
+  },
+  {
+    id: "profile",
+    title: "Profile",
+    description: "Manage settings and view coach notes.",
+    mark: "PR",
+    href: "/app/profile",
+    primary: false,
+  },
+];
+
 export default async function DashboardPage() {
   const supabase = await createSupabaseServerClient();
   const {
@@ -89,11 +172,10 @@ export default async function DashboardPage() {
   const [insightsData, profileResponse, recentSessionsResponse] = await Promise.all([
     serverGetInsights(),
     serverGetProfile(),
-    serverGetRecentSessions(5),
+    serverGetRecentSessions(10),
   ]);
 
   const insights = normalizeInsights(insightsData);
-  const insightsError = null;
   const hasSessions = insights.total_sessions > 0;
   const averageWpm =
     insights.total_seconds > 0 && insights.total_words > 0
@@ -101,101 +183,108 @@ export default async function DashboardPage() {
       : null;
 
   const recentSessions: RecentSession[] = recentSessionsResponse.sessions || [];
-
-  // Calculate streak (simplified: consecutive days with sessions)
   const streakDays = calculateStreak(recentSessions);
+  const activityData = generateActivityData(recentSessions);
+  const weeklyCount = getWeeklySessionCount(recentSessions);
 
   return (
-    <div>
+    <div className={styles.page}>
       <HeroWelcome
         userName={profileResponse.profile.full_name || null}
         streakDays={streakDays}
         totalSessions={insights.total_sessions}
       />
 
-      <div className={styles.grid}>
-        {/* Actions Section */}
-        <div className={styles.actionsSection}>
-          <div className={styles.sectionTitle}>Start</div>
-          <div className={styles.buttonGrid}>
-            <Card3D containerClassName={styles.cardContainer}>
-              <Link href="/app/self-practice" className={`${styles.tile} ${styles.primaryTile}`}>
-                <Card3DContent>
-                  <Card3DTitle>Self Practice</Card3DTitle>
-                  <Card3DDescription>
-                    Start a solo session with real-time feedback.
-                  </Card3DDescription>
-                </Card3DContent>
-              </Link>
-            </Card3D>
-
-            <CardSpotlight className={styles.tile}>
-              <Link href="/app/drills" className={styles.tileLink}>
-                <div className={styles.tileTitle}>Drills</div>
-                <div className={styles.tileDesc}>Quick guided warmups.</div>
-              </Link>
-            </CardSpotlight>
-
-            <CardSpotlight className={styles.tile}>
-              <Link href="/app/profile" className={styles.tileLink}>
-                <div className={styles.tileTitle}>Profile</div>
-                <div className={styles.tileDesc}>Your info + coach notes.</div>
-              </Link>
-            </CardSpotlight>
-
-            <CardSpotlight className={styles.tile}>
-              <Link href="/app/improvements" className={styles.tileLink}>
-                <div className={styles.tileTitle}>Improvements</div>
-                <div className={styles.tileDesc}>AI-powered insights.</div>
-              </Link>
-            </CardSpotlight>
-          </div>
+      {/* Action Cards */}
+      <section className={styles.section}>
+        <h2 className={styles.sectionTitle}>Practice</h2>
+        <div className={styles.actionGrid}>
+          {[...topActionCards, ...bottomActionCards].map((card) => (
+            <Link
+              key={card.id}
+              href={card.href}
+              className={`${styles.actionCard} ${card.primary ? styles.actionCardPrimary : ""}`}
+            >
+              <div className={`${styles.actionMark} ${card.primary ? styles.actionMarkPrimary : ""}`}>
+                {card.mark}
+              </div>
+              <div className={styles.actionContent}>
+                <h3 className={styles.actionTitle}>{card.title}</h3>
+                <p className={styles.actionDesc}>{card.description}</p>
+              </div>
+            </Link>
+          ))}
         </div>
+      </section>
 
-        {/* Insights Section */}
-        <div className={styles.insightsSection}>
-          <div className={styles.sectionTitle}>Insights</div>
-          <div className={styles.statsGrid}>
-            <StatCard
-              label="Total Sessions"
-              value={insights.total_sessions}
-              highlight={insights.total_sessions > 0}
-            />
-            <StatCard
-              label="Practice Time"
-              value={formatDuration(insights.total_seconds)}
-              animate={false}
-            />
-            <StatCard
-              label="Avg WPM"
-              value={averageWpm ?? "—"}
-              animate={typeof averageWpm === "number"}
-            />
+      {/* Stats and Activity */}
+      <section className={styles.section}>
+        <h2 className={styles.sectionTitle}>Insights</h2>
+        
+        <div className={styles.insightsGrid}>
+          {/* Activity Chart Card */}
+          <div className={styles.chartCard}>
+            <div className={styles.cardHeader}>
+              <h3 className={styles.cardTitle}>Activity</h3>
+              <span className={styles.cardSubtitle}>Last 7 days</span>
+            </div>
+            <ActivityChart data={activityData} maxValue={Math.max(...activityData.map(d => d.value), 3)} />
           </div>
 
-          {insightsError ? (
-            <div className={styles.empty}>
-              <div style={{ fontWeight: 750 }}>
-                Insights aren&apos;t available yet.
-              </div>
-              <div style={{ marginTop: 6 }}>
-                Run the Supabase migrations, then refresh.
-              </div>
-            </div>
-          ) : !hasSessions ? (
-            <div className={styles.empty}>
-              <div style={{ fontWeight: 750 }}>
-                No sessions yet—your first one can be short.
-              </div>
-              <ButtonLink href="/app/self-practice" size="lg" className={styles.emptyCta}>
-                Start Self Practice
-              </ButtonLink>
-            </div>
-          ) : (
-            <RecentSessions sessions={recentSessions} />
-          )}
+          {/* Practice Goal Card */}
+          <PracticeGoal 
+            current={weeklyCount} 
+            target={10} 
+            weekLabel="This week" 
+          />
         </div>
-      </div>
+
+        {/* Stats Row */}
+        <div className={styles.statsGrid}>
+          <StatCard
+            label="Total Sessions"
+            value={insights.total_sessions}
+            highlight={insights.total_sessions > 0}
+          />
+          <StatCard
+            label="Practice Time"
+            value={formatDuration(insights.total_seconds)}
+            animate={false}
+          />
+          <StatCard
+            label="Avg WPM"
+            value={averageWpm ?? "—"}
+            animate={typeof averageWpm === "number"}
+          />
+          <StatCard
+            label="Total Words"
+            value={insights.total_words.toLocaleString()}
+            animate={false}
+          />
+        </div>
+      </section>
+
+      {/* Recent Sessions */}
+      <section className={styles.section}>
+        <div className={styles.sectionHeader}>
+          <h2 className={styles.sectionTitle}>Recent Sessions</h2>
+          <Link href="/app/history" className={styles.viewAll}>
+            View all
+          </Link>
+        </div>
+        
+        {!hasSessions ? (
+          <div className={styles.empty}>
+            <p className={styles.emptyTitle}>No sessions yet</p>
+            <p className={styles.emptyText}>Your first practice session is waiting. Start with Custom Practice or try a Drill.</p>
+            <ButtonLink href="/app/custom-practice" className={styles.emptyCta}>
+              Start Custom Practice
+            </ButtonLink>
+          </div>
+        ) : (
+          <RecentSessions sessions={recentSessions.slice(0, 5)} />
+        )}
+      </section>
     </div>
   );
 }

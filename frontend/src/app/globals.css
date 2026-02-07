@@ -4,116 +4,68 @@
 @config "../../tailwind.config.ts";
 
 :root {
-  --pp-bg: #ffffff;
-  --pp-bg-subtle: #f4f8f1;
-  --pp-surface: #ffffff;
-  --pp-border: rgba(13, 13, 13, 0.12);
+  /* New professional color palette - Green as primary */
+  --pp-bg: #F2F2F0;
+  --pp-bg-subtle: #E8E8E6;
+  --pp-surface: #FFFFFF;
+  --pp-border: rgba(21, 89, 21, 0.12);
 
-  --pp-text: #0d0d0d;
-  --pp-text-muted: rgba(13, 13, 13, 0.66);
+  --pp-text: #061123;
+  --pp-text-muted: rgba(6, 17, 35, 0.55);
 
-  /* Gettacar-green-print-variation palette */
-  --pp-accent: #74c044;
-  --pp-accent-2: #548c31;
-  --pp-accent-deep: #264016;
-  --pp-ink: #324029;
-  --pp-mint: #9eca83;
+  /* Deep forest green as primary */
+  --pp-primary: #155915;
+  --pp-primary-hover: #0d3d0d;
+  --pp-primary-light: rgba(21, 89, 21, 0.08);
+  
+  /* Deep blue as accent/dark */
+  --pp-navy: #061123;
+  --pp-navy-light: rgba(6, 17, 35, 0.06);
+  
+  /* Supporting colors */
+  --pp-sage: #6B8E6B;
+  --pp-gold: #C4A35A;
+  --pp-gold-light: rgba(196, 163, 90, 0.15);
   --pp-danger: #b42318;
 
-  --pp-radius: 16px;
-  --pp-radius-sm: 12px;
-  --pp-shadow: 0 14px 40px rgba(13, 13, 13, 0.10);
-  --pp-shadow-soft: 0 10px 28px rgba(13, 13, 13, 0.08);
+  /* Reduced border radius - rectangular aesthetic */
+  --pp-radius: 4px;
+  --pp-radius-sm: 2px;
+  --pp-shadow: 0 2px 8px rgba(25, 30, 38, 0.06);
+  --pp-shadow-soft: 0 1px 4px rgba(25, 30, 38, 0.04);
 
-  --pp-container: 1100px;
-  --pp-focus: 0 0 0 4px rgba(2, 138, 61, 0.22);
+  --pp-container: 1200px;
+  --pp-focus: 0 0 0 2px rgba(64, 115, 68, 0.3);
 
-  /* --pp-font-body and --pp-font-display are set by next/font in layout.tsx */
+  /* Topbar - green primary theme */
+  --pp-topbar-bg: #155915;
+  --pp-topbar-border: rgba(255, 255, 255, 0.12);
+  --pp-nav-text: rgba(255, 255, 255, 0.75);
+  --pp-nav-hover: rgba(255, 255, 255, 0.12);
+  --pp-nav-active: #FFFFFF;
+  --pp-footer-word: rgba(25, 30, 38, 0.04);
 
-  --pp-topbar-bg: rgba(0, 0, 0, 0.92);
-  --pp-topbar-border: rgba(255, 255, 255, 0.10);
-  --pp-nav-text: rgba(255, 255, 255, 0.84);
-  --pp-nav-hover: rgba(255, 255, 255, 0.08);
-  --pp-footer-word: rgba(13, 13, 13, 0.04);
-
-  /* Tailwind/Shadcn-style tokens (light by default) */
-  --background: 0 0% 100%;
-  --foreground: 0 0% 5%;
+  /* Tailwind/Shadcn-style tokens */
+  --background: 45 8% 95%;
+  --foreground: 219 20% 12%;
   --card: 0 0% 100%;
-  --card-foreground: 0 0% 5%;
-  --muted: 0 0% 96%;
-  --muted-foreground: 0 0% 45%;
-  --border: 0 0% 86%;
-  --input: 0 0% 86%;
-  --ring: 96 48% 37%;
-  /* #9ECA83 ≈ hsl(97 40% 65%) */
-  --secondary: 97 40% 65%;
-  --secondary-foreground: 97 48% 16%;
-  --accent: 96 45% 92%;
-  --accent-foreground: 97 48% 16%;
+  --card-foreground: 219 20% 12%;
+  --muted: 45 6% 90%;
+  --muted-foreground: 219 10% 45%;
+  --border: 219 15% 85%;
+  --input: 219 15% 85%;
+  --ring: 123 28% 35%;
+  --secondary: 67 6% 62%;
+  --secondary-foreground: 219 20% 12%;
+  --accent: 123 28% 35%;
+  --accent-foreground: 0 0% 100%;
   --destructive: 4 80% 45%;
   --destructive-foreground: 0 0% 100%;
-  /* #548C31 ≈ hsl(96 48% 37%) */
-  --primary: 96 48% 37%;
+  --primary: 123 28% 35%;
   --primary-foreground: 0 0% 100%;
 }
 
-.pp-landing-dark {
-  --pp-bg: #050505;
-  --pp-bg-subtle: #0b0b0b;
-  --pp-surface: #0b0b0b;
-  --pp-border: rgba(255, 255, 255, 0.14);
-
-  --pp-text: rgba(255, 255, 255, 0.92);
-  --pp-text-muted: rgba(255, 255, 255, 0.68);
-
-  --pp-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
-  --pp-shadow-soft: 0 18px 42px rgba(0, 0, 0, 0.40);
-  --pp-focus: 0 0 0 4px rgba(2, 138, 61, 0.28);
-
-  /* Dark topbar for landing page only */
-  --pp-topbar-bg: rgba(5, 5, 5, 0.78);
-  --pp-topbar-border: rgba(255, 255, 255, 0.10);
-  --pp-nav-text: rgba(255, 255, 255, 0.74);
-  --pp-nav-hover: rgba(255, 255, 255, 0.06);
-  --pp-footer-word: rgba(255, 255, 255, 0.06);
-
-  --background: 0 0% 5%;
-  --foreground: 0 0% 95%;
-  --card: 0 0% 7%;
-  --card-foreground: 0 0% 95%;
-  --muted: 0 0% 10%;
-  --muted-foreground: 0 0% 75%;
-  --border: 0 0% 16%;
-  --primary: 148 97% 28%;
-  --primary-foreground: 0 0% 95%;
-}
-
-/* Dark theme for app (used by next-themes) */
-.dark {
-  --pp-bg: #0a0a0a;
-  --pp-bg-subtle: #111111;
-  --pp-surface: #141414;
-  --pp-border: rgba(255, 255, 255, 0.12);
-
-  --pp-text: rgba(255, 255, 255, 0.92);
-  --pp-text-muted: rgba(255, 255, 255, 0.60);
-
-  --pp-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
-  --pp-shadow-soft: 0 10px 28px rgba(0, 0, 0, 0.35);
-
-  /* Keep accent colors the same - green pops on dark */
-
-  /* Tailwind/Shadcn tokens for dark */
-  --background: 0 0% 4%;
-  --foreground: 0 0% 95%;
-  --card: 0 0% 7%;
-  --card-foreground: 0 0% 95%;
-  --muted: 0 0% 12%;
-  --muted-foreground: 0 0% 65%;
-  --border: 0 0% 18%;
-  --input: 0 0% 18%;
-}
+/* Note: Dark mode removed - light mode only */
 
 * {
   box-sizing: border-box;
@@ -203,9 +155,8 @@ input {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: rgba(255, 255, 255, 0.75);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid rgba(13, 13, 13, 0.06);
+  background: var(--pp-surface);
+  border-bottom: 1px solid var(--pp-border);
 }
 
 .pp-topbar-inner {
@@ -225,11 +176,10 @@ input {
 }
 
 .pp-logo-mark {
-  width: 12px;
-  height: 12px;
-  border-radius: 999px;
-  background: var(--pp-accent);
-  box-shadow: 0 0 0 6px rgba(2, 138, 61, 0.18);
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--pp-primary);
 }
 
 .pp-footer {
@@ -242,20 +192,20 @@ input {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  border: 1px solid var(--pp-border);
-  background: var(--pp-surface);
-  color: var(--pp-text-muted);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-topbar-border);
+  background: transparent;
+  color: var(--pp-nav-text);
   cursor: pointer;
-  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+  transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
 }
 
 .pp-theme-toggle:hover {
-  background: var(--pp-bg-subtle);
-  color: var(--pp-text);
-  border-color: var(--pp-accent);
+  color: white;
+  background: var(--pp-nav-hover);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
 .pp-theme-toggle:disabled {
@@ -272,8 +222,13 @@ input {
   border-radius: var(--pp-radius);
   border: 1px solid var(--pp-border);
   background: var(--pp-surface);
-  box-shadow: var(--pp-shadow-soft);
   cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.pp-card-3d:hover {
+  border-color: rgba(64, 115, 68, 0.3);
+  box-shadow: var(--pp-shadow);
 }
 
 .pp-card-3d-content {
@@ -302,18 +257,17 @@ input {
   justify-content: center;
   padding: 12px 24px;
   font-weight: 600;
-  border-radius: var(--pp-radius-sm);
+  border-radius: var(--pp-radius);
   border: none;
-  background: var(--pp-accent);
+  background: var(--pp-primary);
   color: white;
   cursor: pointer;
   overflow: hidden;
-  transition: transform 120ms ease, box-shadow 120ms ease;
+  transition: background 150ms ease, transform 120ms ease;
 }
 
 .pp-shimmer-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 12px 28px rgba(84, 140, 49, 0.28);
+  background: var(--pp-primary-hover);
 }
 
 .pp-shimmer-btn-content {
@@ -356,6 +310,11 @@ input {
   background: var(--pp-surface);
   overflow: hidden;
   cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.pp-card-spotlight:hover {
+  border-color: rgba(64, 115, 68, 0.3);
 }
 
 .pp-card-spotlight-gradient {

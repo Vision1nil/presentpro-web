@@ -1,4 +1,3 @@
-import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import Link from "next/link";
@@ -26,7 +25,7 @@ export default async function AppLayout({
 
   const navLinks = [
     { href: "/app", label: "Dashboard" },
-    { href: "/app/self-practice", label: "Self Practice" },
+    { href: "/app/custom-practice", label: "Custom Practice" },
     { href: "/app/drills", label: "Drills" },
     { href: "/app/improvements", label: "Improvements" },
     { href: "/app/history", label: "History" },
@@ -52,7 +51,6 @@ export default async function AppLayout({
             </nav>
 
             <div className={styles.user}>
-              <ThemeToggle />
               <div className={styles.email}>{user.email}</div>
               <form action={signOut}>
                 <button type="submit" className={styles.signOutBtn}>

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { clearStaleSessionData } from "@/lib/storage/draftStorage";
 import { resetSessionRecorder } from "@/lib/services/SessionRecorder";
 import { resetSpeechService } from "@/lib/services/SpeechService";
-import styles from "./self-practice.module.css";
+import styles from "./custom-practice.module.css";
 
 const PRACTICE_CATEGORIES = [
   {
@@ -40,7 +40,7 @@ export default function SelfPracticePage() {
       <header className={styles.header}>
         <div className={styles.badge}>
           <span className={styles.badgeDot} />
-          Self Practice
+          Custom Practice
         </div>
         <h1 className={styles.title}>What are you practicing for?</h1>
         <p className={styles.subtitle}>
@@ -69,7 +69,7 @@ export default function SelfPracticePage() {
                 )}
               </AnimatePresence>
               <Link
-                href={`/app/self-practice/setup?mode=${category.mode ?? category.id}`}
+                href={`/app/custom-practice/setup?mode=${category.mode ?? category.id}`}
                 className={`${styles.card} ${isHovered ? styles.cardHovered : ""}`}
                 onMouseEnter={() => setHoveredIndex(index)}
                 onMouseLeave={() => setHoveredIndex(null)}

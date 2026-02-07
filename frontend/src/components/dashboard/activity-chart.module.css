@@ -1,0 +1,103 @@
+.chart {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  height: 100px;
+  padding-bottom: 24px;
+  position: relative;
+}
+
+.barContainer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.barWrapper {
+  width: 100%;
+  height: 72px;
+  display: flex;
+  align-items: flex-end;
+  position: relative;
+  justify-content: center;
+}
+
+.bar {
+  width: 100%;
+  max-width: 32px;
+  background: var(--pp-bg-subtle);
+  border-radius: var(--pp-radius-sm);
+  min-height: 4px;
+  transform-origin: bottom;
+  transition: background 150ms ease;
+}
+
+.barActive {
+  background: var(--pp-primary);
+}
+
+.barHovered {
+  background: var(--pp-primary-hover);
+}
+
+.dayLabel {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--pp-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+/* Tooltip */
+.tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--pp-navy);
+  color: white;
+  padding: 8px 12px;
+  border-radius: var(--pp-radius);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 80px;
+  z-index: 10;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  margin-bottom: 8px;
+  white-space: nowrap;
+}
+
+.tooltip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: var(--pp-navy);
+}
+
+.tooltipValue {
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tooltipLabel {
+  font-size: 11px;
+  opacity: 0.8;
+  text-transform: lowercase;
+}
+
+.tooltipDate {
+  font-size: 10px;
+  opacity: 0.6;
+  margin-top: 2px;
+}

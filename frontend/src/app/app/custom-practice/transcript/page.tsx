@@ -154,7 +154,7 @@ export default function TranscriptPage() {
       const loadedSession = getCompletedSession();
 
       if (!loadedSession || (sessionIdParam && loadedSession.sessionId !== sessionIdParam)) {
-        router.replace("/app/self-practice/setup");
+        router.replace("/app/custom-practice/setup");
         return;
       }
 
@@ -410,7 +410,7 @@ export default function TranscriptPage() {
 
     const destination = session?.origin === 'drills'
       ? '/app/drills'
-      : '/app/self-practice/setup';
+      : '/app/custom-practice/setup';
     router.push(destination);
   };
 

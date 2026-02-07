@@ -176,7 +176,7 @@ export default function SessionPage() {
 
     if (!loadedDraft || (draftIdParam && loadedDraft.draftId !== draftIdParam)) {
       // No valid draft - redirect to setup
-      router.replace("/app/self-practice/setup");
+      router.replace("/app/custom-practice/setup");
       return;
     }
 
@@ -283,7 +283,7 @@ export default function SessionPage() {
   }, [startQuestionFlow, draft]);
 
   const pushToTranscript = useCallback((sessionId: string) => {
-    router.push(`/app/self-practice/transcript?sessionId=${sessionId}`);
+    router.push(`/app/custom-practice/transcript?sessionId=${sessionId}`);
   }, [router]);
 
   const { handleEndSession } = useSessionFinalization({

@@ -2,40 +2,34 @@
   border-radius: var(--pp-radius);
   border: 1px solid var(--pp-border);
   background: var(--pp-surface);
-  padding: 14px;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  padding: 16px;
+  transition: border-color 150ms ease;
 }
 
 .card:hover {
-  border-color: rgba(116, 192, 68, 0.20);
-  box-shadow: 0 8px 20px rgba(13, 13, 13, 0.06);
-}
-
-:global(.dark) .card:hover {
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+  border-color: rgba(21, 89, 21, 0.3);
 }
 
 .highlight {
-  border-color: rgba(116, 192, 68, 0.25);
-  background: rgba(116, 192, 68, 0.04);
-}
-
-:global(.dark) .highlight {
-  background: rgba(116, 192, 68, 0.08);
+  border-color: rgba(21, 89, 21, 0.4);
+  background: rgba(21, 89, 21, 0.08);
 }
 
 .label {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--pp-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .value {
-  margin-top: 6px;
+  margin-top: 8px;
   font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.03em;
+  color: var(--pp-text);
 }
 
 .suffix {

@@ -181,7 +181,7 @@ export default function PreparePage() {
           origin: 'drills',
         });
 
-        router.push(`/app/self-practice/session?draftId=${draft.draftId}`);
+        router.push(`/app/custom-practice/session?draftId=${draft.draftId}`);
       } catch (err) {
         console.error("PDF extraction error:", err);
         setExtractingState("error");
@@ -207,7 +207,7 @@ export default function PreparePage() {
         origin: 'drills',
       });
 
-      router.push(`/app/self-practice/session?draftId=${draft.draftId}`);
+      router.push(`/app/custom-practice/session?draftId=${draft.draftId}`);
     }
   }, [type, id, roleplay, tweakedScenario, router, interviewerRole, interviewingFor]);
 

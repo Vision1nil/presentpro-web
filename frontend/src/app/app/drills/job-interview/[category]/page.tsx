@@ -108,7 +108,7 @@ export default function InterviewScenarioListPage() {
       });
       if (interviewerRole) params.set('interviewerRole', interviewerRole);
       if (interviewingFor) params.set('interviewingFor', interviewingFor);
-      router.push(`/app/self-practice/session?${params.toString()}`);
+      router.push(`/app/custom-practice/session?${params.toString()}`);
       return;
     }
 

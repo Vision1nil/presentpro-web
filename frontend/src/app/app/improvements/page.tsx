@@ -123,7 +123,7 @@ export default function ImprovementsPage() {
             to receive personalized improvement recommendations.
           </p>
           <button
-            onClick={() => router.push("/app/self-practice")}
+            onClick={() => router.push("/app/custom-practice")}
             className={styles.primaryButton}
           >
             Start Practicing

@@ -127,7 +127,7 @@ export interface CoachNotesRequest {
   subject?: string;
   performanceIndicators?: string[];
   questionTimings?: QuestionTiming[];
-  origin?: 'drills' | 'self-practice';
+  origin?: 'drills' | 'custom-practice';
 }
 
 /**

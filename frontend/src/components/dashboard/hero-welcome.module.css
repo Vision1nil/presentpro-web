@@ -1,5 +1,5 @@
 .hero {
-  padding: 24px 0 18px;
+  padding: 32px 0 24px;
 }
 
 .greeting {
@@ -11,7 +11,7 @@
 
 .greetingText {
   font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
-  font-size: 32px;
+  font-size: 36px;
   font-weight: 500;
   letter-spacing: -0.03em;
   color: var(--pp-text-muted);
@@ -19,14 +19,15 @@
 
 .userName {
   font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
-  font-size: 32px;
-  font-weight: 800;
+  font-size: 36px;
+  font-weight: 700;
   letter-spacing: -0.03em;
   color: var(--pp-text);
 }
 
 .subtitle {
   margin: 8px 0 0;
+  font-size: 16px;
   color: var(--pp-text-muted);
   max-width: 50ch;
 }
@@ -37,35 +38,31 @@
   gap: 6px;
   margin-top: 16px;
   padding: 8px 14px;
-  border-radius: 999px;
-  background: rgba(116, 192, 68, 0.10);
-  border: 1px solid rgba(116, 192, 68, 0.20);
-}
-
-:global(.dark) .streak {
-  background: rgba(116, 192, 68, 0.15);
-  border-color: rgba(116, 192, 68, 0.25);
+  border-radius: var(--pp-radius);
+  background: var(--pp-gold-light);
+  border: 1px solid rgba(217, 183, 119, 0.25);
 }
 
 .streakIcon {
-  color: #f59e0b;
+  color: var(--pp-gold);
 }
 
 .streakNumber {
   font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
-  font-size: 20px;
-  font-weight: 800;
+  font-size: 18px;
+  font-weight: 700;
   letter-spacing: -0.02em;
+  color: var(--pp-text);
 }
 
 .streakLabel {
-  font-size: 14px;
+  font-size: 13px;
   color: var(--pp-text-muted);
 }
 
 @media (max-width: 560px) {
   .greetingText,
   .userName {
-    font-size: 26px;
+    font-size: 28px;
   }
 }

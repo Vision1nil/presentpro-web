@@ -275,7 +275,7 @@ function SetupPageContent() {
       setCurrentStep(steps[prevIndex]);
     } else {
       // Go back to practice type selection
-      router.push("/app/self-practice");
+      router.push("/app/custom-practice");
     }
   }, [currentStepIndex, steps, router]);
 
@@ -297,10 +297,10 @@ function SetupPageContent() {
       interviewCluster: formData.mode === "jobInterviewPrep" ? formData.interviewCluster ?? undefined : undefined,
       subject: combinedSubject || undefined,
       targetDurationSeconds: formData.durationMinutes * 60,
-      origin: 'self-practice',
+      origin: 'custom-practice',
     });
 
-    router.push(`/app/self-practice/session?draftId=${draft.draftId}`);
+    router.push(`/app/custom-practice/session?draftId=${draft.draftId}`);
   }, [formData, pdfText, router]);
 
   const canProceed = (): boolean => {
@@ -729,7 +729,7 @@ function SetupPageContent() {
       <header className={styles.header}>
         <div className={styles.badge}>
           <span className={styles.badgeDot} />
-          Self Practice
+          Custom Practice
         </div>
         <h1 className={styles.title}>Set up your session</h1>
         <p className={styles.subtitle}>

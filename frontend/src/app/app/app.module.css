@@ -7,18 +7,17 @@
   position: sticky;
   top: 0;
   z-index: 50;
-  background: var(--pp-topbar-bg);
-  backdrop-filter: blur(10px);
+  background: var(--pp-navy);
   border-bottom: 1px solid var(--pp-topbar-border);
   color: var(--pp-nav-text);
 }
 
 .topInner {
-  height: 64px;
+  height: 60px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 24px;
 }
 
 .brand {
@@ -26,65 +25,76 @@
   align-items: center;
   gap: 10px;
   font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
-  font-weight: 750;
+  font-weight: 700;
+  font-size: 16px;
   letter-spacing: -0.02em;
+  color: white;
 }
 
 .brandMark {
-  width: 12px;
-  height: 12px;
-  border-radius: 999px;
-  background: var(--pp-accent);
-  box-shadow: 0 0 0 6px rgba(2, 138, 61, 0.18);
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--pp-primary);
 }
 
 .nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px;
   align-items: center;
+  flex: 1;
+  justify-content: center;
 }
 
 .navLink {
-  padding: 10px 12px;
-  border-radius: 12px;
-  font-weight: 650;
+  padding: 8px 14px;
+  border-radius: var(--pp-radius);
+  font-weight: 500;
   font-size: 14px;
   color: var(--pp-nav-text);
+  transition: color 150ms ease, background 150ms ease;
 }
 
 .navLink:hover {
+  color: white;
   background: var(--pp-nav-hover);
 }
 
 .user {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
 
 .email {
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 500;
   color: var(--pp-nav-text);
-  opacity: 0.75;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .signOutBtn {
   border: 1px solid var(--pp-topbar-border);
   background: transparent;
-  border-radius: 14px;
-  padding: 10px 14px;
-  font-weight: 700;
-  font-size: 14px;
+  border-radius: var(--pp-radius);
+  padding: 8px 14px;
+  font-weight: 500;
+  font-size: 13px;
   color: var(--pp-nav-text);
   cursor: pointer;
+  transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
 }
 
 .signOutBtn:hover {
+  color: white;
   background: var(--pp-nav-hover);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
 .main {
@@ -102,13 +112,12 @@
   cursor: pointer;
   user-select: none;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--pp-nav-text);
-  padding: 10px 12px;
-  border-radius: 999px;
+  padding: 8px 14px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-topbar-border);
-  background: var(--pp-topbar-bg);
-  backdrop-filter: blur(10px);
+  background: transparent;
 }
 
 .mobileButton::-webkit-details-marker {
@@ -122,14 +131,13 @@
 .mobilePanel {
   position: absolute;
   right: 0;
-  top: calc(100% + 10px);
-  min-width: 220px;
-  padding: 12px;
-  border-radius: 18px;
+  top: calc(100% + 8px);
+  min-width: 200px;
+  padding: 8px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-topbar-border);
-  background: var(--pp-topbar-bg);
-  backdrop-filter: blur(12px);
-  box-shadow: var(--pp-shadow);
+  background: var(--pp-navy);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 
 .mobileLinks {
@@ -141,7 +149,7 @@
 .mobileLinks .navLink {
   display: block;
   padding: 10px 12px;
-  border-radius: 14px;
+  border-radius: var(--pp-radius);
 }
 
 .mobileUser {
