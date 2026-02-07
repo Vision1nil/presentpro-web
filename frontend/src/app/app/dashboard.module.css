@@ -127,27 +127,6 @@
   background: rgba(21, 89, 21, 0.08);
 }
 
-.actionMark {
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--pp-radius);
-  background: var(--pp-navy-light);
-  color: var(--pp-text);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  position: relative;
-  z-index: 1;
-}
-
-.actionMarkPrimary {
-  background: var(--pp-primary);
-  color: white;
-}
-
 .actionContent {
   position: relative;
   z-index: 1;

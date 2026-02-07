@@ -58,10 +58,10 @@ export async function serverGetProfile() {
 }
 
 export async function serverPatchProfile(payload: {
-  first_name: string | null;
-  last_name: string | null;
-  date_of_birth: string | null;
-  save_practice_videos: boolean;
+  first_name?: string | null;
+  last_name?: string | null;
+  date_of_birth?: string | null;
+  save_practice_videos?: boolean;
 }) {
   await fetchJson<{ success: true }>("/v1/profile", {
     method: "PATCH",

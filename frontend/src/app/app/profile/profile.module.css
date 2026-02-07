@@ -1,46 +1,133 @@
-.wrap {
-  display: grid;
-  gap: 32px;
-  max-width: 680px;
+/* Page Layout */
+.page {
+  padding-bottom: 60px;
+}
+
+.header {
+  margin-bottom: 24px;
 }
 
 .title {
   margin: 0;
   font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
-  font-size: 40px;
-  letter-spacing: -0.04em;
-  line-height: 1.02;
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--pp-text);
 }
 
-.section {
+/* Two Column Layout */
+.layout {
   display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mainColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.sidebarColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+/* Section Styling (matches dashboard) */
+.section {
+  display: flex;
+  flex-direction: column;
   gap: 16px;
 }
 
 .sectionTitle {
   margin: 0;
-  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
-  font-size: 22px;
-  letter-spacing: -0.02em;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pp-text-muted);
 }
 
+/* Cards (matches dashboard) */
 .card {
   border-radius: var(--pp-radius);
   border: 1px solid var(--pp-border);
   background: var(--pp-surface);
-  box-shadow: var(--pp-shadow-soft);
   padding: 24px;
 }
 
-/* Form styles */
-.form {
+/* Profile Header Card */
+.profileHeaderCard {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 24px;
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+}
+
+.avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--pp-radius);
+  background: var(--pp-primary);
+  color: white;
   display: grid;
+  place-items: center;
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
+}
+
+.profileInfo {
+  min-width: 0;
+}
+
+.profileName {
+  margin: 0;
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--pp-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profileEmail {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--pp-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Form Styles */
+.form {
+  display: flex;
+  flex-direction: column;
   gap: 20px;
 }
 
 .field {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .row {
@@ -56,37 +143,33 @@
 }
 
 .hint {
-  margin: 4px 0 0;
+  margin: 0;
   font-size: 12px;
   color: var(--pp-text-muted);
 }
 
 .disabledInput {
-  background: var(--pp-bg-subtle);
-  color: var(--pp-text-muted);
+  background: var(--pp-bg-subtle) !important;
+  color: var(--pp-text-muted) !important;
+  cursor: not-allowed;
 }
 
-.success {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--pp-accent);
-}
-
+/* Buttons */
 .saveBtn {
-  justify-self: start;
-  padding: 12px 24px;
-  border-radius: 14px;
+  align-self: flex-start;
+  padding: 10px 20px;
+  border-radius: var(--pp-radius);
   border: none;
-  background: var(--pp-accent);
-  color: #ffffff;
-  font-weight: 700;
+  background: var(--pp-primary);
+  color: white;
+  font-weight: 600;
   font-size: 14px;
   cursor: pointer;
+  transition: background 150ms ease;
 }
 
 .saveBtn:hover {
-  opacity: 0.9;
+  background: var(--pp-primary-hover);
 }
 
 .saveBtn:disabled {
@@ -94,7 +177,258 @@
   cursor: not-allowed;
 }
 
-/* Coach notes styles */
+.success {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pp-primary);
+}
+
+/* Account Security Card */
+.securityCard {
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  padding: 20px;
+}
+
+.securityItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.securityInfo {
+  min-width: 0;
+}
+
+.securityLabel {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pp-text);
+}
+
+.securityValue {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--pp-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.securityBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--pp-radius-sm);
+  background: rgba(21, 89, 21, 0.1);
+  color: var(--pp-primary);
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.secondaryBtn {
+  padding: 8px 16px;
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  color: var(--pp-text);
+  font-weight: 500;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+  flex-shrink: 0;
+}
+
+.secondaryBtn:hover {
+  background: var(--pp-bg-subtle);
+  border-color: var(--pp-text-muted);
+}
+
+/* Preferences Card */
+.preferencesCard {
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  padding: 20px;
+}
+
+.preferenceItem {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.preferenceInfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.preferenceLabel {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pp-text);
+}
+
+.preferenceHint {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--pp-text-muted);
+  line-height: 1.4;
+}
+
+/* Toggle Switch */
+.toggle {
+  width: 44px;
+  height: 24px;
+  appearance: none;
+  background: var(--pp-bg-subtle);
+  border-radius: 9999px;
+  position: relative;
+  cursor: pointer;
+  transition: background 0.2s;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.toggle::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  background: white;
+  border-radius: 50%;
+  transition: transform 0.2s;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.toggle:checked {
+  background: var(--pp-primary);
+}
+
+.toggle:checked::before {
+  transform: translateX(20px);
+}
+
+.toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Sign Out Card */
+.signOutCard {
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  padding: 20px;
+}
+
+.signOutForm {
+  margin: 0;
+}
+
+.signOutBtn {
+  width: 100%;
+  padding: 10px 20px;
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-danger);
+  background: transparent;
+  color: var(--pp-danger);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.signOutBtn:hover {
+  background: var(--pp-danger);
+  color: white;
+}
+
+/* Modal Styles */
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 17, 35, 0.5);
+  display: grid;
+  place-items: center;
+  z-index: 100;
+  padding: 20px;
+}
+
+.modal {
+  width: 100%;
+  max-width: 400px;
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  padding: 24px;
+}
+
+.modalTitle {
+  margin: 0 0 8px;
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--pp-text);
+}
+
+.modalDescription {
+  margin: 0 0 20px;
+  font-size: 14px;
+  color: var(--pp-text-muted);
+  line-height: 1.5;
+}
+
+.modalActions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+.cancelBtn {
+  padding: 8px 16px;
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-border);
+  background: transparent;
+  color: var(--pp-text);
+  font-weight: 500;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.cancelBtn:hover {
+  background: var(--pp-bg-subtle);
+}
+
+.confirmBtn {
+  padding: 8px 16px;
+  border-radius: var(--pp-radius);
+  border: none;
+  background: var(--pp-primary);
+  color: white;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.confirmBtn:hover {
+  background: var(--pp-primary-hover);
+}
+
+/* Coach Notes (legacy styles - keeping for compatibility) */
 .notesList {
   display: grid;
   gap: 16px;
@@ -125,8 +459,8 @@
   font-size: 12px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(116, 192, 68, 0.15);
-  color: var(--pp-accent);
+  background: rgba(21, 89, 21, 0.1);
+  color: var(--pp-primary);
   font-weight: 600;
 }
 
@@ -150,8 +484,8 @@
   border: none;
   background: none;
   font-size: 13px;
-  font-weight: 650;
-  color: var(--pp-accent);
+  font-weight: 600;
+  color: var(--pp-primary);
   cursor: pointer;
 }
 
@@ -164,7 +498,7 @@
   border: none;
   background: none;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--pp-danger);
   cursor: pointer;
 }
@@ -189,69 +523,4 @@
   text-align: center;
   color: var(--pp-text-muted);
   font-size: 14px;
-}
-
-/* Preferences section */
-.preferencesSection {
-  margin-top: 2rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--pp-border);
-}
-
-.preferencesHeading {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--pp-text-muted);
-  margin: 0 0 1rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.toggleField {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 1rem;
-}
-
-.toggleInfo {
-  flex: 1;
-}
-
-.toggleHint {
-  font-size: 0.875rem;
-  color: var(--pp-text-muted);
-  margin-top: 0.25rem;
-}
-
-.toggle {
-  width: 2.5rem;
-  height: 1.5rem;
-  appearance: none;
-  background: var(--pp-bg-subtle);
-  border-radius: 9999px;
-  position: relative;
-  cursor: pointer;
-  transition: background 0.2s;
-  flex-shrink: 0;
-}
-
-.toggle::before {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 1.25rem;
-  height: 1.25rem;
-  background: white;
-  border-radius: 50%;
-  transition: transform 0.2s;
-}
-
-.toggle:checked {
-  background: var(--pp-accent);
-}
-
-.toggle:checked::before {
-  transform: translateX(1rem);
 }

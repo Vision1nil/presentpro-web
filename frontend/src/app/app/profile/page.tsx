@@ -3,6 +3,9 @@ import { serverGetProfile } from "@/lib/services/serverApi";
 import { redirect } from "next/navigation";
 import type { UserProfile } from "@/lib/types/profile";
 import { ProfileForm } from "./ProfileForm";
+import { PreferencesCard } from "./PreferencesCard";
+import { AccountSecurityCard } from "./AccountSecurityCard";
+import { SignOutCard } from "./SignOutCard";
 import styles from "./profile.module.css";
 
 export default async function ProfilePage() {
@@ -33,15 +36,48 @@ export default async function ProfilePage() {
   };
 
   return (
-    <div className={styles.wrap}>
-      <h1 className={styles.title}>Profile</h1>
+    <div className={styles.page}>
+      {/* Page Header */}
+      <div className={styles.header}>
+        <h1 className={styles.title}>Profile</h1>
+      </div>
 
-      <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Your Information</h2>
-        <div className={styles.card}>
-          <ProfileForm profile={userProfile} />
+      {/* Two Column Layout */}
+      <div className={styles.layout}>
+        {/* Left Column - Main Content */}
+        <div className={styles.mainColumn}>
+          {/* Personal Information */}
+          <section className={styles.section}>
+            <h2 className={styles.sectionTitle}>Personal Information</h2>
+            <div className={styles.card}>
+              <ProfileForm profile={userProfile} />
+            </div>
+          </section>
+
+          {/* Account Security */}
+          <section className={styles.section}>
+            <h2 className={styles.sectionTitle}>Account Security</h2>
+            <AccountSecurityCard email={userProfile.email} />
+          </section>
         </div>
-      </section>
+
+        {/* Right Column - Sidebar */}
+        <div className={styles.sidebarColumn}>
+          {/* Preferences */}
+          <section className={styles.section}>
+            <h2 className={styles.sectionTitle}>Preferences</h2>
+            <PreferencesCard 
+              savePracticeVideos={userProfile.save_practice_videos ?? true} 
+            />
+          </section>
+
+          {/* Sign Out */}
+          <section className={styles.section}>
+            <h2 className={styles.sectionTitle}>Session</h2>
+            <SignOutCard />
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

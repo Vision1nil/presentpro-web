@@ -4,6 +4,7 @@ import { RecentSessions, type RecentSession } from "@/components/dashboard/recen
 import { StatCard } from "@/components/dashboard/stat-card";
 import { ActivityChart } from "@/components/dashboard/activity-chart";
 import { PracticeGoal } from "@/components/dashboard/practice-goal";
+import { ActionCards } from "@/components/dashboard/action-cards";
 import { formatDuration } from "@/lib/format";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serverGetActivityInsights, serverGetInsights, serverGetProfile, serverGetRecentSessions } from "@/lib/services/serverApi";
@@ -81,7 +82,6 @@ const topActionCards = [
     id: "custom-practice",
     title: "Custom Practice",
     description: "Practice with your own prompts and scenarios.",
-    mark: "CP",
     href: "/app/custom-practice",
     primary: true,
   },
@@ -89,7 +89,6 @@ const topActionCards = [
     id: "drills",
     title: "Drills",
     description: "Structured scenarios for DECA and interviews.",
-    mark: "DR",
     href: "/app/drills",
     primary: false,
   },
@@ -97,30 +96,11 @@ const topActionCards = [
     id: "improvements",
     title: "Improvements",
     description: "AI-powered feedback and coaching insights.",
-    mark: "IM",
     href: "/app/improvements",
     primary: false,
   },
 ];
 
-const bottomActionCards = [
-  {
-    id: "history",
-    title: "History",
-    description: "Review past sessions and track progress.",
-    mark: "HI",
-    href: "/app/history",
-    primary: false,
-  },
-  {
-    id: "profile",
-    title: "Profile",
-    description: "Manage settings and view coach notes.",
-    mark: "PR",
-    href: "/app/profile",
-    primary: false,
-  },
-];
 
 export default async function DashboardPage() {
   const supabase = await createSupabaseServerClient();
@@ -162,23 +142,7 @@ export default async function DashboardPage() {
       {/* Action Cards */}
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>Practice</h2>
-        <div className={styles.actionGrid}>
-          {[...topActionCards, ...bottomActionCards].map((card) => (
-            <Link
-              key={card.id}
-              href={card.href}
-              className={`${styles.actionCard} ${card.primary ? styles.actionCardPrimary : ""}`}
-            >
-              <div className={`${styles.actionMark} ${card.primary ? styles.actionMarkPrimary : ""}`}>
-                {card.mark}
-              </div>
-              <div className={styles.actionContent}>
-                <h3 className={styles.actionTitle}>{card.title}</h3>
-                <p className={styles.actionDesc}>{card.description}</p>
-              </div>
-            </Link>
-          ))}
-        </div>
+        <ActionCards cards={topActionCards} />
       </section>
 
       {/* Stats and Activity */}
