@@ -11,29 +11,6 @@
   margin-bottom: 40px;
 }
 
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: rgba(116, 192, 68, 0.10);
-  border: 1px solid rgba(116, 192, 68, 0.18);
-  color: var(--pp-text);
-  font-size: 12px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin-bottom: 16px;
-}
-
-.badgeDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--pp-accent);
-}
-
 .title {
   margin: 0;
   font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
@@ -80,7 +57,7 @@
 
 .card {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 20px;
   padding: 24px 28px;
   border-radius: var(--pp-radius);
@@ -91,21 +68,31 @@
   text-decoration: none;
 }
 
-.cardHovered {
-  border-color: var(--pp-accent);
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(116, 192, 68, 0.10);
+  border: 1px solid rgba(116, 192, 68, 0.18);
+  color: var(--pp-text);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 16px;
 }
 
-.cardIcon {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
+.badgeDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
   background: var(--pp-accent);
-  display: grid;
-  place-items: center;
-  color: white;
-  font-size: 18px;
-  font-weight: 700;
-  flex-shrink: 0;
+}
+
+.cardHovered {
+  border-color: var(--pp-accent);
 }
 
 .cardContent {
@@ -152,12 +139,6 @@
   .card {
     padding: 20px;
     gap: 16px;
-  }
-
-  .cardIcon {
-    width: 48px;
-    height: 48px;
-    font-size: 16px;
   }
 
   .cardTitle {

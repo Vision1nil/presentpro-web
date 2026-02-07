@@ -36,7 +36,7 @@ export function SkewActionCards() {
         >
           {/* Skewed background panels - solid dark green */}
           <span
-            className="absolute top-0 left-[12px] w-1/2 h-full transform skew-x-[15deg] transition-all duration-500 group-hover:skew-x-0 group-hover:left-[4px] group-hover:w-[calc(100%-8px)] group-hover:h-[calc(100%+6px)]"
+            className="absolute top-0 left-[40px] w-[calc(50%-20px)] h-full transform skew-x-[15deg] transition-all duration-500 group-hover:skew-x-0 group-hover:left-[4px] group-hover:w-[calc(100%-8px)] group-hover:h-[calc(100%+6px)]"
             style={{ backgroundColor: bgColor }}
           />
 

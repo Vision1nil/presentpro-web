@@ -74,7 +74,6 @@ export default function SelfPracticePage() {
                 onMouseEnter={() => setHoveredIndex(index)}
                 onMouseLeave={() => setHoveredIndex(null)}
               >
-                <div className={styles.cardIcon}>{category.icon}</div>
                 <div className={styles.cardContent}>
                   <h2 className={styles.cardTitle}>{category.title}</h2>
                   <p className={styles.cardDesc}>{category.desc}</p>
