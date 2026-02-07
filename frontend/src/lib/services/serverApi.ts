@@ -3,7 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
 async function getServerAuthHeaders(): Promise<Record<string, string>> {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   let {
     data: { session },
   } = await supabase.auth.getSession();

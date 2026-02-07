@@ -18,7 +18,7 @@ export default async function AppLayout({
     redirect(`/login?error=${encodeURIComponent(envCheck.reason)}`);
   }
 
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const {
     data: { user }
   } = await supabase.auth.getUser();

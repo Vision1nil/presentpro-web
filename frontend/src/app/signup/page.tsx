@@ -13,18 +13,19 @@ import { signup } from "./actions";
 export default async function SignupPage({
   searchParams
 }: {
-  searchParams: Record<string, string | string[] | undefined>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const envCheck = validateSupabaseClientEnv();
   if (envCheck.ok) {
-    const supabase = createSupabaseServerClient();
+    const supabase = await createSupabaseServerClient();
     const {
       data: { user }
     } = await supabase.auth.getUser();
     if (user) redirect("/app");
   }
 
-  const error = typeof searchParams.error === "string" ? searchParams.error : "";
+  const resolvedParams = await searchParams;
+  const error = typeof resolvedParams.error === "string" ? resolvedParams.error : "";
 
   return (
     <div className="pp-grid-bg">

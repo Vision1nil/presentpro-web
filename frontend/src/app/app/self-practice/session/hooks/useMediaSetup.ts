@@ -15,7 +15,7 @@ interface UseMediaSetupParams {
   phaseType: SessionPhase["type"];
   saveVideos: boolean;
   countdownSeconds: number;
-  videoRef: RefObject<HTMLVideoElement>;
+  videoRef: RefObject<HTMLVideoElement | null>;
   cameraRef: MutableRefObject<CameraServiceImpl | null>;
   speechRef: MutableRefObject<SpeechServiceImpl | null>;
   videoRecorderRef: MutableRefObject<VideoRecorderService | null>;

@@ -5,7 +5,7 @@ import { serverDeleteCoachNote, serverPatchProfile } from "@/lib/services/server
 import { revalidatePath } from "next/cache";
 
 export async function updateProfile(formData: FormData) {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
 
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
@@ -33,7 +33,7 @@ export async function updateProfile(formData: FormData) {
 }
 
 export async function deleteCoachNote(noteId: string) {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
 
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {

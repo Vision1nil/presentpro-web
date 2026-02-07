@@ -1,12 +1,12 @@
-# Next.js 15 + React 19 Upgrade Plan
+# Next.js 15.5.10 + React 19 Upgrade Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** Upgrade from Next.js 14.2.35 + React 18 to Next.js 15 (latest) + React 19, fixing all breaking changes.
+**Goal:** Upgrade from Next.js 14.2.35 + React 18 to **Next.js 15.5.10** + React 19, fixing all required breaking changes.
 
-**Architecture:** The upgrade touches 4 areas: (1) package versions, (2) async request APIs (`cookies()`, `headers()`, `searchParams`), (3) React 19 `forwardRef` removal, (4) Server Action `startTransition` requirement. All library dependencies are already React 19 compatible at current versions.
+**Architecture:** The upgrade touches 3 required areas: (1) package versions, (2) async request APIs (`cookies()`, `headers()`, `searchParams`), (3) awaiting Supabase server client call sites. React 19 `forwardRef` migration is optional (deprecation path, not a hard breaking change). `startTransition` is not universally required for Server Actions.
 
-**Tech Stack:** Next.js 15, React 19, TypeScript, @supabase/ssr, Tailwind CSS v4
+**Tech Stack:** Next.js 15.5.10, React 19, TypeScript, @supabase/ssr, Tailwind CSS v4
 
 ---
 
@@ -21,9 +21,12 @@ No library blockers. Confirmed compatible:
 - usehooks-ts ^3.1.1 (supports React 19)
 - All other deps have no React peer dependency
 
+Also verify local Node.js runtime is compatible with Next.js 15.5.10:
+- Required: Node `^18.18.0 || ^19.8.0 || >=20.0.0`
+
 ---
 
-### Task 1: Upgrade package versions
+### Task 1: Upgrade package versions (pin Next.js to 15.5.10)
 
 **Files:**
 - Modify: `frontend/package.json`
@@ -32,13 +35,13 @@ No library blockers. Confirmed compatible:
 
 Run:
 ```bash
-cd frontend && npm install next@latest react@^19.0.0 react-dom@^19.0.0 @types/react@^19.0.0 @types/react-dom@^19.0.0 eslint-config-next@latest
+cd frontend && npm install next@15.5.10 eslint-config-next@15.5.10 react@^19.0.0 react-dom@^19.0.0 @types/react@^19.0.0 @types/react-dom@^19.0.0
 ```
 
 **Step 2: Verify install succeeded**
 
 Run: `cd frontend && npm ls next react react-dom`
-Expected: next@15.x, react@19.x, react-dom@19.x with no peer dependency errors
+Expected: next@15.5.10, react@19.x, react-dom@19.x with no peer dependency errors
 
 **Step 3: Commit**
 
@@ -100,16 +103,17 @@ git commit -m "fix: make createSupabaseServerClient async for Next.js 15 cookies
 
 ### Task 3: Update all `createSupabaseServerClient()` call sites to await
 
-**Files (9 files):**
+**Files (10 files):**
 - Modify: `frontend/src/app/app/layout.tsx:21`
-- Modify: `frontend/src/app/app/page.tsx:140`
+- Modify: `frontend/src/app/app/page.tsx:83`
 - Modify: `frontend/src/app/app/profile/page.tsx:8`
 - Modify: `frontend/src/app/login/page.tsx:20`
 - Modify: `frontend/src/app/signup/page.tsx:20`
 - Modify: `frontend/src/app/login/actions.ts:58`
 - Modify: `frontend/src/app/signup/actions.ts:82`
 - Modify: `frontend/src/app/app/actions.ts:7`
-- Modify: `frontend/src/app/app/profile/actions.ts:7`
+- Modify: `frontend/src/app/app/profile/actions.ts:8,36`
+- Modify: `frontend/src/lib/services/serverApi.ts:6`
 
 **Step 1: Add `await` to every call**
 
@@ -132,7 +136,7 @@ Expected: Build succeeds with no type errors
 **Step 3: Commit**
 
 ```bash
-git add frontend/src/app
+git add frontend/src/app frontend/src/lib/services/serverApi.ts
 git commit -m "fix: await createSupabaseServerClient at all call sites"
 ```
 
@@ -141,7 +145,7 @@ git commit -m "fix: await createSupabaseServerClient at all call sites"
 ### Task 4: Make `headers()` calls async
 
 **Files:**
-- Modify: `frontend/src/app/login/actions.ts:23,83`
+- Modify: `frontend/src/app/login/actions.ts:22-23,43`
 - Modify: `frontend/src/app/signup/actions.ts:16,83`
 
 **Step 1: Update login/actions.ts**
@@ -149,24 +153,32 @@ git commit -m "fix: await createSupabaseServerClient at all call sites"
 Change the `getClientIP` function (around line 23):
 ```typescript
 // Before
-const headersList = headers();
+function getClientIP(): string {
+  const headersList = headers();
+}
 // After
-const headersList = await headers();
+async function getClientIP(): Promise<string> {
+  const headersList = await headers();
+}
 ```
 
-Change the origin lookup (around line 83):
+Then update caller:
+```typescript
+// Before
+const clientIP = getClientIP();
+// After
+const clientIP = await getClientIP();
+```
+
+**Step 2: Update signup/actions.ts**
+
+Same pattern for `getClientIP` + caller, and update origin lookup:
 ```typescript
 // Before
 const origin = headers().get("origin") ?? "http://localhost:3000";
 // After
 const origin = (await headers()).get("origin") ?? "http://localhost:3000";
 ```
-
-Make sure `getClientIP` is `async` and callers `await` it.
-
-**Step 2: Apply same changes to signup/actions.ts**
-
-Same pattern — `await headers()` in both locations.
 
 **Step 3: Verify build**
 
@@ -230,12 +242,14 @@ git commit -m "fix: make searchParams async in login/signup Server Components"
 
 ---
 
-### Task 6: Remove `forwardRef` from Button component (React 19)
+### Task 6 (Optional): Migrate `forwardRef` from Button component (React 19 deprecation path)
 
 **Files:**
 - Modify: `frontend/src/components/ui/button.tsx:36-54`
 
-**Step 1: Rewrite Button without forwardRef**
+`forwardRef` still works in React 19 and is not a required blocker for this upgrade. Do this only if you want to proactively adopt the React 19 ref-as-prop pattern.
+
+**Step 1: Rewrite Button without forwardRef (optional)**
 
 ```typescript
 export interface ButtonProps
@@ -274,12 +288,14 @@ git commit -m "refactor: remove forwardRef from Button for React 19"
 
 ---
 
-### Task 7: Remove `forwardRef` from Card components (React 19)
+### Task 7 (Optional): Migrate `forwardRef` from Card components (React 19 deprecation path)
 
 **Files:**
 - Modify: `frontend/src/components/ui/card.tsx` (6 components)
 
-**Step 1: Rewrite all 6 Card components without forwardRef**
+`forwardRef` still works in React 19 and is not a required blocker for this upgrade. Do this only if you want to proactively adopt the React 19 ref-as-prop pattern.
+
+**Step 1: Rewrite all 6 Card components without forwardRef (optional)**
 
 For each component (Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter), convert from:
 ```typescript
@@ -355,8 +371,8 @@ Manually test:
 | `next/link` nested `<a>` | No instances found |
 | `next.config.mjs` | No deprecated options |
 | `useFormState` | Not used (renamed to `useActionState` in React 19) |
-| Middleware | None exists |
+| Middleware | Exists at `frontend/middleware.ts`; no required Next 15 migration changes identified in this file |
 | Route handlers | None in frontend |
-| Fetch caching defaults | All fetches are client-side, unaffected |
+| Fetch caching defaults | There is server-side fetch usage in `frontend/src/lib/services/serverApi.ts`, but it already sets `cache: "no-store"` explicitly |
 | `next/dynamic` | Not used |
-| `deleteCoachNote` startTransition | Server Action is awaited directly in async handler — works fine without startTransition since it's not updating React state via the action return value |
+| `deleteCoachNote` startTransition | Direct async invocation from event handlers is supported; `startTransition` is optional, not a mandatory migration requirement |

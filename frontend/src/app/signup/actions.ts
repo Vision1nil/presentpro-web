@@ -12,8 +12,8 @@ import { redirect } from "next/navigation";
  * Checks x-forwarded-for header first (for proxied requests),
  * then falls back to x-real-ip or a default.
  */
-function getClientIP(): string {
-  const headersList = headers();
+async function getClientIP(): Promise<string> {
+  const headersList = await headers();
   // x-forwarded-for may contain multiple IPs; take the first (original client)
   const forwardedFor = headersList.get("x-forwarded-for");
   if (forwardedFor) {
@@ -58,7 +58,7 @@ export async function signup(formData: FormData) {
 
   // SECURITY: Rate limit signup attempts to prevent abuse and spam accounts
   // Uses stricter limits than login (3 attempts/minute vs 5)
-  const clientIP = getClientIP();
+  const clientIP = await getClientIP();
   const rateLimitKey = `signup:${clientIP}`;
   const rateLimitResult = checkRateLimit(rateLimitKey, SIGNUP_RATE_LIMIT);
 
@@ -79,8 +79,8 @@ export async function signup(formData: FormData) {
   }
 
   try {
-    const supabase = createSupabaseServerClient();
-    const origin = headers().get("origin") ?? "http://localhost:3000";
+    const supabase = await createSupabaseServerClient();
+    const origin = (await headers()).get("origin") ?? "http://localhost:3000";
     const { data, error } = await supabase.auth.signUp({
       email,
       password,

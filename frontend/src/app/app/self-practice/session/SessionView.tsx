@@ -8,7 +8,7 @@ import styles from "./session.module.css";
 
 interface SessionViewProps {
   phase: SessionPhase;
-  videoRef: RefObject<HTMLVideoElement>;
+  videoRef: RefObject<HTMLVideoElement | null>;
   sessionDisplayLabel: string | null;
   isLoading: boolean;
   isFinalizing: boolean;
@@ -155,7 +155,7 @@ function SessionHeader({
 }
 
 interface VideoStageProps {
-  videoRef: RefObject<HTMLVideoElement>;
+  videoRef: RefObject<HTMLVideoElement | null>;
   isHidden: boolean;
   countdownRemaining: number | null;
   isInterviewQuestionFlow: boolean;
