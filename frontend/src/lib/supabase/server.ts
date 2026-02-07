@@ -3,12 +3,12 @@ import type { SetAllCookies } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { assertSupabaseClientEnv, getSupabasePublicKey, getSupabaseUrl } from "./config";
 
-export function createSupabaseServerClient() {
+export async function createSupabaseServerClient() {
   assertSupabaseClientEnv();
   const url = getSupabaseUrl();
   const key = getSupabasePublicKey();
 
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
 
   return createServerClient(url, key, {
     cookies: {
