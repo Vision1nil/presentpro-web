@@ -4,6 +4,14 @@
   background: var(--pp-bg-subtle);
 }
 
+.section::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 80% 50% at 50% 30%, rgba(21, 89, 21, 0.08) 0%, transparent 70%);
+}
+
 .stageBg {
   position: fixed;
   inset: 0;
@@ -60,8 +68,8 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: 999px;
+  padding: 10px 14px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-border);
   background: var(--pp-surface);
   cursor: pointer;
@@ -74,21 +82,21 @@
 }
 
 .railItemActive {
-  border-color: rgba(116, 192, 68, 0.40);
-  box-shadow: 0 0 0 6px rgba(116, 192, 68, 0.14);
+  border-color: rgba(21, 89, 21, 0.40);
+  box-shadow: 0 0 0 4px rgba(21, 89, 21, 0.10);
 }
 
 .dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  border: 2px solid var(--pp-text-muted);
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  border: 1.5px solid var(--pp-text-muted);
   background: transparent;
 }
 
 .railItemActive .dot {
-  border-color: rgba(116, 192, 68, 0.70);
-  background: rgba(116, 192, 68, 0.70);
+  border-color: var(--pp-primary);
+  background: var(--pp-primary);
 }
 
 .phase {
@@ -136,7 +144,7 @@
 
 .item {
   width: min(680px, 96vw);
-  border-radius: 22px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-border);
   background: var(--pp-surface);
   padding: 18px 18px;

@@ -1,9 +1,8 @@
 .shell {
   width: min(420px, 92vw);
-  border-radius: 26px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-border);
   background: var(--pp-surface);
-  backdrop-filter: blur(14px);
   box-shadow: var(--pp-shadow);
   padding: 16px;
 }
@@ -23,11 +22,10 @@
 }
 
 .dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--pp-accent);
-  box-shadow: 0 0 0 6px rgba(116, 192, 68, 0.18);
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--pp-primary);
 }
 
 .name {
@@ -38,9 +36,9 @@
 
 .pill {
   font-size: 12px;
-  font-weight: 700;
-  padding: 8px 10px;
-  border-radius: 999px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-border);
   background: var(--pp-bg-subtle);
   color: var(--pp-text-muted);
@@ -53,7 +51,7 @@
 }
 
 .card {
-  border-radius: 18px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-border);
   background: var(--pp-bg);
   padding: 12px 12px 10px 12px;
@@ -82,7 +80,7 @@
 
 .table {
   margin-top: 12px;
-  border-radius: 18px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-border);
   background: var(--pp-bg);
   padding: 12px;
@@ -118,9 +116,8 @@
 .bullet {
   width: 8px;
   height: 8px;
-  border-radius: 999px;
-  background: rgba(116, 192, 68, 0.78);
-  box-shadow: 0 0 0 6px rgba(116, 192, 68, 0.16);
+  border-radius: 2px;
+  background: var(--pp-primary);
 }
 
 .rowRight {

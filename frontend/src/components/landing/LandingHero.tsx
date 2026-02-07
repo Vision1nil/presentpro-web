@@ -28,10 +28,7 @@ export function LandingHero() {
                 Sign in
               </ButtonLink>
             </div>
-            <div className={styles.subnote}>
-              Phase 1: clean dashboard + practice tracking. Phase 2: on-device,
-              real-time coaching.
-            </div>
+
           </div>
 
           <div className={styles.center} aria-hidden>
@@ -66,7 +63,7 @@ export function LandingHero() {
             <span className={styles.kickerDot} aria-hidden />
             Presentations • Interviews • Demos
           </div>
-          <div className={styles.kicker}>100% privacy-first roadmap</div>
+          <div className={styles.kicker}>100% privacy-first</div>
         </div>
       </div>
       <div className={styles.bottomLine} aria-hidden />

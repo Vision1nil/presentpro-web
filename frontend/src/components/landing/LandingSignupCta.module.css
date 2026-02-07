@@ -3,7 +3,7 @@
 }
 
 .card {
-  border-radius: 28px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-border);
   background: var(--pp-surface);
   box-shadow: var(--pp-shadow);
@@ -45,7 +45,7 @@
 
 .primary,
 .secondary {
-  border-radius: 999px !important;
+  border-radius: var(--pp-radius) !important;
   padding-left: 22px !important;
   padding-right: 22px !important;
 }

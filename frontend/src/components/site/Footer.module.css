@@ -23,11 +23,10 @@
 }
 
 .mark {
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  background: var(--pp-accent);
-  box-shadow: 0 0 0 8px rgba(2, 138, 61, 0.18);
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--pp-primary);
 }
 
 .links {
@@ -39,14 +38,16 @@
 
 .link {
   color: var(--pp-text-muted);
-  font-weight: 650;
+  font-weight: 500;
   font-size: 14px;
-  padding: 8px 10px;
-  border-radius: 999px;
+  padding: 8px 12px;
+  border-radius: var(--pp-radius);
+  transition: color 150ms ease, background 150ms ease;
 }
 
 .link:hover {
-  background: var(--pp-nav-hover);
+  color: var(--pp-text);
+  background: var(--pp-navy-light);
 }
 
 .small {
@@ -89,7 +90,7 @@
   right: 0;
   bottom: 0;
   height: 1px;
-  background: rgba(2, 138, 61, 0.26);
+  background: var(--pp-border);
 }
 
 .bottomGlow {
@@ -99,7 +100,7 @@
   transform: translateX(-50%);
   width: 60%;
   height: 160px;
-  border-radius: 999px;
-  background: rgba(2, 138, 61, 0.10);
+  border-radius: 50%;
+  background: rgba(21, 89, 21, 0.08);
   filter: blur(30px);
 }

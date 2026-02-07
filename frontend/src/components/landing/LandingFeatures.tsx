@@ -15,7 +15,7 @@ type Stage = {
 const stages: Stage[] = [
   {
     id: "while-you-practice",
-    phase: "While you practice",
+    phase: "Practice",
     title: "Stay focused while you run it",
     items: [
       {
@@ -31,7 +31,7 @@ const stages: Stage[] = [
   },
   {
     id: "as-you-build",
-    phase: "As you build the habit",
+    phase: "Track",
     title: "Consistency beats intensity",
     items: [
       {
@@ -43,13 +43,13 @@ const stages: Stage[] = [
   },
   {
     id: "after-you-finish",
-    phase: "After you finish",
+    phase: "Improve",
     title: "Opt in later, keep it private",
     items: [
       {
         title: "On-device roadmap",
         description:
-          "Real-time coaching is designed to run locally in your browser (Phase 2)."
+          "Real-time coaching is designed to run locally in your browser."
       },
       {
         title: "Explicit opt-in",
@@ -132,11 +132,11 @@ export function LandingFeatures() {
       <div className={styles.sticky}>
         <div className="pp-container">
           <div className={styles.header}>
-            <div className={styles.kicker}>Live in Phase 1</div>
+            <div className={styles.kicker}>Features</div>
             <h2 className={styles.title}>A landing page that guides your flow</h2>
           </div>
 
-          <div className={styles.rail} role="tablist" aria-label="Feature phases">
+          <div className={styles.rail} role="tablist" aria-label="Feature stages">
             {stages.map((stage, index) => (
               <button
                 key={stage.id}

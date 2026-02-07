@@ -29,7 +29,7 @@
 .card {
   position: relative;
   width: min(520px, 94vw);
-  border-radius: 26px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-border);
   background: var(--pp-surface);
   box-shadow: var(--pp-shadow);
@@ -58,7 +58,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: rgba(116, 192, 68, 0.10);
+  background: rgba(21, 89, 21, 0.10);
 }
 
 .scan:after {
@@ -68,7 +68,7 @@
   right: 0;
   top: 50%;
   height: 1px;
-  background: rgba(116, 192, 68, 0.55);
+  background: rgba(21, 89, 21, 0.55);
 }
 
 .scanRun {
@@ -107,12 +107,12 @@
 
 .cardChip {
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.02em;
-  padding: 8px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(116, 192, 68, 0.20);
-  background: rgba(116, 192, 68, 0.08);
+  padding: 6px 10px;
+  border-radius: var(--pp-radius);
+  border: 1px solid rgba(21, 89, 21, 0.20);
+  background: rgba(21, 89, 21, 0.08);
   color: var(--pp-text);
 }
 
@@ -123,15 +123,15 @@
 }
 
 .row {
-  border-radius: 18px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-border);
   background: var(--pp-bg);
   padding: 12px;
 }
 
 .rowPrimary {
-  border-color: rgba(116, 192, 68, 0.26);
-  box-shadow: 0 0 0 6px rgba(116, 192, 68, 0.10);
+  border-color: rgba(21, 89, 21, 0.26);
+  box-shadow: 0 0 0 4px rgba(21, 89, 21, 0.08);
 }
 
 .rowTop {
@@ -148,11 +148,11 @@
 
 .rank {
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 700;
   padding: 4px 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(116, 192, 68, 0.22);
-  background: rgba(116, 192, 68, 0.10);
+  border-radius: var(--pp-radius);
+  border: 1px solid rgba(21, 89, 21, 0.22);
+  background: rgba(21, 89, 21, 0.10);
   color: var(--pp-text);
 }
 
@@ -164,8 +164,8 @@
 
 .barTrack {
   margin-top: 10px;
-  height: 7px;
-  border-radius: 999px;
+  height: 6px;
+  border-radius: var(--pp-radius-sm);
   background: var(--pp-border);
   overflow: hidden;
 }
@@ -173,8 +173,8 @@
 .bar {
   width: 100%;
   height: 100%;
-  border-radius: 999px;
-  background: var(--pp-accent);
+  border-radius: var(--pp-radius-sm);
+  background: var(--pp-primary);
   transition: transform 400ms cubic-bezier(0.4, 0, 0.2, 1);
   transform-origin: left;
   will-change: transform;
@@ -248,14 +248,14 @@
 }
 
 .bulletNum {
-  width: 40px;
-  height: 40px;
-  border-radius: 999px;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--pp-radius);
   display: grid;
   place-items: center;
-  font-weight: 900;
-  background: rgba(116, 192, 68, 0.10);
-  border: 1px solid rgba(116, 192, 68, 0.18);
+  font-weight: 800;
+  background: rgba(21, 89, 21, 0.10);
+  border: 1px solid rgba(21, 89, 21, 0.18);
   color: var(--pp-text);
   flex: 0 0 auto;
 }

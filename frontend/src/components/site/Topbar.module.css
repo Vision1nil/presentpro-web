@@ -2,9 +2,8 @@
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--pp-topbar-bg);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--pp-topbar-border);
+  background: #000000;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   color: var(--pp-nav-text);
 }
 
@@ -25,11 +24,10 @@
 }
 
 .mark {
-  width: 12px;
-  height: 12px;
-  border-radius: 999px;
-  background: var(--pp-accent);
-  box-shadow: 0 0 0 6px rgba(2, 138, 61, 0.18);
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--pp-primary);
 }
 
 .nav {
@@ -48,13 +46,12 @@
   cursor: pointer;
   user-select: none;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--pp-nav-text);
-  padding: 10px 12px;
-  border-radius: 999px;
+  padding: 8px 14px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-topbar-border);
-  background: var(--pp-topbar-bg);
-  backdrop-filter: blur(10px);
+  background: transparent;
 }
 
 .mobileButton::-webkit-details-marker {
@@ -68,14 +65,13 @@
 .mobilePanel {
   position: absolute;
   right: 0;
-  top: calc(100% + 10px);
-  min-width: 220px;
-  padding: 12px;
-  border-radius: 18px;
+  top: calc(100% + 8px);
+  min-width: 200px;
+  padding: 8px;
+  border-radius: var(--pp-radius);
   border: 1px solid var(--pp-topbar-border);
-  background: var(--pp-topbar-bg);
-  backdrop-filter: blur(12px);
-  box-shadow: var(--pp-shadow);
+  background: var(--pp-navy);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 
 .mobileLinks {
@@ -93,13 +89,15 @@
 
 .link {
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 500;
   color: var(--pp-nav-text);
-  padding: 10px 10px;
-  border-radius: 12px;
+  padding: 8px 14px;
+  border-radius: var(--pp-radius);
+  transition: color 150ms ease, background 150ms ease;
 }
 
 .link:hover {
+  color: white;
   background: var(--pp-nav-hover);
 }
 
@@ -115,6 +113,6 @@
   .mobileLinks .link {
     display: block;
     padding: 10px 12px;
-    border-radius: 14px;
+    border-radius: var(--pp-radius);
   }
 }
