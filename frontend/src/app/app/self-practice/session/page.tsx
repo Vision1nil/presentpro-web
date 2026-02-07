@@ -8,15 +8,16 @@ import { saveSessionAudio } from "@/lib/storage/audioStorage";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { CameraServiceImpl } from "@/lib/services/CameraService";
 import { SpeechServiceImpl } from "@/lib/services/SpeechService";
-import { getSessionRecorder, resetSessionRecorder } from "@/lib/services/SessionRecorder";
-import { resetSpeechService } from "@/lib/services/SpeechService";
+import { getSessionRecorder } from "@/lib/services/SessionRecorder";
 import { generateSessionLabel, tweakInterviewQuestions } from "@/lib/services/api";
 import { VideoRecorderService } from "@/lib/services/VideoRecorderService";
 import fixWebmDuration from "fix-webm-duration";
-import { QuestionModal } from "@/components/ui/question-modal";
 import { getScenarioById } from "@/lib/data/interview-scenarios";
 import type { InterviewQuestion, QuestionTiming } from "@/lib/types/drills";
-import styles from "./session.module.css";
+import { SessionView } from "./SessionView";
+import { useMediaSetup } from "./hooks/useMediaSetup";
+import { useQuestionFlow } from "./hooks/useQuestionFlow";
+import { useSessionFlow } from "./hooks/useSessionFlow";
 
 const COUNTDOWN_SECONDS = 5;
 const SECONDS_PER_QUESTION_DEFAULT = 180; // 3 minutes per question for real-time mode
@@ -217,16 +218,24 @@ export default function SessionPage() {
   const [phase, setPhase] = useState<SessionPhase>({ type: "idle" });
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [saveVideos, setSaveVideos] = useState(true);
-  const phaseTypeRef = useRef<SessionPhase["type"]>("idle");
 
   // Real-time mode state
   const [isRealTimeMode, setIsRealTimeMode] = useState(false);
   const [interviewQuestions, setInterviewQuestions] = useState<InterviewQuestion[]>([]);
-  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [isQuestionModalVisible, setIsQuestionModalVisible] = useState(false);
-  const [questionTimings, setQuestionTimings] = useState<QuestionTiming[]>([]);
-  const questionStartTimeRef = useRef<number>(0);
-  const isTransitioningQuestionRef = useRef(false);
+  const {
+    currentQuestionIndex,
+    isQuestionModalVisible,
+    isInterviewQuestionFlow,
+    isLastQuestion,
+    startQuestionFlow,
+    handleDismissQuestion,
+    handleShowQuestion,
+    handleNextQuestion,
+    getFinalQuestionTimings,
+  } = useQuestionFlow({
+    interviewQuestions,
+    sessionStartTimeRef,
+  });
 
   // Detect real-time mode from URL params
   useEffect(() => {
@@ -369,24 +378,6 @@ export default function SessionPage() {
     };
   }, [draft]);
 
-  // Track if component is mounted (using ref so it persists across effect runs)
-  const isMountedRef = useRef(true);
-  const initStartedRef = useRef(false);
-  const retryCountRef = useRef(0);
-  const forcePromptCameraRef = useRef(false);
-  const MAX_RETRIES = 3;
-
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    phaseTypeRef.current = phase.type;
-  }, [phase.type]);
-
   // Load video preference from profile
   useEffect(() => {
     const loadVideoPreference = async () => {
@@ -414,266 +405,39 @@ export default function SessionPage() {
     loadVideoPreference();
   }, []);
 
-  // Initialize services when draft is loaded
-  useEffect(() => {
-    if (!draft || phase.type !== "initializing" || initStartedRef.current) return;
+  const { handleRetry } = useMediaSetup({
+    draft,
+    phaseType: phase.type,
+    saveVideos,
+    countdownSeconds: COUNTDOWN_SECONDS,
+    videoRef,
+    cameraRef,
+    speechRef,
+    videoRecorderRef,
+    setPhase,
+  });
 
-    initStartedRef.current = true;
+  const handleSessionStart = useCallback(() => {
+    startQuestionFlow();
 
-    const waitForVideoRef = (): Promise<HTMLVideoElement> => {
-      return new Promise((resolve, reject) => {
-        const maxAttempts = 50; // 5 seconds max
-        let attempts = 0;
-
-        const check = () => {
-          if (videoRef.current) {
-            resolve(videoRef.current);
-          } else if (attempts >= maxAttempts) {
-            reject(new Error("Video element not available"));
-          } else {
-            attempts++;
-            setTimeout(check, 100);
-          }
-        };
-        check();
+    if (draft) {
+      sessionRecorderRef.current.startSession({
+        subject: draft.mode,
+        prompt: draft.subject || "",
+        durationSeconds: draft.targetDurationSeconds,
+        decaCluster: draft.decaCluster,
       });
-    };
-
-    const initServices = async () => {
-      try {
-        console.log("[Session] Starting initialization...");
-
-        // Reset singleton services to ensure clean state
-        resetSessionRecorder();
-        resetSpeechService();
-
-        // Wait for video element to be available
-        console.log("[Session] Waiting for video element...");
-        const videoElement = await waitForVideoRef();
-        console.log("[Session] Video element ready");
-
-        if (!isMountedRef.current) return;
-
-        // Check camera permission state before attempting to start
-        console.log("[Session] Checking camera permission...");
-        const permissionState = await CameraServiceImpl.checkPermission();
-        console.log("[Session] Camera permission state:", permissionState);
-        console.log("[Session] Force prompt camera:", forcePromptCameraRef.current);
-
-        if (permissionState === "unavailable") {
-          throw new Error("Camera is not available on this device. Please use a device with a camera.");
-        }
-
-        // If permission is denied and this is NOT a retry, show error
-        // On retry (forcePromptCameraRef.current = true), skip this and try getUserMedia anyway
-        // which will prompt the user for permission
-        if (permissionState === "denied" && !forcePromptCameraRef.current) {
-          throw new Error("Camera access was denied. Please allow camera access in your browser settings and try again.");
-        }
-
-        // Reset the flag after we've used it
-        forcePromptCameraRef.current = false;
-
-        // Initialize camera - this will prompt for permission if needed
-        console.log("[Session] Starting camera...");
-        const camera = new CameraServiceImpl();
-        cameraRef.current = camera;
-
-        await camera.start();
-        console.log("[Session] Camera started, attaching to video element...");
-
-        camera.attachToVideo(videoElement);
-        console.log("[Session] Camera attached to video");
-
-        // Start video recording if enabled
-        if (saveVideos && camera.stream) {
-          const videoRecorder = new VideoRecorderService();
-          videoRecorderRef.current = videoRecorder;
-          videoRecorder.startRecording(camera.stream);
-        }
-
-        // Initialize speech service
-        const speech = new SpeechServiceImpl();
-        speechRef.current = speech;
-
-        // Listen for Web Speech API errors (live captions)
-        speech.onWebSpeechError = (error: string) => {
-          console.warn("[Session] Web Speech API unavailable:", error);
-        };
-
-        // Start countdown
-        if (isMountedRef.current) {
-          console.log("[Session] Initialization complete, starting countdown");
-          retryCountRef.current = 0; // Reset retry counter on success
-          setPhase({ type: "countdown", remaining: COUNTDOWN_SECONDS });
-        }
-      } catch (error) {
-        console.error("[Session] Init error:", error);
-        if (isMountedRef.current) {
-          setPhase({
-            type: "error",
-            message: error instanceof Error ? error.message : "Failed to initialize",
-          });
-        }
-      }
-    };
-
-    initServices();
-  }, [draft, phase.type, saveVideos]);
-
-  // Countdown timer
-  useEffect(() => {
-    if (phase.type !== "countdown") return;
-
-    if (phase.remaining <= 0) {
-      // Start the session
-      sessionStartTimeRef.current = Date.now();
-      setPhase({ type: "running" });
-
-      // Show first question for interview drill sessions
-      if (interviewQuestions.length > 0) {
-        setCurrentQuestionIndex(0);
-        setIsQuestionModalVisible(true);
-        questionStartTimeRef.current = 0;
-      }
-
-      // Start session recorder
-      if (draft) {
-        sessionRecorderRef.current.startSession({
-          subject: draft.mode,
-          prompt: draft.subject || "",
-          durationSeconds: draft.targetDurationSeconds,
-          decaCluster: draft.decaCluster,
-        });
-      }
-
-      // Start speech recording
-      speechRef.current?.startRecording().catch(console.error);
-      return;
     }
 
-    const timer = setTimeout(() => {
-      setPhase({ type: "countdown", remaining: phase.remaining - 1 });
-    }, 1000);
-
-    return () => clearTimeout(timer);
-  }, [phase, draft, interviewQuestions]);
-
-  // Session timer
-  useEffect(() => {
-    if (phase.type !== "running") return;
-
-    const timer = setInterval(() => {
-      if (sessionStartTimeRef.current) {
-        const elapsed = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
-        setElapsedSeconds(elapsed);
-
-        // Auto-end if target duration reached (when enabled)
-        if (draft && draft.autoEndEnabled !== false && elapsed >= draft.targetDurationSeconds) {
-          handleEndSession();
-        }
-      }
-    }, 1000);
-
-    return () => clearInterval(timer);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase.type, draft]);
-
-  // Cleanup on unmount and page refresh/close
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      // Show warning during recording
-      if (phaseTypeRef.current === "running" || phaseTypeRef.current === "countdown") {
-        e.preventDefault();
-        e.returnValue = '';
-      }
-
-      cameraRef.current?.stop();
-      speechRef.current?.reset();
-      videoRecorderRef.current?.reset();
-
-      // Clear draft if session was in progress (not finished naturally)
-      if (phaseTypeRef.current === "running" || phaseTypeRef.current === "countdown") {
-        clearDraft();
-      }
-    };
-
-    window.addEventListener("beforeunload", handleBeforeUnload);
-
-    return () => {
-      window.removeEventListener("beforeunload", handleBeforeUnload);
-      cameraRef.current?.stop();
-      speechRef.current?.reset();
-      videoRecorderRef.current?.reset();
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const handleDismissQuestion = useCallback(() => {
-    setIsQuestionModalVisible(false);
-  }, []);
-
-  const handleShowQuestion = useCallback(() => {
-    setIsQuestionModalVisible(true);
-  }, []);
-
-  const handleNextQuestion = useCallback(() => {
-    // Guard against rapid clicks causing race conditions
-    if (!sessionStartTimeRef.current || isTransitioningQuestionRef.current) return;
-    if (currentQuestionIndex >= interviewQuestions.length) return;
-
-    isTransitioningQuestionRef.current = true;
-
-    const currentTime = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
-    const currentQuestion = interviewQuestions[currentQuestionIndex];
-
-    const timing: QuestionTiming = {
-      questionNumber: currentQuestionIndex + 1,
-      questionText: currentQuestion.text,
-      questionType: currentQuestion.type,
-      startTime: questionStartTimeRef.current,
-      endTime: currentTime,
-      durationSeconds: currentTime - questionStartTimeRef.current,
-    };
-
-    setQuestionTimings(prev => [...prev, timing]);
-
-    const nextIndex = currentQuestionIndex + 1;
-    if (nextIndex < interviewQuestions.length) {
-      setCurrentQuestionIndex(nextIndex);
-      setIsQuestionModalVisible(true);
-      questionStartTimeRef.current = currentTime;
-    }
-
-    // Reset guard after a short delay
-    setTimeout(() => { isTransitioningQuestionRef.current = false; }, 300);
-  }, [currentQuestionIndex, interviewQuestions]);
-
-  const isInterviewQuestionFlow = interviewQuestions.length > 0;
-  const isLastQuestion = isInterviewQuestionFlow
-    ? currentQuestionIndex >= interviewQuestions.length - 1
-    : false;
+    speechRef.current?.startRecording().catch(console.error);
+  }, [startQuestionFlow, draft]);
 
   const handleEndSession = useCallback(async () => {
     if (phase.type !== "running" || !draft) return;
 
     setPhase({ type: "finalizing" });
 
-    // Record final question timing for interview question-flow sessions
-    let finalQuestionTimings = questionTimings;
-    if (isInterviewQuestionFlow && sessionStartTimeRef.current && currentQuestionIndex < interviewQuestions.length) {
-      const currentTime = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
-      const currentQuestion = interviewQuestions[currentQuestionIndex];
-      const finalTiming: QuestionTiming = {
-        questionNumber: currentQuestionIndex + 1,
-        questionText: currentQuestion.text,
-        questionType: currentQuestion.type,
-        startTime: questionStartTimeRef.current,
-        endTime: currentTime,
-        durationSeconds: currentTime - questionStartTimeRef.current,
-      };
-      finalQuestionTimings = [...questionTimings, finalTiming];
-    }
+    const finalQuestionTimings = getFinalQuestionTimings();
 
     // Stop services
     cameraRef.current?.stop();
@@ -767,38 +531,22 @@ export default function SessionPage() {
 
     // Navigate to transcript
     router.push(`/app/self-practice/transcript?sessionId=${sessionId}`);
-  }, [phase.type, draft, router, questionTimings, isInterviewQuestionFlow, interviewQuestions, currentQuestionIndex]);
+  }, [phase.type, draft, router, getFinalQuestionTimings]);
 
-  const handleRetry = useCallback(() => {
-    retryCountRef.current += 1;
-
-    if (retryCountRef.current > MAX_RETRIES) {
-      setPhase({
-        type: "error",
-        message: "Maximum retry attempts reached. Please refresh the page and try again.",
-      });
-      return;
-    }
-
-    // Clean up any existing services from failed attempt
-    cameraRef.current?.stop();
-    cameraRef.current = null;
-
-    speechRef.current?.reset();
-    speechRef.current = null;
-
-    videoRecorderRef.current?.reset();
-    videoRecorderRef.current = null;
-
-    // Reset the init guard so initialization can run again
-    initStartedRef.current = false;
-
-    // Force the next init to skip permission check and try getUserMedia directly
-    // This will prompt the user for camera access
-    forcePromptCameraRef.current = true;
-
-    setPhase({ type: "initializing" });
-  }, []);
+  useSessionFlow({
+    phase,
+    draft,
+    sessionStartTimeRef,
+    setPhase,
+    setElapsedSeconds,
+    onSessionStart: handleSessionStart,
+    onAutoEnd: () => {
+      void handleEndSession();
+    },
+    cameraRef,
+    speechRef,
+    videoRecorderRef,
+  });
 
   const formatTime = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
@@ -820,159 +568,34 @@ export default function SessionPage() {
   const isFinalizing = phase.type === "finalizing";
   const isError = phase.type === "error";
   const showSession = !isLoading && !isError && !isFinalizing;
+  const sessionDisplayLabel = getSessionDisplayLabel(draft);
 
   return (
-    <div className={styles.container}>
-      {/* Loading overlay */}
-      {isLoading && (
-        <div className={styles.loadingState}>
-          <div className={styles.spinner} />
-          <div className={styles.loadingText}>
-            {phase.type === "idle" ? "Loading session..." : "Initializing camera and AI..."}
-          </div>
-          <div className={styles.loadingSubtext}>
-            Setting up your camera and microphone
-          </div>
-        </div>
-      )}
-
-      {/* Finalizing overlay */}
-      {isFinalizing && (
-        <div className={styles.loadingState}>
-          <div className={styles.spinner} />
-          <div className={styles.loadingText}>Processing your session...</div>
-          <div className={styles.loadingSubtext}>
-            Saving your practice data and preparing feedback
-          </div>
-        </div>
-      )}
-
-      {/* Error state */}
-      {isError && (
-        <div className={styles.errorState}>
-          <div className={styles.errorIcon}>!</div>
-          <h2 className={styles.errorTitle}>
-            {isPermissionError(phase.message) ? "Camera Access Required" : "Something went wrong"}
-          </h2>
-          <p className={styles.errorMessage}>{phase.message}</p>
-          {isPermissionError(phase.message) && (
-            <div className={styles.permissionHelp}>
-              <p>To allow camera access:</p>
-              <ol>
-                <li>Click the camera icon in your browser&apos;s address bar</li>
-                <li>Select &quot;Allow&quot; for camera access</li>
-                <li>Click &quot;Try Again&quot; below</li>
-              </ol>
-            </div>
-          )}
-          <button className={styles.retryBtn} onClick={handleRetry}>
-            Try Again
-          </button>
-        </div>
-      )}
-
-      {/* Session header - only show when session is active */}
-      {showSession && (
-        <header className={styles.header}>
-          <div className={styles.sessionInfo}>
-            {phase.type === "countdown" ? (
-              <div className={`${styles.statusBadge} ${styles.countdown}`}>
-                Get Ready
-              </div>
-            ) : (
-              <div className={`${styles.statusBadge} ${styles.recording}`}>
-                <span className={styles.recordDot} />
-                Recording
-              </div>
-            )}
-            {getSessionDisplayLabel(draft) && (
-              <span className={styles.topicLabel}>{getSessionDisplayLabel(draft)}</span>
-            )}
-          </div>
-
-          <div className={styles.headerRight}>
-            {isInterviewQuestionFlow && phase.type === "running" && (
-              <span className={styles.questionProgress}>
-                Q{currentQuestionIndex + 1} of {interviewQuestions.length}
-              </span>
-            )}
-            <div className={styles.timer}>
-              <span className={styles.timerValue}>
-                {formatTime(isAutoEndEnabled ? remainingSeconds : elapsedSeconds)}
-              </span>
-              {isAutoEndEnabled ? (
-                <span className={styles.timerTotal}>/ {formatTime(targetDuration)}</span>
-              ) : (
-                <span className={styles.timerTotal}>elapsed</span>
-              )}
-            </div>
-          </div>
-        </header>
-      )}
-
-      {/* Video container - ALWAYS rendered so ref is available, but hidden during loading/finalizing */}
-      <div
-        className={styles.videoContainer}
-        style={isLoading || isError || isFinalizing ? { position: "absolute", opacity: 0, pointerEvents: "none" } : undefined}
-      >
-        <video
-          ref={videoRef}
-          className={styles.video}
-          autoPlay
-          playsInline
-          muted
-        />
-
-        {phase.type === "countdown" && (
-          <div className={styles.countdownOverlay}>
-            <div key={phase.remaining} className={styles.countdownNumber}>
-              {phase.remaining}
-            </div>
-            <div className={styles.countdownLabel}>Starting soon...</div>
-          </div>
-        )}
-
-        {isInterviewQuestionFlow && phase.type === "running" && currentQuestionIndex < interviewQuestions.length && (
-          <QuestionModal
-            question={interviewQuestions[currentQuestionIndex].text}
-            isVisible={isQuestionModalVisible}
-            onDismiss={handleDismissQuestion}
-            autoHideDuration={isRealTimeMode ? undefined : 10}
-          />
-        )}
-      </div>
-
-      {/* Controls - only show when session is active */}
-      {showSession && (
-        <div className={styles.controls}>
-          {isInterviewQuestionFlow && phase.type === "running" && (
-            <button
-              className={styles.showQuestionBtn}
-              onClick={handleShowQuestion}
-            >
-              Show Question
-            </button>
-          )}
-
-          <button
-            className={styles.endBtn}
-            onClick={handleEndSession}
-            disabled={phase.type !== "running"}
-          >
-            End Session
-          </button>
-
-          {isInterviewQuestionFlow && phase.type === "running" && (
-            <button
-              className={styles.nextQuestionBtn}
-              onClick={handleNextQuestion}
-              disabled={isLastQuestion}
-            >
-              {isLastQuestion ? "Final Question" : "Next Question \u2192"}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+    <SessionView
+      phase={phase}
+      videoRef={videoRef}
+      sessionDisplayLabel={sessionDisplayLabel}
+      isLoading={isLoading}
+      isFinalizing={isFinalizing}
+      isError={isError}
+      showSession={showSession}
+      isInterviewQuestionFlow={isInterviewQuestionFlow}
+      currentQuestionIndex={currentQuestionIndex}
+      interviewQuestions={interviewQuestions}
+      isQuestionModalVisible={isQuestionModalVisible}
+      isRealTimeMode={isRealTimeMode}
+      isAutoEndEnabled={isAutoEndEnabled}
+      elapsedSeconds={elapsedSeconds}
+      remainingSeconds={remainingSeconds}
+      targetDuration={targetDuration}
+      isLastQuestion={isLastQuestion}
+      formatTime={formatTime}
+      isPermissionError={isPermissionError}
+      onRetry={handleRetry}
+      onDismissQuestion={handleDismissQuestion}
+      onShowQuestion={handleShowQuestion}
+      onEndSession={handleEndSession}
+      onNextQuestion={handleNextQuestion}
+    />
   );
 }

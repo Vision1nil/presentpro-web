@@ -37,8 +37,8 @@ const QuestionTimingSchema = z.object({
 });
 
 const CreateSessionSchema = z.object({
-  mode: z.string().min(1),
-  durationSeconds: z.number().min(0),
+  mode: z.enum(['jobInterviewPrep', 'deca']),
+  durationSeconds: z.number().min(0).max(1500),
   subject: z.string().optional(),
   decaCluster: z.string().optional(),
   speechStats: z.object({
