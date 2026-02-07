@@ -1,4 +1,4 @@
-# Next.js 15.5.10 + React 19 Upgrade Plan
+ # Next.js 15.5.10 + React 19 Upgrade Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
