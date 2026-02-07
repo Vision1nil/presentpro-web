@@ -61,22 +61,21 @@
   background: var(--pp-nav-hover);
 }
 
-.user {
-  display: flex;
+.userLink {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: var(--pp-radius);
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--pp-nav-text);
+  transition: color 150ms ease, background 150ms ease;
 }
 
-.email {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--pp-nav-text);
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.userLink:hover {
+  color: white;
+  background: var(--pp-nav-hover);
 }
 
 .signOutBtn {
@@ -160,7 +159,7 @@
 
 @media (max-width: 860px) {
   .nav,
-  .user {
+  .userLink {
     display: none;
   }
 

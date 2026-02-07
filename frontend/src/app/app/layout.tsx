@@ -1,7 +1,9 @@
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { serverGetProfile } from "@/lib/services/serverApi";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { UserCircle } from "lucide-react";
 import styles from "./app.module.css";
 import { signOut } from "./actions";
 
@@ -28,9 +30,20 @@ export default async function AppLayout({
     { href: "/app/custom-practice", label: "Custom Practice" },
     { href: "/app/drills", label: "Drills" },
     { href: "/app/improvements", label: "Improvements" },
-    { href: "/app/history", label: "History" },
-    { href: "/app/profile", label: "Profile" }
+    { href: "/app/history", label: "History" }
   ];
+
+  // Fetch profile to get first name
+  let firstName: string | null = null;
+  try {
+    const profileResponse = await serverGetProfile();
+    firstName =
+      profileResponse.profile?.first_name?.trim() ||
+      profileResponse.profile?.full_name?.trim().split(/\s+/)[0] ||
+      null;
+  } catch {
+    firstName = null;
+  }
 
   return (
     <div className={styles.shell}>
@@ -50,14 +63,10 @@ export default async function AppLayout({
               ))}
             </nav>
 
-            <div className={styles.user}>
-              <div className={styles.email}>{user.email}</div>
-              <form action={signOut}>
-                <button type="submit" className={styles.signOutBtn}>
-                  Sign out
-                </button>
-              </form>
-            </div>
+            <Link href="/app/profile" className={styles.userLink}>
+              <UserCircle size={20} />
+              <span>{firstName || "Profile"}</span>
+            </Link>
 
             <details className={styles.mobile}>
               <summary className={styles.mobileButton} aria-label="Open menu">
@@ -72,7 +81,9 @@ export default async function AppLayout({
                   ))}
                 </div>
                 <div className={styles.mobileUser}>
-                  <div className={styles.email}>{user.email}</div>
+                  <Link href="/app/profile" className={styles.navLink}>
+                    Profile{firstName ? ` (${firstName})` : ""}
+                  </Link>
                   <form action={signOut} style={{ marginTop: 8 }}>
                     <button type="submit" className={styles.signOutBtn} style={{ width: "100%" }}>
                       Sign out
