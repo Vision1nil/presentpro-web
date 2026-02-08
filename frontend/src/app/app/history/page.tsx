@@ -7,6 +7,7 @@ import ReactMarkdown from "react-markdown";
 import { getCoachHistory, deleteCoachSession } from "@/lib/services/api";
 import type { ConversationListItem } from "@/lib/types/coach";
 import { CHAT_LIMITS } from "@/lib/types/coach";
+import { HistorySkeleton } from "./HistorySkeleton";
 import styles from "./history.module.css";
 
 const MODE_FILTERS = [
@@ -127,6 +128,10 @@ export default function HistoryPage() {
     return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
   };
 
+  if (isLoading) {
+    return <HistorySkeleton />;
+  }
+
   return (
     <div className={styles.container}>
       <header className={styles.header}>
@@ -161,20 +166,13 @@ export default function HistoryPage() {
         </div>
       </div>
 
-      {isLoading && (
-        <div className={styles.placeholder}>
-          <div className={styles.spinner} />
-          <p>Loading history...</p>
-        </div>
-      )}
-
       {error && (
         <div className={styles.placeholder}>
           <p className={styles.error}>{error}</p>
         </div>
       )}
 
-      {!isLoading && !error && conversations.length === 0 && (
+      {!error && conversations.length === 0 && (
         <div className={styles.placeholder}>
           <div className={styles.emptyIcon}>📝</div>
           <h2>No coaching conversations yet</h2>
@@ -182,7 +180,7 @@ export default function HistoryPage() {
         </div>
       )}
 
-      {!isLoading && !error && conversations.length > 0 && filteredConversations.length === 0 && (
+      {!error && conversations.length > 0 && filteredConversations.length === 0 && (
         <div className={styles.placeholder}>
           <div className={styles.emptyIcon}>🔍</div>
           <h2>No matches found</h2>
@@ -190,7 +188,7 @@ export default function HistoryPage() {
         </div>
       )}
 
-      {!isLoading && !error && filteredConversations.length > 0 && (
+      {!error && filteredConversations.length > 0 && (
         <>
           <div className={styles.resultsInfo}>
             <span className={styles.resultsCount}>

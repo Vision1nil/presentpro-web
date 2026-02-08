@@ -10,7 +10,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serverGetActivityInsights, serverGetInsights, serverGetProfile, serverGetRecentSessions } from "@/lib/services/serverApi";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import styles from "./dashboard.module.css";
+import styles from "../dashboard.module.css";
 
 export const dynamic = "force-dynamic";
 
