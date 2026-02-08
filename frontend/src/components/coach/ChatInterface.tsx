@@ -276,7 +276,6 @@ export function ChatInterface({
             {renderInlineMarkdown(originalText)}
             {activeSentence?.text === sentence.text && (
               <span className={styles.tooltip}>
-                <span className={styles.tooltipTopic}>{sentence.topic}</span>
                 <button
                   className={styles.learnMoreBtn}
                   onClick={(e) => {

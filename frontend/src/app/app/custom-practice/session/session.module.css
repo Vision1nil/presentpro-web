@@ -38,12 +38,12 @@
 .loadingText {
   font-weight: 700;
   font-size: 16px;
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--pp-navy);
 }
 
 .loadingSubtext {
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--pp-text-muted);
   max-width: 32ch;
 }
 
@@ -127,7 +127,7 @@
   font-weight: 900;
   font-size: 32px;
   letter-spacing: -0.02em;
-  color: white;
+  color: var(--pp-navy);
   font-variant-numeric: tabular-nums;
 }
 
@@ -140,7 +140,7 @@
 .timerTotal {
   font-weight: 700;
   font-size: 16px;
-  color: rgba(255, 255, 255, 0.4);
+  color: var(--pp-text-muted);
   margin-left: 8px;
 }
 
@@ -154,6 +154,7 @@
   overflow: hidden;
   background: #000;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--pp-border);
 }
 
 .video {
@@ -182,7 +183,7 @@
   font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
   font-weight: 900;
   font-size: 120px;
-  color: var(--pp-accent);
+  color: var(--pp-navy);
   line-height: 1;
   animation: countdownPop 1s ease-out;
 }
@@ -204,7 +205,7 @@
 .countdownLabel {
   font-weight: 700;
   font-size: 18px;
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--pp-text-muted);
   margin-top: 16px;
 }
 

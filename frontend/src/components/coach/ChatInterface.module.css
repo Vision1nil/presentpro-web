@@ -199,13 +199,14 @@
   min-height: 64px;
   min-width: 108px;
   padding: 0.875rem 1.5rem;
-  background: var(--pp-accent);
+  background: var(--pp-primary);
   color: #ffffff;
   border: none;
   border-radius: var(--pp-radius-sm);
   font-weight: 600;
   cursor: pointer;
   transition: opacity 0.2s;
+  align-self: center;
 }
 
 .sendButton:hover:not(:disabled) {
@@ -389,7 +390,7 @@
 }
 
 .learnMoreBtn {
-  background: var(--pp-accent);
+  background: var(--pp-primary);
   color: white;
   border: none;
   border-radius: var(--pp-radius-sm);
