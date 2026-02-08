@@ -15,7 +15,7 @@ export default function LandingPage() {
         links={[
           { href: "#features", label: "Features" },
           { href: "#personas", label: "Built for" },
-          { href: "#privacy", label: "Privacy" }
+          { href: "/pricing", label: "Pricing" }
         ]}
         right={
           <ButtonLink href="/signup" size="sm">
