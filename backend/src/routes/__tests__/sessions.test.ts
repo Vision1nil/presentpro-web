@@ -29,6 +29,7 @@ const mockSupabaseClient = {
 
 jest.unstable_mockModule('../../supabase.js', () => ({
   createSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
+  getSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
 }));
 
 // Mock the auth middleware to inject test user
@@ -37,6 +38,13 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
     req.user = { id: 'test-user-id' };
     next();
   }),
+}));
+
+// Mock billing usage service
+const mockGetBillingStatus = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/billingUsage.js', () => ({
+  getBillingStatus: mockGetBillingStatus,
+  recordUsage: jest.fn(),
 }));
 
 // Dynamic imports after mock setup
@@ -254,7 +262,62 @@ describe('Sessions Routes', () => {
       expect(res.body.error).toBe('Failed to create session');
     });
 
-    it('creates a general presentation session', async () => {
+    it('creates a general presentation session for premium users', async () => {
+      // Mock premium billing status
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'premium', isActive: true },
+      });
+
+      mockFrom.mockReturnValue({ insert: mockInsert });
+      mockInsert.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ single: mockSingle });
+      mockSingle.mockResolvedValue({
+        data: { id: 'new-id', created_at: '2026-01-30T12:00:00Z' },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post('/v1/sessions')
+        .send({ mode: 'generalPresentation', durationSeconds: 300 });
+
+      expect(res.status).toBe(201);
+    });
+
+    it('rejects generalPresentation session for non-premium users', async () => {
+      // Mock base billing status (not premium)
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'base', isActive: true },
+      });
+
+      const res = await request(app)
+        .post('/v1/sessions')
+        .send({ mode: 'generalPresentation', durationSeconds: 300 });
+
+      expect(res.status).toBe(403);
+      expect(res.body.upgradeRequired).toBe(true);
+      expect(res.body.redirectTo).toBe('/app/billing');
+    });
+
+    it('rejects generalPresentation session for free users', async () => {
+      // Mock no billing status (free tier)
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false },
+      });
+
+      const res = await request(app)
+        .post('/v1/sessions')
+        .send({ mode: 'generalPresentation', durationSeconds: 300 });
+
+      expect(res.status).toBe(403);
+      expect(res.body.upgradeRequired).toBe(true);
+    });
+
+    it('allows generalPresentation session for lifetime users', async () => {
+      // Mock lifetime billing status
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'lifetime', isActive: true },
+      });
+
       mockFrom.mockReturnValue({ insert: mockInsert });
       mockInsert.mockReturnValue({ select: mockSelect });
       mockSelect.mockReturnValue({ single: mockSingle });
