@@ -19,7 +19,7 @@ export async function createPracticeSessionRow(
 ): Promise<string | null> {
   try {
     const payload: {
-      mode: "jobInterviewPrep" | "deca";
+      mode: "jobInterviewPrep" | "deca" | "generalPresentation";
       durationSeconds: number;
       subject?: string;
       decaCluster?: string;
@@ -27,7 +27,7 @@ export async function createPracticeSessionRow(
       title?: string;
       questionTimings?: QuestionTiming[];
     } = {
-      mode: params.mode === "deca" ? "deca" : "jobInterviewPrep",
+      mode: params.mode as "jobInterviewPrep" | "deca" | "generalPresentation",
       durationSeconds: params.durationSeconds,
       subject: params.subject,
       title: params.title,

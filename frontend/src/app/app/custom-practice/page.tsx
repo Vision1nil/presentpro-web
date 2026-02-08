@@ -28,6 +28,7 @@ const PRACTICE_CATEGORIES = [
     title: "Other",
     desc: "Input what you are presenting for and AI will give you general feedback",
     icon: "OT",
+    mode: "generalPresentation",
   },
 ];
 

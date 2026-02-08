@@ -54,6 +54,12 @@ const PRACTICE_MODES: Array<{
     desc: "Prepare for DECA roleplay events",
     icon: "DC",
   },
+  {
+    id: "generalPresentation",
+    title: "General Presentation",
+    desc: "Practice any presentation with AI feedback",
+    icon: "GP",
+  },
 ];
 
 const DECA_CLUSTERS: Array<{
@@ -115,7 +121,7 @@ const INTERVIEW_CLUSTERS: Array<{
   },
 ];
 
-const DURATION_PRESETS = [2, 5, 10, 15];
+const DURATION_PRESETS = [2, 5, 10, 15, 20, 25];
 
 function getSteps(mode: PracticeSubject | null, modePreSelected: boolean): Step[] {
   // If mode was pre-selected via URL param, skip the mode step
@@ -123,20 +129,19 @@ function getSteps(mode: PracticeSubject | null, modePreSelected: boolean): Step[
     if (mode === "deca" || mode === "jobInterviewPrep") {
       return ["cluster", "subject", "duration", "review"];
     }
+    // generalPresentation and other modes skip cluster step
     return ["subject", "duration", "review"];
   }
 
-  if (mode === "deca") {
+  if (mode === "deca" || mode === "jobInterviewPrep") {
     return ["mode", "cluster", "subject", "duration", "review"];
   }
-  if (mode === "jobInterviewPrep") {
-    return ["mode", "cluster", "subject", "duration", "review"];
-  }
+  // generalPresentation skips cluster step
   return ["mode", "subject", "duration", "review"];
 }
 
 // Valid modes that can be pre-selected via URL
-const VALID_MODES: PracticeSubject[] = ["jobInterviewPrep", "deca"];
+const VALID_MODES: PracticeSubject[] = ["jobInterviewPrep", "deca", "generalPresentation"];
 
 function SetupPageContent() {
   const router = useRouter();
@@ -165,6 +170,7 @@ function SetupPageContent() {
       if (modeParam === "deca" || modeParam === "jobInterviewPrep") {
         return "cluster";
       }
+      // generalPresentation skips cluster step
       return "subject";
     }
     return "mode";
@@ -687,7 +693,7 @@ function SetupPageContent() {
                 type="range"
                 className={styles.durationSlider}
                 min={1}
-                max={30}
+                max={25}
                 value={formData.durationMinutes}
                 onChange={(e) =>
                   setFormData((prev) => ({

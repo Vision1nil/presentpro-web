@@ -66,7 +66,7 @@ const SpeechStatsPatchSchema = z.object({
 });
 
 const CreateSessionSchema = z.object({
-  mode: z.enum(['jobInterviewPrep', 'deca']),
+  mode: z.enum(['jobInterviewPrep', 'deca', 'generalPresentation']),
   durationSeconds: z.number().min(0).max(1500),
   subject: z.string().optional(),
   decaCluster: z.string().optional(),

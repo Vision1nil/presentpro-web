@@ -24,6 +24,19 @@ const PERFORMANCE_INDICATORS_MAX_OUTPUT_TOKENS = 1200;
 const MAX_EXTRACTED_PERFORMANCE_INDICATORS = 5;
 const MAX_CANDIDATE_PERFORMANCE_INDICATORS = 20;
 const SUGGESTED_QUESTION_MAX_CHARS = 100;
+type ModeBudgetProfile = {
+  feedbackMaxOutputTokens: number;
+  feedbackThinkingBudget: number;
+  contextMaxOutputTokens: number;
+  contextThinkingBudget: number;
+};
+
+const MODE_BUDGET_PROFILES: Record<'deca' | 'jobInterviewPrep' | 'generalPresentation', ModeBudgetProfile> = {
+  deca: { feedbackMaxOutputTokens: 1200, feedbackThinkingBudget: 200, contextMaxOutputTokens: 5000, contextThinkingBudget: 1500 },
+  jobInterviewPrep: { feedbackMaxOutputTokens: 1200, feedbackThinkingBudget: 200, contextMaxOutputTokens: 5000, contextThinkingBudget: 1500 },
+  generalPresentation: { feedbackMaxOutputTokens: 1200, feedbackThinkingBudget: 200, contextMaxOutputTokens: 5000, contextThinkingBudget: 1500 },
+};
+
 const GENERIC_INTAKE_QUESTION_PATTERNS: RegExp[] = [
   /\b(?:what|which)\s+(?:specific\s+)?(?:company|firm|bank|role|title|position)\s+(?:are|is)\s+you\s+(?:targeting|interviewing)\b/i,
   /\b(?:what|which)\s+(?:specific\s+)?(?:company|firm|bank|role|title|position)\s+are\s+you\s+targeting\b/i,
@@ -364,7 +377,7 @@ export const CoachNotesRequestSchema = z.object({
   transcript: z.string().max(MAX_TRANSCRIPT_LENGTH, `Transcript exceeds maximum length of ${MAX_TRANSCRIPT_LENGTH} characters`),
   durationSeconds: z.number(),
   targetDurationSeconds: z.number().optional(),  // User's selected session length
-  mode: z.enum(['jobInterviewPrep', 'deca']).optional(),
+  mode: z.enum(['jobInterviewPrep', 'deca', 'generalPresentation']).optional(),
   decaCluster: z.enum(['marketing', 'finance', 'hospitalityTourism', 'businessManagementAdmin', 'entrepreneurship']).optional(),
   interviewCluster: z.enum(['general', 'finance', 'consulting', 'technical']).optional(),
   interviewerRole: z.string().max(50).optional(),
@@ -384,7 +397,7 @@ export const CoachNotesRequestSchema = z.object({
   subject: z.string().optional(),
   performanceIndicators: z.array(z.string()).optional(),
   questionTimings: z.array(QuestionTimingSchema).max(10).optional(),
-  origin: z.enum(['drills', 'self-practice']).optional(),
+  origin: z.enum(['drills', 'self-practice', 'custom-practice']).optional(),
 });
 
 export type CoachNotesRequest = z.infer<typeof CoachNotesRequestSchema>;
@@ -450,11 +463,18 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     const userVisibleModelName = e.GEMINI_COACH_MODEL ?? USER_VISIBLE_MODEL_FALLBACK;
     const internalModelName = INTERNAL_ANALYSIS_MODEL;
 
+    // Get budget profile based on mode
+    const effectiveMode = ((mode as PracticeMode) || 'jobInterviewPrep');
+    const budgetProfile = MODE_BUDGET_PROFILES[effectiveMode];
+
+    // Normalize origin for backwards compatibility
+    const normalizedOrigin = origin === 'custom-practice' ? 'self-practice' : origin;
+
     // Extract PIs from subject text for DECA sessions if not provided
     let extractedPIs = performanceIndicators || [];
     const shouldExtractPisFromSubject =
       mode === 'deca'
-      && origin === 'drills'
+      && normalizedOrigin === 'drills'
       && subject
       && subject.trim().length > 0
       && (!performanceIndicators || performanceIndicators.length === 0);
@@ -524,10 +544,10 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       contents: userDataPrompt,
       config: {
         systemInstruction: systemPrompt,
-        maxOutputTokens: COACH_FEEDBACK_MAX_OUTPUT_TOKENS,
+        maxOutputTokens: budgetProfile.feedbackMaxOutputTokens,
         responseMimeType: 'application/json',
         thinkingConfig: {
-          thinkingBudget: COACH_FEEDBACK_THINKING_BUDGET,
+          thinkingBudget: budgetProfile.feedbackThinkingBudget,
         },
       },
     });
@@ -597,10 +617,10 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
             contents: contextPrompt,
             config: {
               systemInstruction: NON_DISCLOSURE_SYSTEM_RULE,
-              maxOutputTokens: TRANSCRIPT_CONTEXT_MAX_OUTPUT_TOKENS,
+              maxOutputTokens: budgetProfile.contextMaxOutputTokens,
               responseMimeType: 'application/json',
               thinkingConfig: {
-                thinkingBudget: TRANSCRIPT_CONTEXT_THINKING_BUDGET,
+                thinkingBudget: budgetProfile.contextThinkingBudget,
               },
             },
           });

@@ -21,7 +21,7 @@ import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
-type PracticeSessionMode = 'jobInterviewPrep' | 'deca';
+type PracticeSessionMode = 'jobInterviewPrep' | 'deca' | 'generalPresentation';
 
 export interface PracticeSessionResponse {
   session: {
