@@ -1,14 +1,37 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
-import { useAuth } from '@/contexts/AuthContext';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { createCheckoutSession } from '@/lib/services/api';
 import type { PlanCode } from '@/lib/types/billing';
 import styles from './pricing.module.css';
 
-const plans = [
+type SubscriptionPlan = 
+  | {
+      name: string;
+      description: string;
+      monthlyPrice: number;
+      annualPrice: number;
+      features: string[];
+      planCodes: { monthly: string; annual: string };
+      popular?: boolean;
+      badge?: string;
+      isLifetime?: false;
+    }
+  | {
+      name: string;
+      description: string;
+      price: number;
+      features: string[];
+      planCodes: { monthly: string; annual: string };
+      popular?: boolean;
+      badge: string;
+      isLifetime: true;
+    };
+
+const plans: SubscriptionPlan[] = [
   {
     name: 'Base',
     description: 'Perfect for occasional practice',
@@ -40,7 +63,16 @@ const plans = [
 export default function PricingPage() {
   const [isAnnual, setIsAnnual] = useState(true);
   const [loading, setLoading] = useState<string | null>(null);
-  const { user } = useAuth();
+  const [user, setUser] = useState<{ id: string } | null>(null);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      supabase.auth.getUser().then(({ data }) => {
+        setUser(data.user);
+      });
+    }
+  }, []);
 
   const handleSubscribe = async (planCode: string) => {
     if (!user) {
