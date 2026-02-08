@@ -32,11 +32,9 @@ export type DecaEvent =
   | 'HLM'  // Hotel & Lodging Management
   | 'QSR'  // Quick Serve Restaurant Management
   | 'RFSM' // Restaurant & Food Service Management
-  | 'TTDM' // Travel & Tourism
   // Marketing
   | 'AAM'  // Apparel & Accessories Marketing
   | 'ASM'  // Automotive Services Marketing
-  | 'BMM'  // Buying & Merchandising
   | 'FMS'  // Food Marketing
   | 'MCS'  // Marketing Communications
   | 'RMS'  // Retail Merchandising
@@ -278,12 +276,6 @@ export const DECA_CLUSTERS: DecaClusterInfo[] = [
         shortName: 'Restaurant & Food Service',
         cluster: 'hospitalityTourism',
       },
-      {
-        code: 'TTDM',
-        name: 'Travel & Tourism',
-        shortName: 'Travel & Tourism',
-        cluster: 'hospitalityTourism',
-      },
     ],
   },
   {
@@ -301,12 +293,6 @@ export const DECA_CLUSTERS: DecaClusterInfo[] = [
         code: 'ASM',
         name: 'Automotive Services Marketing',
         shortName: 'Automotive',
-        cluster: 'marketing',
-      },
-      {
-        code: 'BMM',
-        name: 'Buying & Merchandising',
-        shortName: 'Buying & Merchandising',
         cluster: 'marketing',
       },
       {

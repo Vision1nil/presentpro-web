@@ -11,7 +11,7 @@ const drillOptions = [
     id: "deca",
     title: "DECA Drills",
     description: "Practice with official DECA roleplay scenarios across all career clusters.",
-    count: "170 scenarios",
+    count: "135 scenarios",
     href: "/app/drills/deca",
     disabled: false,
   },
