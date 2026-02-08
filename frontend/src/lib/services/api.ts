@@ -17,6 +17,7 @@ import type {
   ChatResponse as ImprovementChatResponse,
   ImprovementChat,
 } from '../types/improvements';
+import type { BillingStatusResponse, CheckoutSessionResponse, PortalSessionResponse, PlanCode } from '../types/billing.js';
 import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -648,4 +649,56 @@ export async function deleteImprovementChat(chatId: string): Promise<void> {
   if (!response.ok) {
     throw new Error('Failed to delete chat');
   }
+}
+
+/**
+ * ============================================================================
+ * Billing API
+ * ============================================================================
+ */
+
+/**
+ * Get user's billing status including entitlement, limits, and usage
+ */
+export async function getBillingStatus(): Promise<BillingStatusResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/billing/status`, {
+    headers: authHeaders,
+  });
+  if (!response.ok) {
+    throw new Error('Failed to fetch billing status');
+  }
+  return response.json();
+}
+
+/**
+ * Create a Stripe checkout session for subscription
+ */
+export async function createCheckoutSession(planCode: PlanCode): Promise<CheckoutSessionResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/billing/checkout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
+    body: JSON.stringify({ planCode }),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Checkout failed' }));
+    throw new Error(error.error || 'Checkout failed');
+  }
+  return response.json();
+}
+
+/**
+ * Create a Stripe customer portal session for managing subscription
+ */
+export async function createBillingPortalSession(): Promise<PortalSessionResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/billing/portal`, {
+    method: 'POST',
+    headers: authHeaders,
+  });
+  if (!response.ok) {
+    throw new Error('Failed to create billing portal session');
+  }
+  return response.json();
 }
