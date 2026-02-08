@@ -524,3 +524,104 @@
   color: var(--pp-text-muted);
   font-size: 14px;
 }
+
+/* Billing Card Styles */
+.cardTitle {
+  margin: 0 0 16px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--pp-text);
+}
+
+.loadingText {
+  margin: 0;
+  font-size: 14px;
+  color: var(--pp-text-muted);
+}
+
+.billingInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.planRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.planLabel {
+  font-size: 14px;
+  color: var(--pp-text-muted);
+}
+
+.planValue {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pp-text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.statusActive {
+  font-size: 11px;
+  background: var(--pp-primary);
+  color: white;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.statusInactive {
+  font-size: 11px;
+  background: var(--pp-text-muted);
+  color: white;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.billingActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.billingActions .primaryButton {
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: var(--pp-radius);
+  border: none;
+  background: var(--pp-primary);
+  color: white;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.billingActions .primaryButton:hover {
+  background: var(--pp-primary-hover);
+}
+
+.billingActions .secondaryButton {
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-border);
+  background: transparent;
+  color: var(--pp-text);
+  font-weight: 500;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.billingActions .secondaryButton:hover {
+  background: var(--pp-bg-subtle);
+  border-color: var(--pp-text-muted);
+}
