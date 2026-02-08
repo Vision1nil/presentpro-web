@@ -186,8 +186,6 @@
     gap: 16px;
   }
 
-
-
   .cardTitle {
     font-size: 16px;
   }
@@ -195,4 +193,58 @@
   .cardDescription {
     font-size: 13px;
   }
+}
+
+/* Locked state styles */
+.lockedScenario {
+  display: flex;
+  align-items: center;
+  border: 2px dashed var(--pp-border);
+  border-radius: var(--pp-radius);
+  padding: 24px;
+  background: var(--pp-surface);
+  opacity: 0.8;
+}
+
+.lockedContent {
+  flex: 1;
+  text-align: center;
+}
+
+.lockIcon {
+  font-size: 2rem;
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.lockedTitle {
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  color: var(--pp-text);
+  margin: 0 0 4px 0;
+}
+
+.lockedDesc {
+  font-size: 14px;
+  color: var(--pp-text-muted);
+  margin: 0 0 8px 0;
+  line-height: 1.4;
+}
+
+.upgradeButton {
+  margin-top: 1rem;
+  padding: 0.5rem 1.5rem;
+  background: var(--pp-accent);
+  color: white;
+  border: none;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.upgradeButton:hover {
+  background: var(--pp-accent-hover, #5da035);
 }

@@ -3,6 +3,7 @@ import type { SetAllCookies } from "@supabase/ssr";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { validateSupabaseClientEnv } from "./src/lib/supabase/config";
+import { createServerClient as createPaywallClient } from '@supabase/ssr';
 
 function supabasePublicKey() {
   return (
@@ -54,6 +55,43 @@ export async function middleware(request: NextRequest) {
 
   if (user && isAuth) {
     return NextResponse.redirect(new URL("/app", request.url));
+  }
+
+  // Billing paywall check for /app/* routes (except billing, profile, and api routes)
+  const paywallBypassPaths = ['/app/billing', '/app/profile', '/api/'];
+  const isPaywallBypassPath = paywallBypassPaths.some(path => 
+    pathname.startsWith(path)
+  );
+
+  if (isApp && !isPaywallBypassPath && user) {
+    const paywallSupabase = createPaywallClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+      {
+        cookies: {
+          get: (name) => request.cookies.get(name)?.value,
+          set: () => {},
+          remove: () => {},
+        },
+      }
+    );
+
+    // Check billing entitlement using the billing invariant predicate
+    const { data: entitlement } = await paywallSupabase
+      .from('billing_entitlements')
+      .select('access_level, billing_status, current_period_end, lifetime_granted_at')
+      .eq('user_id', user.id)
+      .single();
+
+    const isActive = 
+      (entitlement?.access_level === 'lifetime' && entitlement?.lifetime_granted_at) ||
+      (['base', 'premium'].includes(entitlement?.access_level || '') &&
+       ['active', 'trialing'].includes(entitlement?.billing_status || '') &&
+       (!entitlement?.current_period_end || new Date(entitlement.current_period_end) > new Date()));
+
+    if (!isActive) {
+      return NextResponse.redirect(new URL('/app/billing', request.url));
+    }
   }
 
   return response;

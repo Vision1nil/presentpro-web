@@ -3,9 +3,12 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { clearStaleSessionData } from "@/lib/storage/draftStorage";
 import { resetSessionRecorder } from "@/lib/services/SessionRecorder";
 import { resetSpeechService } from "@/lib/services/SpeechService";
+import { getBillingStatus } from "@/lib/services/api";
+import { BillingStatusResponse } from "@/lib/types/billing";
 import styles from "./custom-practice.module.css";
 
 const PRACTICE_CATEGORIES = [
@@ -29,11 +32,15 @@ const PRACTICE_CATEGORIES = [
     desc: "Input what you are presenting for and AI will give you general feedback",
     icon: "OT",
     mode: "generalPresentation",
+    premiumLocked: true,
   },
 ];
 
 export default function SelfPracticePage() {
+  const router = useRouter();
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
+  const [billingLoading, setBillingLoading] = useState(true);
 
   // Clear stale session data when entering landing page
   useEffect(() => {
@@ -41,6 +48,16 @@ export default function SelfPracticePage() {
     resetSessionRecorder();
     resetSpeechService();
   }, []);
+
+  // Fetch billing status for premium checks
+  useEffect(() => {
+    getBillingStatus()
+      .then(setBilling)
+      .catch(console.error)
+      .finally(() => setBillingLoading(false));
+  }, []);
+
+  const isPremium = ['premium', 'lifetime'].includes(billing?.entitlement.accessLevel || '');
 
   return (
     <div className={styles.container}>
@@ -54,6 +71,7 @@ export default function SelfPracticePage() {
       <div className={styles.grid}>
         {PRACTICE_CATEGORIES.map((category, index) => {
           const isHovered = hoveredIndex === index;
+          const isLocked = category.premiumLocked && !billingLoading && !isPremium;
 
           return (
             <div
@@ -61,7 +79,7 @@ export default function SelfPracticePage() {
               className={styles.cardWrapper}
             >
               <AnimatePresence>
-                {isHovered && (
+                {isHovered && !isLocked && (
                   <motion.span
                     className={styles.hoverBackground}
                     layoutId="selfPracticeHoverBackground"
@@ -71,33 +89,49 @@ export default function SelfPracticePage() {
                   />
                 )}
               </AnimatePresence>
-              <Link
-                href={`/app/custom-practice/setup?mode=${category.mode ?? category.id}`}
-                className={`${styles.card} ${isHovered ? styles.cardHovered : ""}`}
-                onMouseEnter={() => setHoveredIndex(index)}
-                onMouseLeave={() => setHoveredIndex(null)}
-              >
-                <div className={styles.cardContent}>
-                  <h2 className={styles.cardTitle}>{category.title}</h2>
-                  <p className={styles.cardDesc}>{category.desc}</p>
+              {isLocked ? (
+                <div className={styles.lockedCard}>
+                  <div className={styles.lockedContent}>
+                    <div className={styles.lockedIcon}>🔒</div>
+                    <h3 className={styles.lockedTitle}>Custom Topics</h3>
+                    <p className={styles.lockedDesc}>Upgrade to Premium to practice with your own custom topics</p>
+                    <button 
+                      className={styles.upgradeButton}
+                      onClick={() => router.push('/app/billing')}
+                    >
+                      Upgrade to Premium
+                    </button>
+                  </div>
                 </div>
-                <div className={styles.cardArrow}>
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M5 12h14" />
-                    <path d="m12 5 7 7-7 7" />
-                  </svg>
-                </div>
-              </Link>
+              ) : (
+                <Link
+                  href={`/app/custom-practice/setup?mode=${category.mode ?? category.id}`}
+                  className={`${styles.card} ${isHovered ? styles.cardHovered : ""}`}
+                  onMouseEnter={() => setHoveredIndex(index)}
+                  onMouseLeave={() => setHoveredIndex(null)}
+                >
+                  <div className={styles.cardContent}>
+                    <h2 className={styles.cardTitle}>{category.title}</h2>
+                    <p className={styles.cardDesc}>{category.desc}</p>
+                  </div>
+                  <div className={styles.cardArrow}>
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M5 12h14" />
+                      <path d="m12 5 7 7-7 7" />
+                    </svg>
+                  </div>
+                </Link>
+              )}
             </div>
           );
         })}

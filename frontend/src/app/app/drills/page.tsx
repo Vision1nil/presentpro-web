@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { getBillingStatus } from "@/lib/services/api";
+import { BillingStatusResponse } from "@/lib/types/billing";
 import styles from "./drills.module.css";
 
 const drillOptions = [
@@ -14,6 +16,7 @@ const drillOptions = [
     count: "135 scenarios",
     href: "/app/drills/deca",
     disabled: false,
+    premiumLocked: false,
   },
   {
     id: "job-interview",
@@ -22,14 +25,16 @@ const drillOptions = [
     count: "96 scenarios",
     href: "/app/drills/job-interview",
     disabled: false,
+    premiumLocked: false,
   },
   {
     id: "ai-generated",
     title: "AI Generated Scenarios",
     description: "Custom scenarios tailored to your specific needs and goals.",
-    count: "Coming soon",
+    count: "Unlimited",
     href: "/app/drills/ai-scenarios",
-    disabled: true,
+    disabled: false,
+    premiumLocked: true,
   },
 ];
 
@@ -49,9 +54,21 @@ const cardVariants = {
 export default function DrillsPage() {
   const router = useRouter();
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
+  const [billingLoading, setBillingLoading] = useState(true);
+
+  // Fetch billing status for premium checks
+  useEffect(() => {
+    getBillingStatus()
+      .then(setBilling)
+      .catch(console.error)
+      .finally(() => setBillingLoading(false));
+  }, []);
+
+  const isPremium = ['premium', 'lifetime'].includes(billing?.entitlement.accessLevel || '');
 
   const handleCardClick = (option: typeof drillOptions[0]) => {
-    if (!option.disabled) {
+    if (!option.disabled && (!option.premiumLocked || isPremium)) {
       router.push(option.href);
     }
   };
@@ -67,7 +84,8 @@ export default function DrillsPage() {
 
       <div className={styles.grid}>
         {drillOptions.map((option, index) => {
-          const isHovered = hoveredIndex === index && !option.disabled;
+          const isLocked = option.premiumLocked && !billingLoading && !isPremium;
+          const isHovered = hoveredIndex === index && !option.disabled && !isLocked;
 
           return (
             <div
@@ -85,40 +103,62 @@ export default function DrillsPage() {
                   />
                 )}
               </AnimatePresence>
-              <motion.div
-                custom={index}
-                initial="hidden"
-                animate="visible"
-                variants={cardVariants}
-                onClick={() => handleCardClick(option)}
-                onMouseEnter={() => {
-                  if (!option.disabled) {
-                    setHoveredIndex(index);
-                    router.prefetch(option.href);
-                  }
-                }}
-                onMouseLeave={() => setHoveredIndex(null)}
-                className={`${styles.card} ${option.disabled ? styles.cardDisabled : ""} ${isHovered ? styles.cardHovered : ""}`}
-                role="button"
-                tabIndex={option.disabled ? -1 : 0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    handleCardClick(option);
-                  }
-                }}
-                aria-disabled={option.disabled}
-              >
-                <div className={styles.cardContent}>
-                  <h2 className={styles.cardTitle}>{option.title}</h2>
-                  <p className={styles.cardDescription}>{option.description}</p>
-                  <span className={styles.cardCount}>
-                    {option.count}
-                  </span>
-                </div>
+              {isLocked ? (
+                <motion.div
+                  custom={index}
+                  initial="hidden"
+                  animate="visible"
+                  variants={cardVariants}
+                  className={styles.lockedScenario}
+                >
+                  <div className={styles.lockedContent}>
+                    <span className={styles.lockIcon}>🔒</span>
+                    <h3 className={styles.lockedTitle}>AI-Generated Scenarios</h3>
+                    <p className={styles.lockedDesc}>Create unlimited practice scenarios with AI</p>
+                    <button 
+                      className={styles.upgradeButton}
+                      onClick={() => router.push('/app/billing')}
+                    >
+                      Upgrade to Premium
+                    </button>
+                  </div>
+                </motion.div>
+              ) : (
+                <motion.div
+                  custom={index}
+                  initial="hidden"
+                  animate="visible"
+                  variants={cardVariants}
+                  onClick={() => handleCardClick(option)}
+                  onMouseEnter={() => {
+                    if (!option.disabled) {
+                      setHoveredIndex(index);
+                      router.prefetch(option.href);
+                    }
+                  }}
+                  onMouseLeave={() => setHoveredIndex(null)}
+                  className={`${styles.card} ${option.disabled ? styles.cardDisabled : ""} ${isHovered ? styles.cardHovered : ""}`}
+                  role="button"
+                  tabIndex={option.disabled ? -1 : 0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleCardClick(option);
+                    }
+                  }}
+                  aria-disabled={option.disabled}
+                >
+                  <div className={styles.cardContent}>
+                    <h2 className={styles.cardTitle}>{option.title}</h2>
+                    <p className={styles.cardDescription}>{option.description}</p>
+                    <span className={styles.cardCount}>
+                      {option.count}
+                    </span>
+                  </div>
 
-                <ChevronRight size={24} className={styles.cardArrow} />
-              </motion.div>
+                  <ChevronRight size={24} className={styles.cardArrow} />
+                </motion.div>
+              )}
             </div>
           );
         })}

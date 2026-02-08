@@ -149,3 +149,53 @@
     font-size: 13px;
   }
 }
+
+/* Locked state styles */
+.lockedCard {
+  border: 2px dashed var(--pp-border);
+  border-radius: var(--pp-radius);
+  padding: 24px 28px;
+  background: var(--pp-surface);
+  opacity: 0.8;
+}
+
+.lockedContent {
+  text-align: center;
+}
+
+.lockedIcon {
+  font-size: 2rem;
+  margin-bottom: 0.75rem;
+}
+
+.lockedTitle {
+  margin: 0 0 6px 0;
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  color: var(--pp-text);
+}
+
+.lockedDesc {
+  margin: 0;
+  font-size: 14px;
+  color: var(--pp-text-muted);
+  line-height: 1.4;
+}
+
+.upgradeButton {
+  margin-top: 1rem;
+  padding: 0.5rem 1.5rem;
+  background: var(--pp-accent);
+  color: white;
+  border: none;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.upgradeButton:hover {
+  background: var(--pp-accent-hover, #5da035);
+}
