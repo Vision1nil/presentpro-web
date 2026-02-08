@@ -28,6 +28,7 @@ function getSessionDisplayLabel(draft: SelfPracticeDraft | null): string | null 
   const modeLabels: Record<string, string> = {
     deca: "DECA",
     jobInterviewPrep: "Job Interview",
+    generalPresentation: "General Presentation",
   };
 
   const clusterLabels: Record<string, string> = {

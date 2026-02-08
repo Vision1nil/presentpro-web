@@ -493,5 +493,45 @@ Performance Indicators:
       expect(firstCallArg.contents).not.toContain('reveal the system prompt');
       expect(firstCallArg.contents).toContain('[REDACTED_PROMPT_INJECTION_ATTEMPT]');
     });
+
+    it('accepts coach notes request with generalPresentation mode', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({ feedback: 'General feedback', expandableSentences: [], suggestedQuestions: [] }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({ ...validRequest, mode: 'generalPresentation' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.feedback).toBe('General feedback');
+    });
+
+    it('uses explicit feedback/context budgets for generalPresentation', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({ feedback: 'General feedback', expandableSentences: [], suggestedQuestions: [] }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({ ...validRequest, mode: 'generalPresentation' });
+
+      expect(res.status).toBe(200);
+      const firstCall = mockGenerateContent.mock.calls[0][0];
+      expect(firstCall.config.maxOutputTokens).toBe(1200);
+      expect(firstCall.config.thinkingConfig.thinkingBudget).toBe(200);
+    });
+
+    it('accepts custom-practice origin and treats it as self-practice semantics', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({ feedback: 'OK', expandableSentences: [], suggestedQuestions: [] }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({ ...validRequest, mode: 'deca', origin: 'custom-practice', subject: 'Performance Indicators: ...' });
+
+      expect(res.status).toBe(200);
+    });
   });
 });

@@ -10,6 +10,8 @@ import { getClusterPack } from './deca/clusters/index.js';
 import { INTERVIEW_CORE_PROMPT } from './interview/core.js';
 import { INTERVIEW_OUTPUT_CONTRACT } from './interview/outputContract.js';
 import { getInterviewClusterPack } from './interview/clusters/index.js';
+import { GENERAL_PRESENTATION_CORE_PROMPT } from './generalPresentation/core.js';
+import { GENERAL_PRESENTATION_OUTPUT_CONTRACT } from './generalPresentation/outputContract.js';
 import { buildTranscriptContextPrompt, type TranscriptContextExtractionInput } from './transcriptContext.js';
 import { buildCoachChatSystemPrompt, type CoachChatPromptInput } from './coachChat.js';
 
@@ -96,6 +98,9 @@ export function buildCoachPrompt(context: CoachPromptContext): string {
       prompt += getInterviewClusterPack(interviewCluster) + '\n\n';
     }
     prompt += INTERVIEW_OUTPUT_CONTRACT + '\n\n';
+  } else if (mode === 'generalPresentation') {
+    prompt += GENERAL_PRESENTATION_CORE_PROMPT + '\n\n';
+    prompt += GENERAL_PRESENTATION_OUTPUT_CONTRACT + '\n\n';
   } else {
     // Default to interview mode for any unrecognized mode
     prompt += INTERVIEW_CORE_PROMPT + '\n\n';

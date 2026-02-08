@@ -253,6 +253,22 @@ describe('Sessions Routes', () => {
       expect(res.status).toBe(500);
       expect(res.body.error).toBe('Failed to create session');
     });
+
+    it('creates a general presentation session', async () => {
+      mockFrom.mockReturnValue({ insert: mockInsert });
+      mockInsert.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ single: mockSingle });
+      mockSingle.mockResolvedValue({
+        data: { id: 'new-id', created_at: '2026-01-30T12:00:00Z' },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post('/v1/sessions')
+        .send({ mode: 'generalPresentation', durationSeconds: 300 });
+
+      expect(res.status).toBe(201);
+    });
   });
 
   describe('PATCH /v1/sessions/:sessionId/speech-stats', () => {

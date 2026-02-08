@@ -2,7 +2,7 @@
  * Prompt system types
  */
 
-export type PracticeMode = 'jobInterviewPrep' | 'deca';
+export type PracticeMode = 'jobInterviewPrep' | 'deca' | 'generalPresentation';
 
 export type DecaCluster =
   | 'marketing'
