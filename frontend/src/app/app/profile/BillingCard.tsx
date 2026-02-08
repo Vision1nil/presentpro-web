@@ -89,7 +89,7 @@ export function BillingCard() {
         ) : null}
         <button 
           className={styles.primaryButton}
-          onClick={() => router.push('/app/billing')}
+          onClick={() => router.push('/pricing')}
         >
           View Plans
         </button>

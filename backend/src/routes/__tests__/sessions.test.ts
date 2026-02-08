@@ -295,7 +295,7 @@ describe('Sessions Routes', () => {
 
       expect(res.status).toBe(403);
       expect(res.body.upgradeRequired).toBe(true);
-      expect(res.body.redirectTo).toBe('/app/billing');
+      expect(res.body.redirectTo).toBe('/pricing');
     });
 
     it('rejects generalPresentation session for free users', async () => {

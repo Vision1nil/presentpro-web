@@ -36,7 +36,7 @@ export function GoogleGeminiEffect({
 
       <div className="absolute left-0 w-full h-[890px] -top-60 md:-top-40 flex items-center justify-center bg-transparent pointer-events-none">
         <Link
-          href="/signup"
+          href="/pricing"
           className="pointer-events-auto font-bold bg-primary rounded-full md:px-6 md:py-3 px-4 py-2 md:mt-24 mt-8 z-30 md:text-base text-primary-foreground text-sm w-fit mx-auto hover:bg-primary/90 transition-colors shadow-[0_16px_40px_rgba(84,140,49,0.28)]"
         >
           Sign up

@@ -1,6 +1,6 @@
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { serverGetProfile } from "@/lib/services/serverApi";
+import { serverGetBillingStatus, serverGetProfile } from "@/lib/services/serverApi";
 import Link from "next/link";
 import Image from "next/image";
 import { redirect } from "next/navigation";
@@ -25,6 +25,16 @@ export default async function AppLayout({
     data: { user }
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+
+  // Defense-in-depth: never render /app shell for unpaid users
+  try {
+    const billing = await serverGetBillingStatus();
+    if (!billing.entitlement.isActive) {
+      redirect("/pricing");
+    }
+  } catch {
+    redirect("/pricing");
+  }
 
   const navLinks = [
     { href: "/app", label: "Dashboard" },

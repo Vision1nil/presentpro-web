@@ -12,23 +12,25 @@ import { interviewQuestionsRouter } from './interviewQuestions.js';
 import { improvementsRouter } from './improvements.js';
 import { profileRouter } from './profile.js';
 import { billingRouter } from './billing.js';
+import { authMiddleware } from '../middleware/auth.js';
+import { requireActivePaidAccess } from '../middleware/billingAccess.js';
 
 export const v1Router = Router();
 
-v1Router.use('/sessions', sessionsRouter);
-v1Router.use('/transcribe', transcribeRouter);
-v1Router.use('/extract-pdf', pdfRouter);
-v1Router.use('/ocr-extract', ocrRouter);
-v1Router.use('/coach-notes', coachRouter);
-v1Router.use('/generate-session-label', sessionLabelRouter);
-v1Router.use('/insights', insightsRouter);
-v1Router.use('/profile', profileRouter);
-v1Router.use('/coach-chat', coachChatRouter);
-v1Router.use('/coach-history', coachHistoryRouter);
+v1Router.use('/sessions', authMiddleware, requireActivePaidAccess, sessionsRouter);
+v1Router.use('/transcribe', authMiddleware, requireActivePaidAccess, transcribeRouter);
+v1Router.use('/extract-pdf', authMiddleware, requireActivePaidAccess, pdfRouter);
+v1Router.use('/ocr-extract', authMiddleware, requireActivePaidAccess, ocrRouter);
+v1Router.use('/coach-notes', authMiddleware, requireActivePaidAccess, coachRouter);
+v1Router.use('/generate-session-label', authMiddleware, requireActivePaidAccess, sessionLabelRouter);
+v1Router.use('/insights', authMiddleware, requireActivePaidAccess, insightsRouter);
+v1Router.use('/profile', authMiddleware, profileRouter);
+v1Router.use('/coach-chat', authMiddleware, requireActivePaidAccess, coachChatRouter);
+v1Router.use('/coach-history', authMiddleware, requireActivePaidAccess, coachHistoryRouter);
 // Legacy alias - frontend may use either path
-v1Router.use('/coach-conversation', coachHistoryRouter);
-v1Router.use('/interview-questions', interviewQuestionsRouter);
-v1Router.use('/improvements', improvementsRouter);
+v1Router.use('/coach-conversation', authMiddleware, requireActivePaidAccess, coachHistoryRouter);
+v1Router.use('/interview-questions', authMiddleware, requireActivePaidAccess, interviewQuestionsRouter);
+v1Router.use('/improvements', authMiddleware, requireActivePaidAccess, improvementsRouter);
 v1Router.use('/billing', billingRouter);
 
 v1Router.get('/version', (_req, res) => {

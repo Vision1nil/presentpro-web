@@ -48,3 +48,23 @@ export interface CheckoutSessionResponse {
 export interface PortalSessionResponse {
   url: string;
 }
+
+export interface CheckoutIntentResponse {
+  email: string | null;
+  planCode: PlanCode;
+  paidAt: string | null;
+}
+
+export interface CompleteSignupRequest {
+  sessionId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  password: string;
+}
+
+export interface CompleteSignupResponse {
+  success: boolean;
+  email: string;
+}

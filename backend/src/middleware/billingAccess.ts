@@ -19,7 +19,7 @@ export async function requireActivePaidAccess(
       res.status(403).json({
         error: 'Active subscription required',
         upgradeRequired: true,
-        redirectTo: '/app/billing',
+        redirectTo: '/pricing',
       });
       return;
     }
@@ -52,7 +52,7 @@ export async function requirePremiumAccess(
       res.status(403).json({
         error: 'Premium subscription required',
         upgradeRequired: true,
-        redirectTo: '/app/billing',
+        redirectTo: '/pricing',
       });
       return;
     }

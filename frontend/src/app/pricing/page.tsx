@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { createCheckoutSession } from '@/lib/services/api';
+import { createPublicCheckoutSession } from '@/lib/services/api';
 import type { PlanCode } from '@/lib/types/billing';
 import styles from './pricing.module.css';
 
@@ -63,26 +63,21 @@ const plans: SubscriptionPlan[] = [
 export default function PricingPage() {
   const [isAnnual, setIsAnnual] = useState(true);
   const [loading, setLoading] = useState<string | null>(null);
-  const [user, setUser] = useState<{ id: string } | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (supabase) {
       supabase.auth.getUser().then(({ data }) => {
-        setUser(data.user);
+        setSignedIn(Boolean(data.user));
       });
     }
   }, []);
 
   const handleSubscribe = async (planCode: string) => {
-    if (!user) {
-      window.location.href = `/signup?next=/pricing`;
-      return;
-    }
-
     setLoading(planCode);
     try {
-      const { url } = await createCheckoutSession(planCode as PlanCode);
+      const { url } = await createPublicCheckoutSession(planCode as PlanCode);
       window.location.href = url;
     } catch (error) {
       console.error('Checkout error:', error);
@@ -167,9 +162,9 @@ export default function PricingPage() {
             >
               {loading === (isAnnual || plan.isLifetime ? plan.planCodes.annual : plan.planCodes.monthly)
                 ? 'Loading...'
-                : user
-                ? 'Subscribe'
-                : 'Get Started'}
+                : signedIn
+                ? 'Start New Checkout'
+                : 'Start Checkout'}
             </button>
           </div>
         ))}

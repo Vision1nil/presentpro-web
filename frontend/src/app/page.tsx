@@ -18,7 +18,7 @@ export default function LandingPage() {
           { href: "/pricing", label: "Pricing" }
         ]}
         right={
-          <ButtonLink href="/signup" size="sm">
+          <ButtonLink href="/pricing" size="sm">
             Sign up
           </ButtonLink>
         }

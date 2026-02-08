@@ -17,7 +17,15 @@ import type {
   ChatResponse as ImprovementChatResponse,
   ImprovementChat,
 } from '../types/improvements';
-import type { BillingStatusResponse, CheckoutSessionResponse, PortalSessionResponse, PlanCode } from '../types/billing.js';
+import type {
+  BillingStatusResponse,
+  CheckoutSessionResponse,
+  PortalSessionResponse,
+  PlanCode,
+  CheckoutIntentResponse,
+  CompleteSignupRequest,
+  CompleteSignupResponse,
+} from '../types/billing.js';
 import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -684,6 +692,52 @@ export async function createCheckoutSession(planCode: PlanCode): Promise<Checkou
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Checkout failed' }));
     throw new Error(error.error || 'Checkout failed');
+  }
+  return response.json();
+}
+
+/**
+ * Create a Stripe checkout session for unauthenticated visitors
+ */
+export async function createPublicCheckoutSession(planCode: PlanCode): Promise<CheckoutSessionResponse> {
+  const response = await fetch(`${API_BASE_URL}/v1/billing/checkout/public`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ planCode }),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Checkout failed' }));
+    throw new Error(error.error || 'Checkout failed');
+  }
+  return response.json();
+}
+
+/**
+ * Get paid checkout intent details for account completion
+ */
+export async function getCheckoutIntent(sessionId: string): Promise<CheckoutIntentResponse> {
+  const response = await fetch(`${API_BASE_URL}/v1/billing/checkout-intent/${encodeURIComponent(sessionId)}`);
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Invalid checkout session' }));
+    throw new Error(error.error || 'Invalid checkout session');
+  }
+  return response.json();
+}
+
+/**
+ * Complete account creation after successful checkout
+ */
+export async function completeSignupFromCheckout(
+  payload: CompleteSignupRequest
+): Promise<CompleteSignupResponse> {
+  const response = await fetch(`${API_BASE_URL}/v1/billing/complete-signup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to complete account setup' }));
+    throw new Error(error.error || 'Failed to complete account setup');
   }
   return response.json();
 }

@@ -56,13 +56,8 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/app", request.url));
   }
 
-  // Billing paywall check for /app/* routes (except billing, profile, and api routes)
-  const paywallBypassPaths = ['/app/billing', '/app/profile', '/api/'];
-  const isPaywallBypassPath = paywallBypassPaths.some(path => 
-    pathname.startsWith(path)
-  );
-
-  if (isApp && !isPaywallBypassPath && user) {
+  // Billing paywall check for all /app/* routes
+  if (isApp && user) {
     // Check billing entitlement using the billing invariant predicate
     const { data: entitlement } = await supabase
       .from('billing_entitlements')
@@ -77,7 +72,7 @@ export async function middleware(request: NextRequest) {
        (!entitlement?.current_period_end || new Date(entitlement.current_period_end) > new Date()));
 
     if (!isActive) {
-      return NextResponse.redirect(new URL('/app/billing', request.url));
+      return NextResponse.redirect(new URL('/pricing', request.url));
     }
   }
 

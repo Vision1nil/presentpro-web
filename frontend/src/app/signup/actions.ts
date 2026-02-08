@@ -52,9 +52,21 @@ function validatePassword(password: string): { valid: boolean; message: string }
   return { valid: true, message: "" };
 }
 
+const ALLOWED_PLAN_CODES = new Set([
+  "base_monthly",
+  "base_annual",
+  "premium_monthly",
+  "premium_annual",
+  "lifetime",
+]);
+
 export async function signup(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  const firstName = String(formData.get("firstName") ?? "").trim();
+  const lastName = String(formData.get("lastName") ?? "").trim();
+  const rawPlanCode = String(formData.get("planCode") ?? "").trim();
+  const selectedPlanCode = ALLOWED_PLAN_CODES.has(rawPlanCode) ? rawPlanCode : "";
 
   // SECURITY: Rate limit signup attempts to prevent abuse and spam accounts
   // Uses stricter limits than login (3 attempts/minute vs 5)
@@ -85,7 +97,11 @@ export async function signup(formData: FormData) {
       email,
       password,
       options: {
-        emailRedirectTo: `${origin}/login`
+        emailRedirectTo: `${origin}/login`,
+        data: {
+          first_name: firstName || undefined,
+          last_name: lastName || undefined,
+        },
       }
     });
 
@@ -94,6 +110,10 @@ export async function signup(formData: FormData) {
       // Don't reveal if email already exists or other specific errors
       const message = encodeURIComponent("Unable to create account. Please try again or use a different email.");
       redirect(`/signup?error=${message}`);
+    }
+
+    if (data.session && selectedPlanCode) {
+      redirect(`/pricing?plan=${encodeURIComponent(selectedPlanCode)}&autostart=1`);
     }
 
     if (data.session) {
@@ -106,8 +126,13 @@ export async function signup(formData: FormData) {
     redirect(`/signup?error=${encodeURIComponent(message)}`);
   }
 
+  const nextPath = selectedPlanCode
+    ? `/pricing?plan=${encodeURIComponent(selectedPlanCode)}&autostart=1`
+    : "/app";
+
   redirect(
-    "/login?success=" +
-      encodeURIComponent("Account created. Check your email to confirm, then sign in.")
+    `/login?success=${encodeURIComponent(
+      "Account created. Check your email to confirm, then sign in."
+    )}&next=${encodeURIComponent(nextPath)}`
   );
 }

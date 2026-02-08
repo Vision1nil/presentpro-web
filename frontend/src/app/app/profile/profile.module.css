@@ -16,6 +16,17 @@
   color: var(--pp-text);
 }
 
+.setupNotice {
+  margin-bottom: 24px;
+  padding: 12px 14px;
+  border-radius: var(--pp-radius);
+  border: 1px solid color-mix(in srgb, var(--pp-primary) 45%, transparent);
+  background: color-mix(in srgb, var(--pp-primary) 14%, white);
+  color: var(--pp-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 /* Two Column Layout */
 .layout {
   display: grid;

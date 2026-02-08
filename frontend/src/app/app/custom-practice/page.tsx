@@ -71,7 +71,9 @@ export default function SelfPracticePage() {
       <div className={styles.grid}>
         {PRACTICE_CATEGORIES.map((category, index) => {
           const isHovered = hoveredIndex === index;
-          const isLocked = category.premiumLocked && !billingLoading && !isPremium;
+          const needsPremium = !!category.premiumLocked;
+          const isCheckingAccess = needsPremium && billingLoading;
+          const isLocked = needsPremium && !billingLoading && !isPremium;
 
           return (
             <div
@@ -89,7 +91,15 @@ export default function SelfPracticePage() {
                   />
                 )}
               </AnimatePresence>
-              {isLocked ? (
+              {isCheckingAccess ? (
+                <div className={styles.lockedCard}>
+                  <div className={styles.lockedContent}>
+                    <div className={styles.lockedIcon}>⏳</div>
+                    <h3 className={styles.lockedTitle}>Checking Access</h3>
+                    <p className={styles.lockedDesc}>Verifying your plan...</p>
+                  </div>
+                </div>
+              ) : isLocked ? (
                 <div className={styles.lockedCard}>
                   <div className={styles.lockedContent}>
                     <div className={styles.lockedIcon}>🔒</div>
@@ -97,7 +107,7 @@ export default function SelfPracticePage() {
                     <p className={styles.lockedDesc}>Upgrade to Premium to practice with your own custom topics</p>
                     <button 
                       className={styles.upgradeButton}
-                      onClick={() => router.push('/app/billing')}
+                      onClick={() => router.push('/pricing')}
                     >
                       Upgrade to Premium
                     </button>

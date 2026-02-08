@@ -84,7 +84,9 @@ export default function DrillsPage() {
 
       <div className={styles.grid}>
         {drillOptions.map((option, index) => {
-          const isLocked = option.premiumLocked && !billingLoading && !isPremium;
+          const needsPremium = !!option.premiumLocked;
+          const isCheckingAccess = needsPremium && billingLoading;
+          const isLocked = needsPremium && !billingLoading && !isPremium;
           const isHovered = hoveredIndex === index && !option.disabled && !isLocked;
 
           return (
@@ -103,7 +105,21 @@ export default function DrillsPage() {
                   />
                 )}
               </AnimatePresence>
-              {isLocked ? (
+              {isCheckingAccess ? (
+                <motion.div
+                  custom={index}
+                  initial="hidden"
+                  animate="visible"
+                  variants={cardVariants}
+                  className={styles.lockedScenario}
+                >
+                  <div className={styles.lockedContent}>
+                    <span className={styles.lockIcon}>⏳</span>
+                    <h3 className={styles.lockedTitle}>Checking Access</h3>
+                    <p className={styles.lockedDesc}>Verifying your plan...</p>
+                  </div>
+                </motion.div>
+              ) : isLocked ? (
                 <motion.div
                   custom={index}
                   initial="hidden"
@@ -117,7 +133,7 @@ export default function DrillsPage() {
                     <p className={styles.lockedDesc}>Create unlimited practice scenarios with AI</p>
                     <button 
                       className={styles.upgradeButton}
-                      onClick={() => router.push('/app/billing')}
+                      onClick={() => router.push('/pricing')}
                     >
                       Upgrade to Premium
                     </button>
