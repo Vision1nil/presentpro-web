@@ -11,6 +11,7 @@ import { coachHistoryRouter } from './coachHistory.js';
 import { interviewQuestionsRouter } from './interviewQuestions.js';
 import { improvementsRouter } from './improvements.js';
 import { profileRouter } from './profile.js';
+import { billingRouter } from './billing.js';
 
 export const v1Router = Router();
 
@@ -28,6 +29,7 @@ v1Router.use('/coach-history', coachHistoryRouter);
 v1Router.use('/coach-conversation', coachHistoryRouter);
 v1Router.use('/interview-questions', interviewQuestionsRouter);
 v1Router.use('/improvements', improvementsRouter);
+v1Router.use('/billing', billingRouter);
 
 v1Router.get('/version', (_req, res) => {
   res.json({ name: 'presentpro-web-backend', phase: 3 });

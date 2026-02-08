@@ -48,6 +48,8 @@ app.use(cors({
   credentials: true
 }));
 
+// Raw body middleware for Stripe webhooks (must be before express.json())
+app.use('/v1/billing/webhook', express.raw({ type: 'application/json' }));
 app.use(express.json({ limit: '10mb' }));
 
 // Apply default rate limiting to all routes
