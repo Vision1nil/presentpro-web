@@ -36,12 +36,6 @@ const mockUpsert = jest.fn() as MockFn;
 const mockInsert = jest.fn() as MockFn;
 const mockUpdate = jest.fn() as MockFn;
 
-// Create chainable eq mock that supports .eq().eq().single() pattern
-const createMockEq = () => {
-  const innerEq = jest.fn(() => ({ single: mockSingle }));
-  return jest.fn(() => ({ eq: innerEq, single: mockSingle }));
-};
-
 const mockSupabaseClient = { from: mockFrom };
 
 jest.unstable_mockModule('../../supabase.js', () => ({

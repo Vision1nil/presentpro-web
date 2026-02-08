@@ -9,6 +9,12 @@ import { env } from '../env.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
 import { getBillingStatus } from '../services/billingUsage.js';
 
+// Stripe Subscription with current_period fields (missing from types but present in API)
+interface StripeSubscriptionWithPeriod extends Stripe.Subscription {
+  current_period_start: number;
+  current_period_end: number;
+}
+
 export const billingRouter = Router();
 
 const CheckoutSchema = z.object({
@@ -214,7 +220,7 @@ billingRouter.post('/webhook', async (req, res, next) => {
       }
       case 'customer.subscription.updated':
       case 'customer.subscription.deleted': {
-        const subscription = event.data.object as Stripe.Subscription;
+        const subscription = event.data.object as StripeSubscriptionWithPeriod;
         await handleSubscriptionUpdate(subscription, supabase);
         break;
       }
@@ -246,23 +252,36 @@ async function handleCheckoutCompleted(
 
   // For lifetime: enforce max claims atomically
   if (planCode === 'lifetime') {
-    const { count } = await supabase
-      .from('billing_lifetime_claims')
-      .select('*', { count: 'exact', head: true });
-    
     const maxClaims = env().STRIPE_LIFETIME_MAX_PURCHASES;
-    if (count && count >= maxClaims) {
-      console.warn(`[Billing] Lifetime claim rejected: max reached for user ${userId}`);
-      return;
-    }
-
-    // Record lifetime claim
-    await supabase
+    
+    // Step 1: Try to insert the claim first (will fail if user already has one due to unique constraint)
+    const { error: insertError } = await supabase
       .from('billing_lifetime_claims')
       .insert({ 
         user_id: userId, 
         stripe_checkout_session_id: session.id 
       });
+    
+    if (insertError) {
+      console.warn(`[Billing] Lifetime claim insert failed for user ${userId}:`, insertError.message);
+      return;
+    }
+    
+    // Step 2: Verify total count hasn't exceeded max
+    const { count } = await supabase
+      .from('billing_lifetime_claims')
+      .select('*', { count: 'exact', head: true });
+    
+    if (count && count > maxClaims) {
+      // Step 3: Max exceeded, delete the claim we just made and reject
+      await supabase
+        .from('billing_lifetime_claims')
+        .delete()
+        .eq('user_id', userId);
+      
+      console.warn(`[Billing] Lifetime claim rejected: max reached for user ${userId}`);
+      return;
+    }
 
     // Upsert entitlement for lifetime
     await supabase
@@ -296,7 +315,7 @@ async function handleCheckoutCompleted(
 }
 
 async function handleSubscriptionUpdate(
-  subscription: Stripe.Subscription,
+  subscription: StripeSubscriptionWithPeriod,
   supabase: ReturnType<typeof getSupabaseAdminClient>
 ) {
   if (!supabase) return;
@@ -320,8 +339,8 @@ async function handleSubscriptionUpdate(
     .update({
       stripe_subscription_id: subscription.id,
       billing_status: status,
-      current_period_start: new Date((subscription as any).current_period_start * 1000).toISOString(),
-      current_period_end: new Date((subscription as any).current_period_end * 1000).toISOString(),
+      current_period_start: new Date(subscription.current_period_start * 1000).toISOString(),
+      current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
       cancel_at_period_end: subscription.cancel_at_period_end,
       plan_code: planCode || 'none',
       access_level: planCode?.startsWith('premium') ? 'premium' : planCode?.startsWith('base') ? 'base' : 'none',

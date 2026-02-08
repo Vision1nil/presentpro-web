@@ -54,7 +54,12 @@ create policy "billing_usage_monthly_select_own"
 on public.billing_usage_monthly for select to authenticated
 using (user_id = auth.uid());
 
+-- Deny direct access to lifetime_claims (backend-only via admin client)
+DROP POLICY IF EXISTS "billing_lifetime_claims_no_direct_access" ON public.billing_lifetime_claims;
+CREATE POLICY "billing_lifetime_claims_no_direct_access"
+ON public.billing_lifetime_claims FOR ALL TO authenticated
+USING (false);
+
 -- Intentionally no authenticated policies for:
--- - billing_lifetime_claims
 -- - billing_webhook_events
--- Backend admin client writes/reads these tables.
+-- Backend admin client writes/reads this table.
