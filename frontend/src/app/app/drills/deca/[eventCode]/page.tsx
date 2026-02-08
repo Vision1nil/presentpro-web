@@ -101,10 +101,6 @@ export default function DecaRoleplayListPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
         >
-          <div className={styles.badge}>
-            <span className={styles.badgeDot} />
-            {eventCode}
-          </div>
           <h1 className={styles.title}>{eventInfo.name}</h1>
           <p className={styles.subtitle}>
             Select a roleplay scenario to practice. You&apos;ll have time to prepare before the simulation begins.

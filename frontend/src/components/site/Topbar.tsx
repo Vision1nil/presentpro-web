@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import styles from "./Topbar.module.css";
 
 type NavItem = {
@@ -39,7 +40,15 @@ export function Topbar({
       <div className="pp-container">
         <div className={styles.inner}>
           <Link href="/" className={styles.logo} aria-label="PresentPro home">
-            <span className={styles.mark} aria-hidden />
+            <div className={styles.logoWrapper}>
+              <Image
+                src="/logo.png"
+                alt=""
+                fill
+                className={styles.logoImage}
+                priority
+              />
+            </div>
             <span>PresentPro</span>
           </Link>
           <nav className={styles.nav} aria-label="Primary">

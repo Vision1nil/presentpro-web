@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import styles from "./Footer.module.css";
 
 export function Footer() {
@@ -8,7 +9,13 @@ export function Footer() {
       <div className="pp-container">
         <div className={styles.inner}>
           <div className={styles.brand} aria-label="PresentPro">
-            <span className={styles.mark} aria-hidden />
+            <Image
+              src="/logo.png"
+              alt=""
+              width={40}
+              height={40}
+              className={styles.logoImage}
+            />
             <span className={styles.brandName}>PresentPro</span>
           </div>
 

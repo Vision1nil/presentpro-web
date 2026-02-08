@@ -23,11 +23,16 @@
   letter-spacing: -0.02em;
 }
 
-.mark {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  background: var(--pp-primary);
+.logoWrapper {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+}
+
+.logoImage {
+  object-fit: contain;
+  border-radius: 8px;
 }
 
 .nav {

@@ -8,6 +8,7 @@ export const insightsRouter = Router();
 
 const ActivityQuerySchema = z.object({
   days: z.coerce.number().int().min(1).max(30).default(7),
+  timezoneOffset: z.coerce.number().int().min(-720).max(720).default(0), // Offset in minutes (e.g., -480 for PST)
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -98,7 +99,7 @@ insightsRouter.get('/activity', authMiddleware, async (req, res, next) => {
       return;
     }
 
-    const { days } = parsed.data;
+    const { days, timezoneOffset } = parsed.data;
     const userId = (req as AuthenticatedRequest).user.id;
 
     const supabase = createSupabaseAdminClient();
@@ -110,24 +111,37 @@ insightsRouter.get('/activity', authMiddleware, async (req, res, next) => {
       return;
     }
 
+    // Calculate "now" in the user's local timezone
     const now = new Date();
-    const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    const tomorrowUtc = new Date(todayUtc);
-    tomorrowUtc.setUTCDate(tomorrowUtc.getUTCDate() + 1);
+    const localNow = new Date(now.getTime() - timezoneOffset * 60 * 1000);
+    
+    // Get local today's date (midnight in local time)
+    const todayLocal = new Date(Date.UTC(localNow.getUTCFullYear(), localNow.getUTCMonth(), localNow.getUTCDate()));
+    const tomorrowLocal = new Date(todayLocal);
+    tomorrowLocal.setUTCDate(tomorrowLocal.getUTCDate() + 1);
 
-    const windowStartUtc = new Date(todayUtc);
-    windowStartUtc.setUTCDate(windowStartUtc.getUTCDate() - (days - 1));
+    // Window start for activity chart (last N days in local time)
+    const windowStartLocal = new Date(todayLocal);
+    windowStartLocal.setUTCDate(windowStartLocal.getUTCDate() - (days - 1));
 
-    const weekStartUtc = new Date(todayUtc);
-    weekStartUtc.setUTCDate(weekStartUtc.getUTCDate() - weekStartUtc.getUTCDay());
+    // Week start (Sunday) in local time
+    const weekStartLocal = new Date(todayLocal);
+    weekStartLocal.setUTCDate(weekStartLocal.getUTCDate() - weekStartLocal.getUTCDay());
 
-    const streakLookbackUtc = new Date(todayUtc);
-    streakLookbackUtc.setUTCDate(streakLookbackUtc.getUTCDate() - 365);
+    // Streak lookback (365 days in local time)
+    const streakLookbackLocal = new Date(todayLocal);
+    streakLookbackLocal.setUTCDate(streakLookbackLocal.getUTCDate() - 365);
 
-    const earliestStartUtc =
-      [windowStartUtc, weekStartUtc, streakLookbackUtc].reduce((earliest, candidate) =>
+    const earliestStartLocal =
+      [windowStartLocal, weekStartLocal, streakLookbackLocal].reduce((earliest, candidate) =>
         candidate.getTime() < earliest.getTime() ? candidate : earliest
       );
+
+    // Convert local dates to UTC for database query
+    const earliestStartUtc = new Date(earliestStartLocal.getTime() + timezoneOffset * 60 * 1000);
+    const tomorrowUtc = new Date(tomorrowLocal.getTime() + timezoneOffset * 60 * 1000);
+    const weekStartUtc = new Date(weekStartLocal.getTime() + timezoneOffset * 60 * 1000);
+    const todayUtc = new Date(todayLocal.getTime() + timezoneOffset * 60 * 1000);
 
     const { data, error } = await supabase
       .from('practice_sessions')
@@ -142,10 +156,11 @@ insightsRouter.get('/activity', authMiddleware, async (req, res, next) => {
       return;
     }
 
+    // Build activity buckets based on local dates
     const buckets = new Map<string, number>();
     for (let i = 0; i < days; i++) {
-      const date = new Date(windowStartUtc);
-      date.setUTCDate(windowStartUtc.getUTCDate() + i);
+      const date = new Date(windowStartLocal);
+      date.setUTCDate(windowStartLocal.getUTCDate() + i);
       buckets.set(date.toISOString().slice(0, 10), 0);
     }
 
@@ -155,27 +170,33 @@ insightsRouter.get('/activity', authMiddleware, async (req, res, next) => {
     for (const row of data ?? []) {
       if (!row?.created_at) continue;
 
-      const createdAt = new Date(row.created_at);
-      if (Number.isNaN(createdAt.getTime())) continue;
-
-      const dateKey = createdAt.toISOString().slice(0, 10);
+      // Convert UTC timestamp to user's local date
+      const createdAtUtc = new Date(row.created_at);
+      if (Number.isNaN(createdAtUtc.getTime())) continue;
+      
+      // Convert to local time by applying timezone offset
+      const createdAtLocal = new Date(createdAtUtc.getTime() - timezoneOffset * 60 * 1000);
+      const dateKey = createdAtLocal.toISOString().slice(0, 10);
       sessionDayKeys.add(dateKey);
       if (buckets.has(dateKey)) {
         buckets.set(dateKey, (buckets.get(dateKey) ?? 0) + 1);
       }
 
-      if (createdAt >= weekStartUtc && createdAt < tomorrowUtc) {
+      // Check if session falls within the current local week
+      const createdAtForWeekCheck = new Date(createdAtUtc.getTime() - timezoneOffset * 60 * 1000);
+      if (createdAtForWeekCheck >= weekStartLocal && createdAtForWeekCheck < tomorrowLocal) {
         weeklySessions += 1;
       }
     }
 
-    const todayKey = todayUtc.toISOString().slice(0, 10);
-    const yesterdayUtc = new Date(todayUtc.getTime() - DAY_MS);
-    const yesterdayKey = yesterdayUtc.toISOString().slice(0, 10);
+    // Calculate streak based on local dates
+    const todayKey = todayLocal.toISOString().slice(0, 10);
+    const yesterdayLocal = new Date(todayLocal.getTime() - DAY_MS);
+    const yesterdayKey = yesterdayLocal.toISOString().slice(0, 10);
 
     let streakDays = 0;
     if (sessionDayKeys.has(todayKey) || sessionDayKeys.has(yesterdayKey)) {
-      let cursor = sessionDayKeys.has(todayKey) ? new Date(todayUtc) : new Date(yesterdayUtc);
+      let cursor = sessionDayKeys.has(todayKey) ? new Date(todayLocal) : new Date(yesterdayLocal);
       while (sessionDayKeys.has(cursor.toISOString().slice(0, 10))) {
         streakDays += 1;
         cursor = new Date(cursor.getTime() - DAY_MS);
@@ -190,6 +211,7 @@ insightsRouter.get('/activity', authMiddleware, async (req, res, next) => {
       weeklySessions,
       streakDays,
       days,
+      timezoneOffset,
     });
   } catch (err) {
     next(err);

@@ -52,16 +52,18 @@ function normalizeInsights(data: {
 }
 
 function mapActivityData(activity: ActivityBucket[]) {
-  const todayKey = new Date().toISOString().slice(0, 10);
+  // Get today's date in local timezone
+  const now = new Date();
+  const todayKey = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString().slice(0, 10);
 
   return activity.map((item) => {
-    const date = new Date(`${item.date}T00:00:00Z`);
+    // Parse the date as local midnight, then format using local timezone
+    const date = new Date(`${item.date}T00:00:00`);
     const day =
       item.date === todayKey
         ? "Today"
         : date.toLocaleDateString("en-US", {
             weekday: "short",
-            timeZone: "UTC",
           });
 
     return {
@@ -71,7 +73,6 @@ function mapActivityData(activity: ActivityBucket[]) {
         weekday: "short",
         month: "short",
         day: "numeric",
-        timeZone: "UTC",
       }),
     };
   });
@@ -87,11 +88,14 @@ export default async function DashboardPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
+  // Get user's timezone offset in minutes (positive for behind UTC, negative for ahead)
+  const timezoneOffset = new Date().getTimezoneOffset();
+
   const [insightsData, profileResponse, recentSessionsResponse, activityResponse] = await Promise.all([
     serverGetInsights(),
     serverGetProfile(),
     serverGetRecentSessions(10),
-    serverGetActivityInsights(7),
+    serverGetActivityInsights(7, timezoneOffset),
   ]);
 
   const insights = normalizeInsights(insightsData);

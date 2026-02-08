@@ -2,6 +2,7 @@ import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serverGetProfile } from "@/lib/services/serverApi";
 import Link from "next/link";
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { UserCircle } from "lucide-react";
 import styles from "./app.module.css";
@@ -51,7 +52,15 @@ export default async function AppLayout({
         <div className="pp-container">
           <div className={styles.topInner}>
             <Link href="/app" className={styles.brand} aria-label="Dashboard">
-              <span className={styles.brandMark} aria-hidden />
+              <div className={styles.logoWrapper}>
+                <Image
+                  src="/logo.png"
+                  alt=""
+                  fill
+                  className={styles.logoImage}
+                  priority
+                />
+              </div>
               <span>PresentPro</span>
             </Link>
 

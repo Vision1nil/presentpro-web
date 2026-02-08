@@ -54,10 +54,6 @@ export default function JobInterviewCategoryPage() {
       </Link>
 
       <header className={styles.header}>
-        <div className={styles.badge}>
-          <span className={styles.badgeDot} />
-          Job Interview Practice
-        </div>
         <h1 className={styles.title}>Select Category</h1>
         <p className={styles.subtitle}>
           Choose an interview category that matches your career goals.

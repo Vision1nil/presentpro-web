@@ -13,10 +13,6 @@ export default function AIScenariosDrillPage() {
       </Link>
 
       <header className={styles.header}>
-        <div className={styles.badge}>
-          <span className={styles.badgeDot} />
-          Coming Soon
-        </div>
         <h1 className={styles.title}>AI Generated Scenarios</h1>
         <p className={styles.subtitle}>
           Get personalized practice scenarios tailored to your role, industry,

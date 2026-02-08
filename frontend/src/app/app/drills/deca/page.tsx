@@ -86,10 +86,6 @@ export default function DecaSelectionPage() {
       </Link>
 
       <header className={styles.header}>
-        <div className={styles.badge}>
-          <span className={styles.badgeDot} />
-          DECA Practice
-        </div>
         <AnimatePresence mode="wait">
           <motion.h1
             key={pageTitle}

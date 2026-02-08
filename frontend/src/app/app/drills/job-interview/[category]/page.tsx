@@ -169,10 +169,6 @@ export default function InterviewScenarioListPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
         >
-          <div className={styles.badge}>
-            <span className={styles.badgeDot} />
-            {categoryInfo.name}
-          </div>
           <h1 className={styles.title}>Interview Scenarios</h1>
           <p className={styles.subtitle}>
             Select a scenario to practice. Choose from quick, standard, or deep dive sessions based on your available time.

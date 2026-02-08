@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { BookOpen, Briefcase, Sparkles, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import styles from "./drills.module.css";
 
@@ -12,7 +12,6 @@ const drillOptions = [
     title: "DECA Drills",
     description: "Practice with official DECA roleplay scenarios across all career clusters.",
     count: "170 scenarios",
-    icon: BookOpen,
     href: "/app/drills/deca",
     disabled: false,
   },
@@ -21,7 +20,6 @@ const drillOptions = [
     title: "Job Interview Practice",
     description: "Prepare for behavioral and situational interview questions.",
     count: "96 scenarios",
-    icon: Briefcase,
     href: "/app/drills/job-interview",
     disabled: false,
   },
@@ -30,7 +28,6 @@ const drillOptions = [
     title: "AI Generated Scenarios",
     description: "Custom scenarios tailored to your specific needs and goals.",
     count: "Coming soon",
-    icon: Sparkles,
     href: "/app/drills/ai-scenarios",
     disabled: true,
   },
@@ -62,10 +59,6 @@ export default function DrillsPage() {
   return (
     <div className={styles.container}>
       <header className={styles.header}>
-        <div className={styles.badge}>
-          <span className={styles.badgeDot} />
-          Drills
-        </div>
         <h1 className={styles.title}>Choose Your Practice</h1>
         <p className={styles.subtitle}>
           Select a drill type to sharpen your presentation and interview skills.
@@ -74,7 +67,6 @@ export default function DrillsPage() {
 
       <div className={styles.grid}>
         {drillOptions.map((option, index) => {
-          const Icon = option.icon;
           const isHovered = hoveredIndex === index && !option.disabled;
 
           return (
@@ -117,10 +109,6 @@ export default function DrillsPage() {
                 }}
                 aria-disabled={option.disabled}
               >
-                <div className={styles.iconArea}>
-                  <Icon size={28} />
-                </div>
-
                 <div className={styles.cardContent}>
                   <h2 className={styles.cardTitle}>{option.title}</h2>
                   <p className={styles.cardDescription}>{option.description}</p>

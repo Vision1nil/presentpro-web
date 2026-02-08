@@ -4,7 +4,7 @@
   flex-direction: column;
   align-items: center;
   padding: 24px 0;
-  background: #0a0a0a;
+  background: transparent;
   margin: -24px -20px;
   padding: 24px 20px;
 }
@@ -108,7 +108,7 @@
 
 .topicLabel {
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.6);
+  color: #061123;
   max-width: 300px;
   overflow: hidden;
   text-overflow: ellipsis;

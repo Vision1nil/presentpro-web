@@ -25,8 +25,10 @@
 }
 
 .header {
-  text-align: center;
+  text-align: left;
   margin-bottom: 40px;
+  align-self: flex-start;
+  width: 100%;
 }
 
 .badge {
@@ -107,6 +109,7 @@
   transition: border-color 0.2s ease;
   text-decoration: none;
   color: inherit;
+  justify-content: space-between;
 }
 
 .cardHovered {
@@ -124,16 +127,7 @@
   border-color: var(--pp-border);
 }
 
-.iconArea {
-  flex-shrink: 0;
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
-  display: grid;
-  place-items: center;
-  color: white;
-  background: var(--pp-accent);
-}
+
 
 .cardContent {
   flex: 1;
@@ -192,11 +186,7 @@
     gap: 16px;
   }
 
-  .iconArea {
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-  }
+
 
   .cardTitle {
     font-size: 16px;

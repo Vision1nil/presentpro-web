@@ -473,12 +473,6 @@ export default function TranscriptPage() {
   return (
     <div className={styles.container}>
       <header className={styles.header}>
-        <div className={styles.badge}>
-          <svg className={styles.badgeIcon} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="20 6 9 17 4 12"/>
-          </svg>
-          Session Complete
-        </div>
         <h1 className={styles.title}>Great job practicing!</h1>
         <p className={styles.subtitle}>
           {hasTranscript

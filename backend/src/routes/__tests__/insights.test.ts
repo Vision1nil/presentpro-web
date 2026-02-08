@@ -216,6 +216,7 @@ describe('Insights Routes', () => {
       expect(res.body.days).toBe(7);
       expect(res.body.weeklySessions).toBe(5);
       expect(res.body.streakDays).toBe(2);
+      expect(res.body.timezoneOffset).toBe(0);
       expect(res.body.activity).toEqual([
         { date: '2026-02-01', sessions: 2 },
         { date: '2026-02-02', sessions: 0 },
@@ -229,6 +230,7 @@ describe('Insights Routes', () => {
       expect(mockFrom).toHaveBeenCalledWith('practice_sessions');
       expect(mockSelect).toHaveBeenCalledWith('created_at');
       expect(mockEq).toHaveBeenCalledWith('user_id', TEST_USER_ID);
+      // With default timezoneOffset of 0, dates remain in UTC
       expect(mockGte).toHaveBeenCalledWith('created_at', '2025-02-07T00:00:00.000Z');
       expect(mockLt).toHaveBeenCalledWith('created_at', '2026-02-08T00:00:00.000Z');
     });
@@ -255,9 +257,40 @@ describe('Insights Routes', () => {
       ]);
     });
 
+    it('supports timezone offset parameter for local date calculations', async () => {
+      mockEq.mockReturnValue({ gte: mockGte });
+      mockGte.mockReturnValue({ lt: mockLt });
+      mockLt.mockResolvedValue({
+        data: [{ created_at: '2026-02-07T05:00:00Z' }], // 5 AM UTC
+        error: null,
+      });
+
+      // Test with PST timezone offset (-480 minutes = 8 hours behind UTC)
+      const res = await request(app)
+        .get('/v1/insights/activity?days=3&timezoneOffset=480')
+        .set('Authorization', 'Bearer test-token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.days).toBe(3);
+      expect(res.body.timezoneOffset).toBe(480);
+      
+      // With -480 offset (PST), the query should account for the timezone shift
+      // 2026-02-07 12:00:00 UTC = 2026-02-06 04:00:00 PST (previous day in PST)
+      // So the query range should be adjusted
+    });
+
     it('returns 400 for invalid days query parameter', async () => {
       const res = await request(app)
         .get('/v1/insights/activity?days=0')
+        .set('Authorization', 'Bearer test-token');
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Invalid query parameters');
+    });
+
+    it('returns 400 for invalid timezone offset', async () => {
+      const res = await request(app)
+        .get('/v1/insights/activity?timezoneOffset=800') // Beyond valid range
         .set('Authorization', 'Bearer test-token');
 
       expect(res.status).toBe(400);

@@ -104,7 +104,8 @@ export async function serverGetRecentSessions(limit = 5) {
   }>(`/v1/sessions?limit=${limit}&offset=0`);
 }
 
-export async function serverGetActivityInsights(days = 7) {
+export async function serverGetActivityInsights(days = 7, timezoneOffset?: number) {
+  const offsetParam = timezoneOffset !== undefined ? `&timezoneOffset=${timezoneOffset}` : '';
   return fetchJson<{
     activity: Array<{
       date: string;
@@ -113,5 +114,6 @@ export async function serverGetActivityInsights(days = 7) {
     weeklySessions: number;
     streakDays: number;
     days: number;
-  }>(`/v1/insights/activity?days=${days}`);
+    timezoneOffset: number;
+  }>(`/v1/insights/activity?days=${days}${offsetParam}`);
 }

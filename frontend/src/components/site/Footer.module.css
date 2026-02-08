@@ -22,11 +22,11 @@
   gap: 12px;
 }
 
-.mark {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  background: var(--pp-primary);
+.logoImage {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: contain;
 }
 
 .links {
