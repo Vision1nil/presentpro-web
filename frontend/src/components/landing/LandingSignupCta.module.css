@@ -50,6 +50,10 @@
   padding-right: 22px !important;
 }
 
+.primary {
+  color: white !important;
+}
+
 @media (max-width: 900px) {
   .card {
     grid-template-columns: 1fr;
