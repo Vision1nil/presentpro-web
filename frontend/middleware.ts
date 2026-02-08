@@ -3,7 +3,6 @@ import type { SetAllCookies } from "@supabase/ssr";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { validateSupabaseClientEnv } from "./src/lib/supabase/config";
-import { createServerClient as createPaywallClient } from '@supabase/ssr';
 
 function supabasePublicKey() {
   return (
@@ -64,20 +63,8 @@ export async function middleware(request: NextRequest) {
   );
 
   if (isApp && !isPaywallBypassPath && user) {
-    const paywallSupabase = createPaywallClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-      {
-        cookies: {
-          get: (name) => request.cookies.get(name)?.value,
-          set: () => {},
-          remove: () => {},
-        },
-      }
-    );
-
     // Check billing entitlement using the billing invariant predicate
-    const { data: entitlement } = await paywallSupabase
+    const { data: entitlement } = await supabase
       .from('billing_entitlements')
       .select('access_level, billing_status, current_period_end, lifetime_granted_at')
       .eq('user_id', user.id)

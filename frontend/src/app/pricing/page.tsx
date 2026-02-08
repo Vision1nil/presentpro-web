@@ -5,6 +5,7 @@ import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
 import { useAuth } from '@/contexts/AuthContext';
 import { createCheckoutSession } from '@/lib/services/api';
+import type { PlanCode } from '@/lib/types/billing';
 import styles from './pricing.module.css';
 
 const plans = [
@@ -49,7 +50,7 @@ export default function PricingPage() {
 
     setLoading(planCode);
     try {
-      const { url } = await createCheckoutSession(planCode as any);
+      const { url } = await createCheckoutSession(planCode as PlanCode);
       window.location.href = url;
     } catch (error) {
       console.error('Checkout error:', error);
