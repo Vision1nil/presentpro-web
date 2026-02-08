@@ -25,6 +25,16 @@ const schema = z.object({
   ASSEMBLY_AI_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2500),
   ASSEMBLY_AI_POLL_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
   TRANSCRIPTION_GEMINI_FALLBACK_ENABLED: booleanEnvSchema.default(true),
+  // Billing: Stripe integration
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  STRIPE_PRICE_BASE_MONTHLY: z.string().optional(),
+  STRIPE_PRICE_BASE_ANNUAL: z.string().optional(),
+  STRIPE_PRICE_PREMIUM_MONTHLY: z.string().optional(),
+  STRIPE_PRICE_PREMIUM_ANNUAL: z.string().optional(),
+  STRIPE_PRICE_LIFETIME: z.string().optional(),
+  STRIPE_LIFETIME_MAX_PURCHASES: z.coerce.number().int().positive().default(100),
+  APP_BASE_URL: z.string().url().optional(),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -35,5 +45,22 @@ export function env(): Env {
     const message = parsed.error.issues.map((i) => i.message).join("; ");
     throw new Error(message);
   }
+
+  // Billing: Validate that all required Stripe env vars are present when Stripe is enabled
+  if (parsed.data.STRIPE_SECRET_KEY) {
+    const required = [
+      parsed.data.STRIPE_WEBHOOK_SECRET,
+      parsed.data.STRIPE_PRICE_BASE_MONTHLY,
+      parsed.data.STRIPE_PRICE_BASE_ANNUAL,
+      parsed.data.STRIPE_PRICE_PREMIUM_MONTHLY,
+      parsed.data.STRIPE_PRICE_PREMIUM_ANNUAL,
+      parsed.data.STRIPE_PRICE_LIFETIME,
+      parsed.data.APP_BASE_URL,
+    ];
+    if (required.some((v) => !v)) {
+      throw new Error('Stripe is enabled but required billing env vars are missing');
+    }
+  }
+
   return parsed.data;
 }
