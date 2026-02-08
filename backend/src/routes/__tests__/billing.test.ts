@@ -36,6 +36,12 @@ const mockUpsert = jest.fn() as MockFn;
 const mockInsert = jest.fn() as MockFn;
 const mockUpdate = jest.fn() as MockFn;
 
+// Create chainable eq mock that supports .eq().eq().single() pattern
+const createMockEq = () => {
+  const innerEq = jest.fn(() => ({ single: mockSingle }));
+  return jest.fn(() => ({ eq: innerEq, single: mockSingle }));
+};
+
 const mockSupabaseClient = { from: mockFrom };
 
 jest.unstable_mockModule('../../supabase.js', () => ({
@@ -295,6 +301,151 @@ describe('billing routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.processed).toBe(false);
       expect(res.body.reason).toBe('already_processed');
+    });
+  });
+
+  describe('GET /v1/billing/status', () => {
+    // Helper to create chainable eq mock for billingUsage service
+    const createEqMock = () => {
+      const innerEq = jest.fn(() => ({ single: mockSingle }));
+      return jest.fn(() => ({ eq: innerEq, single: mockSingle }));
+    };
+
+    it('returns entitlement + usage + limits for current month', async () => {
+      const chainableEq = createEqMock();
+
+      // Mock entitlement query (single eq) and usage query (double eq)
+      mockFrom.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ eq: chainableEq });
+
+      mockSingle
+        .mockResolvedValueOnce({
+          data: {
+            plan_code: 'premium_monthly',
+            access_level: 'premium',
+            billing_status: 'active',
+            interval: 'month',
+            current_period_end: '2026-03-01T00:00:00Z',
+            cancel_at_period_end: false,
+            lifetime_granted_at: null,
+          },
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: {
+            user_id: TEST_USER_ID,
+            period_start: '2026-02-01',
+            minutes_used: 120,
+            sessions_used: 15,
+            chat_messages_used: 8,
+            transcript_tokens_used: 50000,
+            storage_bytes_used: 10485760,
+          },
+          error: null,
+        });
+
+      const res = await request(app)
+        .get('/v1/billing/status')
+        .set('Authorization', 'Bearer valid-token');
+      expect(res.status).toBe(200);
+      expect(res.body.entitlement.planCode).toBe('premium_monthly');
+      expect(res.body.usage.minutesUsed).toBeGreaterThanOrEqual(0);
+      expect(res.body.limits).toBeDefined();
+      expect(res.body.premiumFeatures).toBeDefined();
+    });
+
+    it('returns default status for user without entitlement', async () => {
+      const chainableEq = createEqMock();
+      mockFrom.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ eq: chainableEq });
+      mockSingle.mockResolvedValue({ data: null, error: null });
+
+      const res = await request(app)
+        .get('/v1/billing/status')
+        .set('Authorization', 'Bearer valid-token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.entitlement.isActive).toBe(false);
+      expect(res.body.entitlement.planCode).toBe('none');
+      expect(res.body.limits.minutes).toBe(0);
+      expect(res.body.premiumFeatures.customPracticeOther).toBe(false);
+    });
+
+    it('returns lifetime as active when granted', async () => {
+      const chainableEq = createEqMock();
+      mockFrom.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ eq: chainableEq });
+      mockSingle.mockResolvedValue({
+        data: {
+          plan_code: 'lifetime',
+          access_level: 'lifetime',
+          billing_status: 'active',
+          interval: 'lifetime',
+          current_period_end: null,
+          cancel_at_period_end: false,
+          lifetime_granted_at: '2026-01-15T00:00:00Z',
+        },
+        error: null,
+      });
+
+      const res = await request(app)
+        .get('/v1/billing/status')
+        .set('Authorization', 'Bearer valid-token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.entitlement.isActive).toBe(true);
+      expect(res.body.entitlement.accessLevel).toBe('lifetime');
+      expect(res.body.premiumFeatures.aiGeneratedScenarios).toBe(true);
+    });
+
+    it('returns inactive for expired subscription', async () => {
+      const chainableEq = createEqMock();
+      mockFrom.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ eq: chainableEq });
+      mockSingle.mockResolvedValue({
+        data: {
+          plan_code: 'base_monthly',
+          access_level: 'base',
+          billing_status: 'active',
+          interval: 'month',
+          current_period_end: '2025-12-01T00:00:00Z', // Expired
+          cancel_at_period_end: false,
+          lifetime_granted_at: null,
+        },
+        error: null,
+      });
+
+      const res = await request(app)
+        .get('/v1/billing/status')
+        .set('Authorization', 'Bearer valid-token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.entitlement.isActive).toBe(false);
+    });
+
+    it('returns inactive for past_due billing status', async () => {
+      const chainableEq = createEqMock();
+      mockFrom.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ eq: chainableEq });
+      mockSingle.mockResolvedValue({
+        data: {
+          plan_code: 'premium_monthly',
+          access_level: 'premium',
+          billing_status: 'past_due',
+          interval: 'month',
+          current_period_end: '2026-12-01T00:00:00Z',
+          cancel_at_period_end: false,
+          lifetime_granted_at: null,
+        },
+        error: null,
+      });
+
+      const res = await request(app)
+        .get('/v1/billing/status')
+        .set('Authorization', 'Bearer valid-token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.entitlement.isActive).toBe(false);
     });
   });
 });

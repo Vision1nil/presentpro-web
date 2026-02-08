@@ -7,6 +7,7 @@ import { stripe, isStripeEnabled, getPriceIdForPlan, isOneTimePlan } from '../se
 import { getSupabaseAdminClient } from '../supabase.js';
 import { env } from '../env.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
+import { getBillingStatus } from '../services/billingUsage.js';
 
 export const billingRouter = Router();
 
@@ -138,6 +139,18 @@ billingRouter.post('/portal', authMiddleware, coachLimiter, async (req, res, nex
     res.json({ url: session.url });
   } catch (error) {
     console.error('[Billing] Portal error:', error);
+    next(error);
+  }
+});
+
+// GET /v1/billing/status - Get current billing status
+billingRouter.get('/status', authMiddleware, async (req, res, next) => {
+  try {
+    const userId = (req as AuthenticatedRequest).user.id;
+    const status = await getBillingStatus(userId);
+    res.json(status);
+  } catch (error) {
+    console.error('[Billing] Status error:', error);
     next(error);
   }
 });
