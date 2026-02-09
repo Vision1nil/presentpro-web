@@ -1,0 +1,299 @@
+.container {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+.title {
+  font-size: 2rem;
+  font-weight: 700;
+  margin-bottom: 2rem;
+  color: var(--pp-text);
+}
+
+.card {
+  background: var(--pp-surface);
+  border: 1px solid var(--pp-border);
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.sectionTitle {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin-bottom: 1rem;
+  color: var(--pp-text);
+}
+
+.loading {
+  text-align: center;
+  padding: 4rem;
+  color: var(--pp-text-muted);
+}
+
+/* Plan Info */
+.planInfo {
+  margin-bottom: 1rem;
+}
+
+.planName {
+  font-size: 1.5rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.activeBadge {
+  font-size: 0.75rem;
+  background: var(--pp-primary);
+  color: white;
+  padding: 0.25rem 0.75rem;
+  border-radius: 1rem;
+}
+
+.inactiveBadge {
+  font-size: 0.75rem;
+  background: var(--pp-text-muted);
+  color: white;
+  padding: 0.25rem 0.75rem;
+  border-radius: 1rem;
+}
+
+.renewalInfo {
+  color: var(--pp-text-muted);
+  font-size: 0.875rem;
+}
+
+.cancelling {
+  color: var(--pp-danger);
+}
+
+.upgradePrompt {
+  color: var(--pp-text-muted);
+}
+
+/* Buttons */
+.primaryButton {
+  width: 100%;
+  padding: 0.75rem;
+  background: var(--pp-primary);
+  color: white;
+  border: none;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.primaryButton:hover:not(:disabled) {
+  background: var(--pp-primary-hover);
+}
+
+.primaryButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.secondaryButton {
+  padding: 0.5rem 1rem;
+  background: transparent;
+  color: var(--pp-primary);
+  border: 1px solid var(--pp-primary);
+  border-radius: 0.5rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.secondaryButton:hover {
+  background: var(--pp-primary-10);
+}
+
+/* Usage */
+.usageGrid {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.usageItem {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.usageHeader {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.875rem;
+}
+
+.usageLabel {
+  color: var(--pp-text-muted);
+}
+
+.usageValue {
+  color: var(--pp-text);
+  font-weight: 500;
+}
+
+.usageBar {
+  height: 8px;
+  background: var(--pp-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.usageFill {
+  height: 100%;
+  background: var(--pp-primary);
+  border-radius: 4px;
+  transition: width 0.3s;
+}
+
+/* Features */
+.features {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.feature {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.featureIcon {
+  width: 20px;
+  text-align: center;
+}
+
+.featureEnabled .featureIcon {
+  color: var(--pp-primary);
+}
+
+.featureDisabled .featureIcon {
+  color: var(--pp-text-muted);
+}
+
+.featureDisabled .featureLabel {
+  color: var(--pp-text-muted);
+}
+
+/* Plan Options */
+.planOptions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+}
+
+.billingCycle {
+  display: inline-flex;
+  gap: 0.5rem;
+  background: var(--pp-surface-2, #f5f5f5);
+  border: 1px solid var(--pp-border);
+  border-radius: 0.5rem;
+  padding: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+
+.cycleButton {
+  border: none;
+  background: transparent;
+  color: var(--pp-text-muted);
+  border-radius: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.cycleActive {
+  background: var(--pp-primary);
+  color: white;
+}
+
+.cycleHint {
+  margin: 0 0 1rem 0;
+  color: var(--pp-text-muted);
+  font-size: 0.875rem;
+}
+
+.planOption {
+  border: 1px solid var(--pp-border);
+  border-radius: 0.5rem;
+  padding: 1.25rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.recommended {
+  border-color: var(--pp-primary);
+  border-width: 2px;
+}
+
+.recommendedBadge {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--pp-primary);
+  color: white;
+  padding: 0.125rem 0.75rem;
+  border-radius: 1rem;
+  font-size: 0.75rem;
+}
+
+.limitedBadge {
+  position: absolute;
+  top: -10px;
+  right: 0.5rem;
+  background: var(--pp-danger);
+  color: white;
+  padding: 0.125rem 0.5rem;
+  border-radius: 1rem;
+  font-size: 0.625rem;
+}
+
+.planOptionName {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.planOptionPrice {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--pp-primary);
+  margin-bottom: 0.75rem;
+}
+
+.planOptionFeatures {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem 0;
+  font-size: 0.875rem;
+  color: var(--pp-text-muted);
+  flex-grow: 1;
+}
+
+.planOptionFeatures li {
+  padding: 0.25rem 0;
+}
+
+/* Footer */
+.footer {
+  text-align: center;
+  margin-top: 1rem;
+}
+
+.link {
+  color: var(--pp-primary);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}

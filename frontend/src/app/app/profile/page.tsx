@@ -6,6 +6,7 @@ import { ProfileForm } from "./ProfileForm";
 import { PreferencesCard } from "./PreferencesCard";
 import { AccountSecurityCard } from "./AccountSecurityCard";
 import { SignOutCard } from "./SignOutCard";
+import { BillingCard } from "./BillingCard";
 import styles from "./profile.module.css";
 
 export default async function ProfilePage() {
@@ -75,6 +76,12 @@ export default async function ProfilePage() {
           <section className={styles.section}>
             <h2 className={styles.sectionTitle}>Session</h2>
             <SignOutCard />
+          </section>
+
+          {/* Billing */}
+          <section className={styles.section}>
+            <h2 className={styles.sectionTitle}>Subscription</h2>
+            <BillingCard />
           </section>
         </div>
       </div>

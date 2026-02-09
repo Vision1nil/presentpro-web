@@ -34,8 +34,8 @@ export default async function LoginPage({
     <div className="pp-grid-bg">
       <Topbar
         right={
-          <ButtonLink href="/signup" variant="secondary" size="sm">
-            Create account
+          <ButtonLink href="/pricing" variant="secondary" size="sm">
+            Start checkout
           </ButtonLink>
         }
       />
@@ -84,8 +84,8 @@ export default async function LoginPage({
                   <Button type="submit" size="lg">
                     Sign in
                   </Button>
-                  <Link href="/signup" style={{ fontWeight: 650 }}>
-                    New here? Create account →
+                  <Link href="/pricing" style={{ fontWeight: 650 }}>
+                    New here? Choose a plan →
                   </Link>
                 </div>
               </form>

@@ -105,6 +105,7 @@ Migrations located in `backend/supabase/migrations/`.
 - Speech transcription
 - PDF parsing for practice materials
 - Session management and analytics
+- Stripe billing (subscriptions, usage tracking)
 
 ## Commands
 
@@ -127,3 +128,26 @@ cd frontend && npm run lint  # Lint frontend
 | Database | Supabase (hosted) |
 
 Frontend and backend deploy independently via environment variables.
+
+## Billing Setup (Optional)
+
+To enable Stripe billing:
+
+1. Add to `backend/.env`:
+```
+STRIPE_ENABLED=true
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+STRIPE_PRICE_BASE_MONTHLY=price_...
+STRIPE_PRICE_BASE_ANNUAL=price_...
+STRIPE_PRICE_PREMIUM_MONTHLY=price_...
+STRIPE_PRICE_PREMIUM_ANNUAL=price_...
+STRIPE_PRICE_LIFETIME=price_...
+```
+
+2. Configure webhook endpoint in Stripe Dashboard:
+   - URL: `https://<backend-domain>/v1/billing/webhook`
+   - Events: `checkout.session.completed`, `customer.subscription.updated`, 
+             `customer.subscription.deleted`, `invoice.paid`
+
+3. See `docs/stripe-billing-verification.md` for detailed setup checklist.

@@ -16,7 +16,7 @@ export function LandingHero() {
               <span className={styles.line}>coach.</span>
             </h1>
             <div className={styles.ctaRow}>
-              <ButtonLink href="/signup" size="lg" className={styles.ctaPrimary}>
+              <ButtonLink href="/pricing" size="lg" className={styles.ctaPrimary}>
                 Create account
               </ButtonLink>
               <ButtonLink

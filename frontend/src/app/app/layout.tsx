@@ -1,8 +1,9 @@
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { serverGetProfile } from "@/lib/services/serverApi";
+import { serverGetBillingStatus, serverGetProfile } from "@/lib/services/serverApi";
 import Link from "next/link";
 import Image from "next/image";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { UserCircle } from "lucide-react";
 import styles from "./app.module.css";
@@ -25,6 +26,21 @@ export default async function AppLayout({
     data: { user }
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+
+  const requestHeaders = await headers();
+  const pathname = requestHeaders.get("x-pp-pathname") ?? "";
+
+  // Defense-in-depth: never render /app shell for unpaid users
+  try {
+    const billing = await serverGetBillingStatus();
+    if (!billing.entitlement.isActive && pathname !== "/app/profile") {
+      redirect("/app/profile");
+    }
+  } catch {
+    if (pathname !== "/app/profile") {
+      redirect("/app/profile");
+    }
+  }
 
   const navLinks = [
     { href: "/app", label: "Dashboard" },

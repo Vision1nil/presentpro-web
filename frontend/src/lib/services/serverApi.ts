@@ -117,3 +117,38 @@ export async function serverGetActivityInsights(days = 7, timezoneOffset?: numbe
     timezoneOffset: number;
   }>(`/v1/insights/activity?days=${days}${offsetParam}`);
 }
+
+// ============================================================================
+// Billing API (Server-side)
+// ============================================================================
+
+import type { BillingStatusResponse, CheckoutSessionResponse, PortalSessionResponse, PlanCode } from '../types/billing.js';
+
+/**
+ * Get user's billing status including entitlement, limits, and usage
+ */
+export async function serverGetBillingStatus(): Promise<BillingStatusResponse> {
+  return fetchJson<BillingStatusResponse>('/v1/billing/status');
+}
+
+/**
+ * Create a Stripe checkout session for subscription
+ */
+export async function serverCreateCheckoutSession(planCode: PlanCode): Promise<CheckoutSessionResponse> {
+  return fetchJson<CheckoutSessionResponse>('/v1/billing/checkout', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ planCode }),
+  });
+}
+
+/**
+ * Create a Stripe customer portal session for managing subscription
+ */
+export async function serverCreateBillingPortalSession(): Promise<PortalSessionResponse> {
+  return fetchJson<PortalSessionResponse>('/v1/billing/portal', {
+    method: 'POST',
+  });
+}

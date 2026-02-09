@@ -8,8 +8,8 @@ type NavItem = {
 };
 
 const defaultLinks: NavItem[] = [
-  { href: "/privacy", label: "Privacy" },
-  { href: "/terms", label: "Terms" }
+  { href: "/terms", label: "Terms" },
+  { href: "/pricing", label: "Pricing" }
 ];
 
 function NavLinkItem({ href, label }: NavItem) {

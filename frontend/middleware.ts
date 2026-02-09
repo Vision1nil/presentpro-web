@@ -15,8 +15,12 @@ function supabasePublicKey() {
 }
 
 export async function middleware(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-pp-pathname", pathname);
+
   let response = NextResponse.next({
-    request: { headers: request.headers }
+    request: { headers: requestHeaders }
   });
 
   const v = validateSupabaseClientEnv();
@@ -42,9 +46,9 @@ export async function middleware(request: NextRequest) {
     data: { user }
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
   const isApp = pathname.startsWith("/app");
   const isAuth = pathname === "/login" || pathname === "/signup";
+  const isPricing = pathname === "/pricing";
 
   if (!user && isApp) {
     const loginUrl = new URL("/login", request.url);
@@ -56,9 +60,33 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/app", request.url));
   }
 
+  if (user && isPricing) {
+    return NextResponse.redirect(new URL("/app/profile", request.url));
+  }
+
+  // Billing paywall check for all /app/* routes
+  if (isApp && user) {
+    // Check billing entitlement using the billing invariant predicate
+    const { data: entitlement } = await supabase
+      .from('billing_entitlements')
+      .select('access_level, billing_status, current_period_end, lifetime_granted_at')
+      .eq('user_id', user.id)
+      .single();
+
+    const isActive = 
+      (entitlement?.access_level === 'lifetime' && entitlement?.lifetime_granted_at) ||
+      (['base', 'premium'].includes(entitlement?.access_level || '') &&
+       ['active', 'trialing'].includes(entitlement?.billing_status || '') &&
+       (!entitlement?.current_period_end || new Date(entitlement.current_period_end) > new Date()));
+
+    if (!isActive && pathname !== '/app/profile') {
+      return NextResponse.redirect(new URL('/app/profile', request.url));
+    }
+  }
+
   return response;
 }
 
 export const config = {
-  matcher: ["/app/:path*", "/login", "/signup"]
+  matcher: ["/app/:path*", "/login", "/signup", "/pricing"]
 };

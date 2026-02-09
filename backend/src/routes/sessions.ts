@@ -3,6 +3,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { getBillingStatus } from '../services/billingUsage.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 
 /**
@@ -168,6 +169,21 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       speechStats,
       questionTimings,
     } = parsed.data;
+
+    // Premium feature: generalPresentation mode requires premium or lifetime access
+    if (mode === 'generalPresentation') {
+      const billing = await getBillingStatus(userId);
+      const isPremium = ['premium', 'lifetime'].includes(billing.entitlement.accessLevel);
+
+      if (!isPremium) {
+        res.status(403).json({
+          error: 'Premium subscription required for custom practice',
+          upgradeRequired: true,
+          redirectTo: '/app/profile',
+        });
+        return;
+      }
+    }
 
     const { data, error } = await supabase
       .from('practice_sessions')
