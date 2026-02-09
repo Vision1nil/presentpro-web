@@ -636,3 +636,146 @@
   background: var(--pp-bg-subtle);
   border-color: var(--pp-text-muted);
 }
+
+.upgradeModalOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(6, 17, 35, 0.55);
+}
+
+.upgradeModal {
+  width: 100%;
+  max-width: 560px;
+  border-radius: var(--pp-radius);
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  padding: 20px;
+  box-shadow: var(--pp-shadow-soft);
+}
+
+.upgradeModalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.upgradeModalTitle {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--pp-text);
+  letter-spacing: -0.02em;
+}
+
+.upgradeModalClose {
+  border: 1px solid var(--pp-border);
+  background: transparent;
+  color: var(--pp-text);
+  border-radius: var(--pp-radius);
+  padding: 8px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.upgradeModalClose:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.upgradeModalSubtitle {
+  margin: 10px 0 16px;
+  font-size: 14px;
+  color: var(--pp-text-muted);
+}
+
+.upgradeCycleToggle {
+  display: inline-flex;
+  border: 1px solid var(--pp-border);
+  border-radius: var(--pp-radius);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.upgradeCycleButton {
+  border: none;
+  background: transparent;
+  color: var(--pp-text-muted);
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.upgradeCycleButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.upgradeCycleButtonActive {
+  background: var(--pp-primary);
+  color: white;
+}
+
+.upgradePlanList {
+  display: grid;
+  gap: 10px;
+}
+
+.upgradePlanItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--pp-border);
+  border-radius: var(--pp-radius);
+  padding: 12px;
+}
+
+.upgradePlanName {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pp-text);
+}
+
+.upgradePlanPrice {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pp-primary);
+}
+
+.upgradePlanDetail {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--pp-text-muted);
+}
+
+.upgradePlanButton {
+  border: none;
+  background: var(--pp-primary);
+  color: white;
+  border-radius: var(--pp-radius);
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  min-width: 84px;
+}
+
+.upgradePlanButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.upgradeModalError {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--pp-danger);
+  font-weight: 600;
+}
