@@ -65,7 +65,7 @@
 }
 
 .message[data-role="user"] .messageContent {
-  background: var(--pp-accent);
+  background: #74c044;
   color: #ffffff;
 }
 

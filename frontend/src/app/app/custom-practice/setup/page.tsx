@@ -436,7 +436,7 @@ function SetupPageContent() {
                       <div className={styles.optionIcon}>{mode.icon}</div>
                       <div className={styles.optionTitle}>{mode.title}</div>
                       <div className={styles.optionDesc}>{mode.desc}</div>
-                      <div className={styles.optionCheck}>✓</div>
+                      <div className={styles.optionCheck}>Selected</div>
                     </button>
                   </div>
                 );
@@ -497,7 +497,7 @@ function SetupPageContent() {
                         </span>
                         <div className={styles.optionTitle}>{cluster.title}</div>
                         <div className={styles.optionDesc}>{cluster.desc}</div>
-                        <div className={styles.optionCheck}>✓</div>
+                        <div className={styles.optionCheck}>Selected</div>
                       </button>
                     </div>
                   );
@@ -557,7 +557,7 @@ function SetupPageContent() {
                         </span>
                         <div className={styles.optionTitle}>{cluster.title}</div>
                         <div className={styles.optionDesc}>{cluster.desc}</div>
-                        <div className={styles.optionCheck}>✓</div>
+                        <div className={styles.optionCheck}>Selected</div>
                       </button>
                     </div>
                   );

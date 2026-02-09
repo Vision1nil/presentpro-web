@@ -83,7 +83,7 @@ export function LandingImprovementPlan() {
                   >
                     <div className={styles.rowTop}>
                       <div className={styles.rowName}>{row.title}</div>
-                      {row.primary ? <div className={styles.rank}>#1</div> : <div className={styles.ok}>✓</div>}
+                      {row.primary ? <div className={styles.rank}>#1</div> : <div className={styles.ok}>OK</div>}
                     </div>
                     <div className={styles.barTrack}>
                       <div

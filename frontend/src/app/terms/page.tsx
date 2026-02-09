@@ -10,23 +10,44 @@ export default function TermsPage() {
         <div className={styles.wrap}>
           <h1 className={styles.title}>Terms</h1>
           <p className={styles.subtitle}>
-            This is a Phase 1 scaffold for PresentPro Web. No real-time coaching,
-            transcription, or LLM features are implemented yet.
+            By using PresentPro, you agree to these terms covering subscriptions,
+            account responsibilities, and acceptable use.
           </p>
 
           <div className={styles.card}>
-            <h2 className={styles.h3}>Service status</h2>
+            <h2 className={styles.h3}>Subscriptions and billing</h2>
             <p className={styles.p}>
-              The software is provided “as-is” for development and evaluation. Do not
-              rely on it for time-sensitive or safety-critical use.
+              Paid plans renew automatically based on the billing period you select.
+              You can manage or cancel your subscription from billing settings at any
+              time. Lifetime access is a one-time purchase and does not auto-renew.
             </p>
           </div>
 
           <div className={styles.card}>
-            <h2 className={styles.h3}>User content</h2>
+            <h2 className={styles.h3}>Usage limits and access</h2>
             <p className={styles.p}>
-              If future versions include optional cloud features, you’ll be asked to opt
-              in before anything is uploaded.
+              Plans include monthly limits on usage (for example minutes, sessions, and
+              coach interactions). Feature access and limits depend on your current
+              plan. Some features may be restricted to premium plans.
+            </p>
+          </div>
+
+          <div className={styles.card}>
+            <h2 className={styles.h3}>Accounts and acceptable use</h2>
+            <p className={styles.p}>
+              You are responsible for activity on your account and for keeping your
+              login credentials secure. You may not abuse, reverse engineer, or attempt
+              to disrupt the platform. We may suspend accounts involved in abuse or
+              fraud.
+            </p>
+          </div>
+
+          <div className={styles.card}>
+            <h2 className={styles.h3}>Service changes and liability</h2>
+            <p className={styles.p}>
+              We may update features, pricing, and limits over time. The service is
+              provided as-is to the extent permitted by law. PresentPro is not liable
+              for indirect, incidental, or consequential damages.
             </p>
           </div>
         </div>
@@ -35,4 +56,3 @@ export default function TermsPage() {
     </div>
   );
 }
-

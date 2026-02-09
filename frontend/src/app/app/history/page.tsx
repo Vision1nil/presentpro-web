@@ -176,7 +176,7 @@ export default function HistoryPage() {
 
       {!error && conversations.length === 0 && (
         <div className={styles.placeholder}>
-          <div className={styles.emptyIcon}>📝</div>
+          <div className={styles.emptyIcon}>Notes</div>
           <h2>No coaching conversations yet</h2>
           <p>Complete a practice session with AI coaching to see your history here.</p>
         </div>
@@ -184,7 +184,7 @@ export default function HistoryPage() {
 
       {!error && conversations.length > 0 && filteredConversations.length === 0 && (
         <div className={styles.placeholder}>
-          <div className={styles.emptyIcon}>🔍</div>
+          <div className={styles.emptyIcon}>Search</div>
           <h2>No matches found</h2>
           <p>Try adjusting your search or filter to find what you&apos;re looking for.</p>
         </div>
