@@ -37,6 +37,7 @@ const CheckoutPlanEnum = z.enum([
 ]);
 
 type CheckoutPlanCode = z.infer<typeof CheckoutPlanEnum>;
+type PlanTier = 'none' | 'base' | 'premium' | 'lifetime';
 
 const CheckoutSchema = z.object({
   planCode: CheckoutPlanEnum,
@@ -92,6 +93,53 @@ function toCheckoutPlanCode(value: string | undefined | null): CheckoutPlanCode 
   return parsed.success ? parsed.data : null;
 }
 
+function getPlanTier(planCode: string | undefined | null): PlanTier {
+  if (!planCode || planCode === 'none') return 'none';
+  if (planCode === 'lifetime') return 'lifetime';
+  if (planCode.startsWith('premium')) return 'premium';
+  if (planCode.startsWith('base')) return 'base';
+  return 'none';
+}
+
+function getPlanRank(planCode: string | undefined | null): number {
+  const tier = getPlanTier(planCode);
+  if (tier === 'lifetime') return 3;
+  if (tier === 'premium') return 2;
+  if (tier === 'base') return 1;
+  return 0;
+}
+
+function isAnnualPlan(planCode: string | undefined | null): boolean {
+  return planCode === 'base_annual' || planCode === 'premium_annual';
+}
+
+function isMonthlyPlan(planCode: string | undefined | null): boolean {
+  return planCode === 'base_monthly' || planCode === 'premium_monthly';
+}
+
+function getPlanTransitionError(
+  currentPlanCode: string | undefined | null,
+  targetPlanCode: CheckoutPlanCode
+): string | null {
+  if (!currentPlanCode || currentPlanCode === 'none') return null;
+  if (currentPlanCode === targetPlanCode) return 'You are already on this plan';
+
+  if (currentPlanCode === 'lifetime' && targetPlanCode !== 'lifetime') {
+    return 'You are already on the Lifetime plan';
+  }
+
+  if (getPlanRank(targetPlanCode) < getPlanRank(currentPlanCode)) {
+    return 'Downgrades are not allowed from your current plan';
+  }
+
+  const sameTier = getPlanTier(currentPlanCode) === getPlanTier(targetPlanCode);
+  if (sameTier && isAnnualPlan(currentPlanCode) && isMonthlyPlan(targetPlanCode)) {
+    return 'Switching from annual to monthly on the same plan is not allowed';
+  }
+
+  return null;
+}
+
 async function hasLifetimeCapacity(supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>): Promise<boolean> {
   const maxClaims = env().STRIPE_LIFETIME_MAX_PURCHASES;
   const { count: directClaims } = await supabase
@@ -129,9 +177,15 @@ billingRouter.post('/checkout', authMiddleware, coachLimiter, async (req, res, n
 
     const { data: entitlement } = await supabase
       .from('billing_entitlements')
-      .select('stripe_customer_id')
+      .select('stripe_customer_id, plan_code')
       .eq('user_id', userId)
       .maybeSingle();
+
+    const transitionError = getPlanTransitionError(entitlement?.plan_code ?? null, planCode);
+    if (transitionError) {
+      res.status(409).json({ error: transitionError });
+      return;
+    }
 
     let customerId = entitlement?.stripe_customer_id;
 

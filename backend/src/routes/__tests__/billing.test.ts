@@ -214,7 +214,7 @@ describe('billing routes', () => {
       mockSelect.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
       mockMaybeSingle.mockResolvedValueOnce({
-        data: { stripe_customer_id: TEST_CUSTOMER_ID },
+        data: { stripe_customer_id: TEST_CUSTOMER_ID, plan_code: 'none' },
         error: null,
       });
 
@@ -229,6 +229,44 @@ describe('billing routes', () => {
 
       expect(res.status).toBe(409);
       expect(res.body.error).toBe('Lifetime plan is no longer available');
+    });
+
+    it('returns 409 when trying to downgrade from premium to base', async () => {
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({
+        data: { stripe_customer_id: TEST_CUSTOMER_ID, plan_code: 'premium_annual' },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post('/v1/billing/checkout')
+        .set('Authorization', 'Bearer valid-token')
+        .send({ planCode: 'base_annual' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('Downgrades are not allowed from your current plan');
+      expect(mockCheckoutSessionsCreate).not.toHaveBeenCalled();
+    });
+
+    it('returns 409 when trying to switch same plan from annual to monthly', async () => {
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({
+        data: { stripe_customer_id: TEST_CUSTOMER_ID, plan_code: 'base_annual' },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post('/v1/billing/checkout')
+        .set('Authorization', 'Bearer valid-token')
+        .send({ planCode: 'base_monthly' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('Switching from annual to monthly on the same plan is not allowed');
+      expect(mockCheckoutSessionsCreate).not.toHaveBeenCalled();
     });
   });
 

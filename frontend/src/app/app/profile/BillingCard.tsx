@@ -18,6 +18,43 @@ const planDisplayNames: Record<string, string> = {
   none: 'No Active Plan',
 };
 
+function getPlanTier(planCode: PlanCode): 'none' | 'base' | 'premium' | 'lifetime' {
+  if (planCode === 'lifetime') return 'lifetime';
+  if (planCode.startsWith('premium')) return 'premium';
+  if (planCode.startsWith('base')) return 'base';
+  return 'none';
+}
+
+function getPlanRank(planCode: PlanCode): number {
+  const tier = getPlanTier(planCode);
+  if (tier === 'lifetime') return 3;
+  if (tier === 'premium') return 2;
+  if (tier === 'base') return 1;
+  return 0;
+}
+
+function isAnnualPlan(planCode: PlanCode): boolean {
+  return planCode === 'base_annual' || planCode === 'premium_annual';
+}
+
+function isMonthlyPlan(planCode: PlanCode): boolean {
+  return planCode === 'base_monthly' || planCode === 'premium_monthly';
+}
+
+function getDisabledReason(currentPlan: PlanCode, targetPlan: PlanCode): string | null {
+  if (currentPlan === targetPlan) return 'Current plan';
+  if (currentPlan === 'none') return null;
+  if (currentPlan === 'lifetime' && targetPlan !== 'lifetime') return 'Already on Lifetime';
+  if (getPlanRank(targetPlan) < getPlanRank(currentPlan)) return 'Downgrade not allowed';
+
+  const sameTier = getPlanTier(currentPlan) === getPlanTier(targetPlan);
+  if (sameTier && isAnnualPlan(currentPlan) && isMonthlyPlan(targetPlan)) {
+    return 'Annual to monthly not allowed';
+  }
+
+  return null;
+}
+
 export function BillingCard() {
   const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -75,7 +112,7 @@ export function BillingCard() {
 
   const isActive = billing?.entitlement.isActive;
   const planName = planDisplayNames[billing?.entitlement.planCode || 'none'];
-  const currentPlanCode = billing?.entitlement.planCode || 'none';
+  const currentPlanCode: PlanCode = billing?.entitlement.planCode ?? 'none';
 
   const plans: Array<{
     code: PlanCode;
@@ -184,22 +221,27 @@ export function BillingCard() {
 
             <div className={styles.upgradePlanList}>
               {plans.map((plan) => {
-                const isCurrent = currentPlanCode === plan.code;
+                const disabledReason = getDisabledReason(currentPlanCode, plan.code);
+                const isCurrent = disabledReason === 'Current plan';
                 const isSubmitting = checkoutLoading === plan.code;
+                const isDisabled = disabledReason !== null || checkoutLoading !== null;
                 return (
                   <div key={plan.code} className={styles.upgradePlanItem}>
                     <div>
                       <p className={styles.upgradePlanName}>{plan.name}</p>
                       <p className={styles.upgradePlanPrice}>{plan.price}</p>
                       <p className={styles.upgradePlanDetail}>{plan.detail}</p>
+                      {disabledReason && !isCurrent ? (
+                        <p className={styles.upgradePlanRestriction}>{disabledReason}</p>
+                      ) : null}
                     </div>
                     <button
                       type="button"
                       className={styles.upgradePlanButton}
-                      disabled={isCurrent || checkoutLoading !== null}
+                      disabled={isDisabled}
                       onClick={() => handleUpgradeCheckout(plan.code)}
                     >
-                      {isSubmitting ? 'Loading...' : isCurrent ? 'Current' : 'Choose'}
+                      {isSubmitting ? 'Loading...' : isCurrent ? 'Current' : disabledReason ? 'Unavailable' : 'Choose'}
                     </button>
                   </div>
                 );
