@@ -107,7 +107,7 @@ export default function SelfPracticePage() {
                     <p className={styles.lockedDesc}>Upgrade to Premium to practice with your own custom topics</p>
                     <button 
                       className={styles.upgradeButton}
-                      onClick={() => router.push('/pricing')}
+                      onClick={() => router.push('/app/profile')}
                     >
                       Upgrade to Premium
                     </button>

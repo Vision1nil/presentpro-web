@@ -133,7 +133,7 @@ export default function DrillsPage() {
                     <p className={styles.lockedDesc}>Create unlimited practice scenarios with AI</p>
                     <button 
                       className={styles.upgradeButton}
-                      onClick={() => router.push('/pricing')}
+                      onClick={() => router.push('/app/profile')}
                     >
                       Upgrade to Premium
                     </button>

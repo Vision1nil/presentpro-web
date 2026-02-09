@@ -179,7 +179,7 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
         res.status(403).json({
           error: 'Premium subscription required for custom practice',
           upgradeRequired: true,
-          redirectTo: '/pricing',
+          redirectTo: '/app/profile',
         });
         return;
       }

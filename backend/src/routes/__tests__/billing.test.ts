@@ -268,6 +268,76 @@ describe('billing routes', () => {
       expect(res.body.error).toBe('Switching from annual to monthly on the same plan is not allowed');
       expect(mockCheckoutSessionsCreate).not.toHaveBeenCalled();
     });
+
+    it('allows lifetime users to upgrade to premium annual with 50% discount', async () => {
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({
+        data: { stripe_customer_id: TEST_CUSTOMER_ID, plan_code: 'lifetime' },
+        error: null,
+      });
+
+      mockCheckoutSessionsCreate.mockResolvedValue({
+        url: 'https://checkout.stripe.com/lifetime_upgrade',
+      });
+
+      const res = await request(app)
+        .post('/v1/billing/checkout')
+        .set('Authorization', 'Bearer valid-token')
+        .send({ planCode: 'premium_annual' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.url).toBe('https://checkout.stripe.com/lifetime_upgrade');
+      expect(mockCheckoutSessionsCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          customer: TEST_CUSTOMER_ID,
+          mode: 'subscription',
+          line_items: [
+            expect.objectContaining({
+              quantity: 1,
+              price_data: expect.objectContaining({
+                currency: 'usd',
+                unit_amount: 12500,
+                recurring: { interval: 'year' },
+              }),
+            }),
+          ],
+          metadata: expect.objectContaining({
+            planCode: 'premium_annual',
+            lifetimeUpgradeDiscount: '50',
+          }),
+        })
+      );
+    });
+
+    it('uses request origin for checkout return URLs on localhost', async () => {
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({
+        data: { stripe_customer_id: TEST_CUSTOMER_ID, plan_code: 'base_monthly' },
+        error: null,
+      });
+
+      mockCheckoutSessionsCreate.mockResolvedValue({
+        url: 'https://checkout.stripe.com/test_session',
+      });
+
+      const res = await request(app)
+        .post('/v1/billing/checkout')
+        .set('Authorization', 'Bearer valid-token')
+        .set('Origin', 'http://127.0.0.1:3000')
+        .send({ planCode: 'premium_monthly' });
+
+      expect(res.status).toBe(200);
+      expect(mockCheckoutSessionsCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success_url: 'http://127.0.0.1:3000/app',
+          cancel_url: 'http://127.0.0.1:3000/app/profile?checkout=cancel',
+        })
+      );
+    });
   });
 
   // ========================================================================

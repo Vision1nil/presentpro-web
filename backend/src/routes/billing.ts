@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { Request } from 'express';
 import { z } from 'zod';
 import type { Stripe } from 'stripe';
 import { authMiddleware } from '../middleware/auth.js';
@@ -117,12 +118,26 @@ function isMonthlyPlan(planCode: string | undefined | null): boolean {
   return planCode === 'base_monthly' || planCode === 'premium_monthly';
 }
 
+function isLifetimeToPremiumUpgrade(
+  currentPlanCode: string | undefined | null,
+  targetPlanCode: CheckoutPlanCode
+): boolean {
+  return (
+    currentPlanCode === 'lifetime' &&
+    (targetPlanCode === 'premium_monthly' || targetPlanCode === 'premium_annual')
+  );
+}
+
 function getPlanTransitionError(
   currentPlanCode: string | undefined | null,
   targetPlanCode: CheckoutPlanCode
 ): string | null {
   if (!currentPlanCode || currentPlanCode === 'none') return null;
   if (currentPlanCode === targetPlanCode) return 'You are already on this plan';
+
+  if (isLifetimeToPremiumUpgrade(currentPlanCode, targetPlanCode)) {
+    return null;
+  }
 
   if (currentPlanCode === 'lifetime' && targetPlanCode !== 'lifetime') {
     return 'You are already on the Lifetime plan';
@@ -138,6 +153,53 @@ function getPlanTransitionError(
   }
 
   return null;
+}
+
+function getLifetimePremiumDiscountedLineItem(
+  targetPlanCode: CheckoutPlanCode
+): Stripe.Checkout.SessionCreateParams.LineItem {
+  const isAnnual = targetPlanCode === 'premium_annual';
+  return {
+    quantity: 1,
+    price_data: {
+      currency: 'usd',
+      unit_amount: isAnnual ? 12500 : 1500,
+      recurring: { interval: isAnnual ? 'year' : 'month' },
+      product_data: {
+        name: isAnnual
+          ? 'PresentPro Premium Annual (Lifetime Member 50% Off)'
+          : 'PresentPro Premium Monthly (Lifetime Member 50% Off)',
+      },
+    },
+  };
+}
+
+function getAppBaseUrl(req: Request): string {
+  const configured = env().APP_BASE_URL || 'http://localhost:3000';
+  const originHeader = req.headers.origin;
+  if (!originHeader) return configured;
+
+  try {
+    const configuredUrl = new URL(configured);
+    const originUrl = new URL(originHeader);
+    const isHttp = originUrl.protocol === 'http:' || originUrl.protocol === 'https:';
+    if (!isHttp) return configured;
+
+    if (originUrl.origin === configuredUrl.origin) {
+      return originUrl.origin;
+    }
+
+    const localHosts = new Set(['localhost', '127.0.0.1']);
+    const bothLocal =
+      localHosts.has(originUrl.hostname) && localHosts.has(configuredUrl.hostname);
+    if (bothLocal) {
+      return originUrl.origin;
+    }
+  } catch {
+    return configured;
+  }
+
+  return configured;
 }
 
 async function hasLifetimeCapacity(supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>): Promise<boolean> {
@@ -203,30 +265,46 @@ billingRouter.post('/checkout', authMiddleware, coachLimiter, async (req, res, n
       customerId = customer.id;
     }
 
-    const priceId = getPriceIdForPlan(planCode);
-    if (!priceId) {
-      res.status(400).json({ error: 'Invalid plan configuration' });
-      return;
-    }
+    const lifetimeToPremiumUpgrade = isLifetimeToPremiumUpgrade(
+      entitlement?.plan_code ?? null,
+      planCode
+    );
 
     if (planCode === 'lifetime' && !(await hasLifetimeCapacity(supabase))) {
       res.status(409).json({ error: 'Lifetime plan is no longer available' });
       return;
     }
 
+    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
+    if (lifetimeToPremiumUpgrade) {
+      lineItems.push(getLifetimePremiumDiscountedLineItem(planCode));
+    } else {
+      const priceId = getPriceIdForPlan(planCode);
+      if (!priceId) {
+        res.status(400).json({ error: 'Invalid plan configuration' });
+        return;
+      }
+      lineItems.push({ price: priceId, quantity: 1 });
+    }
+
     const mode = isOneTimePlan(planCode) ? 'payment' : 'subscription';
-    const successUrl = `${env().APP_BASE_URL}/app`;
-    const cancelUrl = `${env().APP_BASE_URL}/pricing?checkout=cancel`;
+    const appBaseUrl = getAppBaseUrl(req);
+    const successUrl = `${appBaseUrl}/app`;
+    const cancelUrl = `${appBaseUrl}/app/profile?checkout=cancel`;
 
     const session = await stripe!.checkout.sessions.create({
       customer: customerId,
-      line_items: [{ price: priceId, quantity: 1 }],
+      line_items: lineItems,
       mode: mode as Stripe.Checkout.SessionCreateParams.Mode,
       payment_method_types: ['card'],
       success_url: successUrl,
       cancel_url: cancelUrl,
       allow_promotion_codes: true,
-      metadata: { userId, planCode },
+      metadata: {
+        userId,
+        planCode,
+        lifetimeUpgradeDiscount: lifetimeToPremiumUpgrade ? '50' : '0',
+      },
     });
 
     res.json({ url: session.url });
@@ -299,14 +377,15 @@ billingRouter.post('/start-signup', coachLimiter, async (req, res, next) => {
 
     // Create Stripe checkout session
     const mode = isOneTimePlan(planCode) ? 'payment' : 'subscription';
-    const cancelUrl = `${env().APP_BASE_URL}/pricing?checkout=cancel`;
+    const appBaseUrl = getAppBaseUrl(req);
+    const cancelUrl = `${appBaseUrl}/pricing?checkout=cancel`;
 
     const params: Stripe.Checkout.SessionCreateParams = {
       customer_email: normalizedEmail,
       line_items: [{ price: priceId, quantity: 1 }],
       mode: mode as Stripe.Checkout.SessionCreateParams.Mode,
       payment_method_types: ['card'],
-      success_url: `${env().APP_BASE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}&st=${encodeURIComponent(signupToken.raw)}`,
+      success_url: `${appBaseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}&st=${encodeURIComponent(signupToken.raw)}`,
       cancel_url: cancelUrl,
       allow_promotion_codes: true,
       metadata: {

@@ -15,8 +15,12 @@ function supabasePublicKey() {
 }
 
 export async function middleware(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-pp-pathname", pathname);
+
   let response = NextResponse.next({
-    request: { headers: request.headers }
+    request: { headers: requestHeaders }
   });
 
   const v = validateSupabaseClientEnv();
@@ -42,9 +46,9 @@ export async function middleware(request: NextRequest) {
     data: { user }
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
   const isApp = pathname.startsWith("/app");
   const isAuth = pathname === "/login" || pathname === "/signup";
+  const isPricing = pathname === "/pricing";
 
   if (!user && isApp) {
     const loginUrl = new URL("/login", request.url);
@@ -54,6 +58,10 @@ export async function middleware(request: NextRequest) {
 
   if (user && isAuth) {
     return NextResponse.redirect(new URL("/app", request.url));
+  }
+
+  if (user && isPricing) {
+    return NextResponse.redirect(new URL("/app/profile", request.url));
   }
 
   // Billing paywall check for all /app/* routes
@@ -71,8 +79,8 @@ export async function middleware(request: NextRequest) {
        ['active', 'trialing'].includes(entitlement?.billing_status || '') &&
        (!entitlement?.current_period_end || new Date(entitlement.current_period_end) > new Date()));
 
-    if (!isActive) {
-      return NextResponse.redirect(new URL('/pricing', request.url));
+    if (!isActive && pathname !== '/app/profile') {
+      return NextResponse.redirect(new URL('/app/profile', request.url));
     }
   }
 
@@ -80,5 +88,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/app/:path*", "/login", "/signup"]
+  matcher: ["/app/:path*", "/login", "/signup", "/pricing"]
 };

@@ -41,15 +41,22 @@ function isMonthlyPlan(planCode: PlanCode): boolean {
   return planCode === 'base_monthly' || planCode === 'premium_monthly';
 }
 
+function isLifetimeToPremiumUpgrade(currentPlan: PlanCode, targetPlan: PlanCode): boolean {
+  return currentPlan === 'lifetime' && (targetPlan === 'premium_monthly' || targetPlan === 'premium_annual');
+}
+
 function getDisabledReason(currentPlan: PlanCode, targetPlan: PlanCode): string | null {
+  const betterPlanMessage = 'You are on a better plan already';
+
   if (currentPlan === targetPlan) return 'Current plan';
   if (currentPlan === 'none') return null;
-  if (currentPlan === 'lifetime' && targetPlan !== 'lifetime') return 'Already on Lifetime';
-  if (getPlanRank(targetPlan) < getPlanRank(currentPlan)) return 'Downgrade not allowed';
+  if (isLifetimeToPremiumUpgrade(currentPlan, targetPlan)) return null;
+  if (currentPlan === 'lifetime' && targetPlan !== 'lifetime') return betterPlanMessage;
+  if (getPlanRank(targetPlan) < getPlanRank(currentPlan)) return betterPlanMessage;
 
   const sameTier = getPlanTier(currentPlan) === getPlanTier(targetPlan);
   if (sameTier && isAnnualPlan(currentPlan) && isMonthlyPlan(targetPlan)) {
-    return 'Annual to monthly not allowed';
+    return betterPlanMessage;
   }
 
   return null;
@@ -129,7 +136,10 @@ export function BillingCard() {
     {
       code: isAnnual ? 'premium_annual' : 'premium_monthly',
       name: 'Premium',
-      price: isAnnual ? '$250/year' : '$30/month',
+      price:
+        currentPlanCode === 'lifetime'
+          ? (isAnnual ? '$125/year (50% off)' : '$15/month (50% off)')
+          : (isAnnual ? '$250/year' : '$30/month'),
       detail: '1,500 minutes/month',
     },
     {
