@@ -299,25 +299,25 @@ export const INTERVIEW_CATEGORIES: InterviewCategoryInfo[] = [
     id: 'general',
     name: 'General',
     description: 'Behavioral and situational questions for any role',
-    icon: '💼',
+    icon: 'briefcase',
   },
   {
     id: 'finance',
     name: 'Finance/Banking',
     description: 'Investment banking, PE, wealth management',
-    icon: '💰',
+    icon: 'dollar',
   },
   {
     id: 'consulting',
     name: 'Consulting',
     description: 'Strategy, management, and operational consulting',
-    icon: '📊',
+    icon: 'chart',
   },
   {
     id: 'technical',
     name: 'Technical',
     description: 'Software engineering, PM, and tech roles',
-    icon: '💻',
+    icon: 'laptop',
   },
 ];
 ```

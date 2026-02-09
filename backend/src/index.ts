@@ -43,7 +43,7 @@ app.use(helmet());
 // CORS configuration - restrict to known origins
 app.use(cors({
   origin: process.env.NODE_ENV === 'production'
-    ? ['https://presentpro.app', 'https://www.presentpro.app']
+    ? ['https://presentpro.coach', 'https://www.presentpro.coach']
     : ['http://localhost:3000'],
   credentials: true
 }));

@@ -157,7 +157,7 @@
 }
 
 .features li:before {
-  content: '✓';
+  content: '\2713';
   color: var(--pp-primary);
   margin-right: 0.5rem;
   font-weight: bold;

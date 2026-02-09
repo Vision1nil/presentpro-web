@@ -72,16 +72,16 @@ export default async function ProfilePage() {
             />
           </section>
 
+          {/* Billing */}
+          <section className={`${styles.section} ${styles.billingSection}`}>
+            <h2 className={styles.sectionTitle}>Subscription</h2>
+            <BillingCard />
+          </section>
+
           {/* Sign Out */}
           <section className={styles.section}>
             <h2 className={styles.sectionTitle}>Session</h2>
             <SignOutCard />
-          </section>
-
-          {/* Billing */}
-          <section className={styles.section}>
-            <h2 className={styles.sectionTitle}>Subscription</h2>
-            <BillingCard />
           </section>
         </div>
       </div>
