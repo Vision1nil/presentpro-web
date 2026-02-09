@@ -49,14 +49,8 @@ export interface PortalSessionResponse {
   url: string;
 }
 
-export interface CheckoutIntentResponse {
-  email: string | null;
+export interface StartSignupCheckoutRequest {
   planCode: PlanCode;
-  paidAt: string | null;
-}
-
-export interface CompleteSignupRequest {
-  sessionId: string;
   email: string;
   firstName: string;
   lastName: string;
@@ -64,7 +58,7 @@ export interface CompleteSignupRequest {
   password: string;
 }
 
-export interface CompleteSignupResponse {
-  success: boolean;
-  email: string;
+export interface CheckoutResultResponse {
+  ready: boolean;
+  redirectUrl?: string;
 }

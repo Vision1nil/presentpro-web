@@ -35,6 +35,8 @@ const schema = z.object({
   STRIPE_PRICE_LIFETIME: z.string().optional(),
   STRIPE_LIFETIME_MAX_PURCHASES: z.coerce.number().int().positive().default(100),
   APP_BASE_URL: z.string().url().optional(),
+  // Encryption key for temporary signup password storage (base64-encoded 32 bytes)
+  BILLING_SIGNUP_ENCRYPTION_KEY: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -56,6 +58,7 @@ export function env(): Env {
       parsed.data.STRIPE_PRICE_PREMIUM_ANNUAL,
       parsed.data.STRIPE_PRICE_LIFETIME,
       parsed.data.APP_BASE_URL,
+      parsed.data.BILLING_SIGNUP_ENCRYPTION_KEY,
     ];
     if (required.some((v) => !v)) {
       throw new Error('Stripe is enabled but required billing env vars are missing');

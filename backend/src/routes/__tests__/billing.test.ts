@@ -8,6 +8,7 @@ process.env.STRIPE_PRICE_PREMIUM_ANNUAL = 'price_premium_annual';
 process.env.STRIPE_PRICE_LIFETIME = 'price_lifetime';
 process.env.APP_BASE_URL = 'http://localhost:3000';
 process.env.STRIPE_LIFETIME_MAX_PURCHASES = '100';
+process.env.BILLING_SIGNUP_ENCRYPTION_KEY = Buffer.from('a]3Fj!kL9#mNpQ2rStUvWxYz01234567').toString('base64');
 
 import { describe, it, expect, jest, beforeEach, beforeAll } from '@jest/globals';
 import request from 'supertest';
@@ -30,6 +31,7 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
 const mockFrom = jest.fn() as MockFn;
 const mockSelect = jest.fn() as MockFn;
 const mockEq = jest.fn() as MockFn;
+const mockIs = jest.fn() as MockFn;
 const mockSingle = jest.fn() as MockFn;
 const mockMaybeSingle = jest.fn() as MockFn;
 const mockUpsert = jest.fn() as MockFn;
@@ -39,6 +41,9 @@ const mockDelete = jest.fn() as MockFn;
 const mockRpc = jest.fn() as MockFn;
 const mockAdminCreateUser = jest.fn() as MockFn;
 const mockAdminDeleteUser = jest.fn() as MockFn;
+const mockAdminGetUserById = jest.fn() as MockFn;
+const mockAdminGenerateLink = jest.fn() as MockFn;
+const mockAdminListUsers = jest.fn() as MockFn;
 
 const mockSupabaseClient = {
   from: mockFrom,
@@ -47,6 +52,9 @@ const mockSupabaseClient = {
     admin: {
       createUser: mockAdminCreateUser,
       deleteUser: mockAdminDeleteUser,
+      getUserById: mockAdminGetUserById,
+      generateLink: mockAdminGenerateLink,
+      listUsers: mockAdminListUsers,
     },
   },
 };
@@ -73,6 +81,19 @@ jest.unstable_mockModule('stripe', () => ({
   })),
 }));
 
+// Mock signupCrypto
+const mockEncryptSignupSecret = jest.fn() as MockFn;
+const mockDecryptSignupSecret = jest.fn() as MockFn;
+const mockGenerateSignupToken = jest.fn() as MockFn;
+const mockVerifySignupToken = jest.fn() as MockFn;
+
+jest.unstable_mockModule('../../services/signupCrypto.js', () => ({
+  encryptSignupSecret: mockEncryptSignupSecret,
+  decryptSignupSecret: mockDecryptSignupSecret,
+  generateSignupToken: mockGenerateSignupToken,
+  verifySignupToken: mockVerifySignupToken,
+}));
+
 const { billingRouter } = await import('../billing.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 const { createSupabaseAdminClient } = await import('../../supabase.js');
@@ -96,6 +117,7 @@ describe('billing routes', () => {
       mockFrom,
       mockSelect,
       mockEq,
+      mockIs,
       mockSingle,
       mockMaybeSingle,
       mockUpsert,
@@ -110,10 +132,20 @@ describe('billing routes', () => {
       mockConstructEvent,
       mockAdminCreateUser,
       mockAdminDeleteUser,
+      mockAdminGetUserById,
+      mockAdminGenerateLink,
+      mockAdminListUsers,
+      mockEncryptSignupSecret,
+      mockDecryptSignupSecret,
+      mockGenerateSignupToken,
+      mockVerifySignupToken,
     ].forEach((fn) => fn.mockReset());
     mockedCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient as any);
   });
 
+  // ========================================================================
+  // POST /v1/billing/checkout (authenticated users)
+  // ========================================================================
   describe('POST /v1/billing/checkout', () => {
     it('returns checkout URL for authenticated users', async () => {
       mockFrom.mockReturnValue({ select: mockSelect });
@@ -178,7 +210,6 @@ describe('billing routes', () => {
     });
 
     it('returns 409 when lifetime plan is sold out', async () => {
-      // Mock for getting customer (first query)
       mockFrom.mockReturnValueOnce({ select: mockSelect });
       mockSelect.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
@@ -187,13 +218,9 @@ describe('billing routes', () => {
         error: null,
       });
 
-      // Mock for lifetime direct claims count
+      // Mock for lifetime claims count (only billing_lifetime_claims now)
       mockFrom.mockReturnValueOnce({ select: mockSelect });
       mockSelect.mockResolvedValueOnce({ count: 100, data: null, error: null });
-
-      // Mock for lifetime checkout claims count
-      mockFrom.mockReturnValueOnce({ select: mockSelect });
-      mockSelect.mockResolvedValueOnce({ count: 0, data: null, error: null });
 
       const res = await request(app)
         .post('/v1/billing/checkout')
@@ -205,160 +232,226 @@ describe('billing routes', () => {
     });
   });
 
-  describe('checkout-first signup flow', () => {
-    it('creates public checkout session for unauthenticated users', async () => {
+  // ========================================================================
+  // POST /v1/billing/start-signup (new user pre-checkout)
+  // ========================================================================
+  describe('POST /v1/billing/start-signup', () => {
+    it('creates checkout session and stores signup intent', async () => {
+      // Mock email uniqueness check
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
+
+      mockEncryptSignupSecret.mockReturnValue({ ciphertext: 'enc_pass', iv: 'test_iv' });
+      mockGenerateSignupToken.mockReturnValue({ raw: 'raw_token', hash: 'hashed_token' });
+
       mockCheckoutSessionsCreate.mockResolvedValue({
-        url: 'https://checkout.stripe.com/public_session',
+        id: 'cs_new_signup',
+        url: 'https://checkout.stripe.com/new_signup',
       });
 
+      // Mock intent upsert
+      mockFrom.mockReturnValueOnce({ upsert: mockUpsert });
+      mockUpsert.mockResolvedValueOnce({ error: null });
+
       const res = await request(app)
-        .post('/v1/billing/checkout/public')
-        .send({ planCode: 'base_monthly' });
+        .post('/v1/billing/start-signup')
+        .send({
+          planCode: 'base_monthly',
+          email: TEST_EMAIL,
+          firstName: 'Harshit',
+          lastName: 'Patel',
+          dateOfBirth: '2000-01-01',
+          password: 'StrongPass1',
+        });
 
       expect(res.status).toBe(200);
-      expect(res.body.url).toBe('https://checkout.stripe.com/public_session');
+      expect(res.body.url).toBe('https://checkout.stripe.com/new_signup');
+      expect(mockEncryptSignupSecret).toHaveBeenCalledWith('StrongPass1');
       expect(mockCheckoutSessionsCreate).toHaveBeenCalledWith(
         expect.objectContaining({
-          payment_method_types: ['card'],
-          success_url: expect.stringContaining('/complete-account?session_id={CHECKOUT_SESSION_ID}'),
+          customer_email: TEST_EMAIL,
+          success_url: expect.stringContaining('/checkout/success'),
           metadata: expect.objectContaining({
             planCode: 'base_monthly',
-            signupFlow: 'checkout_first',
+            signupFlow: 'start_signup',
           }),
+        })
+      );
+      expect(mockUpsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          stripe_checkout_session_id: 'cs_new_signup',
+          email: TEST_EMAIL,
+          first_name: 'Harshit',
+          password_ciphertext: 'enc_pass',
+          signup_token_hash: 'hashed_token',
         })
       );
     });
 
-    it('returns checkout intent for eligible paid session', async () => {
-      mockFrom.mockReturnValue({ select: mockSelect });
-      mockSelect.mockReturnValue({ eq: mockEq });
-      mockEq.mockReturnValue({ maybeSingle: mockMaybeSingle });
-      mockMaybeSingle.mockResolvedValue({
-        data: {
-          stripe_checkout_session_id: 'cs_paid_123',
-          email: TEST_EMAIL,
-          plan_code: 'premium_monthly',
-          status: 'paid',
-          paid_at: '2026-02-08T00:00:00Z',
-          consumed_at: null,
-        },
-        error: null,
-      });
-
-      const res = await request(app).get('/v1/billing/checkout-intent/cs_paid_123');
-
-      expect(res.status).toBe(200);
-      expect(res.body.email).toBe(TEST_EMAIL);
-      expect(res.body.planCode).toBe('premium_monthly');
-    });
-
-    it('completes signup from paid checkout session', async () => {
+    it('rejects duplicate email already in profiles', async () => {
       mockFrom.mockReturnValueOnce({ select: mockSelect });
       mockSelect.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
       mockMaybeSingle.mockResolvedValueOnce({
-        data: {
-          stripe_checkout_session_id: 'cs_paid_abc',
-          email: TEST_EMAIL,
-          plan_code: 'base_monthly',
-          status: 'paid',
-          consumed_at: null,
-          stripe_customer_id: TEST_CUSTOMER_ID,
-          stripe_subscription_id: null,
-        },
+        data: { id: 'existing-user-id' },
         error: null,
       });
 
-      mockAdminCreateUser.mockResolvedValue({
-        data: { user: { id: TEST_USER_ID } },
-        error: null,
-      });
-
-      mockFrom.mockReturnValueOnce({ upsert: mockUpsert });
-      mockUpsert.mockResolvedValueOnce({ error: null });
-      mockFrom.mockReturnValueOnce({ upsert: mockUpsert });
-      mockUpsert.mockResolvedValueOnce({ error: null });
-
-      mockFrom.mockReturnValueOnce({ update: mockUpdate });
-      mockUpdate.mockReturnValueOnce({ eq: mockEq });
-      mockEq.mockReturnValueOnce({ is: mockSingle });
-      mockSingle.mockResolvedValueOnce({ error: null });
-
-      const res = await request(app).post('/v1/billing/complete-signup').send({
-        sessionId: 'cs_paid_abc',
-        email: TEST_EMAIL,
-        firstName: 'Harshit',
-        lastName: 'Patel',
-        dateOfBirth: '2000-01-01',
-        password: 'StrongPass1',
-      });
-
-      expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
-      expect(res.body.email).toBe(TEST_EMAIL);
-      expect(mockAdminCreateUser).toHaveBeenCalled();
-      expect(mockUpsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: TEST_USER_ID,
+      const res = await request(app)
+        .post('/v1/billing/start-signup')
+        .send({
+          planCode: 'base_monthly',
           email: TEST_EMAIL,
-          first_name: 'Harshit',
-          last_name: 'Patel',
-          date_of_birth: '2000-01-01',
-        }),
-        expect.objectContaining({ onConflict: 'id' })
-      );
-      expect(mockAdminDeleteUser).not.toHaveBeenCalled();
-    });
-
-    it('rejects signup when account already exists for email', async () => {
-      mockFrom.mockReturnValueOnce({ select: mockSelect });
-      mockSelect.mockReturnValueOnce({ eq: mockEq });
-      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
-      mockMaybeSingle.mockResolvedValueOnce({
-        data: {
-          stripe_checkout_session_id: 'cs_paid_existing',
-          email: TEST_EMAIL,
-          plan_code: 'base_monthly',
-          status: 'paid',
-          consumed_at: null,
-          stripe_customer_id: TEST_CUSTOMER_ID,
-          stripe_subscription_id: null,
-        },
-        error: null,
-      });
-
-      mockAdminCreateUser.mockResolvedValue({
-        data: { user: null },
-        error: { message: 'User already registered', code: 'email_exists' },
-      });
-
-      const res = await request(app).post('/v1/billing/complete-signup').send({
-        sessionId: 'cs_paid_existing',
-        email: TEST_EMAIL,
-        firstName: 'Harshit',
-        lastName: 'Patel',
-        dateOfBirth: '2000-01-01',
-        password: 'StrongPass1',
-      });
+          firstName: 'Harshit',
+          lastName: 'Patel',
+          dateOfBirth: '2000-01-01',
+          password: 'StrongPass1',
+        });
 
       expect(res.status).toBe(409);
       expect(res.body.error).toBe('An account already exists for this email');
     });
 
-    it('rejects signup without date of birth', async () => {
-      const res = await request(app).post('/v1/billing/complete-signup').send({
-        sessionId: 'cs_paid_missing_dob',
-        email: TEST_EMAIL,
-        firstName: 'Harshit',
-        lastName: 'Patel',
-        password: 'StrongPass1',
-      });
+    it('rejects weak password', async () => {
+      const res = await request(app)
+        .post('/v1/billing/start-signup')
+        .send({
+          planCode: 'base_monthly',
+          email: TEST_EMAIL,
+          firstName: 'Harshit',
+          lastName: 'Patel',
+          dateOfBirth: '2000-01-01',
+          password: 'weakpass',
+        });
 
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('Invalid request');
+      expect(res.body.error).toContain('uppercase');
+    });
+
+    it('rejects missing fields', async () => {
+      const res = await request(app)
+        .post('/v1/billing/start-signup')
+        .send({
+          planCode: 'base_monthly',
+          email: TEST_EMAIL,
+        });
+
+      expect(res.status).toBe(400);
     });
   });
 
+  // ========================================================================
+  // GET /v1/billing/checkout-result/:sessionId
+  // ========================================================================
+  describe('GET /v1/billing/checkout-result/:sessionId', () => {
+    it('returns ready=false when provisioning is pending', async () => {
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({
+        data: {
+          status: 'pending_checkout',
+          signup_token_hash: 'hashed_token',
+          signup_token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+          created_user_id: null,
+          consumed_at: null,
+        },
+        error: null,
+      });
+
+      mockVerifySignupToken.mockReturnValue(true);
+
+      const res = await request(app)
+        .get('/v1/billing/checkout-result/cs_pending_123?st=raw_token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.ready).toBe(false);
+    });
+
+    it('returns magic link when provisioning is complete and token valid', async () => {
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({
+        data: {
+          status: 'consumed',
+          signup_token_hash: 'hashed_token',
+          signup_token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+          created_user_id: TEST_USER_ID,
+          consumed_at: new Date().toISOString(),
+        },
+        error: null,
+      });
+
+      mockVerifySignupToken.mockReturnValue(true);
+
+      mockAdminGetUserById.mockResolvedValue({
+        data: { user: { email: TEST_EMAIL } },
+      });
+
+      mockAdminGenerateLink.mockResolvedValue({
+        data: {
+          properties: {
+            action_link: 'https://supabase.co/auth/v1/verify?token=abc&redirect_to=http://localhost:3000/app',
+          },
+        },
+        error: null,
+      });
+
+      // Mock token expiry update
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockResolvedValueOnce({ error: null });
+
+      const res = await request(app)
+        .get('/v1/billing/checkout-result/cs_done_123?st=raw_token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.ready).toBe(true);
+      expect(res.body.redirectUrl).toContain('verify');
+    });
+
+    it('rejects invalid signup token', async () => {
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({
+        data: {
+          status: 'consumed',
+          signup_token_hash: 'hashed_token',
+          signup_token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+          created_user_id: TEST_USER_ID,
+          consumed_at: new Date().toISOString(),
+        },
+        error: null,
+      });
+
+      mockVerifySignupToken.mockReturnValue(false);
+
+      const res = await request(app)
+        .get('/v1/billing/checkout-result/cs_done_123?st=wrong_token');
+
+      expect(res.status).toBe(403);
+    });
+
+    it('returns 404 for unknown session', async () => {
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
+
+      const res = await request(app)
+        .get('/v1/billing/checkout-result/cs_unknown?st=any_token');
+
+      expect(res.status).toBe(404);
+    });
+  });
+
+  // ========================================================================
+  // POST /v1/billing/portal
+  // ========================================================================
   describe('POST /v1/billing/portal', () => {
     it('returns portal URL for authenticated users with billing account', async () => {
       mockFrom.mockReturnValue({ select: mockSelect });
@@ -399,6 +492,9 @@ describe('billing routes', () => {
     });
   });
 
+  // ========================================================================
+  // POST /v1/billing/webhook
+  // ========================================================================
   describe('POST /v1/billing/webhook', () => {
     it('returns 400 for missing signature', async () => {
       const res = await request(app)
@@ -423,7 +519,7 @@ describe('billing routes', () => {
       expect(res.body.error).toBe('Invalid signature');
     });
 
-    it('processes checkout.session.completed event', async () => {
+    it('processes checkout.session.completed for authenticated user', async () => {
       const eventId = 'evt_test123';
       const sessionData = {
         id: 'cs_test123',
@@ -452,6 +548,82 @@ describe('billing routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.received).toBe(true);
+    });
+
+    it('provisions user from signup intent on checkout.session.completed (start-signup flow)', async () => {
+      const eventId = 'evt_signup_provision';
+      const sessionData = {
+        id: 'cs_signup_123',
+        customer: 'cus_new_user',
+        subscription: 'sub_new',
+        metadata: { planCode: 'base_monthly', signupFlow: 'start_signup' },
+      };
+
+      // webhook events insert
+      mockFrom.mockReturnValueOnce({ insert: mockInsert });
+      mockInsert.mockResolvedValue({ error: null });
+
+      // load signup intent
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({
+        data: {
+          stripe_checkout_session_id: 'cs_signup_123',
+          email: 'new@example.com',
+          plan_code: 'base_monthly',
+          first_name: 'Jane',
+          last_name: 'Doe',
+          date_of_birth: '1995-06-15',
+          password_ciphertext: 'enc_pass',
+          password_iv: 'test_iv',
+          consumed_at: null,
+        },
+        error: null,
+      });
+
+      mockDecryptSignupSecret.mockReturnValue('StrongPass1');
+
+      // createUser
+      mockAdminCreateUser.mockResolvedValue({
+        data: { user: { id: TEST_USER_ID } },
+        error: null,
+      });
+
+      // upsert profile
+      mockFrom.mockReturnValueOnce({ upsert: mockUpsert });
+      mockUpsert.mockResolvedValueOnce({ error: null });
+
+      // upsert entitlement
+      mockFrom.mockReturnValueOnce({ upsert: mockUpsert });
+      mockUpsert.mockResolvedValueOnce({ error: null });
+
+      // mark intent consumed
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockResolvedValueOnce({ error: null });
+
+      mockConstructEvent.mockReturnValue({
+        id: eventId,
+        type: 'checkout.session.completed',
+        data: { object: sessionData },
+      });
+
+      const res = await request(app)
+        .post('/v1/billing/webhook')
+        .set('stripe-signature', 'valid_sig')
+        .send(JSON.stringify({}));
+
+      expect(res.status).toBe(200);
+      expect(res.body.received).toBe(true);
+      expect(res.body.processed).toBe(true);
+      expect(mockAdminCreateUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'new@example.com',
+          password: 'StrongPass1',
+          email_confirm: true,
+        })
+      );
     });
 
     it('skips already processed events (idempotency)', async () => {
@@ -513,8 +685,10 @@ describe('billing routes', () => {
     });
   });
 
+  // ========================================================================
+  // GET /v1/billing/status
+  // ========================================================================
   describe('GET /v1/billing/status', () => {
-    // Helper to create chainable eq mock for billingUsage service
     const createEqMock = () => {
       const innerEq = jest.fn(() => ({ single: mockSingle }));
       return jest.fn(() => ({ eq: innerEq, single: mockSingle }));
@@ -523,7 +697,6 @@ describe('billing routes', () => {
     it('returns entitlement + usage + limits for current month', async () => {
       const chainableEq = createEqMock();
 
-      // Mock entitlement query (single eq) and usage query (double eq)
       mockFrom.mockReturnValue({ select: mockSelect });
       mockSelect.mockReturnValue({ eq: chainableEq });
 
@@ -617,7 +790,7 @@ describe('billing routes', () => {
           access_level: 'base',
           billing_status: 'active',
           interval: 'month',
-          current_period_end: '2025-12-01T00:00:00Z', // Expired
+          current_period_end: '2025-12-01T00:00:00Z',
           cancel_at_period_end: false,
           lifetime_granted_at: null,
         },

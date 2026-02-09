@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { createPublicCheckoutSession } from '@/lib/services/api';
+import { createCheckoutSession } from '@/lib/services/api';
 import type { PlanCode } from '@/lib/types/billing';
 import styles from './pricing.module.css';
 
@@ -61,6 +62,7 @@ const plans: SubscriptionPlan[] = [
 ];
 
 export default function PricingPage() {
+  const router = useRouter();
   const [isAnnual, setIsAnnual] = useState(true);
   const [loading, setLoading] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
@@ -74,16 +76,31 @@ export default function PricingPage() {
     }
   }, []);
 
+  const handleSignOut = async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+      setSignedIn(false);
+      router.refresh();
+    }
+  };
+
   const handleSubscribe = async (planCode: string) => {
-    setLoading(planCode);
-    try {
-      const { url } = await createPublicCheckoutSession(planCode as PlanCode);
-      window.location.href = url;
-    } catch (error) {
-      console.error('Checkout error:', error);
-      alert('Failed to start checkout. Please try again.');
-    } finally {
-      setLoading(null);
+    if (signedIn) {
+      // Authenticated user: direct Stripe checkout
+      setLoading(planCode);
+      try {
+        const { url } = await createCheckoutSession(planCode as PlanCode);
+        window.location.href = url;
+      } catch (error) {
+        console.error('Checkout error:', error);
+        alert('Failed to start checkout. Please try again.');
+      } finally {
+        setLoading(null);
+      }
+    } else {
+      // New user: redirect to start-signup form
+      router.push(`/start-signup?plan=${encodeURIComponent(planCode)}`);
     }
   };
 
@@ -95,6 +112,13 @@ export default function PricingPage() {
           { href: '#personas', label: 'Built for' },
           { href: '/pricing', label: 'Pricing' },
         ]}
+        right={
+          signedIn ? (
+            <button onClick={handleSignOut} style={{ fontWeight: 650, background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontSize: 'inherit' }}>
+              Sign out
+            </button>
+          ) : undefined
+        }
       />
 
       <section className={styles.hero}>
@@ -163,8 +187,8 @@ export default function PricingPage() {
               {loading === (isAnnual || plan.isLifetime ? plan.planCodes.annual : plan.planCodes.monthly)
                 ? 'Loading...'
                 : signedIn
-                ? 'Start New Checkout'
-                : 'Start Checkout'}
+                ? 'Subscribe'
+                : 'Get Started'}
             </button>
           </div>
         ))}

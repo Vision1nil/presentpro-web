@@ -9,6 +9,12 @@ import { env } from '../env.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
 import { getBillingStatus } from '../services/billingUsage.js';
 import { getPlanByCode } from '../services/billingPlans.js';
+import {
+  encryptSignupSecret,
+  decryptSignupSecret,
+  generateSignupToken,
+  verifySignupToken,
+} from '../services/signupCrypto.js';
 
 type StripeSubscriptionWithOptionalPeriod = Stripe.Subscription & {
   current_period_start?: number;
@@ -36,17 +42,21 @@ const CheckoutSchema = z.object({
   planCode: CheckoutPlanEnum,
 });
 
-const CheckoutIntentParamsSchema = z.object({
-  sessionId: z.string().min(1).max(255),
-});
-
-const CompleteSignupSchema = z.object({
-  sessionId: z.string().min(1).max(255),
+const StartSignupSchema = z.object({
+  planCode: CheckoutPlanEnum,
   email: z.string().trim().email().max(320),
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
   dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   password: z.string().min(8).max(200),
+});
+
+const CheckoutResultParamsSchema = z.object({
+  sessionId: z.string().min(1).max(255),
+});
+
+const CheckoutResultQuerySchema = z.object({
+  st: z.string().min(1).max(255),
 });
 
 function validatePassword(password: string): string | null {
@@ -84,18 +94,17 @@ function toCheckoutPlanCode(value: string | undefined | null): CheckoutPlanCode 
 
 async function hasLifetimeCapacity(supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>): Promise<boolean> {
   const maxClaims = env().STRIPE_LIFETIME_MAX_PURCHASES;
-
-  const [{ count: directClaims }, { count: checkoutClaims }] = await Promise.all([
-    supabase.from('billing_lifetime_claims').select('*', { count: 'exact', head: true }),
-    supabase.from('billing_lifetime_checkout_claims').select('*', { count: 'exact', head: true }),
-  ]);
-
-  return ((directClaims ?? 0) + (checkoutClaims ?? 0)) < maxClaims;
+  const { count: directClaims } = await supabase
+    .from('billing_lifetime_claims')
+    .select('*', { count: 'exact', head: true });
+  return (directClaims ?? 0) < maxClaims;
 }
 
 export const billingRouter = Router();
 
-// POST /v1/billing/checkout - Create checkout session for authenticated users
+// ============================================================================
+// POST /v1/billing/checkout - Authenticated users checkout
+// ============================================================================
 billingRouter.post('/checkout', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
     if (!isStripeEnabled()) {
@@ -173,118 +182,17 @@ billingRouter.post('/checkout', authMiddleware, coachLimiter, async (req, res, n
   }
 });
 
-// POST /v1/billing/checkout/public - Create checkout session for unauthenticated visitors
-billingRouter.post('/checkout/public', coachLimiter, async (req, res, next) => {
+// ============================================================================
+// POST /v1/billing/start-signup - Pre-checkout signup for new users
+// ============================================================================
+billingRouter.post('/start-signup', coachLimiter, async (req, res, next) => {
   try {
     if (!isStripeEnabled()) {
       res.status(503).json({ error: 'Billing is not configured' });
       return;
     }
 
-    const parsed = CheckoutSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid plan code' });
-      return;
-    }
-
-    const { planCode } = parsed.data;
-    const priceId = getPriceIdForPlan(planCode);
-    if (!priceId) {
-      res.status(400).json({ error: 'Invalid plan configuration' });
-      return;
-    }
-
-    const supabase = getSupabaseAdminClient();
-    if (!supabase) {
-      res.status(500).json({ error: 'Database unavailable' });
-      return;
-    }
-
-    if (planCode === 'lifetime' && !(await hasLifetimeCapacity(supabase))) {
-      res.status(409).json({ error: 'Lifetime plan is no longer available' });
-      return;
-    }
-
-    const mode = isOneTimePlan(planCode) ? 'payment' : 'subscription';
-    const successUrl = `${env().APP_BASE_URL}/complete-account?session_id={CHECKOUT_SESSION_ID}`;
-    const cancelUrl = `${env().APP_BASE_URL}/pricing?checkout=cancel`;
-
-    const params: Stripe.Checkout.SessionCreateParams = {
-      line_items: [{ price: priceId, quantity: 1 }],
-      mode: mode as Stripe.Checkout.SessionCreateParams.Mode,
-      payment_method_types: ['card'],
-      success_url: successUrl,
-      cancel_url: cancelUrl,
-      allow_promotion_codes: true,
-      metadata: {
-        planCode,
-        signupFlow: 'checkout_first',
-      },
-    };
-
-    if (mode === 'payment') {
-      params.customer_creation = 'always';
-    }
-
-    const session = await stripe!.checkout.sessions.create(params);
-    res.json({ url: session.url });
-  } catch (error) {
-    console.error('[Billing] Public checkout error:', error);
-    next(error);
-  }
-});
-
-// GET /v1/billing/checkout-intent/:sessionId - Read paid checkout intent for account completion
-billingRouter.get('/checkout-intent/:sessionId', async (req, res, next) => {
-  try {
-    const parsed = CheckoutIntentParamsSchema.safeParse(req.params);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid request' });
-      return;
-    }
-
-    const supabase = getSupabaseAdminClient();
-    if (!supabase) {
-      res.status(500).json({ error: 'Database unavailable' });
-      return;
-    }
-
-    const { sessionId } = parsed.data;
-    const { data: intent, error: intentError } = await supabase
-      .from('billing_signup_intents')
-      .select('stripe_checkout_session_id, email, plan_code, status, paid_at, consumed_at')
-      .eq('stripe_checkout_session_id', sessionId)
-      .maybeSingle();
-
-    if (intentError) {
-      throw intentError;
-    }
-
-    if (!intent || intent.status !== 'paid' || intent.consumed_at) {
-      res.status(404).json({ error: 'Checkout session not available for account setup' });
-      return;
-    }
-
-    res.json({
-      email: intent.email,
-      planCode: intent.plan_code,
-      paidAt: intent.paid_at,
-    });
-  } catch (error) {
-    console.error('[Billing] Checkout intent error:', error);
-    next(error);
-  }
-});
-
-// POST /v1/billing/complete-signup - Create account from paid checkout
-billingRouter.post('/complete-signup', async (req, res, next) => {
-  try {
-    if (!isStripeEnabled()) {
-      res.status(503).json({ error: 'Billing is not configured' });
-      return;
-    }
-
-    const parsed = CompleteSignupSchema.safeParse(req.body);
+    const parsed = StartSignupSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid request' });
       return;
@@ -296,17 +204,131 @@ billingRouter.post('/complete-signup', async (req, res, next) => {
       return;
     }
 
+    const { planCode, email, firstName, lastName, dateOfBirth, password } = parsed.data;
+    const normalizedEmail = email.trim().toLowerCase();
+
     const supabase = getSupabaseAdminClient();
     if (!supabase) {
       res.status(500).json({ error: 'Database unavailable' });
       return;
     }
 
-    const { sessionId, email, firstName, lastName, dateOfBirth, password } = parsed.data;
-    const normalizedEmail = email.trim().toLowerCase();
+    // Check if email is already registered
+    const { data: existingProfile } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('email', normalizedEmail)
+      .maybeSingle();
+
+    if (existingProfile) {
+      res.status(409).json({ error: 'An account already exists for this email' });
+      return;
+    }
+
+    const priceId = getPriceIdForPlan(planCode);
+    if (!priceId) {
+      res.status(400).json({ error: 'Invalid plan configuration' });
+      return;
+    }
+
+    if (planCode === 'lifetime' && !(await hasLifetimeCapacity(supabase))) {
+      res.status(409).json({ error: 'Lifetime plan is no longer available' });
+      return;
+    }
+
+    // Encrypt password for temporary storage
+    const encryptedPassword = encryptSignupSecret(password);
+
+    // Generate signup token (raw for client, hash for DB)
+    const signupToken = generateSignupToken();
+    const tokenExpiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // 1 hour
+
+    // Create Stripe checkout session
+    const mode = isOneTimePlan(planCode) ? 'payment' : 'subscription';
+    const cancelUrl = `${env().APP_BASE_URL}/pricing?checkout=cancel`;
+
+    const params: Stripe.Checkout.SessionCreateParams = {
+      customer_email: normalizedEmail,
+      line_items: [{ price: priceId, quantity: 1 }],
+      mode: mode as Stripe.Checkout.SessionCreateParams.Mode,
+      payment_method_types: ['card'],
+      success_url: `${env().APP_BASE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}&st=${encodeURIComponent(signupToken.raw)}`,
+      cancel_url: cancelUrl,
+      allow_promotion_codes: true,
+      metadata: {
+        planCode,
+        signupFlow: 'start_signup',
+      },
+    };
+
+    if (mode === 'payment') {
+      params.customer_creation = 'always';
+    }
+
+    const session = await stripe!.checkout.sessions.create(params);
+
+    // Store intent with encrypted user data
+    const nowIso = new Date().toISOString();
+    const { error: intentError } = await supabase
+      .from('billing_signup_intents')
+      .upsert({
+        stripe_checkout_session_id: session.id,
+        email: normalizedEmail,
+        plan_code: planCode,
+        status: 'pending_checkout',
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        date_of_birth: dateOfBirth,
+        password_ciphertext: encryptedPassword.ciphertext,
+        password_iv: encryptedPassword.iv,
+        signup_token_hash: signupToken.hash,
+        signup_token_expires_at: tokenExpiresAt,
+        updated_at: nowIso,
+      });
+
+    if (intentError) {
+      throw intentError;
+    }
+
+    // Add signupIntentId to Stripe session metadata (equals session.id)
+    // We already have it via the checkout session ID stored in billing_signup_intents PK
+
+    res.json({ url: session.url });
+  } catch (error) {
+    console.error('[Billing] Start signup error:', error);
+    next(error);
+  }
+});
+
+// ============================================================================
+// GET /v1/billing/checkout-result/:sessionId - Post-checkout bridge status
+// ============================================================================
+billingRouter.get('/checkout-result/:sessionId', async (req, res, next) => {
+  try {
+    const paramsParsed = CheckoutResultParamsSchema.safeParse(req.params);
+    if (!paramsParsed.success) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
+    const queryParsed = CheckoutResultQuerySchema.safeParse(req.query);
+    if (!queryParsed.success) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
+    const supabase = getSupabaseAdminClient();
+    if (!supabase) {
+      res.status(500).json({ error: 'Database unavailable' });
+      return;
+    }
+
+    const { sessionId } = paramsParsed.data;
+    const { st: rawToken } = queryParsed.data;
+
     const { data: intent, error: intentError } = await supabase
       .from('billing_signup_intents')
-      .select('*')
+      .select('status, signup_token_hash, signup_token_expires_at, created_user_id, consumed_at')
       .eq('stripe_checkout_session_id', sessionId)
       .maybeSingle();
 
@@ -314,155 +336,66 @@ billingRouter.post('/complete-signup', async (req, res, next) => {
       throw intentError;
     }
 
-    if (!intent || intent.status !== 'paid' || intent.consumed_at) {
-      res.status(409).json({ error: 'Checkout session is not eligible for account setup' });
+    if (!intent || !intent.signup_token_hash) {
+      res.status(404).json({ error: 'Checkout session not found' });
       return;
     }
 
-    const planCode = toCheckoutPlanCode(intent.plan_code);
-    if (!planCode) {
-      res.status(400).json({ error: 'Invalid checkout session data' });
+    // Verify signup token
+    if (!verifySignupToken(rawToken, intent.signup_token_hash)) {
+      res.status(403).json({ error: 'Invalid token' });
       return;
     }
 
-    const { data: createdUserData, error: createUserError } = await supabase.auth.admin.createUser({
-      email: normalizedEmail,
-      password,
-      email_confirm: true,
-      user_metadata: {
-        first_name: firstName,
-        last_name: lastName,
-        date_of_birth: dateOfBirth,
+    // Check token expiry
+    if (intent.signup_token_expires_at && new Date(intent.signup_token_expires_at) < new Date()) {
+      res.status(410).json({ error: 'Token expired' });
+      return;
+    }
+
+    // Not yet provisioned by webhook
+    if (intent.status !== 'consumed' || !intent.created_user_id) {
+      res.json({ ready: false });
+      return;
+    }
+
+    // User is provisioned - look up their email and generate magic link
+    const { data: userData } = await supabase.auth.admin.getUserById(intent.created_user_id);
+    if (!userData?.user?.email) {
+      res.json({ ready: true, redirectUrl: `${env().APP_BASE_URL}/login?success=Account+created.+Please+sign+in.` });
+      return;
+    }
+
+    const { data: magicLinkData, error: magicLinkError } = await supabase.auth.admin.generateLink({
+      type: 'magiclink',
+      email: userData.user.email,
+      options: {
+        redirectTo: `${env().APP_BASE_URL}/app`,
       },
     });
 
-    if (createUserError || !createdUserData.user) {
-      if (isExistingAccountError(createUserError)) {
-        res.status(409).json({ error: 'An account already exists for this email' });
-        return;
-      }
-      throw createUserError ?? new Error('Failed to create user');
+    if (magicLinkError || !magicLinkData?.properties?.action_link) {
+      console.error('[Billing] Magic link generation failed:', magicLinkError);
+      res.json({ ready: true, redirectUrl: `${env().APP_BASE_URL}/login?success=Account+created.+Please+sign+in.` });
+      return;
     }
 
-    const userId = createdUserData.user.id;
-    const nowIso = new Date().toISOString();
+    // Mark token as consumed so it can't be reused
+    await supabase
+      .from('billing_signup_intents')
+      .update({ signup_token_expires_at: new Date().toISOString() })
+      .eq('stripe_checkout_session_id', sessionId);
 
-    try {
-      const plan = getPlanByCode(planCode);
-      const { error: profileUpsertError } = await supabase
-        .from('profiles')
-        .upsert(
-          {
-            id: userId,
-            email: normalizedEmail,
-            first_name: firstName,
-            last_name: lastName,
-            date_of_birth: dateOfBirth,
-            updated_at: nowIso,
-          },
-          {
-            onConflict: 'id',
-          }
-        );
-
-      if (profileUpsertError) {
-        throw profileUpsertError;
-      }
-
-      if (planCode === 'lifetime') {
-        await supabase
-          .from('billing_lifetime_checkout_claims')
-          .delete()
-          .eq('stripe_checkout_session_id', sessionId);
-
-        const { data: granted, error: lifetimeError } = await supabase.rpc('claim_lifetime_entitlement', {
-          p_user_id: userId,
-          p_stripe_checkout_session_id: sessionId,
-          p_max_claims: env().STRIPE_LIFETIME_MAX_PURCHASES,
-        });
-
-        if (lifetimeError) {
-          throw lifetimeError;
-        }
-
-        if (!granted) {
-          const { error: deleteUserError } = await supabase.auth.admin.deleteUser(userId);
-          if (deleteUserError) {
-            console.error('[Billing] Failed to rollback user after lifetime cap rejection:', deleteUserError);
-          }
-          res.status(409).json({ error: 'Lifetime plan is no longer available' });
-          return;
-        }
-
-        const { error: entitlementError } = await supabase
-          .from('billing_entitlements')
-          .upsert({
-            user_id: userId,
-            stripe_customer_id: intent.stripe_customer_id,
-            plan_code: planCode,
-            access_level: 'lifetime',
-            billing_status: 'active',
-            interval: 'lifetime',
-            lifetime_granted_at: nowIso,
-            updated_at: nowIso,
-          });
-
-        if (entitlementError) {
-          throw entitlementError;
-        }
-      } else {
-        const { error: entitlementError } = await supabase
-          .from('billing_entitlements')
-          .upsert({
-            user_id: userId,
-            stripe_customer_id: intent.stripe_customer_id,
-            stripe_subscription_id: intent.stripe_subscription_id,
-            plan_code: planCode,
-            access_level: plan.accessLevel,
-            billing_status: 'active',
-            interval: plan.interval,
-            current_period_start: null,
-            current_period_end: null,
-            cancel_at_period_end: false,
-            updated_at: nowIso,
-          });
-
-        if (entitlementError) {
-          throw entitlementError;
-        }
-      }
-
-      const { error: consumeError } = await supabase
-        .from('billing_signup_intents')
-        .update({
-          status: 'consumed',
-          consumed_at: nowIso,
-          created_user_id: userId,
-          email: normalizedEmail,
-          updated_at: nowIso,
-        })
-        .eq('stripe_checkout_session_id', sessionId)
-        .is('consumed_at', null);
-
-      if (consumeError) {
-        throw consumeError;
-      }
-    } catch (createFlowError) {
-      const { error: deleteUserError } = await supabase.auth.admin.deleteUser(userId);
-      if (deleteUserError) {
-        console.error('[Billing] Failed to rollback user after signup completion error:', deleteUserError);
-      }
-      throw createFlowError;
-    }
-
-    res.json({ success: true, email: normalizedEmail });
+    res.json({ ready: true, redirectUrl: magicLinkData.properties.action_link });
   } catch (error) {
-    console.error('[Billing] Complete signup error:', error);
+    console.error('[Billing] Checkout result error:', error);
     next(error);
   }
 });
 
-// POST /v1/billing/portal - Create billing portal session
+// ============================================================================
+// POST /v1/billing/portal - Billing portal session
+// ============================================================================
 billingRouter.post('/portal', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
     if (!isStripeEnabled()) {
@@ -503,7 +436,9 @@ billingRouter.post('/portal', authMiddleware, coachLimiter, async (req, res, nex
   }
 });
 
-// GET /v1/billing/status - Get current billing status
+// ============================================================================
+// GET /v1/billing/status - Current billing status
+// ============================================================================
 billingRouter.get('/status', authMiddleware, async (req, res, next) => {
   try {
     const userId = (req as AuthenticatedRequest).user.id;
@@ -515,7 +450,9 @@ billingRouter.get('/status', authMiddleware, async (req, res, next) => {
   }
 });
 
-// POST /v1/billing/webhook - Handle Stripe webhooks
+// ============================================================================
+// POST /v1/billing/webhook - Stripe webhook handler
+// ============================================================================
 billingRouter.post('/webhook', async (req, res, next) => {
   try {
     if (!isStripeEnabled()) {
@@ -600,6 +537,10 @@ billingRouter.post('/webhook', async (req, res, next) => {
   }
 });
 
+// ============================================================================
+// Webhook handlers
+// ============================================================================
+
 async function handleCheckoutCompleted(
   session: Stripe.Checkout.Session,
   supabase: ReturnType<typeof getSupabaseAdminClient>
@@ -611,11 +552,13 @@ async function handleCheckoutCompleted(
 
   const userId = session.metadata?.userId;
   if (userId) {
+    // Authenticated user checkout - just update entitlements
     await handleAuthenticatedCheckoutCompleted(session, supabase, userId, planCode);
     return;
   }
 
-  await handlePublicCheckoutCompleted(session, supabase, planCode);
+  // Start-signup flow: provision user from stored intent
+  await handleStartSignupCheckoutCompleted(session, supabase, planCode);
 }
 
 async function handleAuthenticatedCheckoutCompleted(
@@ -680,58 +623,170 @@ async function handleAuthenticatedCheckoutCompleted(
   }
 }
 
-async function handlePublicCheckoutCompleted(
+async function handleStartSignupCheckoutCompleted(
   session: Stripe.Checkout.Session,
-  supabase: ReturnType<typeof getSupabaseAdminClient>,
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
   planCode: CheckoutPlanCode
 ) {
-  if (!supabase) return;
-
-  const email = session.customer_details?.email ?? session.customer_email ?? null;
   const nowIso = new Date().toISOString();
 
-  if (planCode === 'lifetime') {
-    const { data: granted, error: claimError } = await supabase.rpc('claim_lifetime_checkout_intent', {
-      p_stripe_checkout_session_id: session.id,
-      p_email: email,
-      p_max_claims: env().STRIPE_LIFETIME_MAX_PURCHASES,
-    });
-
-    if (claimError) {
-      throw claimError;
-    }
-
-    if (!granted) {
-      await supabase
-        .from('billing_signup_intents')
-        .upsert({
-          stripe_checkout_session_id: session.id,
-          email,
-          plan_code: planCode,
-          status: 'rejected_cap',
-          stripe_customer_id: session.customer as string,
-          stripe_subscription_id: session.subscription as string,
-          updated_at: nowIso,
-        });
-      return;
-    }
-  }
-
-  const { error: intentError } = await supabase
+  // Load the signup intent (contains encrypted password + user data)
+  const { data: intent, error: intentError } = await supabase
     .from('billing_signup_intents')
-    .upsert({
-      stripe_checkout_session_id: session.id,
-      email,
-      plan_code: planCode,
-      status: 'paid',
-      stripe_customer_id: session.customer as string,
-      stripe_subscription_id: session.subscription as string,
-      paid_at: nowIso,
-      updated_at: nowIso,
-    });
+    .select('*')
+    .eq('stripe_checkout_session_id', session.id)
+    .maybeSingle();
 
   if (intentError) {
     throw intentError;
+  }
+
+  if (!intent || !intent.password_ciphertext || !intent.password_iv) {
+    console.error(`[Billing] No valid signup intent for session ${session.id}`);
+    return;
+  }
+
+  if (intent.consumed_at) {
+    console.warn(`[Billing] Intent already consumed for session ${session.id}`);
+    return;
+  }
+
+  // Decrypt password
+  let password: string;
+  try {
+    password = decryptSignupSecret({
+      ciphertext: intent.password_ciphertext,
+      iv: intent.password_iv,
+    });
+  } catch (err) {
+    console.error('[Billing] Failed to decrypt signup password:', err);
+    throw new Error('Failed to decrypt signup credentials');
+  }
+
+  // Create Supabase auth user
+  const { data: createdUserData, error: createUserError } = await supabase.auth.admin.createUser({
+    email: intent.email,
+    password,
+    email_confirm: true,
+    user_metadata: {
+      first_name: intent.first_name,
+      last_name: intent.last_name,
+      date_of_birth: intent.date_of_birth,
+    },
+  });
+
+  if (createUserError || !createdUserData.user) {
+    if (isExistingAccountError(createUserError)) {
+      console.warn(`[Billing] User already exists for ${intent.email}, marking intent consumed`);
+      await supabase
+        .from('billing_signup_intents')
+        .update({ status: 'error_duplicate', updated_at: nowIso })
+        .eq('stripe_checkout_session_id', session.id);
+      return;
+    }
+    throw createUserError ?? new Error('Failed to create user');
+  }
+
+  const userId = createdUserData.user.id;
+
+  try {
+    // Upsert profile
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .upsert(
+        {
+          id: userId,
+          email: intent.email,
+          first_name: intent.first_name,
+          last_name: intent.last_name,
+          date_of_birth: intent.date_of_birth,
+          updated_at: nowIso,
+        },
+        { onConflict: 'id' }
+      );
+
+    if (profileError) {
+      throw profileError;
+    }
+
+    // Provision entitlement
+    const plan = getPlanByCode(planCode);
+
+    if (planCode === 'lifetime') {
+      const { data: granted, error: claimError } = await supabase.rpc('claim_lifetime_entitlement', {
+        p_user_id: userId,
+        p_stripe_checkout_session_id: session.id,
+        p_max_claims: env().STRIPE_LIFETIME_MAX_PURCHASES,
+      });
+
+      if (claimError) throw claimError;
+
+      if (!granted) {
+        const { error: deleteUserError } = await supabase.auth.admin.deleteUser(userId);
+        if (deleteUserError) {
+          console.error('[Billing] Failed to rollback user after lifetime cap rejection:', deleteUserError);
+        }
+        await supabase
+          .from('billing_signup_intents')
+          .update({ status: 'rejected_cap', updated_at: nowIso })
+          .eq('stripe_checkout_session_id', session.id);
+        return;
+      }
+
+      const { error: entitlementError } = await supabase
+        .from('billing_entitlements')
+        .upsert({
+          user_id: userId,
+          stripe_customer_id: session.customer as string,
+          plan_code: planCode,
+          access_level: 'lifetime',
+          billing_status: 'active',
+          interval: 'lifetime',
+          lifetime_granted_at: nowIso,
+          updated_at: nowIso,
+        });
+
+      if (entitlementError) throw entitlementError;
+    } else {
+      const { error: entitlementError } = await supabase
+        .from('billing_entitlements')
+        .upsert({
+          user_id: userId,
+          stripe_customer_id: session.customer as string,
+          stripe_subscription_id: session.subscription as string,
+          plan_code: planCode,
+          access_level: plan.accessLevel,
+          billing_status: 'active',
+          interval: plan.interval,
+          current_period_start: null,
+          current_period_end: null,
+          cancel_at_period_end: false,
+          updated_at: nowIso,
+        });
+
+      if (entitlementError) throw entitlementError;
+    }
+
+    // Mark intent consumed + clear encrypted password
+    await supabase
+      .from('billing_signup_intents')
+      .update({
+        status: 'consumed',
+        consumed_at: nowIso,
+        created_user_id: userId,
+        password_ciphertext: null,
+        password_iv: null,
+        updated_at: nowIso,
+      })
+      .eq('stripe_checkout_session_id', session.id);
+
+  } catch (provisionError) {
+    // Rollback: delete the created user if provisioning fails
+    const { error: deleteUserError } = await supabase.auth.admin.deleteUser(userId);
+    if (deleteUserError) {
+      console.error('[Billing] Failed to rollback user after provisioning error:', deleteUserError);
+    }
+    throw provisionError;
   }
 }
 
