@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import localFont from "next/font/local";
 import { ThemeProvider } from "@/components/theme-provider";
 import { InstantPage } from "@/components/InstantPage";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 
 const inter = Inter({
@@ -39,6 +40,7 @@ export default function RootLayout({
       <body>
           <ThemeProvider>{children}</ThemeProvider>
           <InstantPage />
+          <SpeedInsights />
         </body>
     </html>
   );
