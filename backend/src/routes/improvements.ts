@@ -359,7 +359,7 @@ improvementsRouter.post('/analysis/refresh', authMiddleware, coachLimiter, async
     const { mode } = parsed.data;
     const userId = (req as AuthenticatedRequest).user.id;
     const billing = await getBillingStatus(userId);
-    const refreshLimit = billing.limits.improvementAnalysisRefreshesPerDay || 1;
+    const refreshLimit = billing.limits.improvementAnalysisRefreshesPerDay ?? 1;
     const supabase = createSupabaseAdminClient();
 
     if (!supabase) {
