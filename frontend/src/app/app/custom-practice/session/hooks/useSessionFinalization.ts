@@ -11,6 +11,7 @@ import { SpeechServiceImpl } from "@/lib/services/SpeechService";
 import { VideoRecorderService } from "@/lib/services/VideoRecorderService";
 import { getSessionErrorMessage } from "../sessionErrors";
 import { createPracticeSessionRow, uploadVideoInBackground } from "../sessionPersistence";
+import posthog from "posthog-js";
 
 interface UseSessionFinalizationParams {
   phase: SessionPhase;
@@ -128,9 +129,24 @@ export function useSessionFinalization({
         void uploadVideoInBackground(persistedSessionId, videoBlob, actualDurationSeconds);
       }
 
+      // Track practice session completed event
+      posthog.capture("practice_session_completed", {
+        session_id: sessionId,
+        mode: draft.mode,
+        actual_duration_seconds: actualDurationSeconds,
+        target_duration_seconds: draft.targetDurationSeconds,
+        subject: draft.subject,
+        deca_cluster: draft.decaCluster,
+        interview_cluster: draft.interviewCluster,
+        question_count: finalQuestionTimings.length,
+        has_audio: !!audioBlob,
+        has_video: !!(videoBlob && videoBlob.size > 0),
+      });
+
       clearDraft();
       pushToTranscript(sessionId);
     } catch (error) {
+      posthog.captureException(error);
       console.error("[Session] Failed to finalize session:", error);
       setPhase({
         type: "error",

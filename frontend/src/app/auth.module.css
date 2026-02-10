@@ -83,3 +83,30 @@
   font-size: 13px;
 }
 
+.bannerPlanRequired {
+  margin-top: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(156, 114, 4, 0.26);
+  background: rgba(156, 114, 4, 0.08);
+  padding: 10px 12px;
+  color: rgba(92, 61, 0, 0.95);
+  font-weight: 650;
+  font-size: 13px;
+  display: grid;
+  gap: 8px;
+}
+
+.bannerPlanRequired p {
+  margin: 0;
+}
+
+.planRequiredLink {
+  width: fit-content;
+  border-radius: 999px;
+  border: 1px solid rgba(92, 61, 0, 0.22);
+  padding: 4px 10px;
+  color: inherit;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 700;
+}

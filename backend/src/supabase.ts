@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
-import { env } from "./env";
+import { env } from "./env.js";
 
 /**
  * Singleton Supabase admin client
@@ -47,4 +47,3 @@ export function getSupabaseAdminClient(): SupabaseClient | null {
 export function createSupabaseAdminClient(): SupabaseClient | null {
   return getSupabaseAdminClient();
 }
-

@@ -21,6 +21,7 @@ import { isUuid } from "@/lib/utils/isUuid";
 import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
 import { ChatInterface } from "@/components/coach/ChatInterface";
 import type { CoachFeedbackResponse, FullConversation } from "@/lib/types/coach";
+import posthog from "posthog-js";
 import styles from "./transcript.module.css";
 
 type TranscriptState =
@@ -343,6 +344,17 @@ export default function TranscriptPage() {
 
       setCoachNotesState({ status: "complete", response });
 
+      // Track coach notes generated event
+      posthog.capture("coach_notes_generated", {
+        session_id: session.sessionId,
+        mode: session.mode,
+        duration_seconds: session.actualDurationSeconds,
+        word_count: transcriptState.stats.wordCount,
+        filler_word_count: transcriptState.stats.fillerWordCount,
+        has_suggested_questions: response.suggestedQuestions.length > 0,
+        has_expandable_sentences: response.expandableSentences.length > 0,
+      });
+
       // Backend already saves coach notes - just update UI state
       if (isUuid(session.sessionId)) {
         try {
@@ -362,6 +374,7 @@ export default function TranscriptPage() {
       }
     } catch (error) {
       console.error("[CoachNotes] Error:", error);
+      posthog.captureException(error);
       setCoachNotesState({
         status: "error",
         message: error instanceof Error ? error.message : "Failed to get coach notes"

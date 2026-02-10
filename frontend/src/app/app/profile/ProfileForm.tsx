@@ -4,6 +4,7 @@ import { Input, Label, FieldError } from "@/components/ui/Input";
 import type { UserProfile } from "@/lib/types/profile";
 import { useState, useRef, useEffect } from "react";
 import { updateProfile } from "./actions";
+import posthog from "posthog-js";
 import styles from "./profile.module.css";
 
 interface ProfileFormProps {
@@ -48,12 +49,20 @@ export function ProfileForm({ profile }: ProfileFormProps) {
         // Show success state
         setFormState({ status: "saved" });
 
+        // Track profile updated event
+        posthog.capture("profile_updated", {
+          has_first_name: !!formData.get("first_name"),
+          has_last_name: !!formData.get("last_name"),
+          has_date_of_birth: !!formData.get("date_of_birth"),
+        });
+
         // Auto-hide success message after 3 seconds
         successTimeoutRef.current = setTimeout(() => {
           setFormState({ status: "idle" });
         }, 3000);
       }
-    } catch {
+    } catch (err) {
+      posthog.captureException(err);
       setFormState({ status: "error", message: "Failed to save profile. Please try again." });
     }
   }

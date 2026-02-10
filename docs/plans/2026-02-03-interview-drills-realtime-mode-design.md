@@ -71,7 +71,7 @@ For Real-Time scenarios:
 │ ┌─────────────────────────────────────────────────────────┐ │
 │ │  "Tell me about a time when you led a team through a    │ │
 │ │   difficult situation..."                               │ │
-│ │                                        [Got it ✓]       │ │
+│ │                                        [Got it]       │ │
 │ └─────────────────────────────────────────────────────────┘ │
 │                        ↑ modal (temporary)                  │
 │               ┌─────────────────────┐                       │

@@ -21,6 +21,7 @@ export function LandingHero() {
               </ButtonLink>
               <ButtonLink
                 href="/login"
+                prefetch={false}
                 variant="secondary"
                 size="lg"
                 className={styles.ctaSecondary}

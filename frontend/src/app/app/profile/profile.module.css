@@ -53,6 +53,33 @@
   gap: 32px;
 }
 
+.billingSection {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.billingSection > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.billingSection .card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.billingSection .billingActions {
+  margin-top: auto;
+}
+
+.billingSection .billingInfo {
+  flex: 1;
+}
+
 /* Section Styling (matches dashboard) */
 .section {
   display: flex;

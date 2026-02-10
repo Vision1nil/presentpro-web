@@ -1333,7 +1333,7 @@ case "cluster":
             >
               <div className={styles.optionTitle}>{cluster.title}</div>
               <div className={styles.optionDesc}>{cluster.desc}</div>
-              <div className={styles.optionCheck}>✓</div>
+              <div className={styles.optionCheck}>check</div>
             </button>
           ))}
         </div>
@@ -1357,7 +1357,7 @@ case "cluster":
             >
               <div className={styles.optionTitle}>{cluster.title}</div>
               <div className={styles.optionDesc}>{cluster.desc}</div>
-              <div className={styles.optionCheck}>✓</div>
+              <div className={styles.optionCheck}>check</div>
             </button>
           ))}
         </div>

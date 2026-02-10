@@ -221,7 +221,7 @@
   padding: 14px 32px;
   border-radius: var(--pp-radius);
   border: 2px solid transparent;
-  background: var(--pp-accent);
+  background: var(--pp-primary);
   color: white;
   font-size: 15px;
   font-weight: 700;
@@ -230,7 +230,7 @@
 }
 
 .continueButton:hover:not(:disabled) {
-  background: var(--pp-accent-2);
+  background: var(--pp-primary-hover);
   transform: translateY(-1px);
 }
 
