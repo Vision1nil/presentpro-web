@@ -2,12 +2,14 @@
 
 import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Search, ChevronRight } from "lucide-react";
+import { ArrowLeft, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DECA_CLUSTERS, DecaClusterInfo, DecaEventInfo } from "@/lib/types/drills";
 import posthog from "posthog-js";
 import styles from "./deca.module.css";
+
+const bgColors = ["#0d3d0d", "#155915", "#1a6b1a", "#1f7a1f"];
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -41,7 +43,6 @@ export default function DecaSelectionPage() {
   const router = useRouter();
   const [selectedCluster, setSelectedCluster] = useState<DecaClusterInfo | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [hoveredClusterIndex, setHoveredClusterIndex] = useState<number | null>(null);
   const [hoveredEventIndex, setHoveredEventIndex] = useState<number | null>(null);
 
   const filteredEvents = useMemo(() => {
@@ -128,48 +129,47 @@ export default function DecaSelectionPage() {
             exit="exit"
             className={styles.clusterGrid}
           >
-            {DECA_CLUSTERS.map((cluster, idx) => (
-              <div
-                key={cluster.id}
-                className={styles.clusterCardWrapper}
-              >
-                <AnimatePresence>
-                  {hoveredClusterIndex === idx && (
-                    <motion.span
-                      className={styles.hoverBackground}
-                      layoutId="clusterHoverBackground"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1, transition: { duration: 0.15 } }}
-                      exit={{ opacity: 0, transition: { duration: 0.15, delay: 0.2 } }}
-                    />
-                  )}
-                </AnimatePresence>
+            {DECA_CLUSTERS.map((cluster, idx) => {
+              const bgColor = bgColors[idx % bgColors.length];
+
+              return (
                 <motion.div
+                  key={cluster.id}
                   variants={itemVariants}
-                  onClick={() => handleClusterSelect(cluster)}
-                  onMouseEnter={() => setHoveredClusterIndex(idx)}
-                  onMouseLeave={() => setHoveredClusterIndex(null)}
-                  className={`${styles.clusterCard} ${hoveredClusterIndex === idx ? styles.clusterCardHovered : ""}`}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      handleClusterSelect(cluster);
-                    }
-                  }}
+                  className="group relative transition-all duration-500"
                 >
-                  <div className={styles.clusterContent}>
-                    <h2 className={styles.clusterTitle}>{cluster.name}</h2>
-                    <p className={styles.clusterDescription}>{cluster.description}</p>
-                    <span className={styles.clusterCount}>
-                      {cluster.events.length} event{cluster.events.length !== 1 ? "s" : ""}
+                  {/* Skewed background panel */}
+                  <span
+                    className="absolute top-0 left-[40px] w-[calc(50%-20px)] h-full transform skew-x-[15deg] transition-all duration-500 group-hover:skew-x-0 group-hover:left-[4px] group-hover:w-[calc(100%-8px)] group-hover:h-[calc(100%+6px)]"
+                    style={{ backgroundColor: bgColor }}
+                  />
+
+                  {/* Card content */}
+                  <div
+                    onClick={() => handleClusterSelect(cluster)}
+                    className="relative z-20 left-0 block h-full p-6 bg-[rgba(255,255,255,0.95)] backdrop-blur-[10px] shadow-lg text-[var(--pp-text)] transition-all duration-500 cursor-pointer group-hover:left-[-8px] group-hover:p-7 border border-[var(--pp-border)] hover:border-[rgba(21,89,21,0.3)]"
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        handleClusterSelect(cluster);
+                      }
+                    }}
+                  >
+                    <h2 className="text-lg font-semibold mb-2 font-[family-name:var(--pp-font-display)]">
+                      {cluster.name}
+                    </h2>
+                    <p className="text-sm leading-relaxed mb-4 text-[var(--pp-text-muted)]">
+                      {cluster.description} &middot; {cluster.events.length} event{cluster.events.length !== 1 ? "s" : ""}
+                    </p>
+                    <span className="inline-block text-sm font-semibold text-[var(--pp-primary)] px-3 py-1.5 border border-[var(--pp-primary)] hover:bg-[var(--pp-primary)] hover:text-white transition-all">
+                      Continue →
                     </span>
                   </div>
-                  <ChevronRight size={24} className={styles.clusterArrow} />
                 </motion.div>
-              </div>
-            ))}
+              );
+            })}
           </motion.div>
         ) : (
           <motion.div
@@ -203,46 +203,46 @@ export default function DecaSelectionPage() {
 
             <motion.div className={styles.eventsGrid} variants={containerVariants}>
               {filteredEvents.length > 0 ? (
-                filteredEvents.map((event, idx) => (
-                  <div
-                    key={event.code}
-                    className={styles.eventCardWrapper}
-                  >
-                    <AnimatePresence>
-                      {hoveredEventIndex === idx && (
-                        <motion.span
-                          className={styles.hoverBackground}
-                          layoutId="eventHoverBackground"
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1, transition: { duration: 0.15 } }}
-                          exit={{ opacity: 0, transition: { duration: 0.15, delay: 0.2 } }}
-                        />
-                      )}
-                    </AnimatePresence>
+                filteredEvents.map((event, idx) => {
+                  const bgColor = bgColors[idx % bgColors.length];
+
+                  return (
                     <motion.div
+                      key={event.code}
                       variants={itemVariants}
-                      onClick={() => handleEventSelect(event)}
-                      onMouseEnter={() => {
-                        setHoveredEventIndex(idx);
-                        router.prefetch(`/app/drills/deca/${event.code.toLowerCase()}`);
-                      }}
-                      onMouseLeave={() => setHoveredEventIndex(null)}
-                      className={`${styles.eventCard} ${hoveredEventIndex === idx ? styles.eventCardHovered : ""}`}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          handleEventSelect(event);
-                        }
-                      }}
+                      className="group relative transition-all duration-500"
                     >
-                      <span className={styles.eventCode}>{event.code}</span>
-                      <h3 className={styles.eventName}>{event.shortName}</h3>
-                      <p className={styles.eventFullName}>{event.name}</p>
+                      {/* Skewed background panel */}
+                      <span
+                        className="absolute top-0 left-[24px] w-[calc(50%-12px)] h-full transform skew-x-[15deg] transition-all duration-500 group-hover:skew-x-0 group-hover:left-[4px] group-hover:w-[calc(100%-8px)] group-hover:h-[calc(100%+6px)]"
+                        style={{ backgroundColor: bgColor }}
+                      />
+
+                      {/* Card content */}
+                      <div
+                        onClick={() => handleEventSelect(event)}
+                        onMouseEnter={() => {
+                          setHoveredEventIndex(idx);
+                          router.prefetch(`/app/drills/deca/${event.code.toLowerCase()}`);
+                        }}
+                        onMouseLeave={() => setHoveredEventIndex(null)}
+                        className="relative z-20 left-0 block h-full p-5 bg-[rgba(255,255,255,0.95)] backdrop-blur-[10px] shadow-lg text-[var(--pp-text)] transition-all duration-500 cursor-pointer group-hover:left-[-6px] group-hover:p-6 border border-[var(--pp-border)] hover:border-[rgba(21,89,21,0.3)]"
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            handleEventSelect(event);
+                          }
+                        }}
+                      >
+                        <span className={styles.eventCode}>{event.code}</span>
+                        <h3 className="text-base font-semibold mb-1 font-[family-name:var(--pp-font-display)]">{event.shortName}</h3>
+                        <p className="text-xs leading-relaxed text-[var(--pp-text-muted)]">{event.name}</p>
+                      </div>
                     </motion.div>
-                  </div>
-                ))
+                  );
+                })
               ) : (
                 <motion.div
                   variants={itemVariants}

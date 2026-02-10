@@ -73,19 +73,6 @@ async function tryUpdatePracticeSessionSpeechStats(
   }
 }
 
-async function tryLoadLatestCoachNote(sessionId: string): Promise<SavedCoachNote | null> {
-  try {
-    const conversation = await getCoachConversation(sessionId);
-    return {
-      id: String(conversation.noteId ?? conversation.sessionId),
-      notes: String(conversation.notes),
-      createdAt: conversation.date ?? null,
-    };
-  } catch {
-    return null;
-  }
-}
-
 interface SavedSessionData {
   transcript: string | null;
   wordCount: number | null;
@@ -259,28 +246,27 @@ export default function TranscriptPage() {
     const loadSavedCoachNote = async () => {
       if (!session) return;
       if (!isUuid(session.sessionId)) return;
-      const note = await tryLoadLatestCoachNote(session.sessionId);
-      if (note) {
-        setSavedCoachNote(note);
+      try {
+        const conversation = await getCoachConversation(session.sessionId);
+        setSavedCoachNote({
+          id: String(conversation.noteId ?? conversation.sessionId),
+          notes: String(conversation.notes),
+          createdAt: conversation.date ?? null,
+        });
         setCoachSaveState({ status: "saved" });
-
-        // Load the full conversation so we can resume the chat interface
-        try {
-          const conversation = await getCoachConversation(session.sessionId);
-          setLoadedConversation(conversation);
-          setCoachNotesState({
-            status: "complete",
-            response: {
-              feedback: conversation.notes,
-              expandableSentences: conversation.expandableSentences || [],
-              suggestedQuestions: [],
-              transcriptContext: null,
-              transcriptContextPending: false,
-            },
-          });
-        } catch {
-          // If loading conversation fails, fall back to showing saved notes normally
-        }
+        setLoadedConversation(conversation);
+        setCoachNotesState({
+          status: "complete",
+          response: {
+            feedback: conversation.notes,
+            expandableSentences: conversation.expandableSentences || [],
+            suggestedQuestions: [],
+            transcriptContext: null,
+            transcriptContextPending: false,
+          },
+        });
+      } catch {
+        // If loading conversation fails, fall back to showing saved notes normally
       }
     };
     loadSavedCoachNote();
@@ -313,6 +299,14 @@ export default function TranscriptPage() {
 
   const handleGenerateCoachNotes = useCallback(async () => {
     if (!session || transcriptState.status !== "complete") return;
+    if (coachNotesState.status === "loading") return;
+    if (!isUuid(session.sessionId)) {
+      setCoachNotesState({
+        status: "error",
+        message: "This session was saved locally only. Coach notes require a cloud-saved session.",
+      });
+      return;
+    }
 
     setCoachNotesState({ status: "loading" });
     setCoachReviewOpen(false);
@@ -363,12 +357,17 @@ export default function TranscriptPage() {
 
       // Backend already saves coach notes - just update UI state
       if (isUuid(session.sessionId)) {
-        // Backend saved the notes during generation
-        setCoachSaveState({ status: "saved" });
-        // Load the saved note to get its ID for potential deletion
-        const savedNote = await tryLoadLatestCoachNote(session.sessionId);
-        if (savedNote) {
-          setSavedCoachNote(savedNote);
+        try {
+          const conversation = await getCoachConversation(session.sessionId);
+          setSavedCoachNote({
+            id: String(conversation.noteId ?? conversation.sessionId),
+            notes: String(conversation.notes),
+            createdAt: conversation.date ?? null,
+          });
+          setLoadedConversation(conversation);
+          setCoachSaveState({ status: "saved" });
+        } catch {
+          setCoachSaveState({ status: "saved" });
         }
       } else {
         setCoachSaveState({ status: "idle" });
@@ -381,7 +380,7 @@ export default function TranscriptPage() {
         message: error instanceof Error ? error.message : "Failed to get coach notes"
       });
     }
-  }, [session, transcriptState, questionTimings]);
+  }, [session, transcriptState, questionTimings, coachNotesState.status]);
 
   const handleDeleteSavedCoachNotes = useCallback(async () => {
     if (!savedCoachNote) return;

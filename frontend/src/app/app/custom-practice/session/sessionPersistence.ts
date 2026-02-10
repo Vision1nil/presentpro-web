@@ -51,7 +51,8 @@ export async function createPracticeSessionRow(
     const created = await createPracticeSession(payload);
     return created.id;
   } catch (error) {
-    console.warn("[Session] Failed to insert practice_sessions row:", error);
+    console.error("[Session] CRITICAL: Failed to insert practice_sessions row. Dashboard stats and video recording will not work for this session.", error);
+    console.error("[Session] Payload was:", JSON.stringify({ mode: params.mode, durationSeconds: params.durationSeconds, hasSubject: !!params.subject, decaCluster: params.decaCluster, interviewCluster: params.interviewCluster }));
     return null;
   }
 }

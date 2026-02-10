@@ -22,6 +22,11 @@
   --pp-navy: #061123;
   --pp-navy-light: rgba(6, 17, 35, 0.06);
   
+  /* Accent green (buttons, links, active states) */
+  --pp-accent: #155915;
+  --pp-accent-2: #0d3d0d;
+  --pp-accent-hover: #0d3d0d;
+
   /* Supporting colors */
   --pp-sage: #6B8E6B;
   --pp-gold: #C4A35A;

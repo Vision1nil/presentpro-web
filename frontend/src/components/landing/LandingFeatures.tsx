@@ -133,7 +133,6 @@ export function LandingFeatures() {
         <div className="pp-container">
           <div className={styles.header}>
             <div className={styles.kicker}>Features</div>
-            <h2 className={styles.title}>A landing page that guides your flow</h2>
           </div>
 
           <div className={styles.rail} role="tablist" aria-label="Feature stages">

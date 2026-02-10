@@ -183,6 +183,12 @@ export class SpeechServiceImpl implements ISpeechService {
     if (!this._isRecording) return;
 
     if (this._mediaRecorder && this._mediaRecorder.state !== 'inactive') {
+      try {
+        // Some browsers need an explicit flush before stop to emit final audio chunk.
+        this._mediaRecorder.requestData();
+      } catch {
+        // Best effort; continue to stop.
+      }
       this._mediaRecorder.stop();
     }
 
@@ -200,10 +206,41 @@ export class SpeechServiceImpl implements ISpeechService {
    * This returns the audio blob and any Web Speech API results.
    */
   async finalize(): Promise<TranscriptResult> {
-    this.stopRecording();
+    if (this._mediaRecorder && this._mediaRecorder.state !== 'inactive') {
+      const recorder = this._mediaRecorder;
+      await new Promise<void>((resolve) => {
+        const timeout = window.setTimeout(resolve, 1200);
+        recorder.addEventListener(
+          'stop',
+          () => {
+            window.clearTimeout(timeout);
+            resolve();
+          },
+          { once: true }
+        );
 
-    // Wait a bit for the last data chunk
-    await new Promise((resolve) => setTimeout(resolve, 100));
+        try {
+          recorder.requestData();
+        } catch {
+          // Best effort.
+        }
+
+        try {
+          recorder.stop();
+        } catch {
+          window.clearTimeout(timeout);
+          resolve();
+        }
+      });
+    } else {
+      this.stopRecording();
+    }
+
+    if (this._recognition) {
+      this._recognition.stop();
+      this._recognition = null;
+    }
+    this._isRecording = false;
 
     // Return Web Speech API results (if available) as placeholder
     // Real transcription would be done server-side with Whisper

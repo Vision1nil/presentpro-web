@@ -436,7 +436,11 @@ function SetupPageContent() {
                       <div className={styles.optionIcon}>{mode.icon}</div>
                       <div className={styles.optionTitle}>{mode.title}</div>
                       <div className={styles.optionDesc}>{mode.desc}</div>
-                      <div className={styles.optionCheck}>Selected</div>
+                      <div className={styles.optionCheck}>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        </div>
                     </button>
                   </div>
                 );

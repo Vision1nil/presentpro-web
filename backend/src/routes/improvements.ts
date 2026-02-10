@@ -217,7 +217,7 @@ async function generateRollingSummary(
  * GET /v1/improvements/analysis
  * Returns cached analysis for user's mode(s), triggers generation if stale/missing
  */
-improvementsRouter.get('/analysis', authMiddleware, coachLimiter, async (req, res, next) => {
+improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res, next) => {
   try {
     const userId = (req as AuthenticatedRequest).user.id;
     const supabase = createSupabaseAdminClient();
