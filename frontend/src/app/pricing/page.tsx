@@ -37,8 +37,15 @@ const plans: SubscriptionPlan[] = [
     name: 'Base',
     description: 'Perfect for occasional practice',
     monthlyPrice: 15,
-    annualPrice: 120,
-    features: ['500 minutes/month', '75 sessions/month', '10 chat messages/month', '1 improvement plan/week'],
+    annualPrice: 150,
+    features: [
+      '500 minutes/month',
+      '75 camera sessions/month',
+      'Access to more than 200 drills',
+      '10 chat messages/session',
+      '500 total chat messages/month',
+      '1 new improvement plan/week',
+    ],
     planCodes: { monthly: 'base_monthly', annual: 'base_annual' },
   },
   {
@@ -46,7 +53,15 @@ const plans: SubscriptionPlan[] = [
     description: 'For serious presenters',
     monthlyPrice: 30,
     annualPrice: 250,
-    features: ['1,500 minutes/month', '225 sessions/month', '30 chat messages/month', '3 improvement plans/week', 'Custom practice topics', 'AI-generated scenarios'],
+    features: [
+      '1,500 minutes/month',
+      '225 camera sessions/month',
+      '20 chat messages/session',
+      '1,500 total chat messages/month',
+      '3 new improvement plans/week',
+      'Custom practice topics',
+      'AI-generated scenarios',
+    ],
     planCodes: { monthly: 'premium_monthly', annual: 'premium_annual' },
     popular: true,
   },
@@ -55,11 +70,27 @@ const plans: SubscriptionPlan[] = [
     description: 'One-time payment, forever access',
     price: 150,
     isLifetime: true,
-    features: ['750 minutes/month', '113 sessions/month', '15 chat messages/month', 'All Premium features', 'One-time payment'],
+    features: [
+      '750 minutes/month',
+      '115 camera sessions/month',
+      '15 chat messages/session',
+      '750 total chat messages/month',
+      '2 new improvement plans/week',
+      'All Premium features',
+      'One-time payment',
+    ],
     badge: 'Limited: First 100 only',
     planCodes: { monthly: 'lifetime', annual: 'lifetime' },
   },
 ];
+
+function formatMonthlyEquivalent(annualPrice: number, planName: string): string {
+  const value = annualPrice / 12;
+  if (planName === 'Premium') {
+    return String(Math.round(value));
+  }
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
 
 export default function PricingPage() {
   const router = useRouter();
@@ -137,7 +168,7 @@ export default function PricingPage() {
             onClick={() => setIsAnnual(true)}
           >
             Annual
-            <span className={styles.saveBadge}>Save 33%</span>
+            <span className={styles.saveBadge}>Annual billing</span>
           </button>
         </div>
       </section>
@@ -163,7 +194,7 @@ export default function PricingPage() {
               ) : (
                 <>
                   <span className={styles.amount}>
-                    ${isAnnual ? Math.round(plan.annualPrice / 12) : plan.monthlyPrice}
+                    ${isAnnual ? formatMonthlyEquivalent(plan.annualPrice, plan.name) : plan.monthlyPrice}
                   </span>
                   <span className={styles.period}>/month</span>
                   {isAnnual && !plan.isLifetime && (

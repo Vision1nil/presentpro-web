@@ -130,8 +130,8 @@ export function BillingCard() {
     {
       code: isAnnual ? 'base_annual' : 'base_monthly',
       name: 'Base',
-      price: isAnnual ? '$120/year' : '$15/month',
-      detail: '500 minutes/month',
+      price: isAnnual ? '$150/year (~$12.50/mo)' : '$15/month',
+      detail: '500 minutes • 75 sessions • 10 msgs/session',
     },
     {
       code: isAnnual ? 'premium_annual' : 'premium_monthly',
@@ -140,13 +140,13 @@ export function BillingCard() {
         currentPlanCode === 'lifetime'
           ? (isAnnual ? '$125/year (50% off)' : '$15/month (50% off)')
           : (isAnnual ? '$250/year' : '$30/month'),
-      detail: '1,500 minutes/month',
+      detail: '1,500 minutes • 225 sessions • 20 msgs/session',
     },
     {
       code: 'lifetime',
       name: 'Lifetime',
       price: '$150 one-time',
-      detail: 'Forever access',
+      detail: '750 minutes • 115 sessions • 15 msgs/session',
     },
   ];
 

@@ -42,9 +42,10 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
 
 // Mock billing usage service
 const mockGetBillingStatus = jest.fn() as MockFn;
+const mockRecordUsage = jest.fn() as MockFn;
 jest.unstable_mockModule('../../services/billingUsage.js', () => ({
   getBillingStatus: mockGetBillingStatus,
-  recordUsage: jest.fn(),
+  recordUsage: mockRecordUsage,
 }));
 
 // Dynamic imports after mock setup
@@ -71,6 +72,24 @@ describe('Sessions Routes', () => {
     mockedCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient as any);
     mockStorageFrom.mockReturnValue({ upload: mockUpload });
     mockUpload.mockResolvedValue({ error: null });
+    mockGetBillingStatus.mockResolvedValue({
+      entitlement: { accessLevel: 'base', isActive: true },
+      limits: {
+        minutes: 500,
+        sessions: 75,
+        chatMessages: 500,
+        chatMessagesPerSession: 10,
+        chatMessagesMonthlyTotal: 500,
+        improvementPlansPerWeek: 1,
+        improvementAnalysisRefreshesPerDay: 1,
+      },
+      usage: {
+        minutesUsed: 0,
+        sessionsUsed: 0,
+        chatMessagesUsed: 0,
+      },
+    });
+    mockRecordUsage.mockResolvedValue(undefined);
   });
 
   describe('GET /v1/sessions', () => {
@@ -167,6 +186,8 @@ describe('Sessions Routes', () => {
       expect(res.status).toBe(201);
       expect(res.body.id).toBe('new-id');
       expect(res.body.createdAt).toBe('2026-01-30T12:00:00Z');
+      expect(mockRecordUsage).toHaveBeenNthCalledWith(1, 'test-user-id', 'sessions', 1);
+      expect(mockRecordUsage).toHaveBeenNthCalledWith(2, 'test-user-id', 'minutes', 5);
     });
 
     it('validates required fields - missing mode', async () => {
@@ -266,6 +287,20 @@ describe('Sessions Routes', () => {
       // Mock premium billing status
       mockGetBillingStatus.mockResolvedValue({
         entitlement: { accessLevel: 'premium', isActive: true },
+        limits: {
+          minutes: 1500,
+          sessions: 225,
+          chatMessages: 1500,
+          chatMessagesPerSession: 20,
+          chatMessagesMonthlyTotal: 1500,
+          improvementPlansPerWeek: 3,
+          improvementAnalysisRefreshesPerDay: 1,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
       });
 
       mockFrom.mockReturnValue({ insert: mockInsert });
@@ -287,6 +322,20 @@ describe('Sessions Routes', () => {
       // Mock base billing status (not premium)
       mockGetBillingStatus.mockResolvedValue({
         entitlement: { accessLevel: 'base', isActive: true },
+        limits: {
+          minutes: 500,
+          sessions: 75,
+          chatMessages: 500,
+          chatMessagesPerSession: 10,
+          chatMessagesMonthlyTotal: 500,
+          improvementPlansPerWeek: 1,
+          improvementAnalysisRefreshesPerDay: 1,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
       });
 
       const res = await request(app)
@@ -302,6 +351,20 @@ describe('Sessions Routes', () => {
       // Mock no billing status (free tier)
       mockGetBillingStatus.mockResolvedValue({
         entitlement: { accessLevel: 'none', isActive: false },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 0,
+          chatMessagesMonthlyTotal: 0,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
       });
 
       const res = await request(app)
@@ -316,6 +379,20 @@ describe('Sessions Routes', () => {
       // Mock lifetime billing status
       mockGetBillingStatus.mockResolvedValue({
         entitlement: { accessLevel: 'lifetime', isActive: true },
+        limits: {
+          minutes: 750,
+          sessions: 115,
+          chatMessages: 750,
+          chatMessagesPerSession: 15,
+          chatMessagesMonthlyTotal: 750,
+          improvementPlansPerWeek: 2,
+          improvementAnalysisRefreshesPerDay: 1,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
       });
 
       mockFrom.mockReturnValue({ insert: mockInsert });
@@ -331,6 +408,62 @@ describe('Sessions Routes', () => {
         .send({ mode: 'generalPresentation', durationSeconds: 300 });
 
       expect(res.status).toBe(201);
+    });
+
+    it('rejects session creation when projected monthly minutes exceed plan limit', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'base', isActive: true },
+        limits: {
+          minutes: 500,
+          sessions: 75,
+          chatMessages: 500,
+          chatMessagesPerSession: 10,
+          chatMessagesMonthlyTotal: 500,
+          improvementPlansPerWeek: 1,
+          improvementAnalysisRefreshesPerDay: 1,
+        },
+        usage: {
+          minutesUsed: 499,
+          sessionsUsed: 10,
+          chatMessagesUsed: 10,
+        },
+      });
+
+      const res = await request(app)
+        .post('/v1/sessions')
+        .send({ mode: 'deca', durationSeconds: 120 });
+
+      expect(res.status).toBe(403);
+      expect(res.body.upgradeRequired).toBe(true);
+      expect(mockInsert).not.toHaveBeenCalled();
+    });
+
+    it('rejects session creation when projected monthly session count exceeds plan limit', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'base', isActive: true },
+        limits: {
+          minutes: 500,
+          sessions: 75,
+          chatMessages: 500,
+          chatMessagesPerSession: 10,
+          chatMessagesMonthlyTotal: 500,
+          improvementPlansPerWeek: 1,
+          improvementAnalysisRefreshesPerDay: 1,
+        },
+        usage: {
+          minutesUsed: 100,
+          sessionsUsed: 75,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      const res = await request(app)
+        .post('/v1/sessions')
+        .send({ mode: 'deca', durationSeconds: 60 });
+
+      expect(res.status).toBe(403);
+      expect(res.body.upgradeRequired).toBe(true);
+      expect(mockInsert).not.toHaveBeenCalled();
     });
   });
 

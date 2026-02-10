@@ -795,6 +795,7 @@ export default function TranscriptPage() {
                   initialNotes={coachNotesState.response.feedback}
                   initialMessages={loadedConversation?.messages ?? []}
                   initialMessageCount={loadedConversation?.messageCount ?? 0}
+                  initialMessageLimit={loadedConversation?.messageLimit}
                   initialLimitReached={loadedConversation?.limitReached ?? false}
                   expiresAt={loadedConversation?.expiresAt}
                   suggestedQuestions={coachNotesState.response.suggestedQuestions}

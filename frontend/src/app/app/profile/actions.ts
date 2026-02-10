@@ -4,6 +4,27 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serverDeleteCoachNote, serverPatchProfile } from "@/lib/services/serverApi";
 import { revalidatePath } from "next/cache";
 
+// SECURITY: Server-side password validation requirements
+const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_REQUIREMENTS = {
+  minLength: PASSWORD_MIN_LENGTH,
+  requireNumber: true,
+  requireSpecialChar: true,
+};
+
+function validatePassword(password: string): { valid: boolean; message: string } {
+  if (password.length < PASSWORD_REQUIREMENTS.minLength) {
+    return { valid: false, message: `Password must be at least ${PASSWORD_REQUIREMENTS.minLength} characters` };
+  }
+  if (PASSWORD_REQUIREMENTS.requireNumber && !/[0-9]/.test(password)) {
+    return { valid: false, message: "Password must contain at least one number" };
+  }
+  if (PASSWORD_REQUIREMENTS.requireSpecialChar && !/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
+    return { valid: false, message: "Password must contain at least one special character" };
+  }
+  return { valid: true, message: "" };
+}
+
 export async function updateProfile(formData: FormData) {
   const supabase = await createSupabaseServerClient();
 
@@ -64,6 +85,12 @@ export async function changePassword(currentPassword: string, newPassword: strin
 
   if (!user.email) {
     return { error: "User email not found" };
+  }
+
+  // SECURITY: Server-side password validation (client-side can be bypassed)
+  const passwordValidation = validatePassword(newPassword);
+  if (!passwordValidation.valid) {
+    return { error: passwordValidation.message };
   }
 
   // First verify the current password by attempting to sign in

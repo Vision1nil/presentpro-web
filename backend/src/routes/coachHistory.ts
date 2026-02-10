@@ -4,7 +4,7 @@ import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { defaultLimiter, readLimiter } from '../middleware/rateLimit.js';
 import type { AuthenticatedRequest } from '../types/api.js';
-import { CHAT_LIMITS } from '../types/coach.js';
+import { getBillingStatus } from '../services/billingUsage.js';
 
 /**
  * Coach History Router
@@ -36,6 +36,8 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
   try {
     // SECURITY: User ID from authenticated token, not from request params
     const userId = (req as AuthenticatedRequest).user.id;
+    const billing = await getBillingStatus(userId);
+    const perSessionMessageLimit = billing.limits.chatMessagesPerSession || 30;
 
     const parsed = HistoryQuerySchema.safeParse(req.query);
     if (!parsed.success) {
@@ -108,6 +110,8 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
         date: note.created_at,
         durationSeconds: session?.duration_seconds || 0,
         messageCount: messages.length,
+        messageLimit: perSessionMessageLimit,
+        limitReached: messages.length >= perSessionMessageLimit,
         coachSnippet: note.notes.slice(0, 100) + (note.notes.length > 100 ? '...' : ''),
         expiresAt: note.expires_at,
       };
@@ -173,6 +177,8 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
   try {
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
+    const billing = await getBillingStatus(userId);
+    const perSessionMessageLimit = billing.limits.chatMessagesPerSession || 30;
     const { sessionId } = req.params;
 
     if (!sessionId || !z.string().uuid().safeParse(sessionId).success) {
@@ -259,7 +265,8 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
       expandableSentences,
       messages,
       messageCount: messages.length,
-      limitReached: messages.length >= CHAT_LIMITS.MAX_MESSAGES,
+      messageLimit: perSessionMessageLimit,
+      limitReached: messages.length >= perSessionMessageLimit,
       expiresAt: note.expires_at,
       videoUrl,
     });

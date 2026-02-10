@@ -11,6 +11,12 @@ import { PostHogIdentify } from "@/components/PostHogIdentify";
 
 export const dynamic = "force-dynamic";
 
+function isAuthError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const message = error.message.toLowerCase();
+  return message.includes("unauthorized") || message.includes("invalid token");
+}
+
 export default async function AppLayout({
   children
 }: {
@@ -30,7 +36,10 @@ export default async function AppLayout({
     if (!billing.entitlement.isActive && pathname && pathname !== "/app/profile") {
       redirect("/app/profile");
     }
-  } catch {
+  } catch (error) {
+    if (isAuthError(error)) {
+      redirect("/login?next=/app");
+    }
     // Avoid redirect loops when billing API is transiently unavailable.
     // Middleware already enforces auth/paywall checks.
   }
@@ -55,7 +64,10 @@ export default async function AppLayout({
       profileResponse.profile?.first_name?.trim() ||
       profileResponse.profile?.full_name?.trim().split(/\s+/)[0] ||
       null;
-  } catch {
+  } catch (error) {
+    if (isAuthError(error)) {
+      redirect("/login?next=/app");
+    }
     firstName = null;
   }
 

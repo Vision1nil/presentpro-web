@@ -3,7 +3,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { getBillingStatus } from '../services/billingUsage.js';
+import { getBillingStatus, recordUsage } from '../services/billingUsage.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 
 /**
@@ -170,9 +170,23 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       questionTimings,
     } = parsed.data;
 
+    const billing = await getBillingStatus(userId);
+    const billedMinutes = Math.max(0, Math.ceil(durationSeconds / 60));
+    const projectedMinutesUsed = billing.usage.minutesUsed + billedMinutes;
+    const projectedSessionsUsed = billing.usage.sessionsUsed + 1;
+
+    // Enforce monthly usage quotas before creating a new camera practice session.
+    if (projectedMinutesUsed > billing.limits.minutes || projectedSessionsUsed > billing.limits.sessions) {
+      res.status(403).json({
+        error: 'Monthly practice limit reached. Upgrade your plan to continue.',
+        upgradeRequired: true,
+        redirectTo: '/app/profile',
+      });
+      return;
+    }
+
     // Premium feature: generalPresentation mode requires premium or lifetime access
     if (mode === 'generalPresentation') {
-      const billing = await getBillingStatus(userId);
       const isPremium = ['premium', 'lifetime'].includes(billing.entitlement.accessLevel);
 
       if (!isPremium) {
@@ -206,6 +220,26 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
     if (error) {
       console.error('[Sessions] Insert error:', error);
       res.status(500).json({ error: 'Failed to create session' });
+      return;
+    }
+
+    try {
+      await recordUsage(userId, 'sessions', 1);
+      if (billedMinutes > 0) {
+        await recordUsage(userId, 'minutes', billedMinutes);
+      }
+    } catch (usageError) {
+      console.error('[Sessions] Failed to record billing usage:', usageError);
+      // Best-effort rollback to avoid untracked session creation when usage writes fail.
+      const { error: rollbackError } = await supabase
+        .from('practice_sessions')
+        .delete()
+        .eq('id', data.id)
+        .eq('user_id', userId);
+      if (rollbackError) {
+        console.error('[Sessions] Failed to rollback session after usage write failure:', rollbackError);
+      }
+      res.status(500).json({ error: 'Failed to record usage' });
       return;
     }
 
