@@ -29,29 +29,6 @@
   margin-bottom: 40px;
 }
 
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: rgba(116, 192, 68, 0.10);
-  border: 1px solid rgba(116, 192, 68, 0.18);
-  color: var(--pp-text);
-  font-size: 12px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin-bottom: 16px;
-}
-
-.badgeDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--pp-accent);
-}
-
 .title {
   margin: 0;
   font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
@@ -70,97 +47,12 @@
   text-align: center;
 }
 
-/* Shared hover background */
-.hoverBackground {
-  position: absolute;
-  inset: 0;
-  border-radius: var(--pp-radius);
-  background: rgba(116, 192, 68, 0.08);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.clusterCardWrapper:has(.clusterCard:hover) .hoverBackground,
-.eventCardWrapper:has(.eventCard:hover) .hoverBackground {
-  opacity: 1;
-}
-
-/* Cluster Selection (Step 1) */
+/* Cluster Selection (Step 1) - 2x2 grid */
 .clusterGrid {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
   width: 100%;
-}
-
-.clusterCardWrapper {
-  position: relative;
-  padding: 8px;
-}
-
-.clusterCard {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 24px;
-  border-radius: var(--pp-radius);
-  border: 2px solid var(--pp-border);
-  background: var(--pp-surface);
-  cursor: pointer;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
-}
-
-.clusterCardHovered {
-  border-color: var(--pp-accent);
-}
-
-.clusterCard:focus-visible {
-  outline: 2px solid var(--pp-accent);
-  outline-offset: 2px;
-}
-
-.clusterContent {
-  flex: 1;
-  min-width: 0;
-}
-
-.clusterTitle {
-  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
-  font-weight: 800;
-  font-size: 18px;
-  letter-spacing: -0.02em;
-  color: var(--pp-text);
-  margin: 0 0 4px 0;
-}
-
-.clusterDescription {
-  font-size: 14px;
-  color: var(--pp-text-muted);
-  margin: 0 0 12px 0;
-  line-height: 1.4;
-}
-
-.clusterCount {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(116, 192, 68, 0.12);
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--pp-accent-2);
-}
-
-.clusterArrow {
-  flex-shrink: 0;
-  color: var(--pp-text-muted);
-  transition: transform 0.2s ease, color 0.2s ease;
-}
-
-.clusterCardHovered .clusterArrow {
-  transform: translateX(4px);
-  color: var(--pp-accent);
 }
 
 /* Events Selection (Step 2) */
@@ -239,33 +131,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   grid-auto-rows: 1fr;
-  gap: 8px;
-}
-
-.eventCardWrapper {
-  position: relative;
-  padding: 8px;
-}
-
-.eventCard {
-  display: flex;
-  flex-direction: column;
-  padding: 20px;
-  border-radius: var(--pp-radius);
-  border: 2px solid var(--pp-border);
-  background: var(--pp-surface);
-  cursor: pointer;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
-  height: 100%;
-}
-
-.eventCardHovered {
-  border-color: var(--pp-accent);
-}
-
-.eventCard:focus-visible {
-  outline: 2px solid var(--pp-accent);
-  outline-offset: 2px;
+  gap: 16px;
 }
 
 .eventCode {
@@ -280,22 +146,6 @@
   color: var(--pp-accent-2);
   letter-spacing: 0.02em;
   margin-bottom: 12px;
-}
-
-.eventName {
-  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
-  font-weight: 700;
-  font-size: 16px;
-  letter-spacing: -0.02em;
-  color: var(--pp-text);
-  margin: 0 0 4px 0;
-}
-
-.eventFullName {
-  font-size: 13px;
-  color: var(--pp-text-muted);
-  margin: 0;
-  line-height: 1.4;
 }
 
 .noResults {
@@ -316,17 +166,8 @@
     font-size: 28px;
   }
 
-  .clusterCard {
-    padding: 20px;
-    gap: 16px;
-  }
-
-  .clusterTitle {
-    font-size: 16px;
-  }
-
-  .clusterDescription {
-    font-size: 13px;
+  .clusterGrid {
+    grid-template-columns: 1fr;
   }
 
   .eventsHeader {
@@ -345,17 +186,5 @@
 
   .eventsGrid {
     grid-template-columns: 1fr;
-  }
-
-  .eventCard {
-    padding: 16px;
-  }
-
-  .eventName {
-    font-size: 15px;
-  }
-
-  .eventFullName {
-    font-size: 12px;
   }
 }

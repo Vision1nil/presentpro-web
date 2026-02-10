@@ -1,8 +1,8 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { AnimatePresence, motion } from "framer-motion";
-import { useState } from "react";
+
+const bgColors = ["#0d3d0d", "#155915", "#1a6b1a", "#1f7a1f"];
 
 export interface HoverEffectItem {
   id: string;
@@ -19,8 +19,6 @@ export function HoverEffect({
   items: HoverEffectItem[];
   className?: string;
 }) {
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-
   return (
     <div
       className={cn(
@@ -28,60 +26,48 @@ export function HoverEffect({
         className
       )}
     >
-      {items.map((item, idx) => (
-        <div
-          key={item.id}
-          className="relative group block p-2 h-full w-full cursor-pointer"
-        >
-          <AnimatePresence>
-            {hoveredIndex === idx && (
-              <motion.span
-                className="absolute inset-0 h-full w-full block rounded-[var(--pp-radius)]"
-                style={{
-                  background: "rgba(116, 192, 68, 0.08)",
-                }}
-                layoutId="hoverBackground"
-                initial={{ opacity: 0 }}
-                animate={{
-                  opacity: 1,
-                  transition: { duration: 0.15 },
-                }}
-                exit={{
-                  opacity: 0,
-                  transition: { duration: 0.15, delay: 0.2 },
-                }}
-              />
-            )}
-          </AnimatePresence>
-          <HoverCard
-            className={cn(
-              "transition-colors duration-200",
-              hoveredIndex === idx && "border-[var(--pp-accent)]"
-            )}
-            onMouseEnter={() => setHoveredIndex(idx)}
-            onMouseLeave={() => setHoveredIndex(null)}
+      {items.map((item, idx) => {
+        const bgColor = bgColors[idx % bgColors.length];
+
+        return (
+          <div
+            key={item.id}
+            className="group relative transition-all duration-500 cursor-pointer"
             onClick={item.onClick}
           >
-            {item.badges && item.badges.length > 0 && (
-              <div className="flex flex-wrap gap-2 mb-3">
-                {item.badges.map((badge, badgeIdx) => (
-                  <span
-                    key={badgeIdx}
-                    className={cn(
-                      "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
-                      badge.color || "bg-[var(--pp-mint)] text-[var(--pp-ink)]"
-                    )}
-                  >
-                    {badge.label}
-                  </span>
-                ))}
-              </div>
-            )}
-            <HoverCardTitle>{item.title}</HoverCardTitle>
-            <HoverCardDescription>{item.description}</HoverCardDescription>
-          </HoverCard>
-        </div>
-      ))}
+            {/* Skewed background panel */}
+            <span
+              className="absolute top-0 left-[24px] w-[calc(50%-12px)] h-full transform skew-x-[15deg] transition-all duration-500 group-hover:skew-x-0 group-hover:left-[4px] group-hover:w-[calc(100%-8px)] group-hover:h-[calc(100%+6px)]"
+              style={{ backgroundColor: bgColor }}
+            />
+
+            {/* Card content */}
+            <div className="relative z-20 left-0 block h-full p-5 bg-[rgba(255,255,255,0.95)] backdrop-blur-[10px] shadow-lg text-[var(--pp-text)] transition-all duration-500 group-hover:left-[-6px] group-hover:p-6 border border-[var(--pp-border)] hover:border-[rgba(21,89,21,0.3)]">
+              {item.badges && item.badges.length > 0 && (
+                <div className="flex flex-wrap gap-2 mb-3">
+                  {item.badges.map((badge, badgeIdx) => (
+                    <span
+                      key={badgeIdx}
+                      className={cn(
+                        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
+                        badge.color || "bg-[var(--pp-accent)]/10 text-[var(--pp-accent-2)]"
+                      )}
+                    >
+                      {badge.label}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <h4 className="text-[var(--pp-text)] font-bold tracking-tight text-lg">
+                {item.title}
+              </h4>
+              <p className="mt-2 text-[var(--pp-text-muted)] tracking-wide leading-relaxed text-sm">
+                {item.description}
+              </p>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

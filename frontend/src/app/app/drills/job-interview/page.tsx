@@ -1,20 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, ChevronRight, Briefcase, TrendingUp, Lightbulb, Code, LucideIcon } from "lucide-react";
+import { motion } from "framer-motion";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { INTERVIEW_CATEGORIES, InterviewCategoryInfo } from "@/lib/types/drills";
 import styles from "./jobInterview.module.css";
 
-// Map icon names to Lucide components
-const iconMap: Record<string, LucideIcon> = {
-  briefcase: Briefcase,
-  "trending-up": TrendingUp,
-  lightbulb: Lightbulb,
-  code: Code,
-};
+const bgColors = ["#0d3d0d", "#155915", "#1a6b1a", "#1f7a1f"];
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -40,7 +33,6 @@ const itemVariants = {
 
 export default function JobInterviewCategoryPage() {
   const router = useRouter();
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const handleCategorySelect = (category: InterviewCategoryInfo) => {
     router.push(`/app/drills/job-interview/${category.id}`);
@@ -67,33 +59,25 @@ export default function JobInterviewCategoryPage() {
         className={styles.categoryGrid}
       >
         {INTERVIEW_CATEGORIES.map((category, idx) => {
-          const Icon = iconMap[category.icon] || Briefcase;
+          const bgColor = bgColors[idx % bgColors.length];
 
           return (
-            <div
+            <motion.div
               key={category.id}
-              className={styles.categoryCardWrapper}
+              variants={itemVariants}
+              className="group relative transition-all duration-500"
             >
-              <AnimatePresence>
-                {hoveredIndex === idx && (
-                  <motion.span
-                    className={styles.hoverBackground}
-                    layoutId="categoryHoverBackground"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1, transition: { duration: 0.15 } }}
-                    exit={{ opacity: 0, transition: { duration: 0.15, delay: 0.2 } }}
-                  />
-                )}
-              </AnimatePresence>
-              <motion.div
-                variants={itemVariants}
+              {/* Skewed background panel */}
+              <span
+                className="absolute top-0 left-[40px] w-[calc(50%-20px)] h-full transform skew-x-[15deg] transition-all duration-500 group-hover:skew-x-0 group-hover:left-[4px] group-hover:w-[calc(100%-8px)] group-hover:h-[calc(100%+6px)]"
+                style={{ backgroundColor: bgColor }}
+              />
+
+              {/* Card content */}
+              <div
                 onClick={() => handleCategorySelect(category)}
-                onMouseEnter={() => {
-                  setHoveredIndex(idx);
-                  router.prefetch(`/app/drills/job-interview/${category.id}`);
-                }}
-                onMouseLeave={() => setHoveredIndex(null)}
-                className={`${styles.categoryCard} ${hoveredIndex === idx ? styles.categoryCardHovered : ""}`}
+                onMouseEnter={() => router.prefetch(`/app/drills/job-interview/${category.id}`)}
+                className="relative z-20 left-0 block h-full p-6 bg-[rgba(255,255,255,0.95)] backdrop-blur-[10px] shadow-lg text-[var(--pp-text)] transition-all duration-500 cursor-pointer group-hover:left-[-8px] group-hover:p-7 border border-[var(--pp-border)] hover:border-[rgba(21,89,21,0.3)]"
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
@@ -103,17 +87,13 @@ export default function JobInterviewCategoryPage() {
                   }
                 }}
               >
-                <div className={styles.categoryIcon}>
-                  <Icon size={24} />
-                </div>
-                <div className={styles.categoryContent}>
-                  <h2 className={styles.categoryName}>{category.name}</h2>
-                  <p className={styles.categoryDescription}>{category.description}</p>
-                  <span className={styles.categoryCount}>24 scenarios</span>
-                </div>
-                <ChevronRight size={24} className={styles.categoryArrow} />
-              </motion.div>
-            </div>
+                <h2 className="text-lg font-semibold mb-2 font-[family-name:var(--pp-font-display)]">{category.name}</h2>
+                <p className="text-sm leading-relaxed mb-4 text-[var(--pp-text-muted)]">{category.description}</p>
+                <span className="inline-block text-sm font-semibold text-[var(--pp-primary)] px-3 py-1.5 border border-[var(--pp-primary)] hover:bg-[var(--pp-primary)] hover:text-white transition-all">
+                  Continue →
+                </span>
+              </div>
+            </motion.div>
           );
         })}
       </motion.div>

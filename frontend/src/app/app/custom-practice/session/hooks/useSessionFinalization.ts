@@ -50,7 +50,9 @@ export function useSessionFinalization({
       const finalQuestionTimings = getFinalQuestionTimings();
 
       cameraRef.current?.stop();
-      speechRef.current?.stopRecording();
+      if (speechRef.current) {
+        await speechRef.current.finalize();
+      }
 
       let videoBlob: Blob | null = null;
       if (videoRecorderRef.current?.isRecording) {

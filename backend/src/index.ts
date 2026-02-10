@@ -40,13 +40,42 @@ app.set('trust proxy', 1);
 // Security headers
 app.use(helmet());
 
+const devOrigins = ['http://localhost:3000', 'http://127.0.0.1:3000'];
+const prodDefaultOrigins = [
+  'https://presentpro.app',
+  'https://www.presentpro.app',
+  'https://presentpro.coach',
+  'https://www.presentpro.coach',
+];
+const envConfiguredOrigins = (process.env.FRONTEND_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const allowedOrigins =
+  process.env.NODE_ENV === 'production'
+    ? Array.from(new Set([...prodDefaultOrigins, ...envConfiguredOrigins]))
+    : devOrigins;
+
 // CORS configuration - restrict to known origins
-app.use(cors({
-  origin: process.env.NODE_ENV === 'production'
-    ? ['https://presentpro.app', 'https://www.presentpro.app']
-    : ['http://localhost:3000'],
-  credentials: true
-}));
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Allow non-browser and same-origin requests without an Origin header.
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+
+      if (allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+
+      callback(new Error(`Not allowed by CORS: ${origin}`));
+    },
+    credentials: true,
+  })
+);
 
 // Raw body middleware for Stripe webhooks (must be before express.json())
 app.use('/v1/billing/webhook', express.raw({ type: 'application/json' }));
