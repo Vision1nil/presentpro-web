@@ -50,10 +50,13 @@ export function useSessionFinalization({
     try {
       const finalQuestionTimings = getFinalQuestionTimings();
 
-      cameraRef.current?.stop();
       if (speechRef.current) {
         await speechRef.current.finalize();
       }
+      // Finalize audio before stopping camera/video devices.
+      // On continuity devices (phone camera + phone mic), stopping camera first can
+      // terminate the microphone source before MediaRecorder flushes audio chunks.
+      cameraRef.current?.stop();
 
       let videoBlob: Blob | null = null;
       if (videoRecorderRef.current?.isRecording) {
