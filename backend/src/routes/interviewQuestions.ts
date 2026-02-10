@@ -6,14 +6,60 @@ import { getGeminiClient } from '../gemini.js';
 
 export const interviewQuestionsRouter = Router();
 
+const QUESTION_TYPES = ['behavioral', 'technical', 'motivational', 'situational', 'general'] as const;
+type QuestionType = (typeof QUESTION_TYPES)[number];
+
+const QuestionTypeSchema = z.enum(QUESTION_TYPES);
+const QuestionSchema = z.object({
+  text: z.string().max(500),
+  type: QuestionTypeSchema,
+});
+
 const TweakQuestionsSchema = z.object({
-  questions: z.array(z.object({
-    text: z.string().max(500),
-    type: z.string(),
-  })).max(10),
+  questions: z.array(QuestionSchema).max(10),
   interviewerRole: z.string().max(50).optional(),
   interviewingFor: z.string().max(50).optional(),
 });
+
+function normalizeQuestionType(value: unknown, fallback: QuestionType): QuestionType {
+  if (typeof value !== 'string') return fallback;
+  const normalized = value.trim().toLowerCase();
+  if (QUESTION_TYPES.includes(normalized as QuestionType)) {
+    return normalized as QuestionType;
+  }
+  if (normalized.includes('behavior')) return 'behavioral';
+  if (normalized.includes('tech')) return 'technical';
+  if (normalized.includes('motivat')) return 'motivational';
+  if (normalized.includes('situat') || normalized.includes('scenario')) return 'situational';
+  if (normalized.includes('general')) return 'general';
+  return fallback;
+}
+
+function sanitizeTweakedQuestions(
+  candidate: unknown,
+  originalQuestions: Array<{ text: string; type: QuestionType }>
+): Array<{ text: string; type: QuestionType }> | null {
+  if (!Array.isArray(candidate) || candidate.length !== originalQuestions.length) {
+    return null;
+  }
+
+  return candidate.map((rawQuestion, index) => {
+    const original = originalQuestions[index];
+    if (!rawQuestion || typeof rawQuestion !== 'object') {
+      return original;
+    }
+
+    const candidateText = typeof (rawQuestion as { text?: unknown }).text === 'string'
+      ? (rawQuestion as { text: string }).text.trim()
+      : '';
+    const text = candidateText.length > 0
+      ? candidateText.slice(0, 500)
+      : original.text;
+    const type = normalizeQuestionType((rawQuestion as { type?: unknown }).type, original.type);
+
+    return { text, type };
+  });
+}
 
 interviewQuestionsRouter.post('/tweak', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
@@ -73,8 +119,9 @@ Return JSON array:
 
     try {
       const cleanedJson = responseText.replace(/```json\n?|\n?```/g, '').trim();
-      const tweakedQuestions = JSON.parse(cleanedJson);
-      res.json({ questions: tweakedQuestions });
+      const parsedQuestions = JSON.parse(cleanedJson);
+      const sanitizedQuestions = sanitizeTweakedQuestions(parsedQuestions, questions);
+      res.json({ questions: sanitizedQuestions ?? questions });
     } catch {
       // If parsing fails, return original questions
       res.json({ questions });

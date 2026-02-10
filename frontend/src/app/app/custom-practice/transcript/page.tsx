@@ -299,6 +299,13 @@ export default function TranscriptPage() {
   const handleGenerateCoachNotes = useCallback(async () => {
     if (!session || transcriptState.status !== "complete") return;
     if (coachNotesState.status === "loading") return;
+    if (!isUuid(session.sessionId)) {
+      setCoachNotesState({
+        status: "error",
+        message: "This session was saved locally only. Coach notes require a cloud-saved session.",
+      });
+      return;
+    }
 
     setCoachNotesState({ status: "loading" });
     setCoachReviewOpen(false);
