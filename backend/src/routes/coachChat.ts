@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { coachLimiter } from '../middleware/rateLimit.js';
+import { coachLimiter, readLimiter } from '../middleware/rateLimit.js';
 import { buildCoachChatSystemPrompt } from '../prompts/coachChat.js';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { getGeminiClient } from '../gemini.js';
@@ -306,7 +306,7 @@ const ChatRequestSchema = z.object({
  * GET /v1/coach-chat/status/:sessionId
  * Returns whether transcript context is ready for chat.
  */
-coachChatRouter.get('/status/:sessionId', authMiddleware, coachLimiter, async (req, res, next) => {
+coachChatRouter.get('/status/:sessionId', authMiddleware, readLimiter, async (req, res, next) => {
   try {
     const userId = (req as AuthenticatedRequest).user.id;
     const { sessionId } = req.params;

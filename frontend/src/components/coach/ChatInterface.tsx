@@ -8,6 +8,9 @@ import { CHAT_LIMITS } from "@/lib/types/coach";
 import { SuggestedQuestions } from "./SuggestedQuestions";
 import styles from "./ChatInterface.module.css";
 
+const CHAT_STATUS_POLL_INTERVAL_MS = 2000;
+const CHAT_STATUS_MAX_POLL_ATTEMPTS = 45;
+
 interface ChatInterfaceProps {
   sessionId: string;
   initialNotes: string;
@@ -75,7 +78,11 @@ export function ChatInterface({
 
     let cancelled = false;
     let interval: ReturnType<typeof setInterval> | null = null;
+    let attempts = 0;
     const poll = async () => {
+      if (cancelled) return;
+      attempts += 1;
+
       try {
         const status = await getCoachChatStatus(sessionId);
         if (!cancelled && status.ready) {
@@ -84,14 +91,29 @@ export function ChatInterface({
           if (interval) {
             clearInterval(interval);
           }
+          return;
         }
-      } catch {
-        // Non-blocking: keep polling silently.
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "";
+        if (!cancelled && message.toLowerCase().includes("too many")) {
+          setError(message || "Too many requests. Please wait before trying again.");
+          if (interval) {
+            clearInterval(interval);
+          }
+          return;
+        }
+      }
+
+      if (!cancelled && attempts >= CHAT_STATUS_MAX_POLL_ATTEMPTS) {
+        setError("Transcript context is still preparing. Please wait a moment and try again.");
+        if (interval) {
+          clearInterval(interval);
+        }
       }
     };
 
     poll();
-    interval = setInterval(poll, 2000);
+    interval = setInterval(poll, CHAT_STATUS_POLL_INTERVAL_MS);
     return () => {
       cancelled = true;
       if (interval) {

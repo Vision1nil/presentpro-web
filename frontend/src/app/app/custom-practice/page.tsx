@@ -94,7 +94,12 @@ export default function SelfPracticePage() {
               {isCheckingAccess ? (
                 <div className={styles.lockedCard}>
                   <div className={styles.lockedContent}>
-                    <div className={styles.lockedIcon}>⏳</div>
+                    <div className={styles.lockedIcon}>
+                      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="12" r="10" />
+                        <polyline points="12 6 12 12 16 14" />
+                      </svg>
+                    </div>
                     <h3 className={styles.lockedTitle}>Checking Access</h3>
                     <p className={styles.lockedDesc}>Verifying your plan...</p>
                   </div>
@@ -102,7 +107,12 @@ export default function SelfPracticePage() {
               ) : isLocked ? (
                 <div className={styles.lockedCard}>
                   <div className={styles.lockedContent}>
-                    <div className={styles.lockedIcon}>🔒</div>
+                    <div className={styles.lockedIcon}>
+                      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                      </svg>
+                    </div>
                     <h3 className={styles.lockedTitle}>Custom Topics</h3>
                     <p className={styles.lockedDesc}>Upgrade to Premium to practice with your own custom topics</p>
                     <button 

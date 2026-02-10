@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { defaultLimiter, coachLimiter } from '../middleware/rateLimit.js';
+import { defaultLimiter, readLimiter } from '../middleware/rateLimit.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import { CHAT_LIMITS } from '../types/coach.js';
 
@@ -169,7 +169,7 @@ coachHistoryRouter.delete('/note/:noteId', authMiddleware, defaultLimiter, async
  * Returns a specific coaching conversation with full details.
  * SECURITY: Session ownership verified by filtering on both session_id AND user_id
  */
-coachHistoryRouter.get('/:sessionId', authMiddleware, coachLimiter, async (req, res, next) => {
+coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, res, next) => {
   try {
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
