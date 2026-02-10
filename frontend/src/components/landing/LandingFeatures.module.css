@@ -40,11 +40,13 @@
 }
 
 .kicker {
-  font-size: 12px;
-  font-weight: 850;
-  letter-spacing: 0.12em;
+  font-size: 32px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
   text-transform: uppercase;
   color: var(--pp-accent);
+  line-height: 1.1;
+  margin-bottom: 8px;
 }
 
 .title {
@@ -187,6 +189,10 @@
 }
 
 @media (max-width: 900px) {
+  .kicker {
+    font-size: 26px;
+  }
+
   .title {
     font-size: 38px;
   }
