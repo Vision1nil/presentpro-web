@@ -6,6 +6,7 @@ import { ArrowLeft, Search, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DECA_CLUSTERS, DecaClusterInfo, DecaEventInfo } from "@/lib/types/drills";
+import posthog from "posthog-js";
 import styles from "./deca.module.css";
 
 const containerVariants = {
@@ -59,6 +60,13 @@ export default function DecaSelectionPage() {
   const handleClusterSelect = (cluster: DecaClusterInfo) => {
     setSelectedCluster(cluster);
     setSearchQuery("");
+
+    // Track DECA cluster selected event
+    posthog.capture("deca_cluster_selected", {
+      cluster_id: cluster.id,
+      cluster_name: cluster.name,
+      event_count: cluster.events.length,
+    });
   };
 
   const handleBackToCluster = () => {
@@ -67,6 +75,15 @@ export default function DecaSelectionPage() {
   };
 
   const handleEventSelect = (event: DecaEventInfo) => {
+    // Track DECA event selected event
+    posthog.capture("deca_event_selected", {
+      event_code: event.code,
+      event_name: event.name,
+      event_short_name: event.shortName,
+      cluster_id: selectedCluster?.id,
+      cluster_name: selectedCluster?.name,
+    });
+
     router.push(`/app/drills/deca/${event.code.toLowerCase()}`);
   };
 

@@ -1,6 +1,4 @@
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serverGetProfile } from "@/lib/services/serverApi";
-import { redirect } from "next/navigation";
 import type { UserProfile } from "@/lib/types/profile";
 import { ProfileForm } from "./ProfileForm";
 import { PreferencesCard } from "./PreferencesCard";
@@ -10,13 +8,6 @@ import { BillingCard } from "./BillingCard";
 import styles from "./profile.module.css";
 
 export default async function ProfilePage() {
-  const supabase = await createSupabaseServerClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
   let profile: UserProfile | null = null;
   try {
     const profileResponse = await serverGetProfile();
@@ -26,8 +17,8 @@ export default async function ProfilePage() {
   }
 
   const userProfile: UserProfile = profile ?? {
-    id: user.id,
-    email: user.email ?? null,
+    id: "",
+    email: null,
     first_name: null,
     last_name: null,
     date_of_birth: null,

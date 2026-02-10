@@ -2,8 +2,10 @@
 
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { hasActiveEntitlement } from "@/lib/billing/entitlement";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
 import { checkRateLimit, AUTH_RATE_LIMIT } from "@/lib/utils/rateLimit";
+import { getPostHogClient } from "@/lib/posthog-server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -54,9 +56,11 @@ export async function login(formData: FormData) {
     redirect(`/login?error=${encodeURIComponent(v.reason)}&next=${encodeURIComponent(nextPath)}`);
   }
 
+  let userId: string | undefined;
+
   try {
     const supabase = await createSupabaseServerClient();
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
       // SECURITY: Use generic error message to prevent account enumeration
@@ -64,11 +68,55 @@ export async function login(formData: FormData) {
       const message = encodeURIComponent("Invalid email or password");
       redirect(`/login?error=${message}&next=${encodeURIComponent(nextPath)}`);
     }
+
+    userId = data.user?.id;
+
+    if (data.user?.id) {
+      const { data: entitlement } = await supabase
+        .from("billing_entitlements")
+        .select("access_level, billing_status, current_period_end, lifetime_granted_at")
+        .eq("user_id", data.user.id)
+        .maybeSingle();
+
+      const isActive = hasActiveEntitlement(entitlement);
+      if (!isActive) {
+        await supabase.auth.signOut();
+        const message = encodeURIComponent(
+          "No active plan found for this account. Please choose a plan to continue."
+        );
+        redirect(`/login?error=${message}&next=%2Fapp&planRequired=1`);
+      }
+    }
   } catch (err) {
     if (isNextRedirectError(err)) throw err;
     const message =
       err instanceof Error ? err.message : "Unable to reach Supabase. Check your env vars.";
     redirect(`/login?error=${encodeURIComponent(message)}&next=${encodeURIComponent(nextPath)}`);
+  }
+
+  // Track login event with PostHog (server-side)
+  if (userId) {
+    try {
+      const posthog = getPostHogClient();
+      posthog.capture({
+        distinctId: userId,
+        event: "user_signed_in",
+        properties: {
+          email,
+          source: "server",
+        },
+      });
+      posthog.identify({
+        distinctId: userId,
+        properties: {
+          email,
+        },
+      });
+      await posthog.shutdown();
+    } catch (e) {
+      // Non-blocking - don't fail login if analytics fails
+      console.warn("[PostHog] Failed to track login:", e);
+    }
   }
 
   redirect(nextPath);

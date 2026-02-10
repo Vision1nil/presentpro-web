@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import type { SetAllCookies } from "@supabase/ssr";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { hasActiveEntitlement } from "./src/lib/billing/entitlement";
 import { validateSupabaseClientEnv } from "./src/lib/supabase/config";
 
 function supabasePublicKey() {
@@ -73,11 +74,7 @@ export async function middleware(request: NextRequest) {
       .eq('user_id', user.id)
       .single();
 
-    const isActive = 
-      (entitlement?.access_level === 'lifetime' && entitlement?.lifetime_granted_at) ||
-      (['base', 'premium'].includes(entitlement?.access_level || '') &&
-       ['active', 'trialing'].includes(entitlement?.billing_status || '') &&
-       (!entitlement?.current_period_end || new Date(entitlement.current_period_end) > new Date()));
+    const isActive = hasActiveEntitlement(entitlement);
 
     if (!isActive && pathname !== '/app/profile') {
       return NextResponse.redirect(new URL('/app/profile', request.url));

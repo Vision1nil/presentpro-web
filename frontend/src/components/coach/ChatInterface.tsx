@@ -6,6 +6,7 @@ import type { ChatMessage, ExpandableSentence } from "@/lib/types/coach";
 import { sendCoachMessage, getCoachChatStatus } from "@/lib/services/api";
 import { CHAT_LIMITS } from "@/lib/types/coach";
 import { SuggestedQuestions } from "./SuggestedQuestions";
+import posthog from "posthog-js";
 import styles from "./ChatInterface.module.css";
 
 interface ChatInterfaceProps {
@@ -139,6 +140,14 @@ export function ChatInterface({
       setMessageCount(response.messageCount);
       setLimitReached(response.limitReached);
 
+      // Track coach chat message sent event
+      posthog.capture("coach_chat_message_sent", {
+        session_id: sessionId,
+        message_count: response.messageCount,
+        limit_reached: response.limitReached,
+        has_suggested_questions: response.suggestedQuestions && response.suggestedQuestions.length > 0,
+      });
+
       // Show warning if message wasn't persisted to database
       if (response.persistenceError) {
         setPersistenceWarning(true);
@@ -151,6 +160,7 @@ export function ChatInterface({
       // Remove optimistic message on error
       setMessages((prev) => prev.slice(0, -1));
       setError(err instanceof Error ? err.message : "Failed to send message");
+      posthog.captureException(err);
     } finally {
       setIsLoading(false);
     }

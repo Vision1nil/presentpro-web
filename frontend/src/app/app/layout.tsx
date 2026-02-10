@@ -1,5 +1,4 @@
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serverGetBillingStatus, serverGetProfile } from "@/lib/services/serverApi";
 import Link from "next/link";
 import Image from "next/image";
@@ -8,6 +7,7 @@ import { redirect } from "next/navigation";
 import { UserCircle } from "lucide-react";
 import styles from "./app.module.css";
 import { signOut } from "./actions";
+import { PostHogIdentify } from "@/components/PostHogIdentify";
 
 export const dynamic = "force-dynamic";
 
@@ -21,25 +21,18 @@ export default async function AppLayout({
     redirect(`/login?error=${encodeURIComponent(envCheck.reason)}`);
   }
 
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
   const requestHeaders = await headers();
-  const pathname = requestHeaders.get("x-pp-pathname") ?? "";
+  const pathname = requestHeaders.get("x-pp-pathname");
 
   // Defense-in-depth: never render /app shell for unpaid users
   try {
     const billing = await serverGetBillingStatus();
-    if (!billing.entitlement.isActive && pathname !== "/app/profile") {
+    if (!billing.entitlement.isActive && pathname && pathname !== "/app/profile") {
       redirect("/app/profile");
     }
   } catch {
-    if (pathname !== "/app/profile") {
-      redirect("/app/profile");
-    }
+    // Avoid redirect loops when billing API is transiently unavailable.
+    // Middleware already enforces auth/paywall checks.
   }
 
   const navLinks = [
@@ -52,8 +45,12 @@ export default async function AppLayout({
 
   // Fetch profile to get first name
   let firstName: string | null = null;
+  let userId: string | null = null;
+  let userEmail: string | null = null;
   try {
     const profileResponse = await serverGetProfile();
+    userId = profileResponse.profile?.id ?? null;
+    userEmail = profileResponse.profile?.email ?? null;
     firstName =
       profileResponse.profile?.first_name?.trim() ||
       profileResponse.profile?.full_name?.trim().split(/\s+/)[0] ||
@@ -124,6 +121,9 @@ export default async function AppLayout({
       <main className={styles.main}>
         <div className="pp-container">{children}</div>
       </main>
+
+      {/* PostHog user identification for authenticated users */}
+      <PostHogIdentify userId={userId} email={userEmail} firstName={firstName} />
     </div>
   );
 }

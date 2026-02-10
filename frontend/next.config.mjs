@@ -4,12 +4,27 @@ const nextConfig = {
   poweredByHeader: false,
   // Tell Next.js this is the project root (silences lockfile warning)
   outputFileTracingRoot: process.cwd(),
+  // This is required to support PostHog trailing slash API requests
+  skipTrailingSlashRedirect: true,
   // Disable webpack caching in development to fix CSS hot reload issues
   webpack: (config, { dev }) => {
     if (dev) {
       config.cache = false;
     }
     return config;
+  },
+  // PostHog reverse proxy rewrites to avoid ad blockers
+  async rewrites() {
+    return [
+      {
+        source: "/ingest/static/:path*",
+        destination: "https://us-assets.i.posthog.com/static/:path*",
+      },
+      {
+        source: "/ingest/:path*",
+        destination: "https://us.i.posthog.com/:path*",
+      },
+    ];
   },
   // Security headers to protect against common web vulnerabilities
   async headers() {
