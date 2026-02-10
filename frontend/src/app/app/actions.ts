@@ -1,7 +1,13 @@
 "use server";
 
+import {
+  LOGOUT_MARKER_COOKIE,
+  LOGOUT_MARKER_MAX_AGE_SECONDS,
+  isSupabaseAuthCookie,
+} from "@/lib/auth/logoutState";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getPostHogClient } from "@/lib/posthog-server";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 export async function signOut() {
@@ -13,7 +19,21 @@ export async function signOut() {
   } = await supabase.auth.getUser();
   const userId = user?.id;
 
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: "global" });
+
+  const cookieStore = await cookies();
+  for (const cookie of cookieStore.getAll()) {
+    if (isSupabaseAuthCookie(cookie.name)) {
+      cookieStore.set(cookie.name, "", { path: "/", maxAge: 0 });
+    }
+  }
+  cookieStore.set(LOGOUT_MARKER_COOKIE, "1", {
+    path: "/",
+    maxAge: LOGOUT_MARKER_MAX_AGE_SECONDS,
+    sameSite: "lax",
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+  });
 
   // Track sign out event with PostHog (server-side)
   if (userId) {
@@ -33,6 +53,5 @@ export async function signOut() {
     }
   }
 
-  redirect("/login");
+  redirect("/logout");
 }
-

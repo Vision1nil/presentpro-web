@@ -17,7 +17,7 @@ export function LandingSignupCta() {
             <ButtonLink href="/pricing" size="lg" className={styles.primary}>
               Create account
             </ButtonLink>
-            <ButtonLink href="/login" variant="secondary" size="lg" className={styles.secondary}>
+            <ButtonLink href="/login" prefetch={false} variant="secondary" size="lg" className={styles.secondary}>
               Sign in
             </ButtonLink>
           </div>

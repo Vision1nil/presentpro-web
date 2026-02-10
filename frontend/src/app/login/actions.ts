@@ -1,12 +1,13 @@
 "use server";
 
+import { LOGOUT_MARKER_COOKIE } from "@/lib/auth/logoutState";
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasActiveEntitlement } from "@/lib/billing/entitlement";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
 import { checkRateLimit, AUTH_RATE_LIMIT } from "@/lib/utils/rateLimit";
 import { getPostHogClient } from "@/lib/posthog-server";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 function safeNextPath(value: unknown) {
@@ -118,6 +119,9 @@ export async function login(formData: FormData) {
       console.warn("[PostHog] Failed to track login:", e);
     }
   }
+
+  const cookieStore = await cookies();
+  cookieStore.set(LOGOUT_MARKER_COOKIE, "", { path: "/", maxAge: 0 });
 
   redirect(nextPath);
 }

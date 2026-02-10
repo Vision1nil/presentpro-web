@@ -110,7 +110,7 @@ export default function StartSignupPage() {
     <div className="pp-grid-bg">
       <Topbar
         right={
-          <Link href="/login" style={{ fontWeight: 650 }}>
+          <Link href="/login" prefetch={false} style={{ fontWeight: 650 }}>
             Sign in
           </Link>
         }
@@ -199,7 +199,7 @@ export default function StartSignupPage() {
                   </div>
                   <p className={styles.note}>
                     Already have an account?{' '}
-                    <Link href="/login" style={{ fontWeight: 650 }}>
+                    <Link href="/login" prefetch={false} style={{ fontWeight: 650 }}>
                       Sign in
                     </Link>
                   </p>

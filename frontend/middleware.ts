@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import type { SetAllCookies } from "@supabase/ssr";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { LOGOUT_MARKER_COOKIE } from "./src/lib/auth/logoutState";
 import { hasActiveEntitlement } from "./src/lib/billing/entitlement";
 import { validateSupabaseClientEnv } from "./src/lib/supabase/config";
 
@@ -50,6 +51,9 @@ export async function middleware(request: NextRequest) {
   const isApp = pathname.startsWith("/app");
   const isAuth = pathname === "/login" || pathname === "/signup";
   const isPricing = pathname === "/pricing";
+  const hasLoggedOutCookie = request.cookies.get(LOGOUT_MARKER_COOKIE)?.value === "1";
+  const hasLoggedOutQuery = request.nextUrl.searchParams.get("logged_out") === "1";
+  const skipAuthRedirect = hasLoggedOutCookie || hasLoggedOutQuery;
 
   if (!user && isApp) {
     const loginUrl = new URL("/login", request.url);
@@ -57,7 +61,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user && isAuth) {
+  if (user && isAuth && !skipAuthRedirect) {
     return NextResponse.redirect(new URL("/app", request.url));
   }
 

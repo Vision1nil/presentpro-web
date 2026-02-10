@@ -120,7 +120,7 @@ export default function CheckoutSuccessPage() {
               {status === 'timeout' && (
                 <div className={authStyles.note}>
                   Please try{' '}
-                  <Link href="/login" style={{ fontWeight: 650 }}>
+                  <Link href="/login" prefetch={false} style={{ fontWeight: 650 }}>
                     signing in
                   </Link>{' '}
                   with the email and password you used during signup. If your account isn&apos;t ready yet, please wait a moment and try again.
@@ -129,7 +129,7 @@ export default function CheckoutSuccessPage() {
 
               {status === 'error' && (
                 <div className={authStyles.note}>
-                  <Link href="/login" style={{ fontWeight: 650 }}>
+                  <Link href="/login" prefetch={false} style={{ fontWeight: 650 }}>
                     Go to sign in
                   </Link>
                   {' | '}
