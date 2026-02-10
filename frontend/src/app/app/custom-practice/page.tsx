@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { clearStaleSessionData } from "@/lib/storage/draftStorage";
@@ -134,22 +135,7 @@ export default function SelfPracticePage() {
                     <h2 className={styles.cardTitle}>{category.title}</h2>
                     <p className={styles.cardDesc}>{category.desc}</p>
                   </div>
-                  <div className={styles.cardArrow}>
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M5 12h14" />
-                      <path d="m12 5 7 7-7 7" />
-                    </svg>
-                  </div>
+                  <ChevronRight size={24} className={styles.cardArrow} />
                 </Link>
               )}
             </div>
