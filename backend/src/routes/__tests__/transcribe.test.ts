@@ -17,8 +17,14 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
   }),
 }));
 
+jest.unstable_mockModule('../../middleware/billingAccess.js', () => ({
+  requireActivePaidAccess: jest.fn((_req: any, _res: any, next: any) => next()),
+  requirePremiumAccess: jest.fn((_req: any, _res: any, next: any) => next()),
+}));
+
 jest.unstable_mockModule('../../middleware/rateLimit.js', () => ({
   transcriptionLimiter: jest.fn((_req: any, _res: any, next: any) => next()),
+  streamTokenLimiter: jest.fn((_req: any, _res: any, next: any) => next()),
 }));
 
 const mockGenerateContent = jest.fn() as MockFn;
@@ -42,6 +48,11 @@ class MockAssemblyAITranscriptionTimeoutError extends Error {
     this.timeoutMs = timeoutMs;
   }
 }
+
+const mockMintStreamingToken = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/assemblyaiStreaming.js', () => ({
+  mintStreamingToken: mockMintStreamingToken,
+}));
 
 const mockNormalizeAssemblyAITranscript = jest.fn((transcript: any) => {
   const fullText = (transcript.text || '').trim();
@@ -74,6 +85,36 @@ jest.unstable_mockModule('../../services/assemblyai.js', () => ({
   AssemblyAITranscriptionTimeoutError: MockAssemblyAITranscriptionTimeoutError,
 }));
 
+const mockSupabaseFrom = jest.fn() as MockFn;
+const mockSupabaseSelect = jest.fn() as MockFn;
+const mockSupabaseEq1 = jest.fn() as MockFn;
+const mockSupabaseEq2 = jest.fn() as MockFn;
+const mockSupabaseSingle = jest.fn() as MockFn;
+
+// Build the chain: from().select().eq().eq().single()
+const mockEq2Chain = {
+  single: mockSupabaseSingle,
+};
+
+const mockEq1Chain = {
+  eq: mockSupabaseEq2.mockReturnValue(mockEq2Chain),
+};
+
+const mockSelectChain = {
+  eq: mockSupabaseEq1.mockReturnValue(mockEq1Chain),
+};
+
+const mockSupabaseAdminClient = {
+  from: mockSupabaseFrom.mockReturnValue({
+    select: mockSupabaseSelect.mockReturnValue(mockSelectChain),
+  }),
+};
+
+jest.unstable_mockModule('../../supabase.js', () => ({
+  getSupabaseAdminClient: jest.fn(() => mockSupabaseAdminClient),
+  createSupabaseAdminClient: jest.fn(() => mockSupabaseAdminClient),
+}));
+
 const { transcribeRouter } = await import('../transcribe.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 
@@ -100,6 +141,19 @@ describe('Transcribe Routes', () => {
       TRANSCRIPTION_GEMINI_FALLBACK_ENABLED: true,
       GEMINI_API_KEY: 'gemini-test-key',
       GEMINI_TRANSCRIBE_MODEL: 'gemini-2.0-flash',
+      ASSEMBLY_AI_STREAM_TOKEN_TTL_SECONDS: 60,
+      ASSEMBLY_AI_STREAM_MAX_SESSION_SECONDS: 1500,
+    });
+
+    // Reset Supabase mock chain: from().select().eq().eq().single()
+    mockSupabaseFrom.mockReturnValue({
+      select: mockSupabaseSelect.mockReturnValue({
+        eq: mockSupabaseEq1.mockReturnValue({
+          eq: mockSupabaseEq2.mockReturnValue({
+            single: mockSupabaseSingle,
+          }),
+        }),
+      }),
     });
 
     mockUploadAudio.mockResolvedValue('https://cdn.assemblyai.test/upload.wav');
@@ -305,6 +359,181 @@ describe('Transcribe Routes', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error).toContain('Invalid audio file');
+    });
+  });
+
+  describe('POST /v1/transcribe/stream-token', () => {
+    const validSessionId = '123e4567-e89b-12d3-a456-426614174000';
+
+    beforeEach(() => {
+      mockSupabaseSingle.mockResolvedValue({
+        data: { id: validSessionId, user_id: 'test-user-id', target_duration_seconds: 300 },
+        error: null,
+      });
+      mockMintStreamingToken.mockResolvedValue({
+        token: 'temp-streaming-token-123',
+        expiresInSeconds: 60,
+      });
+    });
+
+    it('mints temporary token for owned session (200, returns token + maxSessionDurationSeconds)', async () => {
+      const res = await request(app)
+        .post('/v1/transcribe/stream-token')
+        .send({ sessionId: validSessionId });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        token: 'temp-streaming-token-123',
+        expiresInSeconds: 60,
+        maxSessionDurationSeconds: 300,
+      });
+      expect(mockSupabaseFrom).toHaveBeenCalledWith('practice_sessions');
+      expect(mockSupabaseSelect).toHaveBeenCalledWith('id, user_id, target_duration_seconds');
+      expect(mockMintStreamingToken).toHaveBeenCalledWith({
+        apiKey: 'assembly-test-key',
+        expiresInSeconds: 60,
+      });
+    });
+
+    it('rejects for non-owned session (403)', async () => {
+      mockSupabaseSingle.mockResolvedValue({
+        data: null,
+        error: { message: 'No rows found' },
+      });
+
+      const res = await request(app)
+        .post('/v1/transcribe/stream-token')
+        .send({ sessionId: validSessionId });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toContain('Access denied');
+      expect(mockMintStreamingToken).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 for invalid sessionId format', async () => {
+      const res = await request(app)
+        .post('/v1/transcribe/stream-token')
+        .send({ sessionId: 'not-a-uuid' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('Invalid sessionId');
+      expect(mockMintStreamingToken).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 for negative requestedMaxDurationSeconds', async () => {
+      const res = await request(app)
+        .post('/v1/transcribe/stream-token')
+        .send({ sessionId: validSessionId, requestedMaxDurationSeconds: -1 });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('Invalid requestedMaxDurationSeconds');
+    });
+
+    it('returns 400 for requestedMaxDurationSeconds exceeding max allowed', async () => {
+      const res = await request(app)
+        .post('/v1/transcribe/stream-token')
+        .send({ sessionId: validSessionId, requestedMaxDurationSeconds: 2000 });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('Invalid requestedMaxDurationSeconds');
+    });
+
+    it('clamps max duration to min(requested, session.targetDurationSeconds, 1500)', async () => {
+      mockSupabaseSingle.mockResolvedValue({
+        data: { id: validSessionId, user_id: 'test-user-id', target_duration_seconds: 600 },
+        error: null,
+      });
+
+      // Request 1200, session is 600, max is 1500 -> should clamp to 600
+      const res = await request(app)
+        .post('/v1/transcribe/stream-token')
+        .send({ sessionId: validSessionId, requestedMaxDurationSeconds: 1200 });
+
+      expect(res.status).toBe(200);
+      expect(res.body.maxSessionDurationSeconds).toBe(600);
+    });
+
+    it('clamps max duration to requested when it is the smallest', async () => {
+      mockSupabaseSingle.mockResolvedValue({
+        data: { id: validSessionId, user_id: 'test-user-id', target_duration_seconds: 1200 },
+        error: null,
+      });
+
+      // Request 300, session is 1200, max is 1500 -> should clamp to 300
+      const res = await request(app)
+        .post('/v1/transcribe/stream-token')
+        .send({ sessionId: validSessionId, requestedMaxDurationSeconds: 300 });
+
+      expect(res.status).toBe(200);
+      expect(res.body.maxSessionDurationSeconds).toBe(300);
+    });
+
+    it('clamps max duration to global max (1500) when session duration is larger', async () => {
+      mockSupabaseSingle.mockResolvedValue({
+        data: { id: validSessionId, user_id: 'test-user-id', target_duration_seconds: 2000 },
+        error: null,
+      });
+
+      // Request 1500, session is 2000, max is 1500 -> should clamp to 1500
+      const res = await request(app)
+        .post('/v1/transcribe/stream-token')
+        .send({ sessionId: validSessionId, requestedMaxDurationSeconds: 1500 });
+
+      expect(res.status).toBe(200);
+      expect(res.body.maxSessionDurationSeconds).toBe(1500);
+    });
+
+    it('uses session target_duration_seconds when no requestedMaxDurationSeconds provided', async () => {
+      mockSupabaseSingle.mockResolvedValue({
+        data: { id: validSessionId, user_id: 'test-user-id', target_duration_seconds: 600 },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post('/v1/transcribe/stream-token')
+        .send({ sessionId: validSessionId });
+
+      expect(res.status).toBe(200);
+      expect(res.body.maxSessionDurationSeconds).toBe(600);
+    });
+
+    it('returns 500 when AssemblyAI is not configured', async () => {
+      mockEnv.mockReturnValue({
+        ASSEMBLY_AI_API_KEY: undefined,
+        ASSEMBLY_AI_STREAM_TOKEN_TTL_SECONDS: 60,
+        ASSEMBLY_AI_STREAM_MAX_SESSION_SECONDS: 1500,
+      });
+
+      const res = await request(app)
+        .post('/v1/transcribe/stream-token')
+        .send({ sessionId: validSessionId });
+
+      expect(res.status).toBe(500);
+      expect(res.body.error).toContain('Transcription service not configured');
+    });
+
+    it('returns 500 when token minting fails', async () => {
+      mockMintStreamingToken.mockRejectedValue(new Error('AssemblyAI API error'));
+
+      const res = await request(app)
+        .post('/v1/transcribe/stream-token')
+        .send({ sessionId: validSessionId });
+
+      expect(res.status).toBe(500);
+      expect(res.body.error).toContain('Failed to mint streaming token');
+    });
+
+    it('returns 500 when Supabase is not configured', async () => {
+      // Override the mock to return null for this test
+      const { getSupabaseAdminClient } = await import('../../supabase.js');
+      (getSupabaseAdminClient as jest.MockedFunction<typeof getSupabaseAdminClient>).mockReturnValueOnce(null);
+
+      const res = await request(app)
+        .post('/v1/transcribe/stream-token')
+        .send({ sessionId: validSessionId });
+
+      expect(res.status).toBe(500);
+      expect(res.body.error).toContain('Database connection failed');
     });
   });
 });

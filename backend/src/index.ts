@@ -7,6 +7,7 @@ import { env } from './env.js';
 import { healthRouter, v1Router } from './routes/index.js';
 import { errorHandler, defaultLimiter } from './middleware/index.js';
 import { cleanupExpiredVideos } from './jobs/cleanupExpiredVideos.js';
+import { cleanupTranscriptCheckpoints } from './jobs/cleanupTranscriptCheckpoints.js';
 
 const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const CLEANUP_INITIAL_DELAY_MS = 60 * 1000;
@@ -91,8 +92,22 @@ app.use('/v1', v1Router);
 // Error handler must be last
 app.use(errorHandler);
 
+/**
+ * Runs all cleanup jobs in parallel
+ */
+async function runAllCleanupJobs(): Promise<void> {
+  await Promise.all([
+    cleanupExpiredVideos().catch((error) => {
+      console.error('[Lifecycle] Video cleanup job failed:', error);
+    }),
+    cleanupTranscriptCheckpoints().catch((error) => {
+      console.error('[Lifecycle] Transcript cleanup job failed:', error);
+    }),
+  ]);
+}
+
 export function startCleanupScheduler(
-  cleanupJob: () => Promise<void> | void = cleanupExpiredVideos,
+  cleanupJob: () => Promise<void> | void = runAllCleanupJobs,
   timers: TimerFns = {}
 ): () => void {
   const setTimeoutFn = timers.setTimeoutFn ?? setTimeout;

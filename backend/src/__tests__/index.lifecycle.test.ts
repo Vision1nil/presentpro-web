@@ -1,13 +1,36 @@
-import { describe, it, expect, jest } from '@jest/globals';
-import {
+import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+
+// Type definitions for mocks
+type MockFn = jest.Mock<(...args: any[]) => any>;
+
+// Mock the cleanup jobs
+const mockCleanupExpiredVideos: MockFn = jest.fn();
+const mockCleanupTranscriptCheckpoints: MockFn = jest.fn();
+
+jest.unstable_mockModule('../jobs/cleanupExpiredVideos.js', () => ({
+  cleanupExpiredVideos: mockCleanupExpiredVideos,
+}));
+
+jest.unstable_mockModule('../jobs/cleanupTranscriptCheckpoints.js', () => ({
+  cleanupTranscriptCheckpoints: mockCleanupTranscriptCheckpoints,
+}));
+
+// Dynamic imports after mock setup
+const {
   createGracefulShutdown,
   registerGlobalProcessHandlers,
   startCleanupScheduler,
-} from '../index.js';
+} = await import('../index.js');
 
 type ProcessHandler = (...args: any[]) => void;
 
 describe('Server lifecycle', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCleanupExpiredVideos.mockResolvedValue(undefined as never);
+    mockCleanupTranscriptCheckpoints.mockResolvedValue(0 as never);
+  });
+
   it('registers global handlers for shutdown and process-level failures', () => {
     const on = jest.fn<(event: string, handler: ProcessHandler) => void>();
     const off = jest.fn<(event: string, handler: ProcessHandler) => void>();
@@ -111,5 +134,34 @@ describe('Server lifecycle', () => {
 
     expect(clearTimeoutFn).toHaveBeenCalledWith(timeoutToken);
     expect(clearIntervalFn).toHaveBeenCalledWith(intervalToken);
+  });
+
+  it('runs both cleanup jobs in scheduler cycle', async () => {
+    const setTimeoutFn = jest.fn<(handler: () => void, delay: number) => NodeJS.Timeout>();
+    const setIntervalFn = jest.fn<(handler: () => void, delay: number) => NodeJS.Timeout>();
+
+    let timeoutHandler: (() => void) | undefined;
+    setTimeoutFn.mockImplementation((handler) => {
+      timeoutHandler = handler;
+      return { id: 'timeout' } as unknown as NodeJS.Timeout;
+    });
+    setIntervalFn.mockReturnValue({ id: 'interval' } as unknown as NodeJS.Timeout);
+
+    // Use the default cleanup job (runAllCleanupJobs)
+    startCleanupScheduler(undefined as never, {
+      setTimeoutFn,
+      setIntervalFn,
+      clearTimeoutFn: jest.fn(),
+      clearIntervalFn: jest.fn(),
+    });
+
+    // Trigger the timeout callback
+    timeoutHandler?.();
+
+    // Wait for promises to resolve
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(mockCleanupExpiredVideos).toHaveBeenCalledTimes(1);
+    expect(mockCleanupTranscriptCheckpoints).toHaveBeenCalledTimes(1);
   });
 });

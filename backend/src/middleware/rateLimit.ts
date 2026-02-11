@@ -43,3 +43,17 @@ export const readLimiter = rateLimit({
   keyGenerator,
   message: { error: 'Too many requests, please try again later' },
 });
+
+export const streamTokenLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  keyGenerator,
+  message: { error: 'Too many stream token requests, try again later' },
+});
+
+export const transcriptCheckpointLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyGenerator,
+  message: { error: 'Too many transcript checkpoint requests, try again later' },
+});

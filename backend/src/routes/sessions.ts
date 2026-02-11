@@ -4,6 +4,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { transcriptCheckpointLimiter } from '../middleware/rateLimit.js';
 import {
   getBillingStatus,
   reserveMonthlyUsageWithinLimits,
@@ -94,6 +95,20 @@ const StartSessionSchema = z.object({
   subject: z.string().optional(),
   decaCluster: z.string().optional(),
   interviewCluster: z.string().optional(),
+});
+
+const DeltaTokenSchema = z.object({
+  text: z.string(),
+  timeOffsetSeconds: z.number(),
+  durationSeconds: z.number().optional(),
+});
+
+const TranscriptCheckpointSchema = z.object({
+  sequence: z.number().int().min(1),
+  baseOffset: z.number().int().min(0),
+  deltaText: z.string().max(20000),
+  deltaTokens: z.array(DeltaTokenSchema).max(5000).optional(),
+  isFinalFlush: z.boolean(),
 });
 
 const SessionProofClaimsSchema = z.object({
@@ -604,6 +619,336 @@ sessionsRouter.post(
       }
 
       res.status(201).json({ success: true });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /v1/sessions/:sessionId/transcript-checkpoint
+ * Accepts incremental transcript checkpoints for a live session.
+ * Enforces monotonic sequence numbers per session.
+ */
+sessionsRouter.post(
+  '/:sessionId/transcript-checkpoint',
+  authMiddleware,
+  transcriptCheckpointLimiter,
+  async (req, res, next) => {
+    try {
+      const parsedParams = SessionIdParamsSchema.safeParse(req.params);
+      if (!parsedParams.success) {
+        res.status(400).json({ error: 'Invalid session ID' });
+        return;
+      }
+
+      const parsedBody = TranscriptCheckpointSchema.safeParse(req.body);
+      if (!parsedBody.success) {
+        res.status(400).json({ error: 'Invalid request body' });
+        return;
+      }
+
+      const userId = (req as AuthenticatedRequest).user.id;
+      const supabase = createSupabaseAdminClient();
+      if (!supabase) {
+        res.status(500).json({ error: 'Database unavailable' });
+        return;
+      }
+
+      const { sessionId } = parsedParams.data;
+      const { sequence, baseOffset, deltaText, deltaTokens, isFinalFlush } = parsedBody.data;
+
+      // Verify session ownership
+      const { data: session, error: sessionError } = await supabase
+        .from('practice_sessions')
+        .select('id')
+        .eq('id', sessionId)
+        .eq('user_id', userId)
+        .single();
+
+      if (sessionError || !session) {
+        res.status(404).json({ error: 'Session not found' });
+        return;
+      }
+
+      // Check monotonic sequence constraint
+      const { data: existingCheckpoints, error: checkpointError } = await supabase
+        .from('session_transcript_checkpoints')
+        .select('sequence')
+        .eq('session_id', sessionId)
+        .order('sequence', { ascending: false })
+        .limit(1);
+
+      if (checkpointError) {
+        console.error('[Sessions] Error checking existing checkpoints:', checkpointError);
+        res.status(500).json({ error: 'Failed to validate checkpoint sequence' });
+        return;
+      }
+
+      const lastSequence = existingCheckpoints && existingCheckpoints.length > 0
+        ? existingCheckpoints[0].sequence
+        : 0;
+
+      if (sequence <= lastSequence) {
+        res.status(400).json({
+          error: `Sequence number ${sequence} is not greater than last accepted sequence ${lastSequence}`,
+        });
+        return;
+      }
+
+      // Insert the checkpoint
+      const { error: insertError } = await supabase
+        .from('session_transcript_checkpoints')
+        .insert({
+          session_id: sessionId,
+          user_id: userId,
+          sequence,
+          base_offset: baseOffset,
+          delta_text: deltaText,
+          delta_tokens: deltaTokens ?? [],
+          is_final_flush: isFinalFlush,
+        });
+
+      if (insertError) {
+        console.error('[Sessions] Error inserting checkpoint:', insertError);
+        res.status(500).json({ error: 'Failed to store checkpoint' });
+        return;
+      }
+
+      res.json({ acceptedSequence: sequence });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// Import TranscriptToken type for checkpoint assembly
+import { TranscriptTokenSchema } from './transcribe.js';
+import type { TranscriptToken } from './transcribe.js';
+
+const TranscriptFinalizeSchema = z.object({
+  finalSequence: z.number().int().min(0),
+  expectedDurationSeconds: z.number().int().min(0),
+});
+
+/**
+ * GET /v1/sessions/:sessionId/transcript-checkpoint/latest
+ * Returns assembled transcript from checkpoints.
+ * Response: { fullText: string, tokens: TranscriptToken[], finalSequence: number }
+ */
+sessionsRouter.get(
+  '/:sessionId/transcript-checkpoint/latest',
+  authMiddleware,
+  async (req, res, next) => {
+    try {
+      const parsedParams = SessionIdParamsSchema.safeParse(req.params);
+      if (!parsedParams.success) {
+        res.status(400).json({ error: 'Invalid session ID' });
+        return;
+      }
+
+      const userId = (req as AuthenticatedRequest).user.id;
+      const supabase = createSupabaseAdminClient();
+      if (!supabase) {
+        res.status(500).json({ error: 'Database unavailable' });
+        return;
+      }
+
+      const { sessionId } = parsedParams.data;
+
+      // Verify session ownership
+      const { data: session, error: sessionError } = await supabase
+        .from('practice_sessions')
+        .select('id')
+        .eq('id', sessionId)
+        .eq('user_id', userId)
+        .single();
+
+      if (sessionError || !session) {
+        res.status(404).json({ error: 'Session not found' });
+        return;
+      }
+
+      // Fetch all checkpoints for this session, ordered by sequence
+      const { data: checkpoints, error: checkpointsError } = await supabase
+        .from('session_transcript_checkpoints')
+        .select('sequence, delta_text, delta_tokens')
+        .eq('session_id', sessionId)
+        .eq('user_id', userId)
+        .order('sequence', { ascending: true })
+        .range(0, 10000);
+
+      if (checkpointsError) {
+        console.error('[Sessions] Error fetching checkpoints:', checkpointsError);
+        res.status(500).json({ error: 'Failed to fetch checkpoints' });
+        return;
+      }
+
+      // Assemble transcript from checkpoints
+      if (!checkpoints || checkpoints.length === 0) {
+        res.json({
+          fullText: '',
+          tokens: [],
+          finalSequence: -1,
+        });
+        return;
+      }
+
+      // Build tokens from checkpoint delta_tokens JSONB
+      const tokens: TranscriptToken[] = [];
+      for (const cp of checkpoints) {
+        if (cp.delta_tokens && Array.isArray(cp.delta_tokens)) {
+          for (const token of cp.delta_tokens) {
+            tokens.push({
+              text: token.text || '',
+              timeOffsetSeconds: token.timeOffsetSeconds ?? token.time_offset_seconds ?? 0,
+              durationSeconds: token.durationSeconds ?? token.duration_seconds ?? undefined,
+            });
+          }
+        }
+      }
+
+      // Build full text from delta_text fields (join checkpoint deltas)
+      const fullText = checkpoints.map((cp) => cp.delta_text || '').join(' ');
+
+      const finalSequence = checkpoints[checkpoints.length - 1].sequence ?? -1;
+
+      res.json({
+        fullText,
+        tokens,
+        finalSequence,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /v1/sessions/:sessionId/transcript-finalize
+ * Assembles canonical transcript from checkpoints and updates practice_sessions.transcript.
+ * Sets purge_after = now() + 24 hours on checkpoint rows.
+ * Returns: { coveragePercent: number, shouldFallback: boolean }
+ * shouldFallback = true if coveragePercent < 85
+ */
+sessionsRouter.post(
+  '/:sessionId/transcript-finalize',
+  authMiddleware,
+  async (req, res, next) => {
+    try {
+      const parsedParams = SessionIdParamsSchema.safeParse(req.params);
+      if (!parsedParams.success) {
+        res.status(400).json({ error: 'Invalid session ID' });
+        return;
+      }
+
+      const parsedBody = TranscriptFinalizeSchema.safeParse(req.body);
+      if (!parsedBody.success) {
+        res.status(400).json({ error: 'Invalid request body' });
+        return;
+      }
+
+      const userId = (req as AuthenticatedRequest).user.id;
+      const supabase = createSupabaseAdminClient();
+      if (!supabase) {
+        res.status(500).json({ error: 'Database unavailable' });
+        return;
+      }
+
+      const { sessionId } = parsedParams.data;
+      const { finalSequence, expectedDurationSeconds } = parsedBody.data;
+
+      // Verify session ownership
+      const { data: session, error: sessionError } = await supabase
+        .from('practice_sessions')
+        .select('id, duration_seconds')
+        .eq('id', sessionId)
+        .eq('user_id', userId)
+        .single();
+
+      if (sessionError || !session) {
+        res.status(404).json({ error: 'Session not found' });
+        return;
+      }
+
+      // Fetch all checkpoints up to finalSequence
+      const { data: checkpoints, error: checkpointsError } = await supabase
+        .from('session_transcript_checkpoints')
+        .select('sequence, delta_text, delta_tokens')
+        .eq('session_id', sessionId)
+        .eq('user_id', userId)
+        .lte('sequence', finalSequence)
+        .order('sequence', { ascending: true })
+        .range(0, 10000);
+
+      if (checkpointsError) {
+        console.error('[Sessions] Error fetching checkpoints for finalization:', checkpointsError);
+        res.status(500).json({ error: 'Failed to fetch checkpoints' });
+        return;
+      }
+
+      // Assemble transcript from checkpoint deltas
+      const tokens: TranscriptToken[] = [];
+      for (const cp of checkpoints || []) {
+        if (cp.delta_tokens && Array.isArray(cp.delta_tokens)) {
+          for (const token of cp.delta_tokens) {
+            tokens.push({
+              text: token.text || '',
+              timeOffsetSeconds: token.timeOffsetSeconds ?? token.time_offset_seconds ?? 0,
+              durationSeconds: token.durationSeconds ?? token.duration_seconds ?? undefined,
+            });
+          }
+        }
+      }
+
+      // Build full text from delta_text fields (join checkpoint deltas)
+      const fullText = (checkpoints || []).map((cp) => cp.delta_text || '').join(' ');
+
+      // Calculate coverage: based on the time span covered by checkpoints vs expected duration
+      // Estimate: each token covers duration_seconds or average time between tokens
+      let coveredDurationSeconds = 0;
+      if (tokens.length > 0) {
+        const lastToken = tokens[tokens.length - 1];
+        coveredDurationSeconds = lastToken.timeOffsetSeconds + (lastToken.durationSeconds ?? 0);
+      }
+
+      const coveragePercent = expectedDurationSeconds > 0
+        ? Math.min(100, Math.round((coveredDurationSeconds / expectedDurationSeconds) * 100))
+        : 0;
+
+      const shouldFallback = coveragePercent < 85;
+
+      // Update session with canonical transcript (idempotent - always overwrites)
+      const { error: updateError } = await supabase
+        .from('practice_sessions')
+        .update({ transcript: fullText })
+        .eq('id', sessionId)
+        .eq('user_id', userId);
+
+      if (updateError) {
+        console.error('[Sessions] Error updating session transcript:', updateError);
+        res.status(500).json({ error: 'Failed to update session transcript' });
+        return;
+      }
+
+      // Set purge_after on checkpoint rows (24 hours from now)
+      const purgeAfter = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const { error: purgeError } = await supabase
+        .from('session_transcript_checkpoints')
+        .update({ purge_after: purgeAfter })
+        .eq('session_id', sessionId)
+        .eq('user_id', userId)
+        .lte('sequence', finalSequence);
+
+      if (purgeError) {
+        // Non-fatal: log but don't fail the request
+        console.warn('[Sessions] Error setting purge_after on checkpoints:', purgeError);
+      }
+
+      res.json({
+        coveragePercent,
+        shouldFallback,
+      });
     } catch (err) {
       next(err);
     }

@@ -3,9 +3,12 @@ import multer from 'multer';
 import { z } from 'zod';
 import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { transcriptionLimiter } from '../middleware/rateLimit.js';
+import { transcriptionLimiter, streamTokenLimiter } from '../middleware/rateLimit.js';
+import { requireActivePaidAccess } from '../middleware/billingAccess.js';
 import { getGeminiClient } from '../gemini.js';
 import { isMatchingAudioMimeType } from '../security/fileSignatures.js';
+import { getSupabaseAdminClient } from '../supabase.js';
+import type { AuthenticatedRequest } from '../types/api.js';
 import {
   AssemblyAITranscriptionTimeoutError,
   normalizeAssemblyAITranscript,
@@ -13,6 +16,7 @@ import {
   submitTranscriptJob,
   uploadAudio,
 } from '../services/assemblyai.js';
+import { mintStreamingToken } from '../services/assemblyaiStreaming.js';
 
 export const transcribeRouter = Router();
 const TRANSCRIBE_MODEL_FALLBACK = 'gemini-2.5-flash-lite';
@@ -213,6 +217,92 @@ transcribeRouter.post(
     } catch (error) {
       console.error('[Transcribe] Error:', error);
       next(error);
+    }
+  }
+);
+
+// Streaming token endpoint for real-time transcription
+const StreamTokenRequestSchema = z.object({
+  sessionId: z.string().uuid(),
+  requestedMaxDurationSeconds: z.number().int().min(1).max(1500).optional(),
+});
+
+transcribeRouter.post(
+  '/stream-token',
+  authMiddleware,
+  requireActivePaidAccess,
+  streamTokenLimiter,
+  async (req, res, next) => {
+    try {
+      const parsed = StreamTokenRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        const issues = parsed.error.issues;
+        const firstIssue = issues[0];
+        if (firstIssue?.path[0] === 'sessionId') {
+          res.status(400).json({ error: 'Invalid sessionId' });
+          return;
+        }
+        if (firstIssue?.path[0] === 'requestedMaxDurationSeconds') {
+          res.status(400).json({ error: 'Invalid requestedMaxDurationSeconds' });
+          return;
+        }
+        res.status(400).json({ error: 'Invalid request' });
+        return;
+      }
+
+      const { sessionId, requestedMaxDurationSeconds } = parsed.data;
+      const userId = (req as AuthenticatedRequest).user.id;
+      const e = env();
+
+      // Check AssemblyAI configuration
+      const assemblyApiKey = e.ASSEMBLY_AI_API_KEY;
+      if (!assemblyApiKey) {
+        res.status(500).json({ error: 'Transcription service not configured' });
+        return;
+      }
+
+      // Verify session ownership
+      const supabase = getSupabaseAdminClient();
+      if (!supabase) {
+        res.status(500).json({ error: 'Database connection failed' });
+        return;
+      }
+
+      const { data: session, error: sessionError } = await supabase
+        .from('practice_sessions')
+        .select('id, user_id, target_duration_seconds')
+        .eq('id', sessionId)
+        .eq('user_id', userId)
+        .single();
+
+      if (sessionError || !session) {
+        res.status(403).json({ error: 'Access denied' });
+        return;
+      }
+
+      // Calculate max session duration (clamp to min of: requested, session target, global max)
+      const globalMaxSeconds = e.ASSEMBLY_AI_STREAM_MAX_SESSION_SECONDS;
+      const sessionTargetSeconds = session.target_duration_seconds ?? globalMaxSeconds;
+      const maxSessionDurationSeconds = Math.min(
+        requestedMaxDurationSeconds ?? sessionTargetSeconds,
+        sessionTargetSeconds,
+        globalMaxSeconds
+      );
+
+      // Mint temporary streaming token from AssemblyAI
+      const tokenResult = await mintStreamingToken({
+        apiKey: assemblyApiKey,
+        expiresInSeconds: e.ASSEMBLY_AI_STREAM_TOKEN_TTL_SECONDS,
+      });
+
+      res.json({
+        token: tokenResult.token,
+        expiresInSeconds: tokenResult.expiresInSeconds,
+        maxSessionDurationSeconds,
+      });
+    } catch (error) {
+      console.error('[Transcribe/stream-token] Error:', error);
+      res.status(500).json({ error: 'Failed to mint streaming token' });
     }
   }
 );
