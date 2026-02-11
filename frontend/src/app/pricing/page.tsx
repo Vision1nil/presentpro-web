@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
+import { ButtonLink } from '@/components/ui/button-link';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { createCheckoutSession } from '@/lib/services/api';
 import type { PlanCode } from '@/lib/types/billing';
@@ -149,7 +150,11 @@ export default function PricingPage() {
             <button onClick={handleSignOut} style={{ fontWeight: 650, background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontSize: 'inherit' }}>
               Sign out
             </button>
-          ) : undefined
+          ) : (
+            <ButtonLink href="/login" size="sm">
+              Sign in
+            </ButtonLink>
+          )
         }
       />
 
