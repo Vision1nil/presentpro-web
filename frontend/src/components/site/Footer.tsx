@@ -31,7 +31,7 @@ export function Footer() {
             <Link className={styles.link} href="/pricing">
               Pricing
             </Link>
-            <Link className={styles.link} href="/login">
+            <Link className={styles.link} href="/login" prefetch={false}>
               Sign in
             </Link>
           </div>

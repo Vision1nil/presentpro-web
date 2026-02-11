@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { coachLimiter } from '../middleware/rateLimit.js';
+import { coachLimiter, readLimiter } from '../middleware/rateLimit.js';
 import { buildCoachChatSystemPrompt } from '../prompts/coachChat.js';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { getGeminiClient } from '../gemini.js';
@@ -10,6 +10,7 @@ import type { AuthenticatedRequest } from '../types/api.js';
 import { CHAT_LIMITS, type ChatMessage, type CoachNoteRow } from '../types/coach.js';
 import { CHAT_TOOL_DEFINITIONS, executeToolCall, ToolCall } from '../services/chatTools.js';
 import { NON_DISCLOSURE_SYSTEM_RULE, buildDelimitedDataBlock, guardOutputAgainstPromptLeak, sanitizeUntrustedUserText } from '../security/promptSafety.js';
+import { getBillingStatus, recordUsage } from '../services/billingUsage.js';
 
 const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
 const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
@@ -306,7 +307,7 @@ const ChatRequestSchema = z.object({
  * GET /v1/coach-chat/status/:sessionId
  * Returns whether transcript context is ready for chat.
  */
-coachChatRouter.get('/status/:sessionId', authMiddleware, coachLimiter, async (req, res, next) => {
+coachChatRouter.get('/status/:sessionId', authMiddleware, readLimiter, async (req, res, next) => {
   try {
     const userId = (req as AuthenticatedRequest).user.id;
     const { sessionId } = req.params;
@@ -367,6 +368,9 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     const sanitizedIncomingMessage = sanitizeUntrustedUserText(message);
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
+    const billing = await getBillingStatus(userId);
+    const perSessionMessageLimit = billing.limits.chatMessagesPerSession || CHAT_LIMITS.MAX_MESSAGES;
+    const monthlyChatMessageLimit = billing.limits.chatMessagesMonthlyTotal || billing.limits.chatMessages;
 
     // Get Supabase client
     const supabase = createSupabaseAdminClient();
@@ -406,12 +410,23 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     const sessionTargetDuration = sessionRow?.duration_seconds as number | undefined;
     const existingMessages: ChatMessage[] = coachNote.messages || [];
 
-    // Check message limit
-    if (existingMessages.length >= CHAT_LIMITS.MAX_MESSAGES) {
+    // Check per-session conversation cap (message array includes user + assistant entries).
+    if (existingMessages.length + 2 > perSessionMessageLimit) {
       res.status(400).json({
         error: 'Conversation limit reached',
         limitReached: true,
         messageCount: existingMessages.length,
+        messageLimit: perSessionMessageLimit,
+      });
+      return;
+    }
+
+    // Check monthly chat budget before any expensive model calls.
+    if (billing.usage.chatMessagesUsed + 2 > monthlyChatMessageLimit) {
+      res.status(403).json({
+        error: 'Monthly coach chat message limit reached. Upgrade your plan to continue.',
+        upgradeRequired: true,
+        redirectTo: '/app/profile',
       });
       return;
     }
@@ -579,11 +594,18 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       console.error('[CoachChat] Failed to save messages:', updateError);
     }
 
+    try {
+      await recordUsage(userId, 'chatMessages', 2);
+    } catch (usageError) {
+      console.error('[CoachChat] Failed to record chat usage:', usageError);
+    }
+
     res.json({
       reply: responseText,
       suggestedQuestions,
       messageCount: updatedMessages.length,
-      limitReached: updatedMessages.length >= CHAT_LIMITS.MAX_MESSAGES,
+      messageLimit: perSessionMessageLimit,
+      limitReached: updatedMessages.length >= perSessionMessageLimit,
       persistenceError: !!updateError, // Let frontend know if save failed
     });
   } catch (error) {

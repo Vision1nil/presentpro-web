@@ -20,7 +20,7 @@ export function InstantPage() {
     const script = document.createElement('script');
     script.src = 'https://instant.page/5.2.0';
     script.type = 'module';
-    script.integrity = 'sha384-jnZyxPjiipYXnSU0ez8Mq3/ShQ6sJLp+3hoUQjyUZtni8nAXNgxKrvkzNc6B1tXU';
+    script.integrity = 'sha384-jnZyxPjiipYXnSU0ygqeac2q7CVYMbh84q0uHVRRxEtvFPiQYbXWUorga2aqZJ0z';
     script.crossOrigin = 'anonymous';
     document.body.appendChild(script);
 

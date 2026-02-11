@@ -17,6 +17,7 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
 jest.unstable_mockModule('../../middleware/rateLimit.js', () => ({
   defaultLimiter: jest.fn((_req: Request, _res: Response, next: NextFunction) => next()),
   coachLimiter: jest.fn((_req: Request, _res: Response, next: NextFunction) => next()),
+  readLimiter: jest.fn((_req: Request, _res: Response, next: NextFunction) => next()),
 }));
 
 const mockFrom = jest.fn() as MockFn;
@@ -27,6 +28,7 @@ const mockSupabaseClient = { from: mockFrom };
 
 jest.unstable_mockModule('../../supabase.js', () => ({
   createSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
+  getSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
 }));
 
 const { coachHistoryRouter } = await import('../coachHistory.js');

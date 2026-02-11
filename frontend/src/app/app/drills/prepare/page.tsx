@@ -10,6 +10,7 @@ import { INTERVIEW_SCENARIOS } from "@/lib/data/interview-scenarios";
 import { extractPdfFromUrl, tweakInterviewQuestions } from "@/lib/services/api";
 import { saveDraft } from "@/lib/storage/draftStorage";
 import type { DecaRoleplay, InterviewScenario } from "@/lib/types/drills";
+import { getDecaEvent } from "@/lib/types/drills";
 import styles from "./prepare.module.css";
 
 type DrillType = "deca" | "interview";
@@ -172,10 +173,14 @@ export default function PreparePage() {
       try {
         const result = await extractPdfFromUrl(roleplay.pdfUrl);
 
-        // Save draft with extracted content
+        // Save draft with extracted content, including event name for AI context
+        const eventInfo = getDecaEvent(roleplay.eventCode);
+        const eventPrefix = eventInfo
+          ? `DECA Event: ${roleplay.eventCode} - ${eventInfo.name}\n\n`
+          : "";
         const draft = saveDraft({
           mode: "deca",
-          subject: result.text,
+          subject: eventPrefix + result.text,
           targetDurationSeconds: 10 * 60,
           decaCluster: roleplay.cluster,
           origin: 'drills',

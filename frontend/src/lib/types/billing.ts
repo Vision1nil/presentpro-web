@@ -18,6 +18,10 @@ export interface PlanLimits {
   minutes: number;
   sessions: number;
   chatMessages: number;
+  chatMessagesPerSession: number;
+  chatMessagesMonthlyTotal: number;
+  improvementPlansPerWeek: number;
+  improvementAnalysisRefreshesPerDay: number;
 }
 
 export interface MonthlyUsage {

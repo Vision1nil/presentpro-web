@@ -14,6 +14,7 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
 
 jest.unstable_mockModule('../../middleware/rateLimit.js', () => ({
   coachLimiter: jest.fn((_req: any, _res: any, next: any) => next()),
+  readLimiter: jest.fn((_req: any, _res: any, next: any) => next()),
 }));
 
 jest.unstable_mockModule('../../env.js', () => ({
@@ -40,6 +41,13 @@ jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
 }));
 
+const mockGetBillingStatus = jest.fn() as MockFn;
+const mockRecordUsage = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/billingUsage.js', () => ({
+  getBillingStatus: mockGetBillingStatus,
+  recordUsage: mockRecordUsage,
+}));
+
 const { coachChatRouter } = await import('../coachChat.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 
@@ -55,6 +63,24 @@ describe('Coach Chat Routes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetBillingStatus.mockResolvedValue({
+      entitlement: { accessLevel: 'base', isActive: true },
+      limits: {
+        minutes: 500,
+        sessions: 75,
+        chatMessages: 500,
+        chatMessagesPerSession: 10,
+        chatMessagesMonthlyTotal: 500,
+        improvementPlansPerWeek: 1,
+        improvementAnalysisRefreshesPerDay: 1,
+      },
+      usage: {
+        minutesUsed: 0,
+        sessionsUsed: 0,
+        chatMessagesUsed: 0,
+      },
+    });
+    mockRecordUsage.mockResolvedValue(undefined);
     mockGenerateContent.mockResolvedValue({
       text: '["How should I sharpen this answer?","What should I improve next?"]',
     });
@@ -117,7 +143,6 @@ describe('Coach Chat Routes', () => {
     });
 
     it('returns 400 when message limit reached', async () => {
-      // MAX_MESSAGES is 30 according to CHAT_LIMITS
       mockSupabaseFrom.mockReturnValue({
         select: () => ({
           eq: () => ({
@@ -125,7 +150,7 @@ describe('Coach Chat Routes', () => {
               single: async () => ({
                 data: {
                   id: 'note-id',
-                  messages: Array(30).fill({ role: 'user', content: 'test', created_at: new Date().toISOString() }),
+                  messages: Array(10).fill({ role: 'user', content: 'test', created_at: new Date().toISOString() }),
                   transcript_context: {
                     scenario: 'Test presentation',
                     summary: 'A test presentation summary',
@@ -235,6 +260,55 @@ describe('Coach Chat Routes', () => {
       expect(Array.isArray(res.body.suggestedQuestions)).toBe(true);
       expect(res.body.suggestedQuestions.length).toBe(2);
       expect(res.body.suggestedQuestions).not.toContain('How can I improve?');
+    });
+
+    it('returns 403 when monthly chat message quota is exhausted', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'base', isActive: true },
+        limits: {
+          minutes: 500,
+          sessions: 75,
+          chatMessages: 500,
+          chatMessagesPerSession: 10,
+          chatMessagesMonthlyTotal: 500,
+          improvementPlansPerWeek: 1,
+          improvementAnalysisRefreshesPerDay: 1,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 500,
+        },
+      });
+
+      mockSupabaseFrom.mockReturnValue({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              single: async () => ({
+                data: {
+                  id: 'note-id',
+                  notes: 'Initial notes',
+                  messages: [],
+                  transcript_context: { summary: 'ready' },
+                },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-chat')
+        .send({
+          sessionId: '123e4567-e89b-12d3-a456-426614174000',
+          message: 'Hello coach',
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body.upgradeRequired).toBe(true);
+      expect(mockChatSendMessage).not.toHaveBeenCalled();
     });
 
     it('sends system prompt via systemInstruction and redacts prompt-reveal user messages', async () => {

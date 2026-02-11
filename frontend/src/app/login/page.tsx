@@ -3,10 +3,10 @@ import { Topbar } from "@/components/site/Topbar";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Input, Label } from "@/components/ui/Input";
+import { LOGOUT_MARKER_COOKIE } from "@/lib/auth/logoutState";
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import styles from "../auth.module.css";
 import { login } from "./actions";
 
@@ -16,18 +16,18 @@ export default async function LoginPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const envCheck = validateSupabaseClientEnv();
-  if (envCheck.ok) {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user }
-    } = await supabase.auth.getUser();
-    if (user) redirect("/app");
-  }
+  const cookieStore = await cookies();
 
   const resolvedParams = await searchParams;
   const error = typeof resolvedParams.error === "string" ? resolvedParams.error : "";
-  const success =
+  const successQuery =
     typeof resolvedParams.success === "string" ? resolvedParams.success : "";
+  const loggedOutQuery = resolvedParams.logged_out === "1";
+  const loggedOutCookie = cookieStore.get(LOGOUT_MARKER_COOKIE)?.value === "1";
+  const success =
+    successQuery ||
+    (loggedOutQuery || loggedOutCookie ? "You've been signed out." : "");
+  const planRequired = resolvedParams.planRequired === "1";
   const next = typeof resolvedParams.next === "string" ? resolvedParams.next : "/app";
 
   return (
@@ -53,6 +53,14 @@ export default async function LoginPage({
               {error ? <div className={styles.bannerError}>{error}</div> : null}
               {success ? (
                 <div className={styles.bannerSuccess}>{success}</div>
+              ) : null}
+              {planRequired ? (
+                <div className={styles.bannerPlanRequired}>
+                  <p>No active plan found. Set up a plan before signing in.</p>
+                  <Link href="/pricing" className={styles.planRequiredLink}>
+                    Open pricing
+                  </Link>
+                </div>
               ) : null}
             </div>
             <div className={styles.body}>

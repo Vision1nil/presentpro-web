@@ -7,7 +7,7 @@ import { getDraft } from "@/lib/storage/draftStorage";
 import { CameraServiceImpl } from "@/lib/services/CameraService";
 import { SpeechServiceImpl } from "@/lib/services/SpeechService";
 import { getSessionRecorder } from "@/lib/services/SessionRecorder";
-import { tweakInterviewQuestions, getProfile } from "@/lib/services/api";
+import { tweakInterviewQuestions, getProfile, startPracticeSession } from "@/lib/services/api";
 import { VideoRecorderService } from "@/lib/services/VideoRecorderService";
 import { getScenarioById } from "@/lib/data/interview-scenarios";
 import type { InterviewQuestion } from "@/lib/types/drills";
@@ -71,6 +71,8 @@ export default function SessionPage() {
   const cameraRef = useRef<CameraServiceImpl | null>(null);
   const speechRef = useRef<SpeechServiceImpl | null>(null);
   const sessionStartTimeRef = useRef<number | null>(null);
+  const sessionStartProofRef = useRef<string | null>(null);
+  const sessionStartProofPromiseRef = useRef<Promise<string | null> | null>(null);
   const sessionRecorderRef = useRef(getSessionRecorder());
   const videoRecorderRef = useRef<VideoRecorderService | null>(null);
 
@@ -272,6 +274,22 @@ export default function SessionPage() {
     startQuestionFlow();
 
     if (draft) {
+      sessionStartProofRef.current = null;
+      sessionStartProofPromiseRef.current = startPracticeSession({
+        mode: draft.mode,
+        subject: draft.subject,
+        decaCluster: draft.decaCluster,
+        interviewCluster: draft.interviewCluster,
+      })
+        .then((result) => {
+          sessionStartProofRef.current = result.sessionStartProof;
+          return result.sessionStartProof;
+        })
+        .catch((error) => {
+          console.error("[Session] Failed to start server session lifecycle:", error);
+          return null;
+        });
+
       sessionRecorderRef.current.startSession({
         subject: draft.mode,
         prompt: draft.subject || "",
@@ -280,8 +298,9 @@ export default function SessionPage() {
       });
     }
 
-    speechRef.current?.startRecording().catch(console.error);
-  }, [startQuestionFlow, draft]);
+    const sourceStream = saveVideos ? (cameraRef.current?.stream ?? undefined) : undefined;
+    speechRef.current?.startRecording(sourceStream).catch(console.error);
+  }, [startQuestionFlow, draft, saveVideos, cameraRef]);
 
   const pushToTranscript = useCallback((sessionId: string) => {
     router.push(`/app/custom-practice/transcript?sessionId=${sessionId}`);
@@ -297,6 +316,8 @@ export default function SessionPage() {
     cameraRef,
     speechRef,
     videoRecorderRef,
+    sessionStartProofRef,
+    sessionStartProofPromiseRef,
     getFinalQuestionTimings,
   });
 

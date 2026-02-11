@@ -6,6 +6,7 @@ import { clearDraft } from "@/lib/storage/draftStorage";
 import { CameraServiceImpl } from "@/lib/services/CameraService";
 import { SpeechServiceImpl } from "@/lib/services/SpeechService";
 import { VideoRecorderService } from "@/lib/services/VideoRecorderService";
+import posthog from "posthog-js";
 
 interface UseSessionFlowParams {
   phase: SessionPhase;
@@ -55,6 +56,16 @@ export function useSessionFlow({
       sessionStartTimeRef.current = Date.now();
       setPhase({ type: "running" });
       onSessionStart();
+
+      // Track practice session started event
+      posthog.capture("practice_session_started", {
+        mode: draft?.mode,
+        target_duration_seconds: draft?.targetDurationSeconds,
+        subject: draft?.subject,
+        deca_cluster: draft?.decaCluster,
+        interview_cluster: draft?.interviewCluster,
+        auto_end_enabled: draft?.autoEndEnabled,
+      });
       return;
     }
 

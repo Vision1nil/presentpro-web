@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
-import { coachLimiter } from '../middleware/rateLimit.js';
+import { readLimiter } from '../middleware/rateLimit.js';
 import { getGeminiClient } from '../gemini.js';
 
 export const sessionLabelRouter = Router();
 
 // SECURITY: Rate limit AI-powered endpoint to prevent abuse of Gemini API
-sessionLabelRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
+sessionLabelRouter.post('/', authMiddleware, readLimiter, async (req, res, next) => {
   try {
     const { prompt } = req.body;
 

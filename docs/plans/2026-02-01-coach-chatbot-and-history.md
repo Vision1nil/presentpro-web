@@ -1564,7 +1564,7 @@ export function ChatInterface({
       <div className={styles.messagesContainer}>
         {/* Initial coach notes as first message */}
         <div className={styles.message} data-role="assistant">
-          <div className={styles.messageAvatar}>🤖</div>
+          <div className={styles.messageAvatar}>AI</div>
           <div className={styles.messageContent}>
             <ReactMarkdown>{initialNotes}</ReactMarkdown>
           </div>
@@ -1574,7 +1574,7 @@ export function ChatInterface({
         {messages.map((message, index) => (
           <div key={index} className={styles.message} data-role={message.role}>
             <div className={styles.messageAvatar}>
-              {message.role === "assistant" ? "🤖" : "👤"}
+              {message.role === "assistant" ? "AI" : "You"}
             </div>
             <div className={styles.messageContent}>
               {message.role === "assistant" ? (
@@ -1588,7 +1588,7 @@ export function ChatInterface({
 
         {isLoading && (
           <div className={styles.message} data-role="assistant">
-            <div className={styles.messageAvatar}>🤖</div>
+            <div className={styles.messageAvatar}>AI</div>
             <div className={styles.messageContent}>
               <div className={styles.typing}>
                 <span></span>
@@ -2213,7 +2213,7 @@ export default function HistoryPage() {
 
       {!isLoading && !error && conversations.length === 0 && (
         <div className={styles.placeholder}>
-          <div className={styles.emptyIcon}>📝</div>
+          <div className={styles.emptyIcon}>Notes</div>
           <h2>No coaching conversations yet</h2>
           <p>Complete a practice session with AI coaching to see your history here.</p>
         </div>

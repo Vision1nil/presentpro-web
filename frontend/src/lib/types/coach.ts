@@ -34,6 +34,8 @@ export interface ConversationListItem {
   date: string;
   durationSeconds: number;
   messageCount: number;
+  messageLimit?: number;
+  limitReached?: boolean;
   coachSnippet: string;
   expiresAt: string;
 }
@@ -50,6 +52,7 @@ export interface FullConversation {
   expandableSentences?: ExpandableSentence[];
   messages: ChatMessage[];
   messageCount: number;
+  messageLimit?: number;
   limitReached: boolean;
   expiresAt: string;
   videoUrl?: string | null;
@@ -59,6 +62,7 @@ export interface ChatResponse {
   reply: string;
   suggestedQuestions?: string[];
   messageCount: number;
+  messageLimit?: number;
   limitReached: boolean;
   persistenceError?: boolean; // True if message save failed (response still valid)
   contextPending?: boolean;

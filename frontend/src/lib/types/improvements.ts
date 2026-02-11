@@ -22,6 +22,18 @@ export interface ModeAnalysis {
 export interface AnalysisResponse {
   deca: ModeAnalysis | null;
   interview: ModeAnalysis | null;
+  modeProgress: {
+    deca: {
+      sessionCount: number;
+      sessionsNeeded: number;
+      isReady: boolean;
+    };
+    interview: {
+      sessionCount: number;
+      sessionsNeeded: number;
+      isReady: boolean;
+    };
+  };
   minimumSessionsRequired: number;
 }
 

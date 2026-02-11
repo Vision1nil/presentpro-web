@@ -18,7 +18,7 @@ export const transcriptionLimiter = rateLimit({
 
 export const coachLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  max: 20,
+  max: 150,
   keyGenerator,
   message: { error: 'Too many coach requests, try again later' },
 });

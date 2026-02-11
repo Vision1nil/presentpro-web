@@ -6,13 +6,18 @@ import type { ChatMessage, ExpandableSentence } from "@/lib/types/coach";
 import { sendCoachMessage, getCoachChatStatus } from "@/lib/services/api";
 import { CHAT_LIMITS } from "@/lib/types/coach";
 import { SuggestedQuestions } from "./SuggestedQuestions";
+import posthog from "posthog-js";
 import styles from "./ChatInterface.module.css";
+
+const CHAT_STATUS_POLL_INTERVAL_MS = 2000;
+const CHAT_STATUS_MAX_POLL_ATTEMPTS = 45;
 
 interface ChatInterfaceProps {
   sessionId: string;
   initialNotes: string;
   initialMessages?: ChatMessage[];
   initialMessageCount?: number;
+  initialMessageLimit?: number;
   initialLimitReached?: boolean;
   expiresAt?: string;
   onMessageSent?: (messages: ChatMessage[]) => void;
@@ -28,6 +33,7 @@ export function ChatInterface({
   initialNotes,
   initialMessages = [],
   initialMessageCount = 0,
+  initialMessageLimit = CHAT_LIMITS.MAX_MESSAGES,
   initialLimitReached = false,
   expiresAt,
   onMessageSent,
@@ -39,6 +45,7 @@ export function ChatInterface({
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [currentSuggestedQuestions, setCurrentSuggestedQuestions] = useState<string[]>(suggestedQuestions || []);
   const [messageCount, setMessageCount] = useState(initialMessageCount);
+  const [messageLimit, setMessageLimit] = useState(initialMessageLimit);
   const [limitReached, setLimitReached] = useState(initialLimitReached);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -75,7 +82,11 @@ export function ChatInterface({
 
     let cancelled = false;
     let interval: ReturnType<typeof setInterval> | null = null;
+    let attempts = 0;
     const poll = async () => {
+      if (cancelled) return;
+      attempts += 1;
+
       try {
         const status = await getCoachChatStatus(sessionId);
         if (!cancelled && status.ready) {
@@ -84,14 +95,29 @@ export function ChatInterface({
           if (interval) {
             clearInterval(interval);
           }
+          return;
         }
-      } catch {
-        // Non-blocking: keep polling silently.
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "";
+        if (!cancelled && message.toLowerCase().includes("too many")) {
+          setError(message || "Too many requests. Please wait before trying again.");
+          if (interval) {
+            clearInterval(interval);
+          }
+          return;
+        }
+      }
+
+      if (!cancelled && attempts >= CHAT_STATUS_MAX_POLL_ATTEMPTS) {
+        setError("Transcript context is still preparing. Please wait a moment and try again.");
+        if (interval) {
+          clearInterval(interval);
+        }
       }
     };
 
     poll();
-    interval = setInterval(poll, 2000);
+    interval = setInterval(poll, CHAT_STATUS_POLL_INTERVAL_MS);
     return () => {
       cancelled = true;
       if (interval) {
@@ -137,7 +163,16 @@ export function ChatInterface({
         setCurrentSuggestedQuestions([]);
       }
       setMessageCount(response.messageCount);
+      setMessageLimit(response.messageLimit || initialMessageLimit);
       setLimitReached(response.limitReached);
+
+      // Track coach chat message sent event
+      posthog.capture("coach_chat_message_sent", {
+        session_id: sessionId,
+        message_count: response.messageCount,
+        limit_reached: response.limitReached,
+        has_suggested_questions: response.suggestedQuestions && response.suggestedQuestions.length > 0,
+      });
 
       // Show warning if message wasn't persisted to database
       if (response.persistenceError) {
@@ -151,10 +186,11 @@ export function ChatInterface({
       // Remove optimistic message on error
       setMessages((prev) => prev.slice(0, -1));
       setError(err instanceof Error ? err.message : "Failed to send message");
+      posthog.captureException(err);
     } finally {
       setIsLoading(false);
     }
-  }, [contextReady, sessionId, messages, onMessageSent]);
+  }, [contextReady, sessionId, messages, onMessageSent, initialMessageLimit]);
 
   // Handle "learn more" by sending a message to the chat
   // Include both the topic AND the full sentence text so the LLM knows exactly what was clicked
@@ -428,7 +464,7 @@ export function ChatInterface({
 
         <div className={styles.meta}>
           <span className={styles.messageCount}>
-            {messageCount}/{CHAT_LIMITS.MAX_MESSAGES} messages
+            {messageCount}/{messageLimit} messages
           </span>
           {daysUntilExpiry !== null && (
             <span>Expires in {daysUntilExpiry} days</span>

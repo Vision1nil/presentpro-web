@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check } from "lucide-react";
 import styles from "./question-modal.module.css";
@@ -31,7 +31,7 @@ export function QuestionModal({
   // Keep ref updated with latest callback
   useEffect(() => {
     onDismissRef.current = onDismiss;
-  });
+  }, [onDismiss]);
 
   const duration = autoHideDuration ?? calculateAutoHideDuration(question.length);
 
@@ -47,21 +47,28 @@ export function QuestionModal({
     setTimeRemaining(duration);
 
     const timer = setInterval(() => {
-      setTimeRemaining(prev => {
-        if (prev === null || prev <= 1) {
-          clearInterval(timer);
-          if (!dismissedRef.current) {
-            dismissedRef.current = true;
-            onDismissRef.current();
-          }
+      setTimeRemaining((prev) => {
+        if (prev === null) {
           return null;
         }
+
+        if (prev <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+
         return prev - 1;
       });
     }, 1000);
 
     return () => clearInterval(timer);
   }, [isVisible, duration, question]);
+
+  useEffect(() => {
+    if (!isVisible || timeRemaining !== 0 || dismissedRef.current) return;
+    dismissedRef.current = true;
+    onDismissRef.current();
+  }, [isVisible, timeRemaining]);
 
   const handleDismissClick = () => {
     if (!dismissedRef.current) {

@@ -30,6 +30,40 @@ import { getSupabaseBrowserClient } from '../supabase/client';
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 type PracticeSessionMode = 'jobInterviewPrep' | 'deca' | 'generalPresentation';
+const QUESTION_TYPES = ['behavioral', 'technical', 'motivational', 'situational', 'general'] as const;
+
+function normalizeQuestionType(value: unknown, fallback: QuestionType): QuestionType {
+  if (typeof value !== 'string') return fallback;
+  const normalized = value.trim().toLowerCase();
+  if ((QUESTION_TYPES as readonly string[]).includes(normalized)) {
+    return normalized as QuestionType;
+  }
+  if (normalized.includes('behavior')) return 'behavioral';
+  if (normalized.includes('tech')) return 'technical';
+  if (normalized.includes('motivat')) return 'motivational';
+  if (normalized.includes('situat') || normalized.includes('scenario')) return 'situational';
+  if (normalized.includes('general')) return 'general';
+  return fallback;
+}
+
+function sanitizeQuestionTimings(questionTimings?: QuestionTiming[]): QuestionTiming[] | undefined {
+  if (!questionTimings || questionTimings.length === 0) return undefined;
+
+  return questionTimings.map((timing) => ({
+    questionNumber: Number.isFinite(timing.questionNumber) && timing.questionNumber > 0
+      ? timing.questionNumber
+      : 1,
+    questionText: typeof timing.questionText === 'string'
+      ? timing.questionText.slice(0, 2000)
+      : '',
+    questionType: normalizeQuestionType(timing.questionType, 'general'),
+    startTime: Number.isFinite(timing.startTime) && timing.startTime >= 0 ? timing.startTime : 0,
+    endTime: Number.isFinite(timing.endTime) && timing.endTime >= 0 ? timing.endTime : 0,
+    durationSeconds: Number.isFinite(timing.durationSeconds) && timing.durationSeconds >= 0
+      ? timing.durationSeconds
+      : 0,
+  }));
+}
 
 export interface PracticeSessionResponse {
   session: {
@@ -143,6 +177,10 @@ export interface CoachNotesRequest {
  */
 export async function getCoachNotes(request: CoachNotesRequest): Promise<CoachFeedbackResponse> {
   const authHeaders = await getAuthHeaders();
+  const payload = {
+    ...request,
+    questionTimings: sanitizeQuestionTimings(request.questionTimings),
+  };
 
   const response = await fetch(`${API_BASE_URL}/v1/coach-notes`, {
     method: 'POST',
@@ -150,7 +188,7 @@ export async function getCoachNotes(request: CoachNotesRequest): Promise<CoachFe
       'Content-Type': 'application/json',
       ...authHeaders,
     },
-    body: JSON.stringify(request),
+    body: JSON.stringify(payload),
   });
 
   if (!response.ok) {
@@ -175,6 +213,7 @@ export async function checkHealth(): Promise<boolean> {
 
 export async function createPracticeSession(payload: {
   mode: PracticeSessionMode;
+  sessionStartProof: string;
   durationSeconds: number;
   subject?: string;
   decaCluster?: string;
@@ -183,7 +222,36 @@ export async function createPracticeSession(payload: {
   questionTimings?: QuestionTiming[];
 }): Promise<{ id: string; createdAt: string }> {
   const authHeaders = await getAuthHeaders();
+  const sanitizedPayload = {
+    ...payload,
+    title: typeof payload.title === 'string' ? payload.title.slice(0, 200) : payload.title,
+    questionTimings: sanitizeQuestionTimings(payload.questionTimings),
+  };
   const response = await fetch(`${API_BASE_URL}/v1/sessions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify(sanitizedPayload),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to create session' }));
+    throw new Error(error.error || 'Failed to create session');
+  }
+
+  return response.json();
+}
+
+export async function startPracticeSession(payload: {
+  mode: PracticeSessionMode;
+  subject?: string;
+  decaCluster?: string;
+  interviewCluster?: string;
+}): Promise<{ sessionStartProof: string; startedAt: string }> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/sessions/start`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -193,8 +261,8 @@ export async function createPracticeSession(payload: {
   });
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ error: 'Failed to create session' }));
-    throw new Error(error.error || 'Failed to create session');
+    const error = await response.json().catch(() => ({ error: 'Failed to start session' }));
+    throw new Error(error.error || 'Failed to start session');
   }
 
   return response.json();
@@ -545,7 +613,24 @@ export async function tweakInterviewQuestions(params: {
     return { questions: params.questions };
   }
 
-  return response.json();
+  const data = await response.json().catch(() => null) as { questions?: unknown } | null;
+  if (!data || !Array.isArray(data.questions) || data.questions.length !== params.questions.length) {
+    return { questions: params.questions };
+  }
+
+  const questions = data.questions.map((raw, index) => {
+    const fallback = params.questions[index];
+    if (!raw || typeof raw !== 'object') return fallback;
+
+    const textCandidate = typeof (raw as { text?: unknown }).text === 'string'
+      ? (raw as { text: string }).text.trim()
+      : '';
+    const text = textCandidate.length > 0 ? textCandidate.slice(0, 500) : fallback.text;
+    const type = normalizeQuestionType((raw as { type?: unknown }).type, fallback.type);
+    return { text, type };
+  });
+
+  return { questions };
 }
 
 /**

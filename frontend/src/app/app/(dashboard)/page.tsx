@@ -6,7 +6,6 @@ import { ActivityChart } from "@/components/dashboard/activity-chart";
 import { PracticeGoal } from "@/components/dashboard/practice-goal";
 import { SkewActionCards } from "@/components/dashboard/skew-action-cards";
 import { formatDuration } from "@/lib/format";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { serverGetActivityInsights, serverGetInsights, serverGetProfile, serverGetRecentSessions } from "@/lib/services/serverApi";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -82,21 +81,31 @@ function mapActivityData(activity: ActivityBucket[]) {
 
 
 export default async function DashboardPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
   // Get user's timezone offset in minutes (positive for behind UTC, negative for ahead)
   const timezoneOffset = new Date().getTimezoneOffset();
 
-  const [insightsData, profileResponse, recentSessionsResponse, activityResponse] = await Promise.all([
-    serverGetInsights(),
-    serverGetProfile(),
-    serverGetRecentSessions(10),
-    serverGetActivityInsights(7, timezoneOffset),
-  ]);
+  let insightsData;
+  let profileResponse;
+  let recentSessionsResponse;
+  let activityResponse;
+
+  try {
+    [insightsData, profileResponse, recentSessionsResponse, activityResponse] = await Promise.all([
+      serverGetInsights(),
+      serverGetProfile(),
+      serverGetRecentSessions(10),
+      serverGetActivityInsights(7, timezoneOffset),
+    ]);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("Active subscription required")) {
+      redirect("/app/profile");
+    }
+    if (error instanceof Error && (error.message.includes("Unauthorized") || error.message.includes("Invalid token"))) {
+      redirect("/login?next=/app");
+    }
+
+    throw error;
+  }
 
   const insights = normalizeInsights(insightsData);
   const hasSessions = insights.total_sessions > 0;

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import type { ChatMessage } from "@/lib/types/improvements";
+import posthog from "posthog-js";
 import styles from "./improvements.module.css";
 
 const MAX_MESSAGE_CHARS = 3000;
@@ -66,6 +67,13 @@ export function ChatInterface({
     setInputValue("");
     setLocalError(null);
 
+    // Track improvement chat message - only track if this is the first message (chat started)
+    if (messages.length === 0) {
+      posthog.capture("improvement_chat_started", {
+        improvement_title: title,
+      });
+    }
+
     try {
       await onSendMessage(userMessage);
     } catch {
@@ -73,7 +81,7 @@ export function ChatInterface({
     } finally {
       inputRef.current?.focus();
     }
-  }, [onSendMessage, sending]);
+  }, [onSendMessage, sending, messages.length, title]);
 
   const handleSendMessage = useCallback(async () => {
     await sendMessage(inputValue);

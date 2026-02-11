@@ -218,12 +218,29 @@ Run in Supabase SQL Editor in order:
 | # | File | Purpose |
 |---|------|---------|
 | 1 | `20260114075958_profiles_add_fields_and_trigger.sql` | Profiles table + trigger |
-| 2 | `20260117162300_practice_sessions_stats.sql` | Practice sessions |
+| 2 | `20260117162300_practice_sessions_stats.sql` | Practice sessions baseline |
 | 3 | `20260117175500_practice_sessions_add_speech_stats.sql` | Speech stats columns |
 | 4 | `20260129120000_practice_sessions_add_deca_cluster.sql` | DECA cluster field |
-| 5 | `20260201200000_profiles_insert_policy.sql` | Block direct profile inserts |
-| 6 | `20260201210000_performance_optimizations.sql` | RLS + function optimizations |
-| 7 | `20260201220000_additional_indexes.sql` | Composite indexes for coach notes |
+| 5 | `20260130120000_llm_coach_notes.sql` | Coach notes table + RLS |
+| 6 | `20260130200000_profiles_update_policy.sql` | Restrict profile update grants |
+| 7 | `20260131120000_practice_sessions_update_policy_and_insights.sql` | Session update policy + insights function |
+| 8 | `20260131140000_practice_sessions_add_title.sql` | Session title column |
+| 9 | `20260131230000_practice_sessions_add_interview_cluster.sql` | Interview cluster field |
+| 10 | `20260201120000_coach_chat_expansion.sql` | Coach conversation storage |
+| 11 | `20260201130000_coach_notes_cleanup_cron.sql` | Coach notes cleanup schedule |
+| 12 | `20260201200000_profiles_insert_policy.sql` | Block direct profile inserts |
+| 13 | `20260201210000_performance_optimizations.sql` | RLS + function optimizations |
+| 14 | `20260201220000_additional_indexes.sql` | Additional query indexes |
+| 15 | `20260202120000_add_transcript_to_sessions.sql` | Add transcript to sessions |
+| 16 | `20260203000000_improvements_table.sql` | Improvements analysis tables + policies |
+| 17 | `20260203100000_improvements_add_version.sql` | Improvements versioning |
+| 18 | `20260203120000_add_expandable_sentences.sql` | Expandable sentence fields |
+| 19 | `20260203150000_coach_notes_scenario_pis.sql` | Scenario performance indicator fields |
+| 20 | `20260203160000_practice_sessions_add_question_timings.sql` | Question timing telemetry |
+| 21 | `20260203_create_videos_bucket.sql` | Storage object policies for practice videos |
+| 22 | `20260203_profiles_add_video_storage.sql` | Video storage preference on profiles |
+| 23 | `20260208110000_billing_tables_and_functions.sql` | Billing tables, RLS, and functions |
+| 24 | `20260209100000_hardening_cleanup_policies_and_grants.sql` | Grant, policy, and cron metadata cleanup |
 
 Located in `backend/supabase/migrations/`.
 

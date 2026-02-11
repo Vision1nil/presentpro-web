@@ -112,7 +112,28 @@ export function useMediaSetup({
         const camera = new CameraServiceImpl();
         cameraRef.current = camera;
 
-        await camera.start();
+        if (saveVideos) {
+          try {
+            await camera.start({
+              video: {
+                facingMode: "user",
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                frameRate: { ideal: 30, max: 30 },
+              },
+              audio: {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+              },
+            });
+          } catch (audioEnabledError) {
+            console.warn("[Session] Camera stream with audio unavailable, falling back to video-only:", audioEnabledError);
+            await camera.start();
+          }
+        } else {
+          await camera.start();
+        }
         console.log("[Session] Camera started, attaching to video element...");
 
         camera.attachToVideo(videoElement);
@@ -128,9 +149,6 @@ export function useMediaSetup({
         // Initialize speech service.
         const speech = new SpeechServiceImpl();
         speechRef.current = speech;
-        speech.onWebSpeechError = (error: string) => {
-          console.warn("[Session] Web Speech API unavailable:", error);
-        };
 
         if (isMountedRef.current) {
           console.log("[Session] Initialization complete, starting countdown");

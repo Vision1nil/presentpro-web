@@ -21,6 +21,7 @@ import { isUuid } from "@/lib/utils/isUuid";
 import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
 import { ChatInterface } from "@/components/coach/ChatInterface";
 import type { CoachFeedbackResponse, FullConversation } from "@/lib/types/coach";
+import posthog from "posthog-js";
 import styles from "./transcript.module.css";
 
 type TranscriptState =
@@ -69,19 +70,6 @@ async function tryUpdatePracticeSessionSpeechStats(
   } catch (error) {
     console.warn("[Transcript] Failed to update practice_sessions speech stats:", error);
     return false;
-  }
-}
-
-async function tryLoadLatestCoachNote(sessionId: string): Promise<SavedCoachNote | null> {
-  try {
-    const conversation = await getCoachConversation(sessionId);
-    return {
-      id: String(conversation.noteId ?? conversation.sessionId),
-      notes: String(conversation.notes),
-      createdAt: conversation.date ?? null,
-    };
-  } catch {
-    return null;
   }
 }
 
@@ -258,28 +246,27 @@ export default function TranscriptPage() {
     const loadSavedCoachNote = async () => {
       if (!session) return;
       if (!isUuid(session.sessionId)) return;
-      const note = await tryLoadLatestCoachNote(session.sessionId);
-      if (note) {
-        setSavedCoachNote(note);
+      try {
+        const conversation = await getCoachConversation(session.sessionId);
+        setSavedCoachNote({
+          id: String(conversation.noteId ?? conversation.sessionId),
+          notes: String(conversation.notes),
+          createdAt: conversation.date ?? null,
+        });
         setCoachSaveState({ status: "saved" });
-
-        // Load the full conversation so we can resume the chat interface
-        try {
-          const conversation = await getCoachConversation(session.sessionId);
-          setLoadedConversation(conversation);
-          setCoachNotesState({
-            status: "complete",
-            response: {
-              feedback: conversation.notes,
-              expandableSentences: conversation.expandableSentences || [],
-              suggestedQuestions: [],
-              transcriptContext: null,
-              transcriptContextPending: false,
-            },
-          });
-        } catch {
-          // If loading conversation fails, fall back to showing saved notes normally
-        }
+        setLoadedConversation(conversation);
+        setCoachNotesState({
+          status: "complete",
+          response: {
+            feedback: conversation.notes,
+            expandableSentences: conversation.expandableSentences || [],
+            suggestedQuestions: [],
+            transcriptContext: null,
+            transcriptContextPending: false,
+          },
+        });
+      } catch {
+        // If loading conversation fails, fall back to showing saved notes normally
       }
     };
     loadSavedCoachNote();
@@ -312,6 +299,14 @@ export default function TranscriptPage() {
 
   const handleGenerateCoachNotes = useCallback(async () => {
     if (!session || transcriptState.status !== "complete") return;
+    if (coachNotesState.status === "loading") return;
+    if (!isUuid(session.sessionId)) {
+      setCoachNotesState({
+        status: "error",
+        message: "This session was saved locally only. Coach notes require a cloud-saved session.",
+      });
+      return;
+    }
 
     setCoachNotesState({ status: "loading" });
     setCoachReviewOpen(false);
@@ -349,26 +344,43 @@ export default function TranscriptPage() {
 
       setCoachNotesState({ status: "complete", response });
 
+      // Track coach notes generated event
+      posthog.capture("coach_notes_generated", {
+        session_id: session.sessionId,
+        mode: session.mode,
+        duration_seconds: session.actualDurationSeconds,
+        word_count: transcriptState.stats.wordCount,
+        filler_word_count: transcriptState.stats.fillerWordCount,
+        has_suggested_questions: response.suggestedQuestions.length > 0,
+        has_expandable_sentences: response.expandableSentences.length > 0,
+      });
+
       // Backend already saves coach notes - just update UI state
       if (isUuid(session.sessionId)) {
-        // Backend saved the notes during generation
-        setCoachSaveState({ status: "saved" });
-        // Load the saved note to get its ID for potential deletion
-        const savedNote = await tryLoadLatestCoachNote(session.sessionId);
-        if (savedNote) {
-          setSavedCoachNote(savedNote);
+        try {
+          const conversation = await getCoachConversation(session.sessionId);
+          setSavedCoachNote({
+            id: String(conversation.noteId ?? conversation.sessionId),
+            notes: String(conversation.notes),
+            createdAt: conversation.date ?? null,
+          });
+          setLoadedConversation(conversation);
+          setCoachSaveState({ status: "saved" });
+        } catch {
+          setCoachSaveState({ status: "saved" });
         }
       } else {
         setCoachSaveState({ status: "idle" });
       }
     } catch (error) {
       console.error("[CoachNotes] Error:", error);
+      posthog.captureException(error);
       setCoachNotesState({
         status: "error",
         message: error instanceof Error ? error.message : "Failed to get coach notes"
       });
     }
-  }, [session, transcriptState, questionTimings]);
+  }, [session, transcriptState, questionTimings, coachNotesState.status]);
 
   const handleDeleteSavedCoachNotes = useCallback(async () => {
     if (!savedCoachNote) return;
@@ -783,6 +795,7 @@ export default function TranscriptPage() {
                   initialNotes={coachNotesState.response.feedback}
                   initialMessages={loadedConversation?.messages ?? []}
                   initialMessageCount={loadedConversation?.messageCount ?? 0}
+                  initialMessageLimit={loadedConversation?.messageLimit}
                   initialLimitReached={loadedConversation?.limitReached ?? false}
                   expiresAt={loadedConversation?.expiresAt}
                   suggestedQuestions={coachNotesState.response.suggestedQuestions}

@@ -63,8 +63,17 @@ function PasswordChangeModal({
       return;
     }
 
-    if (newPassword.length < 6) {
-      setFormState({ status: "error", message: "Password must be at least 6 characters" });
+    // Client-side validation (must match server-side in actions.ts)
+    if (newPassword.length < 8) {
+      setFormState({ status: "error", message: "Password must be at least 8 characters" });
+      return;
+    }
+    if (!/[0-9]/.test(newPassword)) {
+      setFormState({ status: "error", message: "Password must contain at least one number" });
+      return;
+    }
+    if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(newPassword)) {
+      setFormState({ status: "error", message: "Password must contain at least one special character" });
       return;
     }
 
@@ -132,7 +141,7 @@ function PasswordChangeModal({
                   name="new_password"
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                 />
               </div>
 
@@ -143,7 +152,7 @@ function PasswordChangeModal({
                   name="confirm_password"
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                 />
               </div>
             </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import {
   getBillingStatus,
   createBillingPortalSession,
@@ -17,6 +17,25 @@ const planDisplayNames: Record<string, string> = {
   lifetime: 'Lifetime',
   none: 'No Active Plan',
 };
+
+interface UsageMetric {
+  label: string;
+  used: number;
+  limit: number;
+}
+
+function getUsagePercentage(used: number, limit: number): number {
+  if (limit <= 0) return 0;
+  const percentage = Math.round((used / limit) * 100);
+  return Math.max(0, Math.min(100, percentage));
+}
+
+function formatMonthLabel(periodStart: string | null | undefined): string {
+  if (!periodStart) return 'This month';
+  const date = new Date(`${periodStart}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return 'This month';
+  return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
 
 function getPlanTier(planCode: PlanCode): 'none' | 'base' | 'premium' | 'lifetime' {
   if (planCode === 'lifetime') return 'lifetime';
@@ -65,6 +84,7 @@ function getDisabledReason(currentPlan: PlanCode, targetPlan: PlanCode): string 
 export function BillingCard() {
   const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isUsageModalOpen, setIsUsageModalOpen] = useState(false);
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState<PlanCode | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -120,6 +140,33 @@ export function BillingCard() {
   const isActive = billing?.entitlement.isActive;
   const planName = planDisplayNames[billing?.entitlement.planCode || 'none'];
   const currentPlanCode: PlanCode = billing?.entitlement.planCode ?? 'none';
+  const usageMonthLabel = formatMonthLabel(billing?.usage.periodStart);
+  const usageMetrics: UsageMetric[] = billing
+    ? [
+        {
+          label: 'Minutes',
+          used: billing.usage.minutesUsed,
+          limit: billing.limits.minutes,
+        },
+        {
+          label: 'Sessions',
+          used: billing.usage.sessionsUsed,
+          limit: billing.limits.sessions,
+        },
+        {
+          label: 'Coach Messages',
+          used: billing.usage.chatMessagesUsed,
+          limit: billing.limits.chatMessagesMonthlyTotal || billing.limits.chatMessages,
+        },
+      ]
+    : [];
+  const usageMetricsWithLimit = usageMetrics.filter((metric) => metric.limit > 0);
+  const overallUsagePercent = usageMetricsWithLimit.length > 0
+    ? Math.max(...usageMetricsWithLimit.map((metric) => getUsagePercentage(metric.used, metric.limit)))
+    : 0;
+  const usageCircleStyle = {
+    '--usage-percent': `${overallUsagePercent}%`,
+  } as CSSProperties & Record<'--usage-percent', string>;
 
   const plans: Array<{
     code: PlanCode;
@@ -130,8 +177,8 @@ export function BillingCard() {
     {
       code: isAnnual ? 'base_annual' : 'base_monthly',
       name: 'Base',
-      price: isAnnual ? '$120/year' : '$15/month',
-      detail: '500 minutes/month',
+      price: isAnnual ? '$150/year (~$12.50/mo)' : '$15/month',
+      detail: '500 minutes • 75 sessions • 10 msgs/session',
     },
     {
       code: isAnnual ? 'premium_annual' : 'premium_monthly',
@@ -140,20 +187,37 @@ export function BillingCard() {
         currentPlanCode === 'lifetime'
           ? (isAnnual ? '$125/year (50% off)' : '$15/month (50% off)')
           : (isAnnual ? '$250/year' : '$30/month'),
-      detail: '1,500 minutes/month',
+      detail: '1,500 minutes • 225 sessions • 20 msgs/session',
     },
     {
       code: 'lifetime',
       name: 'Lifetime',
       price: '$150 one-time',
-      detail: 'Forever access',
+      detail: '750 minutes • 115 sessions • 15 msgs/session',
     },
   ];
 
   return (
     <>
       <div className={styles.card}>
-        <h2 className={styles.cardTitle}>Billing</h2>
+        <div className={styles.billingHeader}>
+          <h2 className={styles.cardTitle}>Billing</h2>
+          <button
+            type="button"
+            className={styles.usageQuickButton}
+            onClick={() => {
+              setIsUpgradeModalOpen(false);
+              setIsUsageModalOpen(true);
+            }}
+            disabled={usageMetricsWithLimit.length === 0}
+            aria-label={`Open usage details (${overallUsagePercent}% used)`}
+          >
+            <span className={styles.usageCircle} style={usageCircleStyle}>
+              <span className={styles.usageCircleInner} />
+            </span>
+            <span className={styles.usageQuickText}>{overallUsagePercent}%</span>
+          </button>
+        </div>
 
         <div className={styles.billingInfo}>
           <div className={styles.planRow}>
@@ -184,6 +248,7 @@ export function BillingCard() {
           <button
             className={styles.primaryButton}
             onClick={() => {
+              setIsUsageModalOpen(false);
               setModalError(null);
               setIsUpgradeModalOpen(true);
             }}
@@ -192,6 +257,62 @@ export function BillingCard() {
           </button>
         </div>
       </div>
+
+      {isUsageModalOpen ? (
+        <div className={styles.usageModalOverlay} role="dialog" aria-modal="true" aria-label="Plan usage details">
+          <div className={styles.usageModal}>
+            <div className={styles.usageModalHeader}>
+              <h3 className={styles.usageModalTitle}>Plan Usage</h3>
+              <button
+                type="button"
+                className={styles.usageModalClose}
+                onClick={() => setIsUsageModalOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+
+            <p className={styles.usageModalSubtitle}>{usageMonthLabel}</p>
+
+            {usageMetricsWithLimit.length > 0 ? (
+              <div className={styles.usageGrid}>
+                {usageMetricsWithLimit.map((metric) => {
+                  const percentage = getUsagePercentage(metric.used, metric.limit);
+                  const fillClass =
+                    percentage >= 90
+                      ? styles.usageFillCritical
+                      : percentage >= 75
+                        ? styles.usageFillWarning
+                        : styles.usageFill;
+                  return (
+                    <div key={metric.label} className={styles.usageItem}>
+                      <div className={styles.usageHeader}>
+                        <span className={styles.usageLabel}>{metric.label}</span>
+                        <span className={styles.usageValue}>
+                          {metric.used.toLocaleString()} / {metric.limit.toLocaleString()} ({percentage}%)
+                        </span>
+                      </div>
+
+                      <div
+                        className={styles.usageBar}
+                        role="progressbar"
+                        aria-label={`${metric.label} usage`}
+                        aria-valuemin={0}
+                        aria-valuemax={metric.limit}
+                        aria-valuenow={Math.min(metric.used, metric.limit)}
+                      >
+                        <div className={fillClass} style={{ width: `${percentage}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className={styles.loadingText}>No usage data available for this plan yet.</p>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       {isUpgradeModalOpen ? (
         <div className={styles.upgradeModalOverlay} role="dialog" aria-modal="true" aria-label="Upgrade plan">
