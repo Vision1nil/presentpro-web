@@ -258,18 +258,11 @@ export interface CameraService {
   setZoom(factor: number): void;
 }
 
-export interface SpeechUpdate {
-  transcript: string;
-  isFinal: boolean;
-  timestamp: number;
-}
-
 export interface SpeechService {
   readonly isAvailable: boolean;
   readonly isRecording: boolean;
-  onUpdate: ((update: SpeechUpdate) => void) | null;
   onAvailabilityChange: ((available: boolean) => void) | null;
-  startRecording(): Promise<void>;
+  startRecording(sourceStream?: MediaStream): Promise<void>;
   stopRecording(): void;
   finalize(): Promise<TranscriptResult>;
   reset(): void;

@@ -39,6 +39,7 @@ import {
   getBillingStatus,
   releaseFeatureUsageConsumption,
 } from '../services/billingUsage.js';
+import { buildAnalysisModeProgress } from './improvementsProgress.js';
 
 export const improvementsRouter = Router();
 
@@ -235,6 +236,18 @@ improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res
     const response: AnalysisResponse = {
       deca: null,
       interview: null,
+      modeProgress: {
+        deca: {
+          sessionCount: 0,
+          sessionsNeeded: IMPROVEMENT_LIMITS.MIN_SESSIONS,
+          isReady: false,
+        },
+        interview: {
+          sessionCount: 0,
+          sessionsNeeded: IMPROVEMENT_LIMITS.MIN_SESSIONS,
+          isReady: false,
+        },
+      },
       minimumSessionsRequired: IMPROVEMENT_LIMITS.MIN_SESSIONS,
     };
 
@@ -242,6 +255,14 @@ improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res
       getSessionCount(userId, 'deca'),
       getSessionCount(userId, 'interview'),
     ]);
+
+    const modeProgress = buildAnalysisModeProgress(
+      decaCount,
+      interviewCount,
+      IMPROVEMENT_LIMITS.MIN_SESSIONS
+    );
+
+    response.modeProgress = modeProgress;
 
     for (const mode of ['deca', 'interview'] as ImprovementMode[]) {
       const sessionCount = mode === 'deca' ? decaCount : interviewCount;

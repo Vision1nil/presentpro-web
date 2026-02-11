@@ -9,6 +9,32 @@ import { ModeToggle } from "./ModeToggle";
 import { ResourcesSection } from "./ResourcesSection";
 import styles from "./improvements.module.css";
 
+function formatSessionLabel(count: number): string {
+  return count === 1 ? "session" : "sessions";
+}
+
+function buildUnlockText(params: {
+  decaNeeded: number;
+  interviewNeeded: number;
+  minimumRequired: number;
+}): string {
+  const { decaNeeded, interviewNeeded, minimumRequired } = params;
+
+  if (decaNeeded > 0 && interviewNeeded > 0) {
+    return `You need ${decaNeeded} more DECA ${formatSessionLabel(decaNeeded)} or ${interviewNeeded} more interview ${formatSessionLabel(interviewNeeded)} to unlock insights for that mode.`;
+  }
+
+  if (decaNeeded > 0) {
+    return `You need ${decaNeeded} more DECA ${formatSessionLabel(decaNeeded)} to unlock DECA insights.`;
+  }
+
+  if (interviewNeeded > 0) {
+    return `You need ${interviewNeeded} more interview ${formatSessionLabel(interviewNeeded)} to unlock interview insights.`;
+  }
+
+  return `Complete at least ${minimumRequired} practice sessions in either DECA or Interview mode to receive personalized improvement recommendations.`;
+}
+
 export default function ImprovementsPage() {
   const router = useRouter();
   const hasFetchedRef = useRef(false);
@@ -78,8 +104,12 @@ export default function ImprovementsPage() {
   if (analysis?.interview) availableModes.push("interview");
 
   const currentAnalysis: ModeAnalysis | null = analysis?.[mode] || null;
-  const hasNoSessions = !analysis?.deca && !analysis?.interview;
+  const hasNoEligibleModes = !analysis?.deca && !analysis?.interview;
   const minimumRequired = analysis?.minimumSessionsRequired || 3;
+  const decaNeeded = analysis?.modeProgress?.deca?.sessionsNeeded ?? minimumRequired;
+  const interviewNeeded = analysis?.modeProgress?.interview?.sessionsNeeded ?? minimumRequired;
+  const decaCount = analysis?.modeProgress?.deca?.sessionCount ?? 0;
+  const interviewCount = analysis?.modeProgress?.interview?.sessionCount ?? 0;
 
   if (loading) {
     return (
@@ -105,7 +135,7 @@ export default function ImprovementsPage() {
     );
   }
 
-  if (hasNoSessions) {
+  if (hasNoEligibleModes) {
     return (
       <div className={styles.pageContainer}>
         <div className={styles.pageHeader}>
@@ -117,10 +147,15 @@ export default function ImprovementsPage() {
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
             </svg>
           </div>
-          <h2 className={styles.emptyTitle}>Practice More to Unlock Insights</h2>
+          <h2 className={styles.emptyTitle}>Keep Practicing to Unlock Insights</h2>
           <p className={styles.emptyText}>
-            Complete at least {minimumRequired} practice sessions in either DECA or Interview mode
-            to receive personalized improvement recommendations.
+            {buildUnlockText({
+              decaNeeded,
+              interviewNeeded,
+              minimumRequired,
+            })}{" "}
+            You currently have {decaCount} DECA {formatSessionLabel(decaCount)} and{" "}
+            {interviewCount} interview {formatSessionLabel(interviewCount)}.
           </p>
           <button
             onClick={() => router.push("/app/custom-practice")}

@@ -13,18 +13,6 @@ this is going to be used to list a bunch of bugs/fixes that i will get to throug
 11) add a list of things to give to the chat bot that thye shoudl always have throughout message compacts etc - things like how long DECA/FBLA/HOSA presentations are
 
 
-
-13) AI cost control - limit per-user usage based on pricing tier. Current token burn per request:
-
-| Endpoint | Gemini calls/req | Max output tokens/call |
-|---|---|---|
-| POST /coach | up to 3 (perf indicators + feedback + transcript context) | 1200 + 1200 + 5000 |
-| POST /coachChat | up to 3 (suggested Qs + rolling summary + chat reply) | 1024 + 2000 + 375 |
-| POST /improvements/chat | up to 3 (opening msg + suggestions + reply) | 1800 + 180 + 1800 |
-| GET /improvements/analysis | up to N+2 (per-session summaries + aggregation + repair) | 300*N + 1400 + 1400 |
-
-Gate by tier: chat message limits, coach feedback limits, analysis refresh limits, etc.
-
 14) No AI response output validation (possible XSS risk if any frontend path renders unsafely) — fix if an issue
 
 15) Weak Zod validation on POST /v1/sessions (sessions.ts:39-50):

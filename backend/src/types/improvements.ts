@@ -102,6 +102,18 @@ export interface AnalysisResponse {
     hasNewSessions: boolean;
     sessionCount: number;
   } | null;
+  modeProgress: {
+    deca: {
+      sessionCount: number;
+      sessionsNeeded: number;
+      isReady: boolean;
+    };
+    interview: {
+      sessionCount: number;
+      sessionsNeeded: number;
+      isReady: boolean;
+    };
+  };
   minimumSessionsRequired: number;
 }
 

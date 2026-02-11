@@ -45,6 +45,7 @@ const plans: SubscriptionPlan[] = [
       '10 chat messages/session',
       '500 total chat messages/month',
       '1 new improvement plan/week',
+      'Video playback',
     ],
     planCodes: { monthly: 'base_monthly', annual: 'base_annual' },
   },

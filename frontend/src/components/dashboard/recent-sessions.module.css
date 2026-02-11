@@ -17,10 +17,16 @@
   border: 1px solid var(--pp-border);
   background: var(--pp-surface);
   transition: border-color 150ms ease;
+  cursor: pointer;
 }
 
 .item:hover {
   border-color: rgba(21, 89, 21, 0.3);
+}
+
+.item:focus {
+  outline: 2px solid var(--pp-primary);
+  outline-offset: 2px;
 }
 
 .itemMain {

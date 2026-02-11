@@ -625,9 +625,9 @@ function SetupPageContent() {
                       : styles.wordCountLow
                   }`}
                 >
-                  {countWords(formData.subject)} words
+                  {countWords(formData.subject)}
                   {countWords(pdfText) >= MIN_WORDS && ` (PDF: ${countWords(pdfText)} words)`}
-                  {countWords(formData.subject) < MIN_WORDS && countWords(pdfText) < MIN_WORDS && ` / ${MIN_WORDS} min`}
+                  {countWords(formData.subject) < MIN_WORDS && countWords(pdfText) < MIN_WORDS && ` / ${MIN_WORDS} words min`}
                 </span>
                 <span className={`${styles.charCount} ${
                   (formData.subject.length + pdfText.length) > MAX_CHARS_TOTAL ? styles.charCountOver : ''
