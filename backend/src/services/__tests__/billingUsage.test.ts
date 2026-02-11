@@ -6,10 +6,12 @@ type MockFn = jest.Mock<(...args: any[]) => any>;
 
 const mockSingle = jest.fn() as MockFn;
 const mockInsert = jest.fn() as MockFn;
+const mockRpc = jest.fn() as MockFn;
 
 // Create a mock supabase client builder
 function createMockSupabaseClient() {
   return {
+    rpc: mockRpc,
     from: jest.fn(() => ({
       select: jest.fn((cols?: string) => {
         const selectChain: Record<string, MockFn> = {
@@ -43,7 +45,14 @@ jest.unstable_mockModule('../../supabase.js', () => ({
   getSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
 }));
 
-const { getBillingStatus, recordUsage } = await import('../billingUsage.js');
+const {
+  getBillingStatus,
+  recordUsage,
+  reserveMonthlyUsageWithinLimits,
+  releaseMonthlyUsageReservation,
+  consumeFeatureUsageWithinLimit,
+  releaseFeatureUsageConsumption,
+} = await import('../billingUsage.js');
 
 describe('billingUsage', () => {
   beforeEach(() => {
@@ -212,6 +221,115 @@ describe('billingUsage', () => {
       (getSupabaseAdminClient as jest.Mock).mockReturnValueOnce(null);
 
       await expect(recordUsage(TEST_USER_ID, 'minutes', 10)).rejects.toThrow('Database unavailable');
+    });
+  });
+
+  describe('reserveMonthlyUsageWithinLimits', () => {
+    it('returns true when reservation succeeds', async () => {
+      mockRpc.mockResolvedValue({ data: true, error: null });
+
+      await expect(
+        reserveMonthlyUsageWithinLimits(TEST_USER_ID, 5, 1, 500, 75)
+      ).resolves.toEqual(
+        expect.objectContaining({
+          reserved: true,
+          periodStart: expect.any(String),
+        })
+      );
+      expect(mockRpc).toHaveBeenCalledWith(
+        'try_reserve_monthly_usage',
+        expect.objectContaining({
+          p_user_id: TEST_USER_ID,
+          p_minutes_delta: 5,
+          p_sessions_delta: 1,
+          p_period_start: expect.any(String),
+        })
+      );
+    });
+
+    it('returns false when reservation is denied', async () => {
+      mockRpc.mockResolvedValue({ data: false, error: null });
+      await expect(
+        reserveMonthlyUsageWithinLimits(TEST_USER_ID, 5, 1, 500, 75)
+      ).resolves.toEqual(
+        expect.objectContaining({
+          reserved: false,
+          periodStart: expect.any(String),
+        })
+      );
+    });
+  });
+
+  describe('releaseMonthlyUsageReservation', () => {
+    it('calls release rpc', async () => {
+      mockRpc.mockResolvedValue({ data: true, error: null });
+
+      await releaseMonthlyUsageReservation(TEST_USER_ID, 5, 1);
+      expect(mockRpc).toHaveBeenCalledWith(
+        'release_monthly_usage_reservation',
+        expect.objectContaining({
+          p_user_id: TEST_USER_ID,
+          p_minutes_delta: 5,
+          p_sessions_delta: 1,
+          p_period_start: null,
+        })
+      );
+    });
+  });
+
+  describe('consumeFeatureUsageWithinLimit', () => {
+    it('returns true when feature usage is consumed', async () => {
+      mockRpc.mockResolvedValue({ data: true, error: null });
+
+      await expect(
+        consumeFeatureUsageWithinLimit(TEST_USER_ID, 'improvement_plan_create', 'week', 1, 1)
+      ).resolves.toEqual(
+        expect.objectContaining({
+          consumed: true,
+          periodStart: expect.any(String),
+        })
+      );
+      expect(mockRpc).toHaveBeenCalledWith(
+        'try_consume_feature_usage',
+        expect.objectContaining({
+          p_user_id: TEST_USER_ID,
+          p_feature_key: 'improvement_plan_create',
+          p_period_type: 'week',
+          p_limit: 1,
+          p_amount: 1,
+          p_period_start: expect.any(String),
+        })
+      );
+    });
+
+    it('returns false when feature usage is denied', async () => {
+      mockRpc.mockResolvedValue({ data: false, error: null });
+      await expect(
+        consumeFeatureUsageWithinLimit(TEST_USER_ID, 'improvement_analysis_refresh', 'day', 1, 1)
+      ).resolves.toEqual(
+        expect.objectContaining({
+          consumed: false,
+          periodStart: expect.any(String),
+        })
+      );
+    });
+  });
+
+  describe('releaseFeatureUsageConsumption', () => {
+    it('calls feature usage release rpc', async () => {
+      mockRpc.mockResolvedValue({ data: true, error: null });
+
+      await releaseFeatureUsageConsumption(TEST_USER_ID, 'improvement_analysis_refresh', 'day', 1);
+      expect(mockRpc).toHaveBeenCalledWith(
+        'release_feature_usage',
+        expect.objectContaining({
+          p_user_id: TEST_USER_ID,
+          p_feature_key: 'improvement_analysis_refresh',
+          p_period_type: 'day',
+          p_amount: 1,
+          p_period_start: null,
+        })
+      );
     });
   });
 });

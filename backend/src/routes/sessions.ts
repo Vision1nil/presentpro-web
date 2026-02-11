@@ -1,9 +1,14 @@
 import { Router } from 'express';
 import multer from 'multer';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { getBillingStatus, recordUsage } from '../services/billingUsage.js';
+import {
+  getBillingStatus,
+  reserveMonthlyUsageWithinLimits,
+  releaseMonthlyUsageReservation,
+} from '../services/billingUsage.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 
 /**
@@ -66,9 +71,12 @@ const SpeechStatsPatchSchema = z.object({
   wpmSeries: z.array(WpmBucketSchema).optional(),
 });
 
-const CreateSessionSchema = z.object({
-  mode: z.enum(['jobInterviewPrep', 'deca', 'generalPresentation']),
-  durationSeconds: z.number().min(0).max(1500),
+const SessionModeSchema = z.enum(['jobInterviewPrep', 'deca', 'generalPresentation']);
+
+const FinalizeSessionSchema = z.object({
+  mode: SessionModeSchema,
+  sessionStartProof: z.string().min(1).max(2000),
+  durationSeconds: z.number().min(0).max(1500).optional(),
   subject: z.string().optional(),
   decaCluster: z.string().optional(),
   interviewCluster: z.string().optional(),
@@ -81,11 +89,120 @@ const CreateSessionSchema = z.object({
   questionTimings: z.array(QuestionTimingSchema).max(50).optional(),
 });
 
+const StartSessionSchema = z.object({
+  mode: SessionModeSchema,
+  subject: z.string().optional(),
+  decaCluster: z.string().optional(),
+  interviewCluster: z.string().optional(),
+});
+
+const SessionProofClaimsSchema = z.object({
+  v: z.literal(1),
+  sub: z.string().min(1),
+  mode: z.enum(['jobInterviewPrep', 'deca', 'generalPresentation']),
+  startedAtMs: z.number().int().nonnegative(),
+  nonce: z.string().min(8),
+});
+
+const MAX_SESSION_DURATION_SECONDS = 1500;
+const SESSION_PROOF_VERSION = 1;
+
 const ALLOWED_VIDEO_TYPES = ['video/webm', 'video/mp4'];
 const uploadVideo = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 150 * 1024 * 1024 },
 });
+
+function getSessionProofSecret(): string | null {
+  const configured = process.env.SESSION_PROOF_SECRET
+    || process.env.SUPABASE_SECRET_KEY
+    || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (configured && configured.length > 0) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === 'test') {
+    return 'test-session-proof-secret';
+  }
+  return null;
+}
+
+function signSessionClaims(payloadBase64: string, secret: string): string {
+  return createHmac('sha256', secret).update(payloadBase64).digest('hex');
+}
+
+function createSessionStartProof(params: {
+  userId: string;
+  mode: z.infer<typeof SessionModeSchema>;
+  startedAtMs: number;
+  secret: string;
+}): string {
+  const claims = {
+    v: SESSION_PROOF_VERSION,
+    sub: params.userId,
+    mode: params.mode,
+    startedAtMs: params.startedAtMs,
+    nonce: randomBytes(16).toString('hex'),
+  };
+  const payload = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url');
+  const signature = signSessionClaims(payload, params.secret);
+  return `${payload}.${signature}`;
+}
+
+function verifySessionStartProof(params: {
+  proof: string;
+  userId: string;
+  expectedMode: z.infer<typeof SessionModeSchema>;
+  secret: string;
+}): z.infer<typeof SessionProofClaimsSchema> | null {
+  const [payloadBase64, providedSignatureHex, ...extra] = params.proof.split('.');
+  if (!payloadBase64 || !providedSignatureHex || extra.length > 0) {
+    return null;
+  }
+
+  let providedSignature: Buffer;
+  try {
+    providedSignature = Buffer.from(providedSignatureHex, 'hex');
+  } catch {
+    return null;
+  }
+
+  const expectedSignature = Buffer.from(signSessionClaims(payloadBase64, params.secret), 'hex');
+  if (providedSignature.length !== expectedSignature.length) {
+    return null;
+  }
+  if (!timingSafeEqual(providedSignature, expectedSignature)) {
+    return null;
+  }
+
+  let parsedClaims: unknown;
+  try {
+    parsedClaims = JSON.parse(Buffer.from(payloadBase64, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+
+  const claims = SessionProofClaimsSchema.safeParse(parsedClaims);
+  if (!claims.success) {
+    return null;
+  }
+  if (claims.data.sub !== params.userId || claims.data.mode !== params.expectedMode) {
+    return null;
+  }
+
+  return claims.data;
+}
+
+/**
+ * SESSION LIFECYCLE INVARIANTS (DO NOT VIOLATE)
+ *
+ * 1) Session creation is two-step: `POST /v1/sessions/start` then `POST /v1/sessions`.
+ * 2) `POST /v1/sessions` must require and verify `sessionStartProof`.
+ * 3) Billing duration is server-trusted elapsed time from proof start timestamp,
+ *    not client-reported duration.
+ * 4) Monthly usage must be reserved atomically before insert and released on failure.
+ *
+ * Rationale: prevents forged duration/session usage and closes quota race conditions.
+ */
 
 /**
  * GET /v1/sessions
@@ -139,12 +256,64 @@ sessionsRouter.get('/', authMiddleware, async (req, res, next) => {
 });
 
 /**
+ * POST /v1/sessions/start
+ * Starts a server-trusted lifecycle for a practice session.
+ */
+sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
+  try {
+    const parsed = StartSessionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid request body' });
+      return;
+    }
+
+    const userId = (req as AuthenticatedRequest).user.id;
+    const { mode } = parsed.data;
+    const billing = await getBillingStatus(userId);
+
+    if (mode === 'generalPresentation') {
+      const isPremium = ['premium', 'lifetime'].includes(billing.entitlement.accessLevel);
+      if (!isPremium) {
+        res.status(403).json({
+          error: 'Premium subscription required for custom practice',
+          upgradeRequired: true,
+          redirectTo: '/app/profile',
+        });
+        return;
+      }
+    }
+
+    const secret = getSessionProofSecret();
+    if (!secret) {
+      console.error('[Sessions] SESSION_PROOF_SECRET (or fallback secret) is not configured');
+      res.status(500).json({ error: 'Internal server error' });
+      return;
+    }
+
+    const startedAtMs = Date.now();
+    const sessionStartProof = createSessionStartProof({
+      userId,
+      mode,
+      startedAtMs,
+      secret,
+    });
+
+    res.status(201).json({
+      sessionStartProof,
+      startedAt: new Date(startedAtMs).toISOString(),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * POST /v1/sessions
- * Creates a new practice session for the authenticated user.
+ * Finalizes and persists a session using server-trusted elapsed time.
  */
 sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
   try {
-    const parsed = CreateSessionSchema.safeParse(req.body);
+    const parsed = FinalizeSessionSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid request body' });
       return;
@@ -161,6 +330,7 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
 
     const {
       mode,
+      sessionStartProof,
       durationSeconds,
       subject,
       decaCluster,
@@ -170,22 +340,38 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       questionTimings,
     } = parsed.data;
 
-    const billing = await getBillingStatus(userId);
-    const billedMinutes = Math.max(0, Math.ceil(durationSeconds / 60));
-    const projectedMinutesUsed = billing.usage.minutesUsed + billedMinutes;
-    const projectedSessionsUsed = billing.usage.sessionsUsed + 1;
-
-    // Enforce monthly usage quotas before creating a new camera practice session.
-    if (projectedMinutesUsed > billing.limits.minutes || projectedSessionsUsed > billing.limits.sessions) {
-      res.status(403).json({
-        error: 'Monthly practice limit reached. Upgrade your plan to continue.',
-        upgradeRequired: true,
-        redirectTo: '/app/profile',
-      });
+    const secret = getSessionProofSecret();
+    if (!secret) {
+      console.error('[Sessions] SESSION_PROOF_SECRET (or fallback secret) is not configured');
+      res.status(500).json({ error: 'Internal server error' });
       return;
     }
 
+    const claims = verifySessionStartProof({
+      proof: sessionStartProof,
+      userId,
+      expectedMode: mode,
+      secret,
+    });
+    if (!claims) {
+      res.status(400).json({ error: 'Invalid session start proof' });
+      return;
+    }
+
+    const elapsedSeconds = Math.floor((Date.now() - claims.startedAtMs) / 1000);
+    const trustedDurationSeconds = Math.max(0, Math.min(MAX_SESSION_DURATION_SECONDS, elapsedSeconds));
+    const billedMinutes = Math.max(0, Math.ceil(trustedDurationSeconds / 60));
+    if (durationSeconds !== undefined && Math.abs(durationSeconds - trustedDurationSeconds) > 30) {
+      console.warn('[Sessions] Client-reported duration differs from server duration', {
+        userId,
+        mode,
+        durationSeconds,
+        trustedDurationSeconds,
+      });
+    }
+
     // Premium feature: generalPresentation mode requires premium or lifetime access
+    const billing = await getBillingStatus(userId);
     if (mode === 'generalPresentation') {
       const isPremium = ['premium', 'lifetime'].includes(billing.entitlement.accessLevel);
 
@@ -199,12 +385,28 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       }
     }
 
+    const usageReservation = await reserveMonthlyUsageWithinLimits(
+      userId,
+      billedMinutes,
+      1,
+      billing.limits.minutes,
+      billing.limits.sessions
+    );
+    if (!usageReservation.reserved) {
+      res.status(403).json({
+        error: 'Monthly practice limit reached. Upgrade your plan to continue.',
+        upgradeRequired: true,
+        redirectTo: '/app/profile',
+      });
+      return;
+    }
+
     const { data, error } = await supabase
       .from('practice_sessions')
       .insert({
         user_id: userId,
         mode,
-        duration_seconds: durationSeconds,
+        duration_seconds: trustedDurationSeconds,
         subject,
         deca_cluster: decaCluster,
         interview_cluster: interviewCluster,
@@ -218,28 +420,13 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       .single();
 
     if (error) {
+      try {
+        await releaseMonthlyUsageReservation(userId, billedMinutes, 1, usageReservation.periodStart);
+      } catch (releaseError) {
+        console.error('[Sessions] Failed to release usage reservation after insert error:', releaseError);
+      }
       console.error('[Sessions] Insert error:', error);
       res.status(500).json({ error: 'Failed to create session' });
-      return;
-    }
-
-    try {
-      await recordUsage(userId, 'sessions', 1);
-      if (billedMinutes > 0) {
-        await recordUsage(userId, 'minutes', billedMinutes);
-      }
-    } catch (usageError) {
-      console.error('[Sessions] Failed to record billing usage:', usageError);
-      // Best-effort rollback to avoid untracked session creation when usage writes fail.
-      const { error: rollbackError } = await supabase
-        .from('practice_sessions')
-        .delete()
-        .eq('id', data.id)
-        .eq('user_id', userId);
-      if (rollbackError) {
-        console.error('[Sessions] Failed to rollback session after usage write failure:', rollbackError);
-      }
-      res.status(500).json({ error: 'Failed to record usage' });
       return;
     }
 

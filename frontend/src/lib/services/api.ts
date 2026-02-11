@@ -213,6 +213,7 @@ export async function checkHealth(): Promise<boolean> {
 
 export async function createPracticeSession(payload: {
   mode: PracticeSessionMode;
+  sessionStartProof: string;
   durationSeconds: number;
   subject?: string;
   decaCluster?: string;
@@ -238,6 +239,30 @@ export async function createPracticeSession(payload: {
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Failed to create session' }));
     throw new Error(error.error || 'Failed to create session');
+  }
+
+  return response.json();
+}
+
+export async function startPracticeSession(payload: {
+  mode: PracticeSessionMode;
+  subject?: string;
+  decaCluster?: string;
+  interviewCluster?: string;
+}): Promise<{ sessionStartProof: string; startedAt: string }> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/sessions/start`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to start session' }));
+    throw new Error(error.error || 'Failed to start session');
   }
 
   return response.json();

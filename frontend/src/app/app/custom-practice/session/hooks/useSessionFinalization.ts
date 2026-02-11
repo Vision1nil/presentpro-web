@@ -23,6 +23,8 @@ interface UseSessionFinalizationParams {
   cameraRef: MutableRefObject<CameraServiceImpl | null>;
   speechRef: MutableRefObject<SpeechServiceImpl | null>;
   videoRecorderRef: MutableRefObject<VideoRecorderService | null>;
+  sessionStartProofRef: MutableRefObject<string | null>;
+  sessionStartProofPromiseRef: MutableRefObject<Promise<string | null> | null>;
   getFinalQuestionTimings: () => QuestionTiming[];
 }
 
@@ -40,6 +42,8 @@ export function useSessionFinalization({
   cameraRef,
   speechRef,
   videoRecorderRef,
+  sessionStartProofRef,
+  sessionStartProofPromiseRef,
   getFinalQuestionTimings,
 }: UseSessionFinalizationParams): UseSessionFinalizationResult {
   const handleEndSession = useCallback(async () => {
@@ -74,16 +78,29 @@ export function useSessionFinalization({
         ? await generateSessionLabel(draft.subject)
         : "Practice Session";
 
+      const resolvedSessionStartProof = sessionStartProofRef.current
+        ?? (sessionStartProofPromiseRef.current
+          ? await sessionStartProofPromiseRef.current
+          : null);
+      sessionStartProofPromiseRef.current = null;
+
       const persistedSessionId =
-        (await createPracticeSessionRow({
-          mode: draft.mode,
-          durationSeconds: actualDurationSeconds,
-          subject: draft.subject,
-          decaCluster: draft.decaCluster,
-          interviewCluster: draft.interviewCluster,
-          title: sessionTitle,
-          questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
-        })) ?? null;
+        (resolvedSessionStartProof
+          ? await createPracticeSessionRow({
+            mode: draft.mode,
+            sessionStartProof: resolvedSessionStartProof,
+            durationSeconds: actualDurationSeconds,
+            subject: draft.subject,
+            decaCluster: draft.decaCluster,
+            interviewCluster: draft.interviewCluster,
+            title: sessionTitle,
+            questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
+          })
+          : null) ?? null;
+
+      if (!resolvedSessionStartProof) {
+        console.error("[Session] Missing session start proof; skipping DB session persistence.");
+      }
 
       const sessionId = persistedSessionId ?? `session_${Date.now()}`;
       saveCompletedSession({
@@ -164,6 +181,8 @@ export function useSessionFinalization({
     cameraRef,
     speechRef,
     videoRecorderRef,
+    sessionStartProofRef,
+    sessionStartProofPromiseRef,
     sessionStartTimeRef,
     sessionRecorderRef,
     pushToTranscript,

@@ -1,4 +1,4 @@
-import { describe, it, expect, jest, beforeEach, beforeAll } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach, beforeAll, afterEach } from '@jest/globals';
 import request from 'supertest';
 import express from 'express';
 import type { Application } from 'express';
@@ -42,10 +42,12 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
 
 // Mock billing usage service
 const mockGetBillingStatus = jest.fn() as MockFn;
-const mockRecordUsage = jest.fn() as MockFn;
+const mockReserveMonthlyUsageWithinLimits = jest.fn() as MockFn;
+const mockReleaseMonthlyUsageReservation = jest.fn() as MockFn;
 jest.unstable_mockModule('../../services/billingUsage.js', () => ({
   getBillingStatus: mockGetBillingStatus,
-  recordUsage: mockRecordUsage,
+  reserveMonthlyUsageWithinLimits: mockReserveMonthlyUsageWithinLimits,
+  releaseMonthlyUsageReservation: mockReleaseMonthlyUsageReservation,
 }));
 
 // Dynamic imports after mock setup
@@ -57,6 +59,7 @@ const mockedCreateSupabaseAdminClient = createSupabaseAdminClient as jest.Mocked
 
 describe('Sessions Routes', () => {
   let app: Application;
+  let dateNowSpy: jest.SpiedFunction<typeof Date.now> | null;
 
   beforeAll(() => {
     app = express();
@@ -67,6 +70,7 @@ describe('Sessions Routes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    dateNowSpy = null;
 
     // Reset to return the mock client by default
     mockedCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient as any);
@@ -89,8 +93,27 @@ describe('Sessions Routes', () => {
         chatMessagesUsed: 0,
       },
     });
-    mockRecordUsage.mockResolvedValue(undefined);
+    mockReserveMonthlyUsageWithinLimits.mockResolvedValue({
+      reserved: true,
+      periodStart: '2026-01-01',
+    });
+    mockReleaseMonthlyUsageReservation.mockResolvedValue(undefined);
   });
+
+  afterEach(() => {
+    dateNowSpy?.mockRestore();
+  });
+
+  const issueSessionStartProof = async (
+    mode: 'jobInterviewPrep' | 'deca' | 'generalPresentation' = 'deca'
+  ) => {
+    const startRes = await request(app)
+      .post('/v1/sessions/start')
+      .send({ mode });
+    expect(startRes.status).toBe(201);
+    expect(typeof startRes.body.sessionStartProof).toBe('string');
+    return startRes.body.sessionStartProof as string;
+  };
 
   describe('GET /v1/sessions', () => {
     it('returns paginated sessions', async () => {
@@ -169,8 +192,45 @@ describe('Sessions Routes', () => {
     });
   });
 
+  describe('POST /v1/sessions/start', () => {
+    it('returns a signed session start proof', async () => {
+      const res = await request(app)
+        .post('/v1/sessions/start')
+        .send({ mode: 'deca' });
+
+      expect(res.status).toBe(201);
+      expect(typeof res.body.sessionStartProof).toBe('string');
+      expect(typeof res.body.startedAt).toBe('string');
+    });
+
+    it('validates request body', async () => {
+      const res = await request(app)
+        .post('/v1/sessions/start')
+        .send({ mode: 'invalid' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Invalid request body');
+    });
+
+    it('rejects generalPresentation for non-premium users', async () => {
+      const res = await request(app)
+        .post('/v1/sessions/start')
+        .send({ mode: 'generalPresentation' });
+
+      expect(res.status).toBe(403);
+      expect(res.body.upgradeRequired).toBe(true);
+      expect(res.body.redirectTo).toBe('/app/profile');
+    });
+  });
+
   describe('POST /v1/sessions', () => {
     it('creates a session', async () => {
+      const startMs = Date.parse('2026-01-30T12:00:00Z');
+      dateNowSpy = jest.spyOn(Date, 'now');
+      dateNowSpy.mockReturnValue(startMs);
+      const sessionStartProof = await issueSessionStartProof('deca');
+
+      dateNowSpy.mockReturnValue(startMs + 300_000); // 5 minutes later
       mockFrom.mockReturnValue({ insert: mockInsert });
       mockInsert.mockReturnValue({ select: mockSelect });
       mockSelect.mockReturnValue({ single: mockSingle });
@@ -181,23 +241,36 @@ describe('Sessions Routes', () => {
 
       const res = await request(app)
         .post('/v1/sessions')
-        .send({ mode: 'deca', durationSeconds: 300 });
+        .send({ mode: 'deca', sessionStartProof, durationSeconds: 0 });
 
       expect(res.status).toBe(201);
       expect(res.body.id).toBe('new-id');
       expect(res.body.createdAt).toBe('2026-01-30T12:00:00Z');
-      expect(mockRecordUsage).toHaveBeenNthCalledWith(1, 'test-user-id', 'sessions', 1);
-      expect(mockRecordUsage).toHaveBeenNthCalledWith(2, 'test-user-id', 'minutes', 5);
+      expect(mockReserveMonthlyUsageWithinLimits).toHaveBeenCalledWith(
+        'test-user-id',
+        5,
+        1,
+        500,
+        75
+      );
+      expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({
+        duration_seconds: 300,
+      }));
+      expect(mockReleaseMonthlyUsageReservation).not.toHaveBeenCalled();
     });
 
     it('validates required fields - missing mode', async () => {
-      const res = await request(app).post('/v1/sessions').send({ durationSeconds: 300 });
+      const sessionStartProof = await issueSessionStartProof('deca');
+      const res = await request(app).post('/v1/sessions').send({
+        sessionStartProof,
+        durationSeconds: 300,
+      });
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('Invalid request body');
     });
 
-    it('validates required fields - missing durationSeconds', async () => {
-      const res = await request(app).post('/v1/sessions').send({ mode: 'deca' });
+    it('validates required fields - missing sessionStartProof', async () => {
+      const res = await request(app).post('/v1/sessions').send({ mode: 'deca', durationSeconds: 300 });
       expect(res.status).toBe(400);
     });
 
@@ -207,6 +280,7 @@ describe('Sessions Routes', () => {
     });
 
     it('accepts optional speechStats', async () => {
+      const sessionStartProof = await issueSessionStartProof('deca');
       mockFrom.mockReturnValue({ insert: mockInsert });
       mockInsert.mockReturnValue({ select: mockSelect });
       mockSelect.mockReturnValue({ single: mockSingle });
@@ -219,6 +293,7 @@ describe('Sessions Routes', () => {
         .post('/v1/sessions')
         .send({
           mode: 'deca',
+          sessionStartProof,
           durationSeconds: 300,
           speechStats: {
             wordCount: 150,
@@ -231,6 +306,7 @@ describe('Sessions Routes', () => {
     });
 
     it('accepts optional interviewCluster and title', async () => {
+      const sessionStartProof = await issueSessionStartProof('jobInterviewPrep');
       mockFrom.mockReturnValue({ insert: mockInsert });
       mockInsert.mockReturnValue({ select: mockSelect });
       mockSelect.mockReturnValue({ single: mockSingle });
@@ -243,6 +319,7 @@ describe('Sessions Routes', () => {
         .post('/v1/sessions')
         .send({
           mode: 'jobInterviewPrep',
+          sessionStartProof,
           durationSeconds: 300,
           interviewCluster: 'consulting',
           title: 'Consulting practice',
@@ -256,17 +333,24 @@ describe('Sessions Routes', () => {
     });
 
     it('returns 500 when database is unavailable', async () => {
+      const sessionStartProof = await issueSessionStartProof('deca');
       mockedCreateSupabaseAdminClient.mockReturnValue(null);
 
       const res = await request(app)
         .post('/v1/sessions')
-        .send({ mode: 'deca', durationSeconds: 300 });
+        .send({ mode: 'deca', sessionStartProof, durationSeconds: 300 });
 
       expect(res.status).toBe(500);
       expect(res.body.error).toBe('Database unavailable');
     });
 
     it('returns 500 when insert fails', async () => {
+      const startMs = Date.parse('2026-01-30T12:00:00Z');
+      dateNowSpy = jest.spyOn(Date, 'now');
+      dateNowSpy.mockReturnValue(startMs);
+      const sessionStartProof = await issueSessionStartProof('deca');
+
+      dateNowSpy.mockReturnValue(startMs + 300_000);
       mockFrom.mockReturnValue({ insert: mockInsert });
       mockInsert.mockReturnValue({ select: mockSelect });
       mockSelect.mockReturnValue({ single: mockSingle });
@@ -277,10 +361,11 @@ describe('Sessions Routes', () => {
 
       const res = await request(app)
         .post('/v1/sessions')
-        .send({ mode: 'deca', durationSeconds: 300 });
+        .send({ mode: 'deca', sessionStartProof, durationSeconds: 300 });
 
       expect(res.status).toBe(500);
       expect(res.body.error).toBe('Failed to create session');
+      expect(mockReleaseMonthlyUsageReservation).toHaveBeenCalledWith('test-user-id', 5, 1, '2026-01-01');
     });
 
     it('creates a general presentation session for premium users', async () => {
@@ -303,6 +388,7 @@ describe('Sessions Routes', () => {
         },
       });
 
+      const sessionStartProof = await issueSessionStartProof('generalPresentation');
       mockFrom.mockReturnValue({ insert: mockInsert });
       mockInsert.mockReturnValue({ select: mockSelect });
       mockSelect.mockReturnValue({ single: mockSingle });
@@ -313,63 +399,53 @@ describe('Sessions Routes', () => {
 
       const res = await request(app)
         .post('/v1/sessions')
-        .send({ mode: 'generalPresentation', durationSeconds: 300 });
+        .send({ mode: 'generalPresentation', sessionStartProof, durationSeconds: 300 });
 
       expect(res.status).toBe(201);
     });
 
-    it('rejects generalPresentation session for non-premium users', async () => {
-      // Mock base billing status (not premium)
-      mockGetBillingStatus.mockResolvedValue({
-        entitlement: { accessLevel: 'base', isActive: true },
-        limits: {
-          minutes: 500,
-          sessions: 75,
-          chatMessages: 500,
-          chatMessagesPerSession: 10,
-          chatMessagesMonthlyTotal: 500,
-          improvementPlansPerWeek: 1,
-          improvementAnalysisRefreshesPerDay: 1,
-        },
-        usage: {
-          minutesUsed: 0,
-          sessionsUsed: 0,
-          chatMessagesUsed: 0,
-        },
-      });
+    it('rejects generalPresentation finalize when entitlement is revoked mid-session', async () => {
+      mockGetBillingStatus
+        .mockResolvedValueOnce({
+          entitlement: { accessLevel: 'premium', isActive: true },
+          limits: {
+            minutes: 1500,
+            sessions: 225,
+            chatMessages: 1500,
+            chatMessagesPerSession: 20,
+            chatMessagesMonthlyTotal: 1500,
+            improvementPlansPerWeek: 3,
+            improvementAnalysisRefreshesPerDay: 1,
+          },
+          usage: {
+            minutesUsed: 0,
+            sessionsUsed: 0,
+            chatMessagesUsed: 0,
+          },
+        })
+        .mockResolvedValueOnce({
+          entitlement: { accessLevel: 'base', isActive: true },
+          limits: {
+            minutes: 500,
+            sessions: 75,
+            chatMessages: 500,
+            chatMessagesPerSession: 10,
+            chatMessagesMonthlyTotal: 500,
+            improvementPlansPerWeek: 1,
+            improvementAnalysisRefreshesPerDay: 1,
+          },
+          usage: {
+            minutesUsed: 0,
+            sessionsUsed: 0,
+            chatMessagesUsed: 0,
+          },
+        });
+
+      const sessionStartProof = await issueSessionStartProof('generalPresentation');
 
       const res = await request(app)
         .post('/v1/sessions')
-        .send({ mode: 'generalPresentation', durationSeconds: 300 });
-
-      expect(res.status).toBe(403);
-      expect(res.body.upgradeRequired).toBe(true);
-      expect(res.body.redirectTo).toBe('/app/profile');
-    });
-
-    it('rejects generalPresentation session for free users', async () => {
-      // Mock no billing status (free tier)
-      mockGetBillingStatus.mockResolvedValue({
-        entitlement: { accessLevel: 'none', isActive: false },
-        limits: {
-          minutes: 0,
-          sessions: 0,
-          chatMessages: 0,
-          chatMessagesPerSession: 0,
-          chatMessagesMonthlyTotal: 0,
-          improvementPlansPerWeek: 0,
-          improvementAnalysisRefreshesPerDay: 0,
-        },
-        usage: {
-          minutesUsed: 0,
-          sessionsUsed: 0,
-          chatMessagesUsed: 0,
-        },
-      });
-
-      const res = await request(app)
-        .post('/v1/sessions')
-        .send({ mode: 'generalPresentation', durationSeconds: 300 });
+        .send({ mode: 'generalPresentation', sessionStartProof, durationSeconds: 300 });
 
       expect(res.status).toBe(403);
       expect(res.body.upgradeRequired).toBe(true);
@@ -395,6 +471,7 @@ describe('Sessions Routes', () => {
         },
       });
 
+      const sessionStartProof = await issueSessionStartProof('generalPresentation');
       mockFrom.mockReturnValue({ insert: mockInsert });
       mockInsert.mockReturnValue({ select: mockSelect });
       mockSelect.mockReturnValue({ single: mockSingle });
@@ -405,64 +482,50 @@ describe('Sessions Routes', () => {
 
       const res = await request(app)
         .post('/v1/sessions')
-        .send({ mode: 'generalPresentation', durationSeconds: 300 });
+        .send({ mode: 'generalPresentation', sessionStartProof, durationSeconds: 300 });
 
       expect(res.status).toBe(201);
     });
 
-    it('rejects session creation when projected monthly minutes exceed plan limit', async () => {
-      mockGetBillingStatus.mockResolvedValue({
-        entitlement: { accessLevel: 'base', isActive: true },
-        limits: {
-          minutes: 500,
-          sessions: 75,
-          chatMessages: 500,
-          chatMessagesPerSession: 10,
-          chatMessagesMonthlyTotal: 500,
-          improvementPlansPerWeek: 1,
-          improvementAnalysisRefreshesPerDay: 1,
-        },
-        usage: {
-          minutesUsed: 499,
-          sessionsUsed: 10,
-          chatMessagesUsed: 10,
-        },
+    it('rejects session creation when monthly usage reservation is denied', async () => {
+      const sessionStartProof = await issueSessionStartProof('deca');
+      mockReserveMonthlyUsageWithinLimits.mockResolvedValue({
+        reserved: false,
+        periodStart: '2026-01-01',
       });
 
       const res = await request(app)
         .post('/v1/sessions')
-        .send({ mode: 'deca', durationSeconds: 120 });
+        .send({ mode: 'deca', sessionStartProof, durationSeconds: 120 });
 
       expect(res.status).toBe(403);
       expect(res.body.upgradeRequired).toBe(true);
       expect(mockInsert).not.toHaveBeenCalled();
     });
 
-    it('rejects session creation when projected monthly session count exceeds plan limit', async () => {
-      mockGetBillingStatus.mockResolvedValue({
-        entitlement: { accessLevel: 'base', isActive: true },
-        limits: {
-          minutes: 500,
-          sessions: 75,
-          chatMessages: 500,
-          chatMessagesPerSession: 10,
-          chatMessagesMonthlyTotal: 500,
-          improvementPlansPerWeek: 1,
-          improvementAnalysisRefreshesPerDay: 1,
-        },
-        usage: {
-          minutesUsed: 100,
-          sessionsUsed: 75,
-          chatMessagesUsed: 0,
-        },
-      });
+    it('returns 500 when usage reservation fails with a service error', async () => {
+      const sessionStartProof = await issueSessionStartProof('deca');
+      mockReserveMonthlyUsageWithinLimits.mockRejectedValue(new Error('rpc failed'));
 
       const res = await request(app)
         .post('/v1/sessions')
-        .send({ mode: 'deca', durationSeconds: 60 });
+        .send({ mode: 'deca', sessionStartProof, durationSeconds: 60 });
 
-      expect(res.status).toBe(403);
-      expect(res.body.upgradeRequired).toBe(true);
+      expect(res.status).toBe(500);
+      expect(mockInsert).not.toHaveBeenCalled();
+    });
+
+    it('rejects finalize when sessionStartProof is invalid', async () => {
+      const res = await request(app)
+        .post('/v1/sessions')
+        .send({
+          mode: 'deca',
+          sessionStartProof: 'invalid-proof',
+          durationSeconds: 60,
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Invalid session start proof');
       expect(mockInsert).not.toHaveBeenCalled();
     });
   });

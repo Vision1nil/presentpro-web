@@ -1,6 +1,18 @@
 import { getSupabaseAdminClient } from '../supabase.js';
 import { getPlanByCode, PlanCode, PlanLimits } from './billingPlans.js';
 
+/**
+ * BILLING USAGE INVARIANTS (DO NOT VIOLATE)
+ *
+ * 1) Never enforce usage limits with read-then-write checks in app code.
+ *    Use atomic DB RPCs (`try_reserve_monthly_usage`, `try_consume_feature_usage`).
+ * 2) Monthly/session reservations must be released if downstream work fails.
+ * 3) Feature usage consumption must be released if downstream work fails.
+ * 4) Keep period boundaries deterministic in UTC for all counters.
+ *
+ * Rationale: prevents race conditions where concurrent requests can bypass limits.
+ */
+
 export interface MonthlyUsage {
   periodStart: string;
   minutesUsed: number;
@@ -31,6 +43,15 @@ export interface BillingStatus {
 
 export type FeatureUsageKey = 'improvement_analysis_refresh' | 'improvement_plan_create';
 export type FeatureUsagePeriod = 'day' | 'week';
+export interface MonthlyUsageReservation {
+  reserved: boolean;
+  periodStart: string;
+}
+
+export interface FeatureUsageConsumption {
+  consumed: boolean;
+  periodStart: string;
+}
 
 function getMonthlyPeriodStart(): string {
   const periodStart = new Date();
@@ -203,6 +224,61 @@ export async function recordUsage(
   }
 }
 
+export async function reserveMonthlyUsageWithinLimits(
+  userId: string,
+  minutesDelta: number,
+  sessionsDelta: number,
+  minutesLimit: number,
+  sessionsLimit: number
+): Promise<MonthlyUsageReservation> {
+  const supabase = getSupabaseAdminClient();
+  if (!supabase) {
+    throw new Error('Database unavailable');
+  }
+
+  const periodStart = getMonthlyPeriodStart();
+  const { data, error } = await supabase.rpc('try_reserve_monthly_usage', {
+    p_user_id: userId,
+    p_minutes_delta: minutesDelta,
+    p_sessions_delta: sessionsDelta,
+    p_minutes_limit: minutesLimit,
+    p_sessions_limit: sessionsLimit,
+    p_period_start: periodStart,
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return {
+    reserved: Boolean(data),
+    periodStart,
+  };
+}
+
+export async function releaseMonthlyUsageReservation(
+  userId: string,
+  minutesDelta: number,
+  sessionsDelta: number,
+  periodStart?: string
+): Promise<void> {
+  const supabase = getSupabaseAdminClient();
+  if (!supabase) {
+    throw new Error('Database unavailable');
+  }
+
+  const { error } = await supabase.rpc('release_monthly_usage_reservation', {
+    p_user_id: userId,
+    p_minutes_delta: minutesDelta,
+    p_sessions_delta: sessionsDelta,
+    p_period_start: periodStart ?? null,
+  });
+
+  if (error) {
+    throw error;
+  }
+}
+
 export async function getFeatureUsageCount(
   userId: string,
   featureKey: FeatureUsageKey,
@@ -287,5 +363,62 @@ export async function incrementFeatureUsage(
     });
   if (insertError) {
     throw insertError;
+  }
+}
+
+export async function consumeFeatureUsageWithinLimit(
+  userId: string,
+  featureKey: FeatureUsageKey,
+  periodType: FeatureUsagePeriod,
+  limit: number,
+  amount = 1
+): Promise<FeatureUsageConsumption> {
+  const supabase = getSupabaseAdminClient();
+  if (!supabase) {
+    throw new Error('Database unavailable');
+  }
+
+  const periodStart = getFeaturePeriodStart(periodType);
+  const { data, error } = await supabase.rpc('try_consume_feature_usage', {
+    p_user_id: userId,
+    p_feature_key: featureKey,
+    p_period_type: periodType,
+    p_limit: limit,
+    p_amount: amount,
+    p_period_start: periodStart,
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return {
+    consumed: Boolean(data),
+    periodStart,
+  };
+}
+
+export async function releaseFeatureUsageConsumption(
+  userId: string,
+  featureKey: FeatureUsageKey,
+  periodType: FeatureUsagePeriod,
+  amount = 1,
+  periodStart?: string
+): Promise<void> {
+  const supabase = getSupabaseAdminClient();
+  if (!supabase) {
+    throw new Error('Database unavailable');
+  }
+
+  const { error } = await supabase.rpc('release_feature_usage', {
+    p_user_id: userId,
+    p_feature_key: featureKey,
+    p_period_type: periodType,
+    p_amount: amount,
+    p_period_start: periodStart ?? null,
+  });
+
+  if (error) {
+    throw error;
   }
 }

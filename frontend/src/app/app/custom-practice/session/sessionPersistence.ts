@@ -6,6 +6,7 @@ import { createPracticeSession, uploadPracticeVideo } from "@/lib/services/api";
 
 interface CreatePracticeSessionRowParams {
   mode: string;
+  sessionStartProof: string;
   durationSeconds: number;
   subject?: string;
   decaCluster?: string;
@@ -20,6 +21,7 @@ export async function createPracticeSessionRow(
   try {
     const payload: {
       mode: "jobInterviewPrep" | "deca" | "generalPresentation";
+      sessionStartProof: string;
       durationSeconds: number;
       subject?: string;
       decaCluster?: string;
@@ -28,6 +30,7 @@ export async function createPracticeSessionRow(
       questionTimings?: QuestionTiming[];
     } = {
       mode: params.mode as "jobInterviewPrep" | "deca" | "generalPresentation",
+      sessionStartProof: params.sessionStartProof,
       durationSeconds: params.durationSeconds,
       subject: params.subject,
       title: params.title,

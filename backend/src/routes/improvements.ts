@@ -34,7 +34,11 @@ import type {
   PlanChatContext,
 } from '../types/improvements.js';
 import { IMPROVEMENT_LIMITS } from '../types/improvements.js';
-import { getBillingStatus, getFeatureUsageCount, incrementFeatureUsage } from '../services/billingUsage.js';
+import {
+  consumeFeatureUsageWithinLimit,
+  getBillingStatus,
+  releaseFeatureUsageConsumption,
+} from '../services/billingUsage.js';
 
 export const improvementsRouter = Router();
 
@@ -186,21 +190,6 @@ async function generateModelText(
   return (result.text || '').trim();
 }
 
-async function assertWithinFeatureLimit(params: {
-  userId: string;
-  featureKey: 'improvement_analysis_refresh' | 'improvement_plan_create';
-  periodType: 'day' | 'week';
-  limit: number;
-  errorMessage: string;
-}): Promise<void> {
-  const current = await getFeatureUsageCount(params.userId, params.featureKey, params.periodType);
-  if (current >= params.limit) {
-    const error = new Error(params.errorMessage);
-    (error as Error & { statusCode?: number }).statusCode = 429;
-    throw error;
-  }
-}
-
 /**
  * Helper: Generate rolling summary for chat messages
  */
@@ -349,6 +338,8 @@ improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res
  * POST /v1/improvements/analysis/refresh
  */
 improvementsRouter.post('/analysis/refresh', authMiddleware, coachLimiter, async (req, res, next) => {
+  let releaseRefreshUsage = false;
+  let refreshUsagePeriodStart: string | null = null;
   try {
     const parsed = RefreshAnalysisSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -377,20 +368,30 @@ improvementsRouter.post('/analysis/refresh', authMiddleware, coachLimiter, async
       return;
     }
 
-    await assertWithinFeatureLimit({
+    const usageConsumption = await consumeFeatureUsageWithinLimit(
       userId,
-      featureKey: 'improvement_analysis_refresh',
-      periodType: 'day',
-      limit: refreshLimit,
-      errorMessage: 'Daily analysis refresh limit reached for your plan',
-    });
+      'improvement_analysis_refresh',
+      'day',
+      refreshLimit,
+      1
+    );
+    if (!usageConsumption.consumed) {
+      res.status(429).json({
+        error: 'Daily analysis refresh limit reached for your plan',
+        upgradeRequired: true,
+        redirectTo: '/app/profile',
+      });
+      return;
+    }
+    releaseRefreshUsage = true;
+    refreshUsagePeriodStart = usageConsumption.periodStart;
 
     const { topIssues, sessionsUsed } = await generateImprovementAnalysis(
       userId,
       mode,
       IMPROVEMENT_LIMITS
     );
-    await incrementFeatureUsage(userId, 'improvement_analysis_refresh', 'day', 1);
+    releaseRefreshUsage = false;
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + IMPROVEMENT_LIMITS.ANALYSIS_EXPIRY_HOURS * 60 * 60 * 1000);
@@ -433,13 +434,19 @@ improvementsRouter.post('/analysis/refresh', authMiddleware, coachLimiter, async
       sessionCount,
     });
   } catch (error) {
-    if ((error as Error & { statusCode?: number }).statusCode === 429) {
-      res.status(429).json({
-        error: error instanceof Error ? error.message : 'Rate limit reached',
-        upgradeRequired: true,
-        redirectTo: '/app/profile',
-      });
-      return;
+    if (releaseRefreshUsage) {
+      const userId = (req as AuthenticatedRequest).user.id;
+      try {
+        await releaseFeatureUsageConsumption(
+          userId,
+          'improvement_analysis_refresh',
+          'day',
+          1,
+          refreshUsagePeriodStart ?? undefined
+        );
+      } catch (releaseError) {
+        console.error('[Improvements] Failed to release analysis refresh usage:', releaseError);
+      }
     }
     console.error('[Improvements] Error refreshing analysis:', error);
     next(error);
@@ -507,6 +514,8 @@ improvementsRouter.get('/chat/:chatId', authMiddleware, readLimiter, async (req,
  * POST /v1/improvements/chat
  */
 improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, next) => {
+  let releasePlanUsage = false;
+  let planUsagePeriodStart: string | null = null;
   try {
     const genAI = getGeminiClient();
     if (!genAI) {
@@ -583,15 +592,6 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
     } else if (!existingChat || !message) {
       isNewChat = true;
       const isPlanChat = chatType === 'plan';
-      if (isPlanChat) {
-        await assertWithinFeatureLimit({
-          userId,
-          featureKey: 'improvement_plan_create',
-          periodType: 'week',
-          limit: improvementPlansPerWeekLimit,
-          errorMessage: 'Weekly improvement plan creation limit reached for your plan',
-        });
-      }
 
       const { data: analysis } = await supabase
         .from('improvements')
@@ -655,6 +655,26 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
         });
       }
 
+      if (isPlanChat) {
+        const usageConsumption = await consumeFeatureUsageWithinLimit(
+          userId,
+          'improvement_plan_create',
+          'week',
+          improvementPlansPerWeekLimit,
+          1
+        );
+        if (!usageConsumption.consumed) {
+          res.status(429).json({
+            error: 'Weekly improvement plan creation limit reached for your plan',
+            upgradeRequired: true,
+            redirectTo: '/app/profile',
+          });
+          return;
+        }
+        releasePlanUsage = true;
+        planUsagePeriodStart = usageConsumption.periodStart;
+      }
+
       const openingMessage = await generateModelText(genAI, {
         model: chatType === 'plan' ? PLAN_CHAT_MODEL : TOPIC_CHAT_MODEL,
         prompt: `${systemPrompt}\n\nGenerate your opening message now.`,
@@ -684,14 +704,25 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
         .single();
 
       if (insertError || !inserted) {
+        if (releasePlanUsage) {
+          try {
+            await releaseFeatureUsageConsumption(
+              userId,
+              'improvement_plan_create',
+              'week',
+              1,
+              planUsagePeriodStart ?? undefined
+            );
+          } catch (releaseError) {
+            console.error('[Improvements] Failed to release plan usage after insert error:', releaseError);
+          }
+          releasePlanUsage = false;
+        }
         console.error('[Improvements] Failed to create chat:', insertError);
         res.status(500).json({ error: 'Failed to create chat' });
         return;
       }
-
-      if (isPlanChat) {
-        await incrementFeatureUsage(userId, 'improvement_plan_create', 'week', 1);
-      }
+      releasePlanUsage = false;
 
       chatRow = inserted as ImprovementRow;
 
@@ -844,13 +875,19 @@ Write the assistant response only.`;
       });
     }
   } catch (error) {
-    if ((error as Error & { statusCode?: number }).statusCode === 429) {
-      res.status(429).json({
-        error: error instanceof Error ? error.message : 'Rate limit reached',
-        upgradeRequired: true,
-        redirectTo: '/app/profile',
-      });
-      return;
+    if (releasePlanUsage) {
+      const userId = (req as AuthenticatedRequest).user.id;
+      try {
+        await releaseFeatureUsageConsumption(
+          userId,
+          'improvement_plan_create',
+          'week',
+          1,
+          planUsagePeriodStart ?? undefined
+        );
+      } catch (releaseError) {
+        console.error('[Improvements] Failed to release plan usage after error:', releaseError);
+      }
     }
     console.error('[Improvements] Error in chat:', error);
     next(error);
