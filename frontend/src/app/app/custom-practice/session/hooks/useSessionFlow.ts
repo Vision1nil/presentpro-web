@@ -74,7 +74,18 @@ export function useSessionFlow({
     }, 1000);
 
     return () => window.clearTimeout(timer);
-  }, [phase, sessionStartTimeRef, setPhase, onSessionStart]);
+  }, [
+    phase,
+    sessionStartTimeRef,
+    setPhase,
+    onSessionStart,
+    draft?.autoEndEnabled,
+    draft?.decaCluster,
+    draft?.interviewCluster,
+    draft?.mode,
+    draft?.subject,
+    draft?.targetDurationSeconds,
+  ]);
 
   useEffect(() => {
     if (phase.type !== "running") return;
