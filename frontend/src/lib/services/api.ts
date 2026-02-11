@@ -883,6 +883,18 @@ export interface PostTranscriptCheckpointResponse {
   acceptedSequence: number;
 }
 
+export class TranscriptCheckpointError extends Error {
+  status: number;
+  acceptedSequence?: number;
+
+  constructor(message: string, status: number, acceptedSequence?: number) {
+    super(message);
+    this.name = 'TranscriptCheckpointError';
+    this.status = status;
+    this.acceptedSequence = acceptedSequence;
+  }
+}
+
 /**
  * Post a transcript checkpoint for a session
  */
@@ -904,8 +916,12 @@ export async function postTranscriptCheckpoint(
   );
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ error: 'Failed to post transcript checkpoint' }));
-    throw new Error(error.error || 'Failed to post transcript checkpoint');
+    const errorBody = await response.json().catch(() => ({ error: 'Failed to post transcript checkpoint' }));
+    const message = errorBody.error || 'Failed to post transcript checkpoint';
+    const acceptedSequence = typeof errorBody.acceptedSequence === 'number'
+      ? errorBody.acceptedSequence
+      : undefined;
+    throw new TranscriptCheckpointError(message, response.status, acceptedSequence);
   }
 
   return response.json();
@@ -934,6 +950,7 @@ export async function getLatestTranscriptCheckpoint(sessionId: string): Promise<
 export interface FinalizeTranscriptCheckpointsRequest {
   finalSequence: number;
   expectedDurationSeconds: number;
+  clientStreamElapsedSeconds?: number;
 }
 
 export interface FinalizeTranscriptCheckpointsResponse {

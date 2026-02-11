@@ -18,6 +18,7 @@ interface StreamingMetadata {
   finalSequence: number;
   coveragePercent: number;
   shouldFallback: boolean;
+  clientStreamElapsedSeconds: number;
 }
 
 interface UseSessionFinalizationParams {
@@ -123,6 +124,7 @@ export function useSessionFinalization({
         finalSequence: streamingMetadataRef.current.finalSequence,
         coveragePercent: streamingMetadataRef.current.coveragePercent,
         shouldFallback: streamingMetadataRef.current.shouldFallback,
+        clientStreamElapsedSeconds: streamingMetadataRef.current.clientStreamElapsedSeconds,
       };
 
       saveCompletedSession({

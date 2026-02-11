@@ -618,6 +618,39 @@ describe('Sessions Routes', () => {
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('No video file provided');
     });
+
+    it('retries transient storage upload failures before succeeding', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+
+      // Mock session ownership check
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, user_id: 'test-user-id' },
+        error: null,
+      });
+
+      mockUpload
+        .mockResolvedValueOnce({
+          error: {
+            message: 'fetch failed',
+            originalError: { code: 'EPIPE' },
+          },
+        })
+        .mockResolvedValueOnce({ error: null });
+
+      const res = await request(app)
+        .post(`/v1/sessions/${sessionId}/video`)
+        .attach('video', Buffer.from('fake-video-bytes'), {
+          filename: 'recording.webm',
+          contentType: 'video/webm',
+        });
+
+      expect(res.status).toBe(201);
+      expect(mockUpload).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('POST /v1/sessions/:sessionId/transcript-checkpoint', () => {
@@ -669,7 +702,7 @@ describe('Sessions Routes', () => {
       expect(res.body.acceptedSequence).toBe(1);
     });
 
-    it('enforces monotonic sequence (400 if sequence <= last accepted)', async () => {
+    it('treats duplicate/stale sequence as idempotent success', async () => {
       const sessionId = '550e8400-e29b-41d4-a716-446655440000';
       
       // Mock session ownership check
@@ -701,8 +734,47 @@ describe('Sessions Routes', () => {
           isFinalFlush: false,
         });
 
-      expect(res.status).toBe(400);
-      expect(res.body.error).toContain('sequence');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ acceptedSequence: 5 });
+      expect(mockInsert).not.toHaveBeenCalled();
+    });
+
+    it('rejects stale baseOffset when sequence is new, returning latest accepted sequence', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+
+      // Mock session ownership check
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, user_id: 'test-user-id' },
+        error: null,
+      });
+
+      // Mock checking existing checkpoints - one exists with sequence 5
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ order: mockOrderCheckpoints });
+      mockLimitCheckpoints.mockResolvedValueOnce({
+        data: [{ sequence: 5 }],
+        error: null,
+      });
+
+      const res = await request(app)
+        .post(`/v1/sessions/${sessionId}/transcript-checkpoint`)
+        .send({
+          sequence: 6,
+          baseOffset: 3, // stale: expected 5
+          deltaText: 'More text',
+          isFinalFlush: false,
+        });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toContain('base offset');
+      expect(res.body.acceptedSequence).toBe(5);
+      expect(mockInsert).not.toHaveBeenCalled();
     });
 
     it('rejects for non-owned session (403/404)', async () => {

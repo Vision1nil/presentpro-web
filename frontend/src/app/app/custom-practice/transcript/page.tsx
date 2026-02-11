@@ -57,6 +57,16 @@ type CoachSaveState =
   | { status: "saved" }
   | { status: "error"; message: string };
 
+const TRANSCRIPT_FETCH_CACHE_TTL_MS = 30_000;
+const inFlightTranscriptFetchBySession = new Map<
+  string,
+  Promise<{ transcript: TranscriptResult; source: TranscriptSource }>
+>();
+const cachedTranscriptFetchBySession = new Map<
+  string,
+  { expiresAtMs: number; value: { transcript: TranscriptResult; source: TranscriptSource } }
+>();
+
 async function tryUpdatePracticeSessionSpeechStats(
   sessionId: string,
   stats: PracticeSpeechStats,
@@ -126,7 +136,7 @@ async function tryLoadQuestionTimings(sessionId: string): Promise<QuestionTiming
  * 2. Local checkpoint recovery (if session was interrupted)
  * 3. Audio transcription fallback
  */
-async function getTranscriptWithPriority(
+async function fetchTranscriptWithPriority(
   session: CompletedSessionContext,
   audioBlob: Blob | null
 ): Promise<{ transcript: TranscriptResult; source: TranscriptSource }> {
@@ -167,6 +177,37 @@ async function getTranscriptWithPriority(
   }
 
   throw new Error("No transcript source available");
+}
+
+async function getTranscriptWithPriority(
+  session: CompletedSessionContext,
+  audioBlob: Blob | null
+): Promise<{ transcript: TranscriptResult; source: TranscriptSource }> {
+  const now = Date.now();
+  const cached = cachedTranscriptFetchBySession.get(session.sessionId);
+  if (cached && cached.expiresAtMs > now) {
+    return cached.value;
+  }
+
+  const existing = inFlightTranscriptFetchBySession.get(session.sessionId);
+  if (existing) {
+    return existing;
+  }
+
+  const fetchPromise = fetchTranscriptWithPriority(session, audioBlob)
+    .then((result) => {
+      cachedTranscriptFetchBySession.set(session.sessionId, {
+        expiresAtMs: Date.now() + TRANSCRIPT_FETCH_CACHE_TTL_MS,
+        value: result,
+      });
+      return result;
+    })
+    .finally(() => {
+      inFlightTranscriptFetchBySession.delete(session.sessionId);
+    });
+
+  inFlightTranscriptFetchBySession.set(session.sessionId, fetchPromise);
+  return fetchPromise;
 }
 
 /**
@@ -216,6 +257,8 @@ export default function TranscriptPage() {
 
   // Validate session context on mount and auto-transcribe
   useEffect(() => {
+    let cancelled = false;
+
     const loadSessionAndTranscribe = async () => {
       const loadedSession = getCompletedSession();
 
@@ -223,6 +266,7 @@ export default function TranscriptPage() {
         router.replace("/app/custom-practice/setup");
         return;
       }
+      if (cancelled) return;
 
       setSession(loadedSession);
 
@@ -235,6 +279,7 @@ export default function TranscriptPage() {
       } catch {
         setHasAudio(false);
       }
+      if (cancelled) return;
 
       setIsLoading(false);
 
@@ -250,6 +295,7 @@ export default function TranscriptPage() {
         try {
           const localCheckpoint = await getTranscriptCheckpointLocal(loadedSession.sessionId);
           const isHealthy = await checkHealth();
+          if (cancelled) return;
           if (!isHealthy && !shouldUseStreaming && !localCheckpoint?.fullText) {
             setTranscriptState({ status: "unavailable" });
             return;
@@ -277,10 +323,12 @@ export default function TranscriptPage() {
 
           // Use priority-based transcript retrieval
           const { transcript, source } = await getTranscriptWithPriority(loadedSession, audioBlob);
+          if (cancelled) return;
           setTranscriptSource(source);
           setTranscriptState({ status: "analyzing", source });
 
           const stats = analyzeTranscript(transcript.tokens, loadedSession.actualDurationSeconds);
+          if (cancelled) return;
           setTranscriptState({ status: "complete", transcript, stats, source });
 
           if (isUuid(loadedSession.sessionId)) {
@@ -289,6 +337,7 @@ export default function TranscriptPage() {
               stats,
               transcript.fullText
             );
+            if (cancelled) return;
             setCloudStatsSaved(saved);
           } else {
             setCloudStatsSaved(false);
@@ -298,6 +347,7 @@ export default function TranscriptPage() {
           await cleanupSessionStorage(loadedSession.sessionId);
         } catch (error) {
           console.error("[Transcript] Error:", error);
+          if (cancelled) return;
           setTranscriptState({
             status: "error",
             message: error instanceof Error ? error.message : "Transcription failed",
@@ -307,6 +357,7 @@ export default function TranscriptPage() {
         // No audio available - try to load saved transcript and stats from database
         console.log("[Transcript] No audio, attempting to load saved data from database");
         const savedData = await tryLoadSavedSessionData(loadedSession.sessionId);
+        if (cancelled) return;
 
         if (savedData?.transcript && savedData.wordCount !== null) {
           // Reconstruct transcript and stats from saved data
@@ -333,7 +384,11 @@ export default function TranscriptPage() {
       }
     };
 
-    loadSessionAndTranscribe();
+    void loadSessionAndTranscribe();
+
+    return () => {
+      cancelled = true;
+    };
   }, [sessionIdParam, router]);
 
   useEffect(() => {

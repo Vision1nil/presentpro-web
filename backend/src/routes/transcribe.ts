@@ -17,6 +17,13 @@ import {
   uploadAudio,
 } from '../services/assemblyai.js';
 import { mintStreamingToken } from '../services/assemblyaiStreaming.js';
+import {
+  ASSEMBLY_AI_PRERECORDED_USD_PER_HOUR,
+  ASSEMBLY_AI_STREAMING_USD_PER_HOUR,
+  estimateCostUsd,
+  estimateCoveredDurationFromTokens,
+  logTranscriptionCostDebug,
+} from '../services/transcriptionCostDebug.js';
 
 export const transcribeRouter = Router();
 const TRANSCRIBE_MODEL_FALLBACK = 'gemini-2.5-flash-lite';
@@ -104,6 +111,7 @@ transcribeRouter.post(
   upload.single('audio'),
   async (req, res, next) => {
     try {
+      const userId = (req as AuthenticatedRequest).user.id;
       if (!req.file) {
         res.status(400).json({ error: 'No audio file provided' });
         return;
@@ -159,10 +167,29 @@ transcribeRouter.post(
             fullText: normalized.fullText,
             tokens: normalized.tokens,
           };
+          const estimatedCoveredSeconds = estimateCoveredDurationFromTokens(response.tokens);
 
           console.log('[Transcribe] provider=assemblyai', {
             transcriptId,
             pollDurationMs: Date.now() - pollStartedAt,
+          });
+          logTranscriptionCostDebug({
+            event: 'prerecorded_transcribe_completed',
+            payload: {
+              userId,
+              transcriptId,
+              mimeType,
+              audioBytes: req.file.buffer.length,
+              pollDurationMs: Date.now() - pollStartedAt,
+              tokenCount: response.tokens.length,
+              estimatedCoveredSeconds,
+              estimatedCostUsd: estimateCostUsd(
+                estimatedCoveredSeconds,
+                ASSEMBLY_AI_PRERECORDED_USD_PER_HOUR
+              ),
+              pricingAssumptionUsdPerHour: ASSEMBLY_AI_PRERECORDED_USD_PER_HOUR,
+              note: 'This indicates a billable pre-recorded transcription call.',
+            },
           });
           res.json(response);
           return;
@@ -174,6 +201,19 @@ transcribeRouter.post(
             console.warn('[Transcribe] AssemblyAI failed, using Gemini fallback', {
               transcriptId,
               fallbackReason,
+            });
+            logTranscriptionCostDebug({
+              event: 'prerecorded_transcribe_fallback_to_gemini',
+              payload: {
+                userId,
+                transcriptId,
+                fallbackReason,
+                mimeType,
+                audioBytes: req.file.buffer.length,
+                estimatedCostUsd: 0,
+                pricingAssumptionUsdPerHour: ASSEMBLY_AI_PRERECORDED_USD_PER_HOUR,
+                note: 'Fallback path still indicates a prerecorded transcription attempt occurred; estimated cost is zero unless AssemblyAI accepted billable audio before failure.',
+              },
             });
             const geminiResponse = await transcribeWithGemini(
               mimeType,
@@ -296,6 +336,21 @@ transcribeRouter.post(
         apiKey: assemblyApiKey,
         expiresInSeconds: e.ASSEMBLY_AI_STREAM_TOKEN_TTL_SECONDS,
         maxSessionDurationSeconds,
+      });
+      logTranscriptionCostDebug({
+        event: 'stream_token_minted',
+        payload: {
+          userId,
+          sessionId,
+          tokenExpiresInSeconds: tokenResult.expiresInSeconds,
+          maxSessionDurationSeconds,
+          estimatedMaxCostUsd: estimateCostUsd(
+            maxSessionDurationSeconds,
+            ASSEMBLY_AI_STREAMING_USD_PER_HOUR
+          ),
+          pricingAssumptionUsdPerHour: ASSEMBLY_AI_STREAMING_USD_PER_HOUR,
+          note: 'Live streaming cost accumulates while this stream is active.',
+        },
       });
 
       res.json({

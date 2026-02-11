@@ -10,6 +10,12 @@ import {
   reserveMonthlyUsageWithinLimits,
   releaseMonthlyUsageReservation,
 } from '../services/billingUsage.js';
+import {
+  ASSEMBLY_AI_STREAMING_USD_PER_HOUR,
+  estimateCostUsd,
+  estimateCoveredDurationFromTokens,
+  logTranscriptionCostDebug,
+} from '../services/transcriptionCostDebug.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import type { TranscriptToken } from './transcribe.js';
 
@@ -123,6 +129,8 @@ const SessionProofClaimsSchema = z.object({
 
 const MAX_SESSION_DURATION_SECONDS = 1500;
 const SESSION_PROOF_VERSION = 1;
+const VIDEO_UPLOAD_MAX_ATTEMPTS = 2;
+const VIDEO_UPLOAD_RETRY_DELAY_MS = 150;
 
 const ALLOWED_VIDEO_TYPES = ['video/webm', 'video/mp4'];
 const uploadVideo = multer({
@@ -209,6 +217,56 @@ function verifySessionStartProof(params: {
   }
 
   return claims.data;
+}
+
+function extractErrorCode(error: unknown): string | null {
+  if (!error || typeof error !== 'object') {
+    return null;
+  }
+
+  const record = error as Record<string, unknown>;
+  if (typeof record.code === 'string') {
+    return record.code;
+  }
+
+  if (record.originalError && typeof record.originalError === 'object') {
+    const original = record.originalError as Record<string, unknown>;
+    if (typeof original.code === 'string') {
+      return original.code;
+    }
+    if (original.cause && typeof original.cause === 'object') {
+      const cause = original.cause as Record<string, unknown>;
+      if (typeof cause.code === 'string') {
+        return cause.code;
+      }
+    }
+  }
+
+  return null;
+}
+
+function isTransientStorageUploadError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+
+  const record = error as Record<string, unknown>;
+  const statusCode = typeof record.statusCode === 'number' ? record.statusCode : null;
+  if (statusCode && [408, 429, 500, 502, 503, 504].includes(statusCode)) {
+    return true;
+  }
+
+  const message = typeof record.message === 'string' ? record.message.toLowerCase() : '';
+  if (message.includes('fetch failed') || message.includes('network') || message.includes('timeout')) {
+    return true;
+  }
+
+  const code = extractErrorCode(error);
+  return code === 'EPIPE' || code === 'ECONNRESET' || code === 'ETIMEDOUT';
+}
+
+async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
@@ -650,12 +708,32 @@ sessionsRouter.post(
       }
 
       const filePath = `${userId}/${sessionId}.webm`;
-      const { error: uploadError } = await supabase.storage
-        .from('practice-videos')
-        .upload(filePath, req.file.buffer, {
-          contentType: req.file.mimetype,
-          upsert: false,
+      let uploadError: unknown = null;
+      for (let attempt = 1; attempt <= VIDEO_UPLOAD_MAX_ATTEMPTS; attempt += 1) {
+        const uploadResult = await supabase.storage
+          .from('practice-videos')
+          .upload(filePath, req.file.buffer, {
+            contentType: req.file.mimetype,
+            upsert: false,
+          });
+
+        uploadError = uploadResult.error;
+        if (!uploadError) {
+          break;
+        }
+
+        const canRetry = isTransientStorageUploadError(uploadError) && attempt < VIDEO_UPLOAD_MAX_ATTEMPTS;
+        if (!canRetry) {
+          break;
+        }
+
+        console.warn('[Sessions] Video upload transient error, retrying', {
+          attempt,
+          sessionId,
+          code: extractErrorCode(uploadError),
         });
+        await sleep(VIDEO_UPLOAD_RETRY_DELAY_MS);
+      }
 
       if (uploadError) {
         console.error('[Sessions] Video upload error:', uploadError);
@@ -736,8 +814,18 @@ sessionsRouter.post(
         : 0;
 
       if (sequence <= lastSequence) {
-        res.status(400).json({
-          error: `Sequence number ${sequence} is not greater than last accepted sequence ${lastSequence}`,
+        // Idempotent behavior: duplicate or stale retries return the latest accepted sequence
+        // so clients can resync ACK state when a previous response was dropped.
+        res.json({ acceptedSequence: lastSequence });
+        return;
+      }
+
+      if (baseOffset !== lastSequence) {
+        // Strict delta chaining: enforce that each new checkpoint starts exactly from
+        // the latest accepted sequence. This prevents silent truncation on assembly.
+        res.status(409).json({
+          error: `Checkpoint base offset mismatch: expected ${lastSequence}, received ${baseOffset}`,
+          acceptedSequence: lastSequence,
         });
         return;
       }
@@ -775,6 +863,7 @@ sessionsRouter.post(
 const TranscriptFinalizeSchema = z.object({
   finalSequence: z.number().int().min(0),
   expectedDurationSeconds: z.number().int().min(0),
+  clientStreamElapsedSeconds: z.number().int().min(0).max(3600).optional(),
 });
 
 interface TranscriptCheckpointRow {
@@ -960,7 +1049,7 @@ sessionsRouter.post(
       }
 
       const { sessionId } = parsedParams.data;
-      const { finalSequence, expectedDurationSeconds } = parsedBody.data;
+      const { finalSequence, expectedDurationSeconds, clientStreamElapsedSeconds } = parsedBody.data;
 
       // Verify session ownership
       const { data: session, error: sessionError } = await supabase
@@ -997,17 +1086,40 @@ sessionsRouter.post(
 
       // Calculate coverage: based on the time span covered by checkpoints vs expected duration
       // Estimate: each token covers duration_seconds or average time between tokens
-      let coveredDurationSeconds = 0;
-      if (tokens.length > 0) {
-        const lastToken = tokens[tokens.length - 1];
-        coveredDurationSeconds = lastToken.timeOffsetSeconds + (lastToken.durationSeconds ?? 0);
-      }
+      const coveredDurationSeconds = estimateCoveredDurationFromTokens(tokens);
 
       const coveragePercent = expectedDurationSeconds > 0
         ? Math.min(100, Math.round((coveredDurationSeconds / expectedDurationSeconds) * 100))
         : 0;
 
       const shouldFallback = coveragePercent < 85;
+      logTranscriptionCostDebug({
+        event: 'streaming_finalize_evaluated',
+        payload: {
+          userId,
+          sessionId,
+          finalSequence,
+          expectedDurationSeconds,
+          coveredDurationSeconds,
+          coveragePercent,
+          shouldFallback,
+          estimatedCostUsd: estimateCostUsd(
+            coveredDurationSeconds,
+            ASSEMBLY_AI_STREAMING_USD_PER_HOUR
+          ),
+          estimatedClientElapsedCostUsd: estimateCostUsd(
+            clientStreamElapsedSeconds ?? 0,
+            ASSEMBLY_AI_STREAMING_USD_PER_HOUR
+          ),
+          clientStreamElapsedSeconds: clientStreamElapsedSeconds ?? null,
+          pricingAssumptionUsdPerHour: ASSEMBLY_AI_STREAMING_USD_PER_HOUR,
+          tokenCount: tokens.length,
+          transcriptChars: fullText.length,
+          note: shouldFallback
+            ? 'Fallback likely: transcript page may invoke prerecorded /v1/transcribe (extra cost). Covered-token estimate is a lower bound; use clientStreamElapsedSeconds estimate for connection-time billing.'
+            : 'Streaming transcript likely sufficient: fallback should not be needed. Covered-token estimate is a lower bound; use clientStreamElapsedSeconds estimate for connection-time billing.',
+        },
+      });
 
       // Update session with canonical transcript (idempotent - always overwrites)
       const { error: updateError } = await supabase

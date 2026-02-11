@@ -161,7 +161,7 @@ export default function DecaSelectionPage() {
                       {cluster.name}
                     </h2>
                     <p className="text-sm leading-relaxed mb-4 text-[var(--pp-text-muted)]">
-                      {cluster.description} &middot; {cluster.events.length} event{cluster.events.length !== 1 ? "s" : ""}
+                      {cluster.description}
                     </p>
                     <span className="inline-block text-sm font-semibold text-[var(--pp-primary)] px-3 py-1.5 border border-[var(--pp-primary)] hover:bg-[var(--pp-primary)] hover:text-white transition-all">
                       Continue →

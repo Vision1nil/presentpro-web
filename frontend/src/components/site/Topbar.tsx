@@ -42,9 +42,10 @@ export function Topbar({
           <Link href="/" className={styles.logo} aria-label="PresentPro home">
             <div className={styles.logoWrapper}>
               <Image
-                src="/logo.png"
+                src="/logo.webp"
                 alt=""
                 fill
+                sizes="40px"
                 className={styles.logoImage}
                 priority
               />

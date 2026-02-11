@@ -17,8 +17,16 @@ export interface LocalTranscriptCheckpoint {
   lastSequence: number;
   fullText: string;
   tokens: TranscriptToken[];
+  // Preserves per-segment sequence boundaries to resume delta uploads safely.
+  segments?: LocalTranscriptSegment[];
   lastServerAckSequence: number;
   updatedAt: number;
+}
+
+export interface LocalTranscriptSegment {
+  sequence: number;
+  text: string;
+  tokens: TranscriptToken[];
 }
 
 /**

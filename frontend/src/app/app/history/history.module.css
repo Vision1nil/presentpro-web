@@ -80,7 +80,7 @@
   padding: 0.5rem 1rem;
   background: transparent;
   border: 1px solid var(--pp-border);
-  border-radius: 999px;
+  border-radius: 4px;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--pp-text-muted);
@@ -89,14 +89,14 @@
 }
 
 .filterTab:hover {
-  border-color: var(--pp-accent);
+  border-color: var(--pp-primary);
   color: var(--pp-text);
 }
 
 .filterTabActive {
-  background: rgba(116, 192, 68, 0.12);
-  border-color: var(--pp-accent);
-  color: var(--pp-accent-2);
+  background: var(--pp-primary);
+  border-color: var(--pp-primary);
+  color: #ffffff;
 }
 
 /* Results Info */
@@ -212,8 +212,8 @@
 .badge {
   flex-shrink: 0;
   padding: 0.25rem 0.75rem;
-  background: rgba(116, 192, 68, 0.12);
-  color: var(--pp-accent-2);
+  background: var(--pp-primary);
+  color: #ffffff;
   font-size: 0.6875rem;
   font-weight: 700;
   text-transform: uppercase;

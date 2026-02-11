@@ -100,6 +100,9 @@ export class LiveTranscriptService {
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private audioWorkletNode: AudioWorkletNode | null = null;
   private silentGainNode: GainNode | null = null;
+  private pendingTurnTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  private pendingTurnMessages = new Map<number, AssemblyAITurnMessage>();
+  private emittedTurnOrders = new Set<number>();
   private options: LiveTranscriptServiceOptions;
   private reconnectAttempts = 0;
   private readonly maxReconnectAttempts = 3;
@@ -162,6 +165,7 @@ export class LiveTranscriptService {
     }
 
     this.ws = null;
+    this.resetTurnTracking();
     console.log('[LiveTranscriptService] Stopped');
   }
 
@@ -170,6 +174,7 @@ export class LiveTranscriptService {
    */
   private async connect(): Promise<void> {
     const { token, stream } = this.options;
+    this.resetTurnTracking();
     const wsUrl =
       `wss://streaming.assemblyai.com/v3/ws?token=${encodeURIComponent(token)}` +
       `&sample_rate=${TARGET_SAMPLE_RATE}&encoding=pcm_s16le&format_turns=true`;
@@ -330,6 +335,15 @@ export class LiveTranscriptService {
     this.audioContext = null;
   }
 
+  private resetTurnTracking(): void {
+    for (const timeoutId of this.pendingTurnTimers.values()) {
+      clearTimeout(timeoutId);
+    }
+    this.pendingTurnTimers.clear();
+    this.pendingTurnMessages.clear();
+    this.emittedTurnOrders.clear();
+  }
+
   private resampleTo16k(input: Float32Array, inputSampleRate: number): Float32Array {
     if (inputSampleRate === TARGET_SAMPLE_RATE) {
       return input;
@@ -401,16 +415,61 @@ export class LiveTranscriptService {
         break;
 
       case 'Turn':
-        // Only emit finalized turn text.
-        if (data.end_of_turn && data.transcript.trim().length > 0) {
-          this.handleFinalTurn(data);
-        }
+        this.handleTurnMessage(data);
         break;
 
       case 'Termination':
         console.log('[LiveTranscriptService] Session terminated by server');
         break;
     }
+  }
+
+  private handleTurnMessage(turn: AssemblyAITurnMessage): void {
+    if (!turn.end_of_turn || turn.transcript.trim().length === 0) {
+      return;
+    }
+
+    const order = turn.turn_order;
+    if (this.emittedTurnOrders.has(order)) {
+      return;
+    }
+
+    // Prefer formatted turn text when AssemblyAI emits both raw and formatted
+    // variants for the same turn_order.
+    if (turn.turn_is_formatted) {
+      this.clearPendingTurn(order);
+      this.emitTurn(order, turn);
+      return;
+    }
+
+    this.pendingTurnMessages.set(order, turn);
+    if (this.pendingTurnTimers.has(order)) {
+      return;
+    }
+
+    const timeoutId = setTimeout(() => {
+      const pending = this.pendingTurnMessages.get(order);
+      this.clearPendingTurn(order);
+      if (pending && !this.emittedTurnOrders.has(order)) {
+        this.emitTurn(order, pending);
+      }
+    }, 350);
+
+    this.pendingTurnTimers.set(order, timeoutId);
+  }
+
+  private clearPendingTurn(order: number): void {
+    const timeoutId = this.pendingTurnTimers.get(order);
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
+    this.pendingTurnTimers.delete(order);
+    this.pendingTurnMessages.delete(order);
+  }
+
+  private emitTurn(order: number, turn: AssemblyAITurnMessage): void {
+    this.emittedTurnOrders.add(order);
+    this.handleFinalTurn(turn);
   }
 
   private handleFinalTurn(turn: AssemblyAITurnMessage): void {

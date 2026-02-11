@@ -8,11 +8,13 @@ import {
   createStreamingToken,
   postTranscriptCheckpoint,
   finalizeTranscriptCheckpoints,
+  TranscriptCheckpointError,
 } from "@/lib/services/api";
 import {
   saveTranscriptCheckpointLocal,
   getTranscriptCheckpointLocal,
   deleteTranscriptCheckpointLocal,
+  type LocalTranscriptSegment,
 } from "@/lib/storage/transcriptCheckpointStorage";
 
 // Constants for checkpoint intervals
@@ -34,6 +36,7 @@ interface UseLiveTranscriptionReturn {
   finalSequence: number;
   coveragePercent: number;
   shouldFallback: boolean;
+  clientStreamElapsedSeconds: number;
   startStreaming: (stream: MediaStream, sessionIdOverride?: string) => Promise<void>;
   stopStreaming: () => Promise<void>;
 }
@@ -66,6 +69,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
   const [finalSequence, setFinalSequence] = useState(0);
   const [coveragePercent, setCoveragePercent] = useState(0);
   const [shouldFallback, setShouldFallback] = useState(false);
+  const [clientStreamElapsedSeconds, setClientStreamElapsedSeconds] = useState(0);
 
   // Refs for internal state management
   const liveServiceRef = useRef<LiveTranscriptService | null>(null);
@@ -79,6 +83,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
   const isInitializedRef = useRef(false);
   const isActiveRef = useRef(isActive);
   const currentSessionIdRef = useRef(sessionId);
+  const streamStartedAtMsRef = useRef<number | null>(null);
 
   // Update sessionId ref when it changes
   useEffect(() => {
@@ -113,13 +118,20 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
   const buildCheckpointData = useCallback((): {
     fullText: string;
     tokens: TranscriptToken[];
+    segments: LocalTranscriptSegment[];
     sequence: number;
   } => {
     const fullText = accumulatedSegmentsRef.current.map((s) => s.text).join(" ");
     const tokens = accumulatedSegmentsRef.current.flatMap((s) => s.tokens);
+    const segments = accumulatedSegmentsRef.current.map((segment) => ({
+      sequence: segment.sequence,
+      text: segment.text,
+      tokens: segment.tokens,
+    }));
     return {
       fullText,
       tokens,
+      segments,
       sequence: nextSequenceRef.current,
     };
   }, []);
@@ -156,7 +168,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
     if (!isActiveRef.current || isStoppingRef.current) return;
     if (!isUuid(currentSessionIdRef.current)) return;
 
-    const { fullText, tokens, sequence } = buildCheckpointData();
+    const { fullText, tokens, segments, sequence } = buildCheckpointData();
 
     // Only save if we have new data
     if (sequence <= lastLocalSaveRef.current) return;
@@ -167,6 +179,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
         lastSequence: sequence,
         fullText,
         tokens,
+        segments,
         lastServerAckSequence: lastServerAckSequenceRef.current,
       });
       lastLocalSaveRef.current = sequence;
@@ -204,6 +217,21 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
         // Update local checkpoint with new ack info
         await saveLocalCheckpoint();
       } catch (error) {
+        if (error instanceof TranscriptCheckpointError) {
+          if (typeof error.acceptedSequence === "number") {
+            // Resync ACK state from server so the next retry computes the correct delta.
+            lastServerAckSequenceRef.current = Math.max(
+              lastServerAckSequenceRef.current,
+              error.acceptedSequence
+            );
+          }
+
+          // Retry immediately when server reports delta chain drift.
+          if (error.status === 409 && attempt < SERVER_CHECKPOINT_RETRY_MAX_ATTEMPTS) {
+            return sendServerCheckpoint(isFinalFlush, attempt + 1);
+          }
+        }
+
         console.error(
           `[useLiveTranscription] Server checkpoint failed (attempt ${attempt}/${SERVER_CHECKPOINT_RETRY_MAX_ATTEMPTS}):`,
           error
@@ -261,21 +289,49 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
         // Try to restore from local checkpoint first
         const existingCheckpoint = await getTranscriptCheckpointLocal(currentSessionIdRef.current);
         if (existingCheckpoint) {
-          // Restore state from checkpoint with forward-only sequence semantics.
-          nextSequenceRef.current = existingCheckpoint.lastSequence;
-          lastServerAckSequenceRef.current = Math.max(
-            0,
-            Math.min(existingCheckpoint.lastServerAckSequence, existingCheckpoint.lastSequence)
-          );
-          lastLocalSaveRef.current = existingCheckpoint.lastSequence;
-          accumulatedSegmentsRef.current = existingCheckpoint.lastSequence > 0
-            ? [{
-                sequence: existingCheckpoint.lastSequence,
-                text: existingCheckpoint.fullText,
-                tokens: existingCheckpoint.tokens,
-              }]
+          const restoredSegments = Array.isArray(existingCheckpoint.segments)
+            ? existingCheckpoint.segments
+                .filter(
+                  (segment): segment is LocalTranscriptSegment =>
+                    Boolean(segment)
+                    && Number.isInteger(segment.sequence)
+                    && segment.sequence > 0
+                    && typeof segment.text === "string"
+                    && Array.isArray(segment.tokens)
+                )
+                .sort((a, b) => a.sequence - b.sequence)
             : [];
-          setFinalSequence(existingCheckpoint.lastSequence);
+
+          if (restoredSegments.length > 0) {
+            accumulatedSegmentsRef.current = restoredSegments.map((segment) => ({
+              sequence: segment.sequence,
+              text: segment.text,
+              tokens: segment.tokens,
+            }));
+            nextSequenceRef.current = Math.max(
+              existingCheckpoint.lastSequence,
+              restoredSegments[restoredSegments.length - 1]?.sequence ?? 0
+            );
+            lastServerAckSequenceRef.current = Math.max(
+              0,
+              Math.min(existingCheckpoint.lastServerAckSequence, nextSequenceRef.current)
+            );
+          } else {
+            // Legacy checkpoints don't preserve segment boundaries. To avoid replaying already ACKed text,
+            // resume with ACK aligned to the stored sequence.
+            nextSequenceRef.current = existingCheckpoint.lastSequence;
+            lastServerAckSequenceRef.current = existingCheckpoint.lastSequence;
+            accumulatedSegmentsRef.current = existingCheckpoint.lastSequence > 0
+              ? [{
+                  sequence: existingCheckpoint.lastSequence,
+                  text: existingCheckpoint.fullText,
+                  tokens: existingCheckpoint.tokens,
+                }]
+              : [];
+          }
+
+          lastLocalSaveRef.current = nextSequenceRef.current;
+          setFinalSequence(nextSequenceRef.current);
           setCoveragePercent(calculateCoverage());
         }
 
@@ -323,6 +379,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
 
         // Start the service
         await liveService.start();
+        streamStartedAtMsRef.current = Date.now();
         setIsStreaming(true);
         setStreamError(null);
 
@@ -362,7 +419,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
    * Stop streaming transcription
    */
   const stopStreaming = useCallback(async (): Promise<void> => {
-    if (isStoppingRef.current || !isInitializedRef.current) {
+    if (isStoppingRef.current || (!isInitializedRef.current && !isStreaming && !liveServiceRef.current)) {
       return;
     }
 
@@ -389,6 +446,11 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
     }
 
     setIsStreaming(false);
+    const elapsedSeconds = streamStartedAtMsRef.current
+      ? Math.max(0, Math.floor((Date.now() - streamStartedAtMsRef.current) / 1000))
+      : 0;
+    setClientStreamElapsedSeconds(elapsedSeconds);
+    streamStartedAtMsRef.current = null;
 
     try {
       // Final flush to server
@@ -398,6 +460,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       const finalizeResponse = await finalizeTranscriptCheckpoints(currentSessionIdRef.current, {
         finalSequence: nextSequenceRef.current,
         expectedDurationSeconds: targetDurationSeconds,
+        clientStreamElapsedSeconds: elapsedSeconds,
       });
 
       setShouldFallback(finalizeResponse.shouldFallback);
@@ -417,7 +480,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       isInitializedRef.current = false;
       isStoppingRef.current = false;
     }
-  }, [targetDurationSeconds, sendServerCheckpoint, handleVisibilityChange, onError]);
+  }, [targetDurationSeconds, sendServerCheckpoint, handleVisibilityChange, onError, isStreaming]);
 
   // Clean up on unmount
   useEffect(() => {
@@ -431,6 +494,10 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
 
   // Reset state when session changes
   useEffect(() => {
+    if (isStreaming || isInitializedRef.current || isStoppingRef.current || liveServiceRef.current) {
+      return;
+    }
+
     // Reset internal state for new session
     accumulatedSegmentsRef.current = [];
     nextSequenceRef.current = 0;
@@ -440,9 +507,11 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
     setCoveragePercent(0);
     setShouldFallback(false);
     setStreamError(null);
+    setClientStreamElapsedSeconds(0);
     isInitializedRef.current = false;
     isStoppingRef.current = false;
-  }, [sessionId]);
+    streamStartedAtMsRef.current = null;
+  }, [sessionId, isStreaming]);
 
   return {
     isStreaming,
@@ -450,6 +519,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
     finalSequence,
     coveragePercent,
     shouldFallback,
+    clientStreamElapsedSeconds,
     startStreaming,
     stopStreaming,
   };

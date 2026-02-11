@@ -239,6 +239,7 @@ export interface CompletedSessionContext {
     finalSequence: number;
     coveragePercent: number;
     shouldFallback: boolean;
+    clientStreamElapsedSeconds?: number;
   };
 }
 

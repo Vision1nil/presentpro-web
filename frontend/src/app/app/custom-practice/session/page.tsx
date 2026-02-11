@@ -279,6 +279,7 @@ export default function SessionPage() {
     finalSequence,
     coveragePercent,
     shouldFallback: streamingShouldFallback,
+    clientStreamElapsedSeconds,
     startStreaming,
     stopStreaming,
   } = useLiveTranscription({
@@ -296,17 +297,19 @@ export default function SessionPage() {
     finalSequence: 0,
     coveragePercent: 0,
     shouldFallback: false,
+    clientStreamElapsedSeconds: 0,
   });
 
   // Update streaming metadata ref when values change
   useEffect(() => {
     streamingMetadataRef.current = {
-      attempted: isStreaming || finalSequence > 0,
+      attempted: isStreaming || finalSequence > 0 || clientStreamElapsedSeconds > 0,
       finalSequence,
       coveragePercent,
       shouldFallback: streamingShouldFallback,
+      clientStreamElapsedSeconds,
     };
-  }, [isStreaming, finalSequence, coveragePercent, streamingShouldFallback]);
+  }, [isStreaming, finalSequence, coveragePercent, streamingShouldFallback, clientStreamElapsedSeconds]);
 
   const handleSessionStart = useCallback(() => {
     startQuestionFlow();
