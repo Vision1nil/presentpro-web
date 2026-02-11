@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { formatDuration } from "@/lib/format";
 import { formatDistanceToNow } from "@/lib/format-date";
 import styles from "./recent-sessions.module.css";
@@ -19,6 +20,8 @@ interface RecentSessionsProps {
 }
 
 export function RecentSessions({ sessions }: RecentSessionsProps) {
+  const router = useRouter();
+
   if (sessions.length === 0) {
     return null;
   }
@@ -33,7 +36,18 @@ export function RecentSessions({ sessions }: RecentSessionsProps) {
               : null;
 
           return (
-            <li key={session.id} className={styles.item}>
+            <li
+              key={session.id}
+              className={styles.item}
+              onClick={() => router.push(`/app/session/${session.id}`)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  router.push(`/app/session/${session.id}`);
+                }
+              }}
+            >
               <div className={styles.itemMain}>
                 <span className={styles.itemSubject}>
                   {session.title || session.mode || "Practice session"}

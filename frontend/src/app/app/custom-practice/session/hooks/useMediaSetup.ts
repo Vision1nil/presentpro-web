@@ -149,9 +149,6 @@ export function useMediaSetup({
         // Initialize speech service.
         const speech = new SpeechServiceImpl();
         speechRef.current = speech;
-        speech.onWebSpeechError = (error: string) => {
-          console.warn("[Session] Web Speech API unavailable:", error);
-        };
 
         if (isMountedRef.current) {
           console.log("[Session] Initialization complete, starting countdown");
