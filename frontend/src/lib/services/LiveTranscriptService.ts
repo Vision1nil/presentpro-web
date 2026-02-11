@@ -1,17 +1,52 @@
 /**
  * LiveTranscriptService
- * Silent live streaming client for AssemblyAI Realtime API
- * Only emits final transcripts (no partials exposed)
+ * Silent live streaming client for AssemblyAI Universal Streaming (v3)
+ * Only emits finalized turn text (no partials exposed)
  */
 
 import type { TranscriptToken } from '../types/practice';
+
+const TARGET_SAMPLE_RATE = 16000;
+const AUDIO_WORKLET_PROCESSOR_NAME = 'presentpro-pcm-forwarder';
+const WORKLET_CHUNK_SAMPLES = 3200;
+const AUDIO_WORKLET_SOURCE = `
+class PresentProPcmForwarder extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.buffered = new Float32Array(0);
+  }
+
+  process(inputs) {
+    const input = inputs[0];
+    const channel = input && input[0];
+    if (!channel || channel.length === 0) {
+      return true;
+    }
+
+    const merged = new Float32Array(this.buffered.length + channel.length);
+    merged.set(this.buffered, 0);
+    merged.set(channel, this.buffered.length);
+
+    let offset = 0;
+    while (offset + ${WORKLET_CHUNK_SAMPLES} <= merged.length) {
+      this.port.postMessage(merged.slice(offset, offset + ${WORKLET_CHUNK_SAMPLES}));
+      offset += ${WORKLET_CHUNK_SAMPLES};
+    }
+
+    this.buffered = merged.slice(offset);
+    return true;
+  }
+}
+
+registerProcessor('${AUDIO_WORKLET_PROCESSOR_NAME}', PresentProPcmForwarder);
+`;
 
 export interface LiveTranscriptServiceOptions {
   /** AssemblyAI temporary token */
   token: string;
   /** Audio stream to transcribe */
   stream: MediaStream;
-  /** Called when a final transcript is received */
+  /** Called when finalized text is received */
   onFinalText: (result: { text: string; tokens: TranscriptToken[] }) => void;
   /** Called on unrecoverable errors */
   onError: (error: Error) => void;
@@ -19,29 +54,57 @@ export interface LiveTranscriptServiceOptions {
   onClose?: (event: CloseEvent) => void;
 }
 
-interface AssemblyAIWord {
-  text: string;
+interface AssemblyAITurnWord {
   start: number;
   end: number;
+  confidence: number;
+  text: string;
+  word_is_final: boolean;
 }
 
-interface AssemblyAIMessage {
-  message_type: 'SessionBegins' | 'PartialTranscript' | 'FinalTranscript' | 'SessionTerminated';
-  session_id?: string;
-  text?: string;
-  words?: AssemblyAIWord[];
-  created_at?: string;
+interface AssemblyAIBeginMessage {
+  type: 'Begin';
+  id: string;
+  expires_at: number;
 }
+
+interface AssemblyAITurnMessage {
+  type: 'Turn';
+  turn_order: number;
+  turn_is_formatted: boolean;
+  end_of_turn: boolean;
+  transcript: string;
+  end_of_turn_confidence: number;
+  words: AssemblyAITurnWord[];
+}
+
+interface AssemblyAITerminationMessage {
+  type: 'Termination';
+  audio_duration_seconds: number;
+  session_duration_seconds: number;
+}
+
+interface AssemblyAIErrorMessage {
+  error: string;
+}
+
+type AssemblyAIStreamingMessage =
+  | AssemblyAIBeginMessage
+  | AssemblyAITurnMessage
+  | AssemblyAITerminationMessage
+  | AssemblyAIErrorMessage;
 
 export class LiveTranscriptService {
   private ws: WebSocket | null = null;
-  private mediaRecorder: MediaRecorder | null = null;
+  private audioContext: AudioContext | null = null;
+  private sourceNode: MediaStreamAudioSourceNode | null = null;
+  private audioWorkletNode: AudioWorkletNode | null = null;
+  private silentGainNode: GainNode | null = null;
   private options: LiveTranscriptServiceOptions;
   private reconnectAttempts = 0;
   private readonly maxReconnectAttempts = 3;
   private isManuallyStopped = false;
   private reconnectTimeoutId: ReturnType<typeof setTimeout> | null = null;
-  private sessionStartTime = 0;
 
   constructor(options: LiveTranscriptServiceOptions) {
     this.options = options;
@@ -49,10 +112,9 @@ export class LiveTranscriptService {
 
   /**
    * Start the live transcription session
-   * Connects to AssemblyAI and begins streaming audio
    */
   async start(): Promise<void> {
-    if (this.ws?.readyState === WebSocket.OPEN) {
+    if (this.ws?.readyState === WebSocket.OPEN || this.ws?.readyState === WebSocket.CONNECTING) {
       console.warn('[LiveTranscriptService] Already connected');
       return;
     }
@@ -63,97 +125,107 @@ export class LiveTranscriptService {
     try {
       await this.connect();
     } catch (error) {
-      this.options.onError(
-        error instanceof Error ? error : new Error('Failed to start live transcription')
-      );
-      throw error;
+      const startError =
+        error instanceof Error ? error : new Error('Failed to start live transcription');
+      this.options.onError(startError);
+      throw startError;
     }
   }
 
   /**
    * Stop the live transcription session
-   * Gracefully closes WebSocket and MediaRecorder
    */
   stop(): void {
     this.isManuallyStopped = true;
 
-    // Clear any pending reconnect
     if (this.reconnectTimeoutId) {
       clearTimeout(this.reconnectTimeoutId);
       this.reconnectTimeoutId = null;
     }
 
-    // Stop MediaRecorder
-    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+    this.teardownAudioPipeline();
+
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       try {
-        this.mediaRecorder.stop();
+        this.ws.send(JSON.stringify({ type: 'Terminate' }));
       } catch (error) {
-        console.error('[LiveTranscriptService] Error stopping MediaRecorder:', error);
+        console.error('[LiveTranscriptService] Failed to send terminate message:', error);
       }
     }
-    this.mediaRecorder = null;
 
-    // Close WebSocket
-    if (this.ws) {
-      if (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) {
-        try {
-          this.ws.close(1000, 'User stopped transcription');
-        } catch (error) {
-          console.error('[LiveTranscriptService] Error closing WebSocket:', error);
-        }
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+      try {
+        this.ws.close(1000, 'User stopped transcription');
+      } catch (error) {
+        console.error('[LiveTranscriptService] Error closing WebSocket:', error);
       }
-      this.ws = null;
     }
 
+    this.ws = null;
     console.log('[LiveTranscriptService] Stopped');
   }
 
   /**
-   * Connect to AssemblyAI WebSocket
+   * Connect to AssemblyAI Universal Streaming WebSocket and wait for Begin event
    */
   private async connect(): Promise<void> {
     const { token, stream } = this.options;
-
-    // AssemblyAI expects 16kHz sample rate for best results
-    const wsUrl = `wss://api.assemblyai.com/v2/realtime/ws?token=${encodeURIComponent(token)}&sample_rate=16000`;
+    const wsUrl =
+      `wss://streaming.assemblyai.com/v3/ws?token=${encodeURIComponent(token)}` +
+      `&sample_rate=${TARGET_SAMPLE_RATE}&encoding=pcm_s16le&format_turns=true`;
 
     return new Promise((resolve, reject) => {
+      let settled = false;
+
       try {
         this.ws = new WebSocket(wsUrl);
+        this.ws.binaryType = 'arraybuffer';
 
         this.ws.onopen = () => {
           console.log('[LiveTranscriptService] WebSocket connected');
-          this.setupMediaRecorder(stream);
-          this.reconnectAttempts = 0;
-          resolve();
         };
 
         this.ws.onmessage = (event) => {
-          this.handleMessage(event);
+          this.handleMessage(event, {
+            onBegin: () => {
+              if (!settled) {
+                settled = true;
+                this.setupAudioPipeline(stream)
+                  .then(() => {
+                    this.reconnectAttempts = 0;
+                    resolve();
+                  })
+                  .catch((error) => {
+                    const setupError =
+                      error instanceof Error ? error : new Error('Failed to initialize audio pipeline');
+                    reject(setupError);
+                    this.ws?.close(1011, 'Audio pipeline initialization failed');
+                  });
+              }
+            },
+            onErrorBeforeReady: (error) => {
+              if (!settled) {
+                settled = true;
+                reject(error);
+              }
+            },
+          }).catch((error) => {
+            console.error('[LiveTranscriptService] Error handling message:', error);
+          });
         };
 
-        this.ws.onerror = (event) => {
-          console.error('[LiveTranscriptService] WebSocket error:', event);
-          // Don't reject here - let onclose handle it
+        this.ws.onerror = () => {
+          if (!settled) {
+            settled = true;
+            reject(new Error('WebSocket connection error'));
+          }
         };
 
         this.ws.onclose = (event) => {
           console.log('[LiveTranscriptService] WebSocket closed:', event.code, event.reason);
-          
-          // Clean up MediaRecorder
-          if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-            try {
-              this.mediaRecorder.stop();
-            } catch {
-              // Ignore
-            }
-          }
-          this.mediaRecorder = null;
-
-          // Call user callback
+          this.teardownAudioPipeline();
           this.options.onClose?.(event);
 
-          // Handle reconnect if not manually stopped
           if (!this.isManuallyStopped && !event.wasClean) {
             this.reconnect();
           }
@@ -165,166 +237,216 @@ export class LiveTranscriptService {
   }
 
   /**
-   * Setup MediaRecorder to send audio data to WebSocket
+   * Build a PCM16 audio pipeline from MediaStream using Web Audio API
    */
-  private setupMediaRecorder(stream: MediaStream): void {
-    // Use a supported MIME type with reasonable quality
-    const mimeType = this.getSupportedMimeType();
-    
+  private async setupAudioPipeline(stream: MediaStream): Promise<void> {
+    const webkitWindow = window as typeof window & {
+      webkitAudioContext?: typeof AudioContext;
+    };
+    const AudioContextClass = window.AudioContext ?? webkitWindow.webkitAudioContext;
+
+    if (!AudioContextClass) {
+      throw new Error('AudioContext is not supported in this browser');
+    }
+
+    this.audioContext = new AudioContextClass({ sampleRate: TARGET_SAMPLE_RATE });
+    if (this.audioContext.state === 'suspended') {
+      await this.audioContext.resume();
+    }
+
+    const audioWorklet = (this.audioContext as AudioContext & { audioWorklet?: AudioWorklet }).audioWorklet;
+    if (!audioWorklet) {
+      throw new Error('AudioWorklet is not supported in this browser');
+    }
+
+    const workletBlob = new Blob([AUDIO_WORKLET_SOURCE], { type: 'application/javascript' });
+    const workletModuleUrl = URL.createObjectURL(workletBlob);
     try {
-      this.mediaRecorder = new MediaRecorder(stream, {
-        mimeType,
-        audioBitsPerSecond: 128000,
+      await audioWorklet.addModule(workletModuleUrl);
+    } finally {
+      URL.revokeObjectURL(workletModuleUrl);
+    }
+
+    this.sourceNode = this.audioContext.createMediaStreamSource(stream);
+    this.audioWorkletNode = new AudioWorkletNode(this.audioContext, AUDIO_WORKLET_PROCESSOR_NAME, {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+      channelCount: 1,
+      channelCountMode: 'explicit',
+      channelInterpretation: 'speakers',
+    });
+    this.silentGainNode = this.audioContext.createGain();
+    this.silentGainNode.gain.value = 0;
+
+    this.audioWorkletNode.port.onmessage = (event: MessageEvent<Float32Array>) => {
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+
+      const input = event.data;
+      if (!(input instanceof Float32Array) || input.length === 0) return;
+
+      const resampled = this.resampleTo16k(input, this.audioContext?.sampleRate ?? TARGET_SAMPLE_RATE);
+      const pcmBuffer = this.float32ToPcm16LE(resampled);
+      this.ws.send(pcmBuffer);
+    };
+
+    this.sourceNode.connect(this.audioWorkletNode);
+    this.audioWorkletNode.connect(this.silentGainNode);
+    this.silentGainNode.connect(this.audioContext.destination);
+  }
+
+  private teardownAudioPipeline(): void {
+    if (this.audioWorkletNode) {
+      this.audioWorkletNode.port.onmessage = null;
+      try {
+        this.audioWorkletNode.disconnect();
+      } catch {
+        // no-op
+      }
+    }
+    if (this.sourceNode) {
+      try {
+        this.sourceNode.disconnect();
+      } catch {
+        // no-op
+      }
+    }
+    if (this.silentGainNode) {
+      try {
+        this.silentGainNode.disconnect();
+      } catch {
+        // no-op
+      }
+    }
+    if (this.audioContext) {
+      void this.audioContext.close().catch(() => {
+        // no-op
       });
+    }
 
-      this.mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0 && this.ws?.readyState === WebSocket.OPEN) {
-          // Convert blob to base64 and send
-          this.sendAudioChunk(event.data);
+    this.audioWorkletNode = null;
+    this.sourceNode = null;
+    this.silentGainNode = null;
+    this.audioContext = null;
+  }
+
+  private resampleTo16k(input: Float32Array, inputSampleRate: number): Float32Array {
+    if (inputSampleRate === TARGET_SAMPLE_RATE) {
+      return input;
+    }
+
+    if (inputSampleRate <= 0) {
+      return input;
+    }
+
+    const sampleRateRatio = inputSampleRate / TARGET_SAMPLE_RATE;
+    const outputLength = Math.max(1, Math.round(input.length / sampleRateRatio));
+    const output = new Float32Array(outputLength);
+
+    let outputOffset = 0;
+    let inputOffset = 0;
+
+    while (outputOffset < output.length) {
+      const nextInputOffset = Math.round((outputOffset + 1) * sampleRateRatio);
+      let accumulator = 0;
+      let count = 0;
+
+      for (let i = inputOffset; i < nextInputOffset && i < input.length; i++) {
+        accumulator += input[i];
+        count++;
+      }
+
+      output[outputOffset] = count > 0 ? accumulator / count : 0;
+      outputOffset++;
+      inputOffset = nextInputOffset;
+    }
+
+    return output;
+  }
+
+  private float32ToPcm16LE(floatSamples: Float32Array): ArrayBuffer {
+    const buffer = new ArrayBuffer(floatSamples.length * 2);
+    const view = new DataView(buffer);
+
+    for (let i = 0; i < floatSamples.length; i++) {
+      const sample = Math.max(-1, Math.min(1, floatSamples[i]));
+      const int16 = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+      view.setInt16(i * 2, int16, true);
+    }
+
+    return buffer;
+  }
+
+  private async handleMessage(
+    event: MessageEvent,
+    callbacks?: { onBegin?: () => void; onErrorBeforeReady?: (error: Error) => void }
+  ): Promise<void> {
+    if (typeof event.data !== 'string') {
+      return;
+    }
+
+    const data = JSON.parse(event.data) as AssemblyAIStreamingMessage;
+
+    if ('error' in data) {
+      const error = new Error(data.error || 'Streaming service error');
+      callbacks?.onErrorBeforeReady?.(error);
+      this.options.onError(error);
+      return;
+    }
+
+    switch (data.type) {
+      case 'Begin':
+        console.log('[LiveTranscriptService] Session started:', data.id);
+        callbacks?.onBegin?.();
+        break;
+
+      case 'Turn':
+        // Only emit finalized turn text.
+        if (data.end_of_turn && data.transcript.trim().length > 0) {
+          this.handleFinalTurn(data);
         }
-      };
+        break;
 
-      this.mediaRecorder.onerror = (event) => {
-        console.error('[LiveTranscriptService] MediaRecorder error:', event);
-        this.options.onError(new Error('MediaRecorder error'));
-      };
-
-      // Start recording with 250ms intervals for low latency
-      this.mediaRecorder.start(250);
-      this.sessionStartTime = Date.now();
-      
-      console.log('[LiveTranscriptService] MediaRecorder started:', mimeType);
-    } catch (error) {
-      console.error('[LiveTranscriptService] Failed to setup MediaRecorder:', error);
-      this.ws?.close();
-      throw error;
+      case 'Termination':
+        console.log('[LiveTranscriptService] Session terminated by server');
+        break;
     }
   }
 
-  /**
-   * Send audio chunk to WebSocket as base64
-   */
-  private async sendAudioChunk(blob: Blob): Promise<void> {
-    if (this.ws?.readyState !== WebSocket.OPEN) return;
+  private handleFinalTurn(turn: AssemblyAITurnMessage): void {
+    const finalizedWords = turn.words.filter((word) => word.word_is_final);
+    const wordsToUse = finalizedWords.length > 0 ? finalizedWords : turn.words;
 
-    try {
-      // Convert blob to array buffer then base64
-      const arrayBuffer = await blob.arrayBuffer();
-      const base64 = this.arrayBufferToBase64(arrayBuffer);
-      
-      // AssemblyAI expects audio_data messages
-      const message = JSON.stringify({ audio_data: base64 });
-      this.ws.send(message);
-    } catch (error) {
-      console.error('[LiveTranscriptService] Error sending audio chunk:', error);
-    }
-  }
-
-  /**
-   * Convert ArrayBuffer to base64 string
-   */
-  private arrayBufferToBase64(buffer: ArrayBuffer): string {
-    const bytes = new Uint8Array(buffer);
-    let binary = '';
-    for (let i = 0; i < bytes.byteLength; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    return btoa(binary);
-  }
-
-  /**
-   * Get supported MIME type for MediaRecorder
-   */
-  private getSupportedMimeType(): string {
-    const types = [
-      'audio/webm;codecs=opus',
-      'audio/webm',
-      'audio/mp4',
-      'audio/ogg;codecs=opus',
-      'audio/ogg',
-    ];
-
-    for (const type of types) {
-      if (MediaRecorder.isTypeSupported(type)) {
-        return type;
-      }
-    }
-
-    return 'audio/webm'; // Default fallback
-  }
-
-  /**
-   * Handle incoming WebSocket messages from AssemblyAI
-   */
-  private handleMessage(event: MessageEvent): void {
-    try {
-      const data: AssemblyAIMessage = JSON.parse(event.data);
-      
-      switch (data.message_type) {
-        case 'SessionBegins':
-          console.log('[LiveTranscriptService] Session started:', data.session_id);
-          break;
-
-        case 'PartialTranscript':
-          // Silent mode: ignore partial transcripts
-          break;
-
-        case 'FinalTranscript':
-          if (data.text && data.words && data.words.length > 0) {
-            this.handleFinalTranscript(data.text, data.words);
-          }
-          break;
-
-        case 'SessionTerminated':
-          console.log('[LiveTranscriptService] Session terminated by server');
-          break;
-
-        default:
-          console.log('[LiveTranscriptService] Unknown message type:', data.message_type);
-      }
-    } catch (error) {
-      console.error('[LiveTranscriptService] Error parsing message:', error);
-    }
-  }
-
-  /**
-   * Process final transcript and emit to callback
-   */
-  private handleFinalTranscript(text: string, words: AssemblyAIWord[]): void {
-    // Convert AssemblyAI words to TranscriptTokens
-    const tokens: TranscriptToken[] = words.map((word) => ({
+    const tokens: TranscriptToken[] = wordsToUse.map((word) => ({
       text: word.text,
-      // AssemblyAI uses milliseconds, convert to seconds
       timeOffsetSeconds: word.start / 1000,
       durationSeconds: (word.end - word.start) / 1000,
     }));
 
-    this.options.onFinalText({ text, tokens });
+    this.options.onFinalText({
+      text: turn.transcript,
+      tokens,
+    });
   }
 
-  /**
-   * Attempt to reconnect with exponential backoff
-   */
   private reconnect(): void {
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-      console.error('[LiveTranscriptService] Max reconnection attempts reached');
       this.options.onError(new Error('Connection lost. Max reconnection attempts reached.'));
       return;
     }
 
     this.reconnectAttempts++;
-    
-    // Exponential backoff with jitter: 2^attempt * 1000ms + random 0-1000ms
     const baseDelay = Math.pow(2, this.reconnectAttempts) * 1000;
     const jitter = Math.random() * 1000;
     const delay = baseDelay + jitter;
 
-    console.log(`[LiveTranscriptService] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
+    console.log(
+      `[LiveTranscriptService] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})`
+    );
 
     this.reconnectTimeoutId = setTimeout(() => {
       this.connect().catch((error) => {
         console.error('[LiveTranscriptService] Reconnection failed:', error);
-        // onclose will be triggered, which will call reconnect again if needed
       });
     }, delay);
   }

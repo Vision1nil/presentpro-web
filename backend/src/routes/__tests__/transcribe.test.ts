@@ -367,7 +367,7 @@ describe('Transcribe Routes', () => {
 
     beforeEach(() => {
       mockSupabaseSingle.mockResolvedValue({
-        data: { id: validSessionId, user_id: 'test-user-id', target_duration_seconds: 300 },
+        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 300 },
         error: null,
       });
       mockMintStreamingToken.mockResolvedValue({
@@ -389,10 +389,11 @@ describe('Transcribe Routes', () => {
         maxSessionDurationSeconds: 300,
       });
       expect(mockSupabaseFrom).toHaveBeenCalledWith('practice_sessions');
-      expect(mockSupabaseSelect).toHaveBeenCalledWith('id, user_id, target_duration_seconds');
+      expect(mockSupabaseSelect).toHaveBeenCalledWith('id, user_id, duration_seconds');
       expect(mockMintStreamingToken).toHaveBeenCalledWith({
         apiKey: 'assembly-test-key',
         expiresInSeconds: 60,
+        maxSessionDurationSeconds: 300,
       });
     });
 
@@ -439,9 +440,9 @@ describe('Transcribe Routes', () => {
       expect(res.body.error).toContain('Invalid requestedMaxDurationSeconds');
     });
 
-    it('clamps max duration to min(requested, session.targetDurationSeconds, 1500)', async () => {
+    it('clamps max duration to min(requested, session duration, 1500)', async () => {
       mockSupabaseSingle.mockResolvedValue({
-        data: { id: validSessionId, user_id: 'test-user-id', target_duration_seconds: 600 },
+        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 600 },
         error: null,
       });
 
@@ -456,7 +457,7 @@ describe('Transcribe Routes', () => {
 
     it('clamps max duration to requested when it is the smallest', async () => {
       mockSupabaseSingle.mockResolvedValue({
-        data: { id: validSessionId, user_id: 'test-user-id', target_duration_seconds: 1200 },
+        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 1200 },
         error: null,
       });
 
@@ -471,7 +472,7 @@ describe('Transcribe Routes', () => {
 
     it('clamps max duration to global max (1500) when session duration is larger', async () => {
       mockSupabaseSingle.mockResolvedValue({
-        data: { id: validSessionId, user_id: 'test-user-id', target_duration_seconds: 2000 },
+        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 2000 },
         error: null,
       });
 
@@ -484,9 +485,9 @@ describe('Transcribe Routes', () => {
       expect(res.body.maxSessionDurationSeconds).toBe(1500);
     });
 
-    it('uses session target_duration_seconds when no requestedMaxDurationSeconds provided', async () => {
+    it('uses session duration_seconds when no requestedMaxDurationSeconds provided', async () => {
       mockSupabaseSingle.mockResolvedValue({
-        data: { id: validSessionId, user_id: 'test-user-id', target_duration_seconds: 600 },
+        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 600 },
         error: null,
       });
 
@@ -496,6 +497,20 @@ describe('Transcribe Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.maxSessionDurationSeconds).toBe(600);
+    });
+
+    it('falls back to global max when stored session duration is 0', async () => {
+      mockSupabaseSingle.mockResolvedValue({
+        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 0 },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post('/v1/transcribe/stream-token')
+        .send({ sessionId: validSessionId });
+
+      expect(res.status).toBe(200);
+      expect(res.body.maxSessionDurationSeconds).toBe(1500);
     });
 
     it('returns 500 when AssemblyAI is not configured', async () => {
@@ -521,7 +536,7 @@ describe('Transcribe Routes', () => {
         .send({ sessionId: validSessionId });
 
       expect(res.status).toBe(500);
-      expect(res.body.error).toContain('Failed to mint streaming token');
+      expect(res.body.error).toContain('Internal server error');
     });
 
     it('returns 500 when Supabase is not configured', async () => {

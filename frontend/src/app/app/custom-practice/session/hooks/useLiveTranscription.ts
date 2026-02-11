@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TranscriptToken } from "@/lib/types/practice";
 import { LiveTranscriptService } from "@/lib/services/LiveTranscriptService";
+import { isUuid } from "@/lib/utils/isUuid";
 import {
   createStreamingToken,
   postTranscriptCheckpoint,
@@ -33,11 +34,12 @@ interface UseLiveTranscriptionReturn {
   finalSequence: number;
   coveragePercent: number;
   shouldFallback: boolean;
-  startStreaming: (stream: MediaStream) => Promise<void>;
+  startStreaming: (stream: MediaStream, sessionIdOverride?: string) => Promise<void>;
   stopStreaming: () => Promise<void>;
 }
 
 interface AccumulatedSegment {
+  sequence: number;
   text: string;
   tokens: TranscriptToken[];
 }
@@ -58,9 +60,6 @@ interface AccumulatedSegment {
 export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseLiveTranscriptionReturn {
   const { sessionId, targetDurationSeconds, isActive, onError } = options;
 
-  // Guard: Don't operate until we have a valid sessionId
-  const hasValidSessionId = sessionId.length > 0 && sessionId !== "test-session-id";
-
   // State
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamError, setStreamError] = useState<Error | null>(null);
@@ -71,18 +70,24 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
   // Refs for internal state management
   const liveServiceRef = useRef<LiveTranscriptService | null>(null);
   const accumulatedSegmentsRef = useRef<AccumulatedSegment[]>([]);
+  const nextSequenceRef = useRef(0);
   const lastServerAckSequenceRef = useRef(0);
   const lastLocalSaveRef = useRef(0);
   const localCheckpointIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const serverCheckpointIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isStoppingRef = useRef(false);
   const isInitializedRef = useRef(false);
+  const isActiveRef = useRef(isActive);
   const currentSessionIdRef = useRef(sessionId);
 
   // Update sessionId ref when it changes
   useEffect(() => {
     currentSessionIdRef.current = sessionId;
   }, [sessionId]);
+
+  useEffect(() => {
+    isActiveRef.current = isActive;
+  }, [isActive]);
 
   /**
    * Calculate coverage percentage based on accumulated tokens vs target duration
@@ -115,7 +120,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
     return {
       fullText,
       tokens,
-      sequence: accumulatedSegmentsRef.current.length,
+      sequence: nextSequenceRef.current,
     };
   }, []);
 
@@ -132,7 +137,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
     const lastAck = lastServerAckSequenceRef.current;
 
     // Get segments since last ack
-    const newSegments = segments.slice(lastAck);
+    const newSegments = segments.filter((segment) => segment.sequence > lastAck);
     const deltaText = newSegments.map((s) => s.text).join(" ");
     const deltaTokens = newSegments.flatMap((s) => s.tokens);
 
@@ -140,7 +145,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       deltaText,
       deltaTokens,
       baseOffset: lastAck,
-      sequence: segments.length,
+      sequence: nextSequenceRef.current,
     };
   }, []);
 
@@ -148,7 +153,8 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
    * Save checkpoint to local IndexedDB
    */
   const saveLocalCheckpoint = useCallback(async (): Promise<void> => {
-    if (!isActive || isStoppingRef.current) return;
+    if (!isActiveRef.current || isStoppingRef.current) return;
+    if (!isUuid(currentSessionIdRef.current)) return;
 
     const { fullText, tokens, sequence } = buildCheckpointData();
 
@@ -168,19 +174,20 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       console.warn("[useLiveTranscription] Failed to save local checkpoint:", error);
       // Non-critical: continue without throwing
     }
-  }, [isActive, buildCheckpointData]);
+  }, [buildCheckpointData]);
 
   /**
    * Send delta checkpoint to server with retry
    */
   const sendServerCheckpoint = useCallback(
     async (isFinalFlush = false, attempt = 1): Promise<void> => {
-      if (!isActive) return;
+      if (!isActiveRef.current && !isFinalFlush) return;
+      if (!isUuid(currentSessionIdRef.current)) return;
 
       const { deltaText, deltaTokens, baseOffset, sequence } = calculateDelta();
 
-      // Skip if no new data and not a final flush
-      if (!isFinalFlush && baseOffset === sequence) return;
+      // Skip no-op checkpoints, including final flushes without new data.
+      if (baseOffset === sequence) return;
 
       try {
         const response = await postTranscriptCheckpoint(currentSessionIdRef.current, {
@@ -215,7 +222,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
         onError?.(checkpointError);
       }
     },
-    [isActive, calculateDelta, saveLocalCheckpoint, onError]
+    [calculateDelta, saveLocalCheckpoint, onError]
   );
 
   /**
@@ -232,8 +239,12 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
    * Start streaming transcription
    */
   const startStreaming = useCallback(
-    async (stream: MediaStream): Promise<void> => {
-      if (!hasValidSessionId) {
+    async (stream: MediaStream, sessionIdOverride?: string): Promise<void> => {
+      if (sessionIdOverride && isUuid(sessionIdOverride)) {
+        currentSessionIdRef.current = sessionIdOverride;
+      }
+
+      if (!isUuid(currentSessionIdRef.current)) {
         console.warn("[useLiveTranscription] Cannot start: no valid sessionId");
         return;
       }
@@ -248,19 +259,29 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
 
       try {
         // Try to restore from local checkpoint first
-        const existingCheckpoint = await getTranscriptCheckpointLocal(sessionId);
+        const existingCheckpoint = await getTranscriptCheckpointLocal(currentSessionIdRef.current);
         if (existingCheckpoint) {
-          // Restore state from checkpoint
-          lastServerAckSequenceRef.current = existingCheckpoint.lastServerAckSequence;
+          // Restore state from checkpoint with forward-only sequence semantics.
+          nextSequenceRef.current = existingCheckpoint.lastSequence;
+          lastServerAckSequenceRef.current = Math.max(
+            0,
+            Math.min(existingCheckpoint.lastServerAckSequence, existingCheckpoint.lastSequence)
+          );
           lastLocalSaveRef.current = existingCheckpoint.lastSequence;
-          // We don't restore accumulated segments from checkpoint because
-          // we can't reliably reconstruct them - the service will continue
-          // from the server's perspective
+          accumulatedSegmentsRef.current = existingCheckpoint.lastSequence > 0
+            ? [{
+                sequence: existingCheckpoint.lastSequence,
+                text: existingCheckpoint.fullText,
+                tokens: existingCheckpoint.tokens,
+              }]
+            : [];
+          setFinalSequence(existingCheckpoint.lastSequence);
+          setCoveragePercent(calculateCoverage());
         }
 
         // Create streaming token
         const tokenResponse = await createStreamingToken({
-          sessionId,
+          sessionId: currentSessionIdRef.current,
           requestedMaxDurationSeconds: targetDurationSeconds,
         });
 
@@ -269,14 +290,16 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
           token: tokenResponse.token,
           stream,
           onFinalText: (result) => {
+            const newSequence = nextSequenceRef.current + 1;
+            nextSequenceRef.current = newSequence;
+
             // Accumulate final transcript segments
             accumulatedSegmentsRef.current.push({
+              sequence: newSequence,
               text: result.text,
               tokens: result.tokens,
             });
 
-            // Update sequence
-            const newSequence = accumulatedSegmentsRef.current.length;
             setFinalSequence(newSequence);
 
             // Update coverage
@@ -325,8 +348,6 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       }
     },
     [
-      hasValidSessionId,
-      sessionId,
       targetDurationSeconds,
       isStreaming,
       calculateCoverage,
@@ -374,8 +395,8 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       await sendServerCheckpoint(true);
 
       // Finalize checkpoints
-      const finalizeResponse = await finalizeTranscriptCheckpoints(sessionId, {
-        finalSequence: accumulatedSegmentsRef.current.length,
+      const finalizeResponse = await finalizeTranscriptCheckpoints(currentSessionIdRef.current, {
+        finalSequence: nextSequenceRef.current,
         expectedDurationSeconds: targetDurationSeconds,
       });
 
@@ -384,7 +405,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
 
       // Clean up local checkpoint on successful finalize
       if (!finalizeResponse.shouldFallback) {
-        await deleteTranscriptCheckpointLocal(sessionId);
+        await deleteTranscriptCheckpointLocal(currentSessionIdRef.current);
       }
     } catch (error) {
       console.error("[useLiveTranscription] Finalization error:", error);
@@ -396,7 +417,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       isInitializedRef.current = false;
       isStoppingRef.current = false;
     }
-  }, [sessionId, targetDurationSeconds, sendServerCheckpoint, handleVisibilityChange, onError]);
+  }, [targetDurationSeconds, sendServerCheckpoint, handleVisibilityChange, onError]);
 
   // Clean up on unmount
   useEffect(() => {
@@ -412,6 +433,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
   useEffect(() => {
     // Reset internal state for new session
     accumulatedSegmentsRef.current = [];
+    nextSequenceRef.current = 0;
     lastServerAckSequenceRef.current = 0;
     lastLocalSaveRef.current = 0;
     setFinalSequence(0);

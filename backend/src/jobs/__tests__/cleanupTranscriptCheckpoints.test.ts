@@ -6,7 +6,6 @@ type MockFn = jest.Mock<(...args: any[]) => any>;
 // Setup mocks
 const mockFrom = jest.fn() as MockFn;
 const mockDelete = jest.fn() as MockFn;
-const mockEq = jest.fn() as MockFn;
 const mockLte = jest.fn() as MockFn;
 
 const mockSupabaseClient = {
@@ -25,9 +24,8 @@ describe('cleanupTranscriptCheckpoints', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     
-    // Setup the chain: from().delete().eq().lte()
-    mockDelete.mockReturnValue({ eq: mockEq });
-    mockEq.mockReturnValue({ lte: mockLte });
+    // Setup the chain: from().delete().lte()
+    mockDelete.mockReturnValue({ lte: mockLte });
     mockLte.mockResolvedValue({ data: null, error: null, count: 5 });
     mockFrom.mockReturnValue({ delete: mockDelete });
   });
@@ -37,7 +35,6 @@ describe('cleanupTranscriptCheckpoints', () => {
     
     expect(mockFrom).toHaveBeenCalledWith('session_transcript_checkpoints');
     expect(mockDelete).toHaveBeenCalledWith({ count: 'exact' });
-    expect(mockEq).toHaveBeenCalledWith('is_final_flush', false);
     expect(mockLte).toHaveBeenCalledWith('purge_after', expect.any(String));
   });
 

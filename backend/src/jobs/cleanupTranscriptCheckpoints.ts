@@ -26,12 +26,11 @@ export async function cleanupTranscriptCheckpoints(): Promise<number> {
   try {
     const now = new Date().toISOString();
 
-    // Delete rows where purge_after has passed
-    // Only delete non-final rows (is_final_flush = false) as final rows may have no purge_after
+    // Delete rows where purge_after has passed.
+    // purge_after is set during transcript finalization; rows without purge_after are ignored.
     const { error, count } = await supabase
       .from('session_transcript_checkpoints')
       .delete({ count: 'exact' })
-      .eq('is_final_flush', false)
       .lte('purge_after', now);
 
     if (error) {

@@ -270,7 +270,7 @@ transcribeRouter.post(
 
       const { data: session, error: sessionError } = await supabase
         .from('practice_sessions')
-        .select('id, user_id, target_duration_seconds')
+        .select('id, user_id, duration_seconds')
         .eq('id', sessionId)
         .eq('user_id', userId)
         .single();
@@ -280,12 +280,14 @@ transcribeRouter.post(
         return;
       }
 
-      // Calculate max session duration (clamp to min of: requested, session target, global max)
+      // Calculate max session duration (clamp to min of: requested, session duration, global max)
       const globalMaxSeconds = e.ASSEMBLY_AI_STREAM_MAX_SESSION_SECONDS;
-      const sessionTargetSeconds = session.target_duration_seconds ?? globalMaxSeconds;
+      const sessionDurationSeconds = typeof session.duration_seconds === 'number' && session.duration_seconds > 0
+        ? session.duration_seconds
+        : globalMaxSeconds;
       const maxSessionDurationSeconds = Math.min(
-        requestedMaxDurationSeconds ?? sessionTargetSeconds,
-        sessionTargetSeconds,
+        requestedMaxDurationSeconds ?? sessionDurationSeconds,
+        sessionDurationSeconds,
         globalMaxSeconds
       );
 
@@ -293,6 +295,7 @@ transcribeRouter.post(
       const tokenResult = await mintStreamingToken({
         apiKey: assemblyApiKey,
         expiresInSeconds: e.ASSEMBLY_AI_STREAM_TOKEN_TTL_SECONDS,
+        maxSessionDurationSeconds,
       });
 
       res.json({
@@ -302,7 +305,7 @@ transcribeRouter.post(
       });
     } catch (error) {
       console.error('[Transcribe/stream-token] Error:', error);
-      res.status(500).json({ error: 'Failed to mint streaming token' });
+      next(error);
     }
   }
 );

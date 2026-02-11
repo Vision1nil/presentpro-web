@@ -249,7 +249,7 @@ export async function startPracticeSession(payload: {
   subject?: string;
   decaCluster?: string;
   interviewCluster?: string;
-}): Promise<{ sessionStartProof: string; startedAt: string }> {
+}): Promise<{ sessionId: string; sessionStartProof: string; startedAt: string }> {
   const authHeaders = await getAuthHeaders();
   const response = await fetch(`${API_BASE_URL}/v1/sessions/start`, {
     method: 'POST',

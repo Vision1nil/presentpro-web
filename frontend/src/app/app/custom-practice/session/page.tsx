@@ -80,6 +80,7 @@ export default function SessionPage() {
 
   // State
   const [draft, setDraft] = useState<SelfPracticeDraft | null>(null);
+  const [streamingSessionId, setStreamingSessionId] = useState<string>("");
   const [phase, dispatchPhase] = useReducer(sessionPhaseReducer, { type: "idle" } as SessionPhase);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [saveVideos, setSaveVideos] = useState(true);
@@ -281,7 +282,7 @@ export default function SessionPage() {
     startStreaming,
     stopStreaming,
   } = useLiveTranscription({
-    sessionId: streamingSessionIdRef.current ?? "",
+    sessionId: streamingSessionId,
     targetDurationSeconds: draft?.targetDurationSeconds ?? 300,
     isActive: phase.type === "running",
     onError: (error) => {
@@ -312,7 +313,9 @@ export default function SessionPage() {
 
     if (draft) {
       sessionStartProofRef.current = null;
-      sessionStartProofPromiseRef.current = startPracticeSession({
+      streamingSessionIdRef.current = null;
+      setStreamingSessionId("");
+      const lifecyclePromise = startPracticeSession({
         mode: draft.mode,
         subject: draft.subject,
         decaCluster: draft.decaCluster,
@@ -320,14 +323,15 @@ export default function SessionPage() {
       })
         .then((result) => {
           sessionStartProofRef.current = result.sessionStartProof;
-          // Set the streaming session ID to the server session proof
-          streamingSessionIdRef.current = result.sessionStartProof;
-          return result.sessionStartProof;
+          streamingSessionIdRef.current = result.sessionId;
+          setStreamingSessionId(result.sessionId);
+          return result;
         })
         .catch((error) => {
           console.error("[Session] Failed to start server session lifecycle:", error);
           return null;
         });
+      sessionStartProofPromiseRef.current = lifecyclePromise.then((result) => result?.sessionStartProof ?? null);
 
       sessionRecorderRef.current.startSession({
         subject: draft.mode,
@@ -335,17 +339,22 @@ export default function SessionPage() {
         durationSeconds: draft.targetDurationSeconds,
         decaCluster: draft.decaCluster,
       });
-    }
 
-    const sourceStream = saveVideos ? (cameraRef.current?.stream ?? undefined) : undefined;
-    speechRef.current?.startRecording(sourceStream).catch(console.error);
+      const sourceStream = saveVideos ? (cameraRef.current?.stream ?? undefined) : undefined;
+      const startRecordingPromise = speechRef.current
+        ? speechRef.current.startRecording(sourceStream)
+        : Promise.resolve();
 
-    // Start live transcription streaming
-    const audioStream = speechRef.current?.getAudioStream();
-    if (audioStream && streamingSessionIdRef.current) {
-      startStreaming(audioStream).catch((error) => {
-        console.error("[Session] Failed to start live transcription:", error);
-      });
+      void Promise.all([lifecyclePromise, startRecordingPromise])
+        .then(([lifecycle]) => {
+          if (!lifecycle?.sessionId) return;
+          const audioStream = speechRef.current?.getAudioStream();
+          if (!audioStream) return;
+          return startStreaming(audioStream, lifecycle.sessionId);
+        })
+        .catch((error) => {
+          console.error("[Session] Failed to initialize live transcription:", error);
+        });
     }
   }, [startQuestionFlow, draft, saveVideos, cameraRef, startStreaming]);
 

@@ -117,6 +117,7 @@ const SessionProofClaimsSchema = z.object({
   sub: z.string().min(1),
   mode: z.enum(['jobInterviewPrep', 'deca', 'generalPresentation']),
   startedAtMs: z.number().int().nonnegative(),
+  sid: z.string().uuid().optional(),
   nonce: z.string().min(8),
 });
 
@@ -150,6 +151,7 @@ function createSessionStartProof(params: {
   userId: string;
   mode: z.infer<typeof SessionModeSchema>;
   startedAtMs: number;
+  sessionId: string;
   secret: string;
 }): string {
   const claims = {
@@ -157,6 +159,7 @@ function createSessionStartProof(params: {
     sub: params.userId,
     mode: params.mode,
     startedAtMs: params.startedAtMs,
+    sid: params.sessionId,
     nonce: randomBytes(16).toString('hex'),
   };
   const payload = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url');
@@ -284,7 +287,7 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
     }
 
     const userId = (req as AuthenticatedRequest).user.id;
-    const { mode } = parsed.data;
+    const { mode, subject, decaCluster, interviewCluster } = parsed.data;
     const billing = await getBillingStatus(userId);
 
     if (mode === 'generalPresentation') {
@@ -306,15 +309,42 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
       return;
     }
 
+    const supabase = createSupabaseAdminClient();
+    if (!supabase) {
+      res.status(500).json({ error: 'Database unavailable' });
+      return;
+    }
+
+    const { data: provisionalSession, error: provisionalSessionError } = await supabase
+      .from('practice_sessions')
+      .insert({
+        user_id: userId,
+        mode,
+        duration_seconds: 0,
+        subject,
+        deca_cluster: decaCluster,
+        interview_cluster: interviewCluster,
+      })
+      .select('id, created_at')
+      .single();
+
+    if (provisionalSessionError || !provisionalSession) {
+      console.error('[Sessions/start] Failed to create provisional session:', provisionalSessionError);
+      res.status(500).json({ error: 'Failed to start session lifecycle' });
+      return;
+    }
+
     const startedAtMs = Date.now();
     const sessionStartProof = createSessionStartProof({
       userId,
       mode,
       startedAtMs,
+      sessionId: provisionalSession.id,
       secret,
     });
 
     res.status(201).json({
+      sessionId: provisionalSession.id,
       sessionStartProof,
       startedAt: new Date(startedAtMs).toISOString(),
     });
@@ -417,23 +447,37 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       return;
     }
 
-    const { data, error } = await supabase
-      .from('practice_sessions')
-      .insert({
-        user_id: userId,
-        mode,
-        duration_seconds: trustedDurationSeconds,
-        subject,
-        deca_cluster: decaCluster,
-        interview_cluster: interviewCluster,
-        title,
-        word_count: speechStats?.wordCount,
-        filler_word_count: speechStats?.fillerWordCount,
-        avg_wpm: speechStats?.avgWpm,
-        question_timings: questionTimings ?? [],
-      })
-      .select('id, created_at')
-      .single();
+    const sessionIdFromProof = claims.sid;
+
+    const sessionUpdatePayload = {
+      mode,
+      duration_seconds: trustedDurationSeconds,
+      subject,
+      deca_cluster: decaCluster,
+      interview_cluster: interviewCluster,
+      title,
+      word_count: speechStats?.wordCount,
+      filler_word_count: speechStats?.fillerWordCount,
+      avg_wpm: speechStats?.avgWpm,
+      question_timings: questionTimings ?? [],
+    };
+
+    const { data, error } = sessionIdFromProof
+      ? await supabase
+          .from('practice_sessions')
+          .update(sessionUpdatePayload)
+          .eq('id', sessionIdFromProof)
+          .eq('user_id', userId)
+          .select('id, created_at')
+          .single()
+      : await supabase
+          .from('practice_sessions')
+          .insert({
+            user_id: userId,
+            ...sessionUpdatePayload,
+          })
+          .select('id, created_at')
+          .single();
 
     if (error) {
       try {
@@ -441,7 +485,7 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       } catch (releaseError) {
         console.error('[Sessions] Failed to release usage reservation after insert error:', releaseError);
       }
-      console.error('[Sessions] Insert error:', error);
+      console.error('[Sessions] Session finalize persistence error:', error);
       res.status(500).json({ error: 'Failed to create session' });
       return;
     }
@@ -712,6 +756,10 @@ sessionsRouter.post(
         });
 
       if (insertError) {
+        if ((insertError as { code?: string }).code === '23505') {
+          res.status(409).json({ error: 'Checkpoint sequence conflict' });
+          return;
+        }
         console.error('[Sessions] Error inserting checkpoint:', insertError);
         res.status(500).json({ error: 'Failed to store checkpoint' });
         return;
@@ -728,6 +776,91 @@ const TranscriptFinalizeSchema = z.object({
   finalSequence: z.number().int().min(0),
   expectedDurationSeconds: z.number().int().min(0),
 });
+
+interface TranscriptCheckpointRow {
+  sequence: number;
+  base_offset: number;
+  delta_text: string | null;
+  delta_tokens: unknown;
+}
+
+function normalizeCheckpointToken(token: unknown): TranscriptToken | null {
+  if (!token || typeof token !== 'object') {
+    return null;
+  }
+
+  const tokenRecord = token as Record<string, unknown>;
+  const text = typeof tokenRecord.text === 'string' ? tokenRecord.text : '';
+  const rawOffset = tokenRecord.timeOffsetSeconds ?? tokenRecord.time_offset_seconds;
+  const rawDuration = tokenRecord.durationSeconds ?? tokenRecord.duration_seconds;
+
+  if (typeof rawOffset !== 'number' || Number.isNaN(rawOffset)) {
+    return null;
+  }
+
+  return {
+    text,
+    timeOffsetSeconds: rawOffset,
+    durationSeconds:
+      typeof rawDuration === 'number' && !Number.isNaN(rawDuration)
+        ? rawDuration
+        : undefined,
+  };
+}
+
+function assembleTranscriptFromCheckpoints(checkpoints: TranscriptCheckpointRow[] | null | undefined): {
+  fullText: string;
+  tokens: TranscriptToken[];
+  finalSequence: number;
+} {
+  if (!checkpoints || checkpoints.length === 0) {
+    return {
+      fullText: '',
+      tokens: [],
+      finalSequence: -1,
+    };
+  }
+
+  const ordered = [...checkpoints].sort((a, b) => a.sequence - b.sequence);
+  const textParts: string[] = [];
+  const tokens: TranscriptToken[] = [];
+  let appliedSequence = 0;
+
+  for (const checkpoint of ordered) {
+    const sequence = checkpoint.sequence;
+    const baseOffset = checkpoint.base_offset;
+
+    if (sequence <= appliedSequence) {
+      continue;
+    }
+
+    if (baseOffset < appliedSequence) {
+      continue;
+    }
+
+    const deltaText = typeof checkpoint.delta_text === 'string' ? checkpoint.delta_text.trim() : '';
+    if (deltaText.length > 0) {
+      textParts.push(deltaText);
+    }
+
+    if (Array.isArray(checkpoint.delta_tokens)) {
+      for (const rawToken of checkpoint.delta_tokens) {
+        const normalized = normalizeCheckpointToken(rawToken);
+        if (normalized) {
+          tokens.push(normalized);
+        }
+      }
+    }
+
+    appliedSequence = sequence;
+  }
+
+  return {
+    fullText: textParts.join(' ').trim(),
+    tokens,
+    finalSequence: appliedSequence > 0 ? appliedSequence : -1,
+  };
+}
 
 /**
  * GET /v1/sessions/:sessionId/transcript-checkpoint/latest
@@ -770,7 +903,7 @@ sessionsRouter.get(
       // Fetch all checkpoints for this session, ordered by sequence
       const { data: checkpoints, error: checkpointsError } = await supabase
         .from('session_transcript_checkpoints')
-        .select('sequence, delta_text, delta_tokens')
+        .select('sequence, base_offset, delta_text, delta_tokens')
         .eq('session_id', sessionId)
         .eq('user_id', userId)
         .order('sequence', { ascending: true })
@@ -782,39 +915,12 @@ sessionsRouter.get(
         return;
       }
 
-      // Assemble transcript from checkpoints
-      if (!checkpoints || checkpoints.length === 0) {
-        res.json({
-          fullText: '',
-          tokens: [],
-          finalSequence: -1,
-        });
-        return;
-      }
-
-      // Build tokens from checkpoint delta_tokens JSONB
-      const tokens: TranscriptToken[] = [];
-      for (const cp of checkpoints) {
-        if (cp.delta_tokens && Array.isArray(cp.delta_tokens)) {
-          for (const token of cp.delta_tokens) {
-            tokens.push({
-              text: token.text || '',
-              timeOffsetSeconds: token.timeOffsetSeconds ?? token.time_offset_seconds ?? 0,
-              durationSeconds: token.durationSeconds ?? token.duration_seconds ?? undefined,
-            });
-          }
-        }
-      }
-
-      // Build full text from delta_text fields (join checkpoint deltas)
-      const fullText = checkpoints.map((cp) => cp.delta_text || '').join(' ');
-
-      const finalSequence = checkpoints[checkpoints.length - 1].sequence ?? -1;
+      const assembled = assembleTranscriptFromCheckpoints(checkpoints as TranscriptCheckpointRow[]);
 
       res.json({
-        fullText,
-        tokens,
-        finalSequence,
+        fullText: assembled.fullText,
+        tokens: assembled.tokens,
+        finalSequence: assembled.finalSequence,
       });
     } catch (err) {
       next(err);
@@ -872,7 +978,7 @@ sessionsRouter.post(
       // Fetch all checkpoints up to finalSequence
       const { data: checkpoints, error: checkpointsError } = await supabase
         .from('session_transcript_checkpoints')
-        .select('sequence, delta_text, delta_tokens')
+        .select('sequence, base_offset, delta_text, delta_tokens')
         .eq('session_id', sessionId)
         .eq('user_id', userId)
         .lte('sequence', finalSequence)
@@ -885,22 +991,9 @@ sessionsRouter.post(
         return;
       }
 
-      // Assemble transcript from checkpoint deltas
-      const tokens: TranscriptToken[] = [];
-      for (const cp of checkpoints || []) {
-        if (cp.delta_tokens && Array.isArray(cp.delta_tokens)) {
-          for (const token of cp.delta_tokens) {
-            tokens.push({
-              text: token.text || '',
-              timeOffsetSeconds: token.timeOffsetSeconds ?? token.time_offset_seconds ?? 0,
-              durationSeconds: token.durationSeconds ?? token.duration_seconds ?? undefined,
-            });
-          }
-        }
-      }
-
-      // Build full text from delta_text fields (join checkpoint deltas)
-      const fullText = (checkpoints || []).map((cp) => cp.delta_text || '').join(' ');
+      const assembled = assembleTranscriptFromCheckpoints(checkpoints as TranscriptCheckpointRow[]);
+      const fullText = assembled.fullText;
+      const tokens = assembled.tokens;
 
       // Calculate coverage: based on the time span covered by checkpoints vs expected duration
       // Estimate: each token covers duration_seconds or average time between tokens

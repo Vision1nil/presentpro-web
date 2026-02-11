@@ -107,12 +107,34 @@ describe('Sessions Routes', () => {
   const issueSessionStartProof = async (
     mode: 'jobInterviewPrep' | 'deca' | 'generalPresentation' = 'deca'
   ) => {
+    const provisionalSessionId = '550e8400-e29b-41d4-a716-446655440000';
+    const startInsert = jest.fn() as MockFn;
+    const startSelect = jest.fn() as MockFn;
+    const startSingle = jest.fn() as MockFn;
+    startSingle.mockResolvedValue({
+      data: { id: provisionalSessionId, created_at: '2026-01-30T12:00:00Z' },
+      error: null,
+    });
+    startSelect.mockReturnValue({ single: startSingle });
+    startInsert.mockReturnValue({ select: startSelect });
+    mockFrom.mockReturnValueOnce({ insert: startInsert });
+
     const startRes = await request(app)
       .post('/v1/sessions/start')
       .send({ mode });
     expect(startRes.status).toBe(201);
+    expect(typeof startRes.body.sessionId).toBe('string');
     expect(typeof startRes.body.sessionStartProof).toBe('string');
     return startRes.body.sessionStartProof as string;
+  };
+
+  const mockSessionFinalizeUpdate = (result: { data: unknown; error: unknown }) => {
+    mockFrom.mockReturnValueOnce({ update: mockUpdate });
+    mockUpdate.mockReturnValueOnce({ eq: mockEq });
+    mockEq.mockReturnValueOnce({ eq: mockEq });
+    mockEq.mockReturnValueOnce({ select: mockSelect });
+    mockSelect.mockReturnValueOnce({ single: mockSingle });
+    mockSingle.mockResolvedValueOnce(result);
   };
 
   describe('GET /v1/sessions', () => {
@@ -194,11 +216,26 @@ describe('Sessions Routes', () => {
 
   describe('POST /v1/sessions/start', () => {
     it('returns a signed session start proof', async () => {
+      const startInsert = jest.fn() as MockFn;
+      const startSelect = jest.fn() as MockFn;
+      const startSingle = jest.fn() as MockFn;
+      startSingle.mockResolvedValue({
+        data: {
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          created_at: '2026-01-30T12:00:00Z',
+        },
+        error: null,
+      });
+      startSelect.mockReturnValue({ single: startSingle });
+      startInsert.mockReturnValue({ select: startSelect });
+      mockFrom.mockReturnValueOnce({ insert: startInsert });
+
       const res = await request(app)
         .post('/v1/sessions/start')
         .send({ mode: 'deca' });
 
       expect(res.status).toBe(201);
+      expect(typeof res.body.sessionId).toBe('string');
       expect(typeof res.body.sessionStartProof).toBe('string');
       expect(typeof res.body.startedAt).toBe('string');
     });
@@ -231,10 +268,7 @@ describe('Sessions Routes', () => {
       const sessionStartProof = await issueSessionStartProof('deca');
 
       dateNowSpy.mockReturnValue(startMs + 300_000); // 5 minutes later
-      mockFrom.mockReturnValue({ insert: mockInsert });
-      mockInsert.mockReturnValue({ select: mockSelect });
-      mockSelect.mockReturnValue({ single: mockSingle });
-      mockSingle.mockResolvedValue({
+      mockSessionFinalizeUpdate({
         data: { id: 'new-id', created_at: '2026-01-30T12:00:00Z' },
         error: null,
       });
@@ -253,7 +287,7 @@ describe('Sessions Routes', () => {
         500,
         75
       );
-      expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({
+      expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
         duration_seconds: 300,
       }));
       expect(mockReleaseMonthlyUsageReservation).not.toHaveBeenCalled();
@@ -281,10 +315,7 @@ describe('Sessions Routes', () => {
 
     it('accepts optional speechStats', async () => {
       const sessionStartProof = await issueSessionStartProof('deca');
-      mockFrom.mockReturnValue({ insert: mockInsert });
-      mockInsert.mockReturnValue({ select: mockSelect });
-      mockSelect.mockReturnValue({ single: mockSingle });
-      mockSingle.mockResolvedValue({
+      mockSessionFinalizeUpdate({
         data: { id: 'new-id', created_at: '2026-01-30T12:00:00Z' },
         error: null,
       });
@@ -307,10 +338,7 @@ describe('Sessions Routes', () => {
 
     it('accepts optional interviewCluster and title', async () => {
       const sessionStartProof = await issueSessionStartProof('jobInterviewPrep');
-      mockFrom.mockReturnValue({ insert: mockInsert });
-      mockInsert.mockReturnValue({ select: mockSelect });
-      mockSelect.mockReturnValue({ single: mockSingle });
-      mockSingle.mockResolvedValue({
+      mockSessionFinalizeUpdate({
         data: { id: 'new-id', created_at: '2026-01-30T12:00:00Z' },
         error: null,
       });
@@ -326,7 +354,7 @@ describe('Sessions Routes', () => {
         });
 
       expect(res.status).toBe(201);
-      expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({
+      expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
         interview_cluster: 'consulting',
         title: 'Consulting practice',
       }));
@@ -344,17 +372,14 @@ describe('Sessions Routes', () => {
       expect(res.body.error).toBe('Database unavailable');
     });
 
-    it('returns 500 when insert fails', async () => {
+    it('returns 500 when finalize update fails', async () => {
       const startMs = Date.parse('2026-01-30T12:00:00Z');
       dateNowSpy = jest.spyOn(Date, 'now');
       dateNowSpy.mockReturnValue(startMs);
       const sessionStartProof = await issueSessionStartProof('deca');
 
       dateNowSpy.mockReturnValue(startMs + 300_000);
-      mockFrom.mockReturnValue({ insert: mockInsert });
-      mockInsert.mockReturnValue({ select: mockSelect });
-      mockSelect.mockReturnValue({ single: mockSingle });
-      mockSingle.mockResolvedValue({
+      mockSessionFinalizeUpdate({
         data: null,
         error: { message: 'Insert failed' },
       });
@@ -389,10 +414,7 @@ describe('Sessions Routes', () => {
       });
 
       const sessionStartProof = await issueSessionStartProof('generalPresentation');
-      mockFrom.mockReturnValue({ insert: mockInsert });
-      mockInsert.mockReturnValue({ select: mockSelect });
-      mockSelect.mockReturnValue({ single: mockSingle });
-      mockSingle.mockResolvedValue({
+      mockSessionFinalizeUpdate({
         data: { id: 'new-id', created_at: '2026-01-30T12:00:00Z' },
         error: null,
       });
@@ -472,10 +494,7 @@ describe('Sessions Routes', () => {
       });
 
       const sessionStartProof = await issueSessionStartProof('generalPresentation');
-      mockFrom.mockReturnValue({ insert: mockInsert });
-      mockInsert.mockReturnValue({ select: mockSelect });
-      mockSelect.mockReturnValue({ single: mockSingle });
-      mockSingle.mockResolvedValue({
+      mockSessionFinalizeUpdate({
         data: { id: 'new-id', created_at: '2026-01-30T12:00:00Z' },
         error: null,
       });
@@ -500,7 +519,7 @@ describe('Sessions Routes', () => {
 
       expect(res.status).toBe(403);
       expect(res.body.upgradeRequired).toBe(true);
-      expect(mockInsert).not.toHaveBeenCalled();
+      expect(mockUpdate).not.toHaveBeenCalled();
     });
 
     it('returns 500 when usage reservation fails with a service error', async () => {
@@ -512,7 +531,7 @@ describe('Sessions Routes', () => {
         .send({ mode: 'deca', sessionStartProof, durationSeconds: 60 });
 
       expect(res.status).toBe(500);
-      expect(mockInsert).not.toHaveBeenCalled();
+      expect(mockUpdate).not.toHaveBeenCalled();
     });
 
     it('rejects finalize when sessionStartProof is invalid', async () => {
@@ -526,7 +545,7 @@ describe('Sessions Routes', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('Invalid session start proof');
-      expect(mockInsert).not.toHaveBeenCalled();
+      expect(mockUpdate).not.toHaveBeenCalled();
     });
   });
 

@@ -248,8 +248,9 @@ export default function TranscriptPage() {
         setTranscriptState({ status: "transcribing" });
 
         try {
+          const localCheckpoint = await getTranscriptCheckpointLocal(loadedSession.sessionId);
           const isHealthy = await checkHealth();
-          if (!isHealthy && !shouldUseStreaming) {
+          if (!isHealthy && !shouldUseStreaming && !localCheckpoint?.fullText) {
             setTranscriptState({ status: "unavailable" });
             return;
           }
@@ -770,7 +771,7 @@ export default function TranscriptPage() {
           {/* Transcript display */}
           {hasTranscript && (
             <div className={styles.transcriptContent}>
-              {transcriptSource && transcriptSource !== "fallback" && (
+              {transcriptSource && transcriptSource !== "fallback" && transcriptSource !== "checkpoint" && (
                 <div
                   style={{
                     display: "flex",
@@ -790,7 +791,6 @@ export default function TranscriptPage() {
                   </svg>
                   <span>
                     {transcriptSource === "streamed" && "Live transcript"}
-                    {transcriptSource === "checkpoint" && "Recovered from checkpoint"}
                     {transcriptSource === "database" && "Loaded from database"}
                   </span>
                 </div>

@@ -1,8 +1,9 @@
-const ASSEMBLYAI_STREAMING_API_BASE = 'https://api.assemblyai.com/v3';
+const ASSEMBLYAI_STREAMING_API_BASE = 'https://streaming.assemblyai.com';
 
 export interface MintStreamingTokenOptions {
   apiKey: string;
   expiresInSeconds: number;
+  maxSessionDurationSeconds?: number;
 }
 
 export interface MintStreamingTokenResult {
@@ -26,17 +27,20 @@ export interface MintStreamingTokenResult {
 export async function mintStreamingToken(
   options: MintStreamingTokenOptions
 ): Promise<MintStreamingTokenResult> {
-  const { apiKey, expiresInSeconds } = options;
+  const { apiKey, expiresInSeconds, maxSessionDurationSeconds } = options;
+  const searchParams = new URLSearchParams({
+    expires_in_seconds: String(expiresInSeconds),
+  });
 
-  const response = await fetch(`${ASSEMBLYAI_STREAMING_API_BASE}/realtime/token`, {
-    method: 'POST',
+  if (typeof maxSessionDurationSeconds === 'number') {
+    searchParams.set('max_session_duration_seconds', String(maxSessionDurationSeconds));
+  }
+
+  const response = await fetch(`${ASSEMBLYAI_STREAMING_API_BASE}/v3/token?${searchParams.toString()}`, {
+    method: 'GET',
     headers: {
       'Authorization': apiKey,
-      'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      expires_in: expiresInSeconds,
-    }),
   });
 
   if (!response.ok) {
@@ -44,21 +48,16 @@ export async function mintStreamingToken(
     throw new Error(`AssemblyAI token minting failed: ${response.status} ${errorText}`);
   }
 
-  const data = await response.json() as { token?: string; expires_at?: string };
+  const data = await response.json() as { token?: string; expires_in_seconds?: number };
   
   if (!data.token) {
     throw new Error('AssemblyAI token minting failed: no token in response');
   }
 
-  // Calculate expires_in from expires_at if available, otherwise use requested value
-  let returnedExpiresInSeconds = expiresInSeconds;
-  if (data.expires_at) {
-    const expiresAt = new Date(data.expires_at).getTime();
-    const now = Date.now();
-    returnedExpiresInSeconds = Math.max(0, Math.floor((expiresAt - now) / 1000));
-  }
-
-  const expiresAt = data.expires_at || new Date(Date.now() + returnedExpiresInSeconds * 1000).toISOString();
+  const returnedExpiresInSeconds = Number.isFinite(data.expires_in_seconds)
+    ? Math.max(0, Math.floor(data.expires_in_seconds as number))
+    : expiresInSeconds;
+  const expiresAt = new Date(Date.now() + returnedExpiresInSeconds * 1000).toISOString();
 
   return {
     token: data.token,
