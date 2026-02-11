@@ -104,21 +104,28 @@ export class SpeechServiceImpl implements ISpeechService {
   /**
    * Start audio recording (and optionally Web Speech API)
    */
-  async startRecording(): Promise<void> {
+  async startRecording(sourceStream?: MediaStream): Promise<void> {
     if (this._isRecording) return;
     if (!this._isAvailable) {
       throw new Error('Audio recording is not available in this browser.');
     }
 
     try {
-      // Get audio stream
-      this._audioStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      const providedAudioTrack = sourceStream?.getAudioTracks()[0];
+
+      // Reuse the already-active session stream when available to avoid
+      // opening a second microphone capture in parallel.
+      if (providedAudioTrack) {
+        this._audioStream = new MediaStream([providedAudioTrack.clone()]);
+      } else {
+        this._audioStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+      }
 
       // Log audio track info for debugging
       const audioTrack = this._audioStream.getAudioTracks()[0];

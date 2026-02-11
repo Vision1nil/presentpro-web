@@ -298,8 +298,9 @@ export default function SessionPage() {
       });
     }
 
-    speechRef.current?.startRecording().catch(console.error);
-  }, [startQuestionFlow, draft]);
+    const sourceStream = saveVideos ? (cameraRef.current?.stream ?? undefined) : undefined;
+    speechRef.current?.startRecording(sourceStream).catch(console.error);
+  }, [startQuestionFlow, draft, saveVideos, cameraRef]);
 
   const pushToTranscript = useCallback((sessionId: string) => {
     router.push(`/app/custom-practice/transcript?sessionId=${sessionId}`);
