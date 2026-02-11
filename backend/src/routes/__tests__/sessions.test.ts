@@ -630,6 +630,7 @@ describe('Sessions Routes', () => {
       // Mock checking existing checkpoints (none exist)
       mockFrom.mockReturnValueOnce({ select: mockSelect });
       mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockReturnValueOnce({ order: mockOrderCheckpoints });
 
       // Mock insert
@@ -665,6 +666,7 @@ describe('Sessions Routes', () => {
       // Mock checking existing checkpoints - one exists with sequence 5
       mockFrom.mockReturnValueOnce({ select: mockSelect });
       mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockReturnValueOnce({ order: mockOrderCheckpoints });
       mockLimitCheckpoints.mockResolvedValueOnce({
         data: [{ sequence: 5 }],
@@ -785,6 +787,7 @@ describe('Sessions Routes', () => {
       // Mock checking existing checkpoints (none exist)
       mockFrom.mockReturnValueOnce({ select: mockSelect });
       mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockReturnValueOnce({ order: mockOrderCheckpoints });
       mockLimitCheckpoints.mockResolvedValueOnce({
         data: [],

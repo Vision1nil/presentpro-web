@@ -11,6 +11,7 @@ import {
   releaseMonthlyUsageReservation,
 } from '../services/billingUsage.js';
 import type { AuthenticatedRequest } from '../types/api.js';
+import type { TranscriptToken } from './transcribe.js';
 
 /**
  * Sessions Router
@@ -676,6 +677,7 @@ sessionsRouter.post(
         .from('session_transcript_checkpoints')
         .select('sequence')
         .eq('session_id', sessionId)
+        .eq('user_id', userId)
         .order('sequence', { ascending: false })
         .limit(1);
 
@@ -721,10 +723,6 @@ sessionsRouter.post(
     }
   }
 );
-
-// Import TranscriptToken type for checkpoint assembly
-import { TranscriptTokenSchema } from './transcribe.js';
-import type { TranscriptToken } from './transcribe.js';
 
 const TranscriptFinalizeSchema = z.object({
   finalSequence: z.number().int().min(0),
