@@ -17,6 +17,7 @@ interface ChatInterfaceProps {
   initialNotes: string;
   initialMessages?: ChatMessage[];
   initialMessageCount?: number;
+  initialMessageLimit?: number;
   initialLimitReached?: boolean;
   expiresAt?: string;
   onMessageSent?: (messages: ChatMessage[]) => void;
@@ -32,6 +33,7 @@ export function ChatInterface({
   initialNotes,
   initialMessages = [],
   initialMessageCount = 0,
+  initialMessageLimit = CHAT_LIMITS.MAX_MESSAGES,
   initialLimitReached = false,
   expiresAt,
   onMessageSent,
@@ -43,6 +45,7 @@ export function ChatInterface({
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [currentSuggestedQuestions, setCurrentSuggestedQuestions] = useState<string[]>(suggestedQuestions || []);
   const [messageCount, setMessageCount] = useState(initialMessageCount);
+  const [messageLimit, setMessageLimit] = useState(initialMessageLimit);
   const [limitReached, setLimitReached] = useState(initialLimitReached);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -160,6 +163,7 @@ export function ChatInterface({
         setCurrentSuggestedQuestions([]);
       }
       setMessageCount(response.messageCount);
+      setMessageLimit(response.messageLimit || initialMessageLimit);
       setLimitReached(response.limitReached);
 
       // Track coach chat message sent event
@@ -186,7 +190,7 @@ export function ChatInterface({
     } finally {
       setIsLoading(false);
     }
-  }, [contextReady, sessionId, messages, onMessageSent]);
+  }, [contextReady, sessionId, messages, onMessageSent, initialMessageLimit]);
 
   // Handle "learn more" by sending a message to the chat
   // Include both the topic AND the full sentence text so the LLM knows exactly what was clicked
@@ -460,7 +464,7 @@ export function ChatInterface({
 
         <div className={styles.meta}>
           <span className={styles.messageCount}>
-            {messageCount}/{CHAT_LIMITS.MAX_MESSAGES} messages
+            {messageCount}/{messageLimit} messages
           </span>
           {daysUntilExpiry !== null && (
             <span>Expires in {daysUntilExpiry} days</span>

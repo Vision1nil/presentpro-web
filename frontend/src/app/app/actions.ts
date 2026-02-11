@@ -46,7 +46,6 @@ export async function signOut() {
           source: "server",
         },
       });
-      await posthog.shutdown();
     } catch (e) {
       // Non-blocking - don't fail sign out if analytics fails
       console.warn("[PostHog] Failed to track sign out:", e);

@@ -6,7 +6,6 @@ import { Search, Trash2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { getCoachHistory, deleteCoachSession } from "@/lib/services/api";
 import type { ConversationListItem } from "@/lib/types/coach";
-import { CHAT_LIMITS } from "@/lib/types/coach";
 import { HistorySkeleton } from "./HistorySkeleton";
 import styles from "./history.module.css";
 
@@ -234,7 +233,7 @@ export default function HistoryPage() {
                     Expires in {daysUntilExpiry(conv.expiresAt)} days
                   </span>
                   <div className={styles.footerActions}>
-                    {conv.messageCount >= CHAT_LIMITS.MAX_MESSAGES && (
+                    {conv.limitReached && (
                       <span className={styles.limitBadge}>Limit reached</span>
                     )}
                     {confirmDeleteId === conv.sessionId ? (

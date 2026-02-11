@@ -478,7 +478,7 @@ describe('billing routes', () => {
       expect(res.body.ready).toBe(false);
     });
 
-    it('returns magic link when provisioning is complete and token valid', async () => {
+    it('returns login redirect when provisioning is complete and token valid', async () => {
       mockFrom.mockReturnValueOnce({ select: mockSelect });
       mockSelect.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
@@ -495,19 +495,6 @@ describe('billing routes', () => {
 
       mockVerifySignupToken.mockReturnValue(true);
 
-      mockAdminGetUserById.mockResolvedValue({
-        data: { user: { email: TEST_EMAIL } },
-      });
-
-      mockAdminGenerateLink.mockResolvedValue({
-        data: {
-          properties: {
-            action_link: 'https://supabase.co/auth/v1/verify?token=abc&redirect_to=http://localhost:3000/app',
-          },
-        },
-        error: null,
-      });
-
       // Mock token expiry update
       mockFrom.mockReturnValueOnce({ update: mockUpdate });
       mockUpdate.mockReturnValueOnce({ eq: mockEq });
@@ -518,7 +505,7 @@ describe('billing routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.ready).toBe(true);
-      expect(res.body.redirectUrl).toContain('verify');
+      expect(res.body.redirectUrl).toBe('http://localhost:3000/login?success=Account+created.+Please+sign+in.');
     });
 
     it('rejects invalid signup token', async () => {

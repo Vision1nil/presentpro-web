@@ -113,7 +113,6 @@ export async function login(formData: FormData) {
           email,
         },
       });
-      await posthog.shutdown();
     } catch (e) {
       // Non-blocking - don't fail login if analytics fails
       console.warn("[PostHog] Failed to track login:", e);

@@ -100,6 +100,9 @@ export default async function DashboardPage() {
     if (error instanceof Error && error.message.includes("Active subscription required")) {
       redirect("/app/profile");
     }
+    if (error instanceof Error && (error.message.includes("Unauthorized") || error.message.includes("Invalid token"))) {
+      redirect("/login?next=/app");
+    }
 
     throw error;
   }
