@@ -53,6 +53,28 @@ curl -i https://api.presentpro.coach/health
 
 Expected: `200 OK` and JSON with `"status":"ok"`.
 
+### Update backend env vars on EC2 (when keys/secrets change)
+
+Edit env file:
+
+```bash
+sudo nano /etc/presentpro/backend.env
+```
+
+In nano:
+- Edit/add needed keys (example: `STRIPE_WEBHOOK_SECRET=whsec_...`)
+- Save: `Ctrl+O`, press `Enter`
+- Exit: `Ctrl+X`
+
+Apply env changes:
+
+```bash
+sudo systemctl restart presentpro-backend
+sudo systemctl status presentpro-backend --no-pager -l
+sudo journalctl -u presentpro-backend -n 120 --no-pager
+curl -i https://api.presentpro.coach/health
+```
+
 ---
 
 ## 2) Frontend Redeploy (Vercel)
@@ -172,4 +194,3 @@ sudo systemctl status presentpro-backend --no-pager -l
 curl -fsS http://127.0.0.1:4000/health
 EOF
 ```
-

@@ -110,7 +110,7 @@ const SESSION_PROOF_VERSION = 1;
 const ALLOWED_VIDEO_TYPES = ['video/webm', 'video/mp4'];
 const uploadVideo = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 150 * 1024 * 1024 },
+  limits: { fileSize: 500 * 1024 * 1024 },
 });
 
 function getSessionProofSecret(): string | null {
