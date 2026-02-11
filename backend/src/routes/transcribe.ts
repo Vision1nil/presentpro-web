@@ -297,7 +297,7 @@ transcribeRouter.post(
 
       res.json({
         token: tokenResult.token,
-        expiresInSeconds: tokenResult.expiresInSeconds,
+        expiresAt: tokenResult.expiresAt,
         maxSessionDurationSeconds,
       });
     } catch (error) {

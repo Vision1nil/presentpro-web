@@ -58,6 +58,9 @@ interface AccumulatedSegment {
 export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseLiveTranscriptionReturn {
   const { sessionId, targetDurationSeconds, isActive, onError } = options;
 
+  // Guard: Don't operate until we have a valid sessionId
+  const hasValidSessionId = sessionId.length > 0 && sessionId !== "test-session-id";
+
   // State
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamError, setStreamError] = useState<Error | null>(null);
@@ -230,6 +233,11 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
    */
   const startStreaming = useCallback(
     async (stream: MediaStream): Promise<void> => {
+      if (!hasValidSessionId) {
+        console.warn("[useLiveTranscription] Cannot start: no valid sessionId");
+        return;
+      }
+
       if (isInitializedRef.current || isStreaming) {
         console.warn("[useLiveTranscription] Streaming already initialized");
         return;
@@ -317,6 +325,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       }
     },
     [
+      hasValidSessionId,
       sessionId,
       targetDurationSeconds,
       isStreaming,

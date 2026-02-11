@@ -99,7 +99,7 @@ const StartSessionSchema = z.object({
 });
 
 const DeltaTokenSchema = z.object({
-  text: z.string(),
+  text: z.string().max(100),
   timeOffsetSeconds: z.number(),
   durationSeconds: z.number().optional(),
 });
@@ -108,7 +108,7 @@ const TranscriptCheckpointSchema = z.object({
   sequence: z.number().int().min(1),
   baseOffset: z.number().int().min(0),
   deltaText: z.string().max(20000),
-  deltaTokens: z.array(DeltaTokenSchema).max(5000).optional(),
+  deltaTokens: z.array(DeltaTokenSchema).max(1000).optional(),
   isFinalFlush: z.boolean(),
 });
 

@@ -372,6 +372,7 @@ describe('Transcribe Routes', () => {
       });
       mockMintStreamingToken.mockResolvedValue({
         token: 'temp-streaming-token-123',
+        expiresAt: '2026-02-11T01:00:00.000Z',
         expiresInSeconds: 60,
       });
     });
@@ -384,7 +385,7 @@ describe('Transcribe Routes', () => {
       expect(res.status).toBe(200);
       expect(res.body).toEqual({
         token: 'temp-streaming-token-123',
-        expiresInSeconds: 60,
+        expiresAt: '2026-02-11T01:00:00.000Z',
         maxSessionDurationSeconds: 300,
       });
       expect(mockSupabaseFrom).toHaveBeenCalledWith('practice_sessions');

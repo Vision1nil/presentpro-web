@@ -7,6 +7,7 @@ export interface MintStreamingTokenOptions {
 
 export interface MintStreamingTokenResult {
   token: string;
+  expiresAt: string;
   expiresInSeconds: number;
 }
 
@@ -57,8 +58,11 @@ export async function mintStreamingToken(
     returnedExpiresInSeconds = Math.max(0, Math.floor((expiresAt - now) / 1000));
   }
 
+  const expiresAt = data.expires_at || new Date(Date.now() + returnedExpiresInSeconds * 1000).toISOString();
+
   return {
     token: data.token,
+    expiresAt,
     expiresInSeconds: returnedExpiresInSeconds,
   };
 }
