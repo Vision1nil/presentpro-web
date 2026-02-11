@@ -4,12 +4,20 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { transcriptCheckpointLimiter } from '../middleware/rateLimit.js';
 import {
   getBillingStatus,
   reserveMonthlyUsageWithinLimits,
   releaseMonthlyUsageReservation,
 } from '../services/billingUsage.js';
+import {
+  ASSEMBLY_AI_STREAMING_USD_PER_HOUR,
+  estimateCostUsd,
+  estimateCoveredDurationFromTokens,
+  logTranscriptionCostDebug,
+} from '../services/transcriptionCostDebug.js';
 import type { AuthenticatedRequest } from '../types/api.js';
+import type { TranscriptToken } from './transcribe.js';
 
 /**
  * Sessions Router
@@ -96,16 +104,33 @@ const StartSessionSchema = z.object({
   interviewCluster: z.string().optional(),
 });
 
+const DeltaTokenSchema = z.object({
+  text: z.string().max(100),
+  timeOffsetSeconds: z.number(),
+  durationSeconds: z.number().optional(),
+});
+
+const TranscriptCheckpointSchema = z.object({
+  sequence: z.number().int().min(1),
+  baseOffset: z.number().int().min(0),
+  deltaText: z.string().max(20000),
+  deltaTokens: z.array(DeltaTokenSchema).max(1000).optional(),
+  isFinalFlush: z.boolean(),
+});
+
 const SessionProofClaimsSchema = z.object({
   v: z.literal(1),
   sub: z.string().min(1),
   mode: z.enum(['jobInterviewPrep', 'deca', 'generalPresentation']),
   startedAtMs: z.number().int().nonnegative(),
+  sid: z.string().uuid().optional(),
   nonce: z.string().min(8),
 });
 
 const MAX_SESSION_DURATION_SECONDS = 1500;
 const SESSION_PROOF_VERSION = 1;
+const VIDEO_UPLOAD_MAX_ATTEMPTS = 2;
+const VIDEO_UPLOAD_RETRY_DELAY_MS = 150;
 
 const ALLOWED_VIDEO_TYPES = ['video/webm', 'video/mp4'];
 const uploadVideo = multer({
@@ -134,6 +159,7 @@ function createSessionStartProof(params: {
   userId: string;
   mode: z.infer<typeof SessionModeSchema>;
   startedAtMs: number;
+  sessionId: string;
   secret: string;
 }): string {
   const claims = {
@@ -141,6 +167,7 @@ function createSessionStartProof(params: {
     sub: params.userId,
     mode: params.mode,
     startedAtMs: params.startedAtMs,
+    sid: params.sessionId,
     nonce: randomBytes(16).toString('hex'),
   };
   const payload = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url');
@@ -190,6 +217,56 @@ function verifySessionStartProof(params: {
   }
 
   return claims.data;
+}
+
+function extractErrorCode(error: unknown): string | null {
+  if (!error || typeof error !== 'object') {
+    return null;
+  }
+
+  const record = error as Record<string, unknown>;
+  if (typeof record.code === 'string') {
+    return record.code;
+  }
+
+  if (record.originalError && typeof record.originalError === 'object') {
+    const original = record.originalError as Record<string, unknown>;
+    if (typeof original.code === 'string') {
+      return original.code;
+    }
+    if (original.cause && typeof original.cause === 'object') {
+      const cause = original.cause as Record<string, unknown>;
+      if (typeof cause.code === 'string') {
+        return cause.code;
+      }
+    }
+  }
+
+  return null;
+}
+
+function isTransientStorageUploadError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+
+  const record = error as Record<string, unknown>;
+  const statusCode = typeof record.statusCode === 'number' ? record.statusCode : null;
+  if (statusCode && [408, 429, 500, 502, 503, 504].includes(statusCode)) {
+    return true;
+  }
+
+  const message = typeof record.message === 'string' ? record.message.toLowerCase() : '';
+  if (message.includes('fetch failed') || message.includes('network') || message.includes('timeout')) {
+    return true;
+  }
+
+  const code = extractErrorCode(error);
+  return code === 'EPIPE' || code === 'ECONNRESET' || code === 'ETIMEDOUT';
+}
+
+async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
@@ -268,7 +345,7 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
     }
 
     const userId = (req as AuthenticatedRequest).user.id;
-    const { mode } = parsed.data;
+    const { mode, subject, decaCluster, interviewCluster } = parsed.data;
     const billing = await getBillingStatus(userId);
 
     if (mode === 'generalPresentation') {
@@ -290,15 +367,42 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
       return;
     }
 
+    const supabase = createSupabaseAdminClient();
+    if (!supabase) {
+      res.status(500).json({ error: 'Database unavailable' });
+      return;
+    }
+
+    const { data: provisionalSession, error: provisionalSessionError } = await supabase
+      .from('practice_sessions')
+      .insert({
+        user_id: userId,
+        mode,
+        duration_seconds: 0,
+        subject,
+        deca_cluster: decaCluster,
+        interview_cluster: interviewCluster,
+      })
+      .select('id, created_at')
+      .single();
+
+    if (provisionalSessionError || !provisionalSession) {
+      console.error('[Sessions/start] Failed to create provisional session:', provisionalSessionError);
+      res.status(500).json({ error: 'Failed to start session lifecycle' });
+      return;
+    }
+
     const startedAtMs = Date.now();
     const sessionStartProof = createSessionStartProof({
       userId,
       mode,
       startedAtMs,
+      sessionId: provisionalSession.id,
       secret,
     });
 
     res.status(201).json({
+      sessionId: provisionalSession.id,
       sessionStartProof,
       startedAt: new Date(startedAtMs).toISOString(),
     });
@@ -401,23 +505,37 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       return;
     }
 
-    const { data, error } = await supabase
-      .from('practice_sessions')
-      .insert({
-        user_id: userId,
-        mode,
-        duration_seconds: trustedDurationSeconds,
-        subject,
-        deca_cluster: decaCluster,
-        interview_cluster: interviewCluster,
-        title,
-        word_count: speechStats?.wordCount,
-        filler_word_count: speechStats?.fillerWordCount,
-        avg_wpm: speechStats?.avgWpm,
-        question_timings: questionTimings ?? [],
-      })
-      .select('id, created_at')
-      .single();
+    const sessionIdFromProof = claims.sid;
+
+    const sessionUpdatePayload = {
+      mode,
+      duration_seconds: trustedDurationSeconds,
+      subject,
+      deca_cluster: decaCluster,
+      interview_cluster: interviewCluster,
+      title,
+      word_count: speechStats?.wordCount,
+      filler_word_count: speechStats?.fillerWordCount,
+      avg_wpm: speechStats?.avgWpm,
+      question_timings: questionTimings ?? [],
+    };
+
+    const { data, error } = sessionIdFromProof
+      ? await supabase
+          .from('practice_sessions')
+          .update(sessionUpdatePayload)
+          .eq('id', sessionIdFromProof)
+          .eq('user_id', userId)
+          .select('id, created_at')
+          .single()
+      : await supabase
+          .from('practice_sessions')
+          .insert({
+            user_id: userId,
+            ...sessionUpdatePayload,
+          })
+          .select('id, created_at')
+          .single();
 
     if (error) {
       try {
@@ -425,7 +543,7 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       } catch (releaseError) {
         console.error('[Sessions] Failed to release usage reservation after insert error:', releaseError);
       }
-      console.error('[Sessions] Insert error:', error);
+      console.error('[Sessions] Session finalize persistence error:', error);
       res.status(500).json({ error: 'Failed to create session' });
       return;
     }
@@ -590,12 +708,32 @@ sessionsRouter.post(
       }
 
       const filePath = `${userId}/${sessionId}.webm`;
-      const { error: uploadError } = await supabase.storage
-        .from('practice-videos')
-        .upload(filePath, req.file.buffer, {
-          contentType: req.file.mimetype,
-          upsert: false,
+      let uploadError: unknown = null;
+      for (let attempt = 1; attempt <= VIDEO_UPLOAD_MAX_ATTEMPTS; attempt += 1) {
+        const uploadResult = await supabase.storage
+          .from('practice-videos')
+          .upload(filePath, req.file.buffer, {
+            contentType: req.file.mimetype,
+            upsert: false,
+          });
+
+        uploadError = uploadResult.error;
+        if (!uploadError) {
+          break;
+        }
+
+        const canRetry = isTransientStorageUploadError(uploadError) && attempt < VIDEO_UPLOAD_MAX_ATTEMPTS;
+        if (!canRetry) {
+          break;
+        }
+
+        console.warn('[Sessions] Video upload transient error, retrying', {
+          attempt,
+          sessionId,
+          code: extractErrorCode(uploadError),
         });
+        await sleep(VIDEO_UPLOAD_RETRY_DELAY_MS);
+      }
 
       if (uploadError) {
         console.error('[Sessions] Video upload error:', uploadError);
@@ -604,6 +742,416 @@ sessionsRouter.post(
       }
 
       res.status(201).json({ success: true });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /v1/sessions/:sessionId/transcript-checkpoint
+ * Accepts incremental transcript checkpoints for a live session.
+ * Enforces monotonic sequence numbers per session.
+ */
+sessionsRouter.post(
+  '/:sessionId/transcript-checkpoint',
+  authMiddleware,
+  transcriptCheckpointLimiter,
+  async (req, res, next) => {
+    try {
+      const parsedParams = SessionIdParamsSchema.safeParse(req.params);
+      if (!parsedParams.success) {
+        res.status(400).json({ error: 'Invalid session ID' });
+        return;
+      }
+
+      const parsedBody = TranscriptCheckpointSchema.safeParse(req.body);
+      if (!parsedBody.success) {
+        res.status(400).json({ error: 'Invalid request body' });
+        return;
+      }
+
+      const userId = (req as AuthenticatedRequest).user.id;
+      const supabase = createSupabaseAdminClient();
+      if (!supabase) {
+        res.status(500).json({ error: 'Database unavailable' });
+        return;
+      }
+
+      const { sessionId } = parsedParams.data;
+      const { sequence, baseOffset, deltaText, deltaTokens, isFinalFlush } = parsedBody.data;
+
+      // Verify session ownership
+      const { data: session, error: sessionError } = await supabase
+        .from('practice_sessions')
+        .select('id')
+        .eq('id', sessionId)
+        .eq('user_id', userId)
+        .single();
+
+      if (sessionError || !session) {
+        res.status(404).json({ error: 'Session not found' });
+        return;
+      }
+
+      // Check monotonic sequence constraint
+      const { data: existingCheckpoints, error: checkpointError } = await supabase
+        .from('session_transcript_checkpoints')
+        .select('sequence')
+        .eq('session_id', sessionId)
+        .eq('user_id', userId)
+        .order('sequence', { ascending: false })
+        .limit(1);
+
+      if (checkpointError) {
+        console.error('[Sessions] Error checking existing checkpoints:', checkpointError);
+        res.status(500).json({ error: 'Failed to validate checkpoint sequence' });
+        return;
+      }
+
+      const lastSequence = existingCheckpoints && existingCheckpoints.length > 0
+        ? existingCheckpoints[0].sequence
+        : 0;
+
+      if (sequence <= lastSequence) {
+        // Idempotent behavior: duplicate or stale retries return the latest accepted sequence
+        // so clients can resync ACK state when a previous response was dropped.
+        res.json({ acceptedSequence: lastSequence });
+        return;
+      }
+
+      if (baseOffset !== lastSequence) {
+        // Strict delta chaining: enforce that each new checkpoint starts exactly from
+        // the latest accepted sequence. This prevents silent truncation on assembly.
+        res.status(409).json({
+          error: `Checkpoint base offset mismatch: expected ${lastSequence}, received ${baseOffset}`,
+          acceptedSequence: lastSequence,
+        });
+        return;
+      }
+
+      // Insert the checkpoint
+      const { error: insertError } = await supabase
+        .from('session_transcript_checkpoints')
+        .insert({
+          session_id: sessionId,
+          user_id: userId,
+          sequence,
+          base_offset: baseOffset,
+          delta_text: deltaText,
+          delta_tokens: deltaTokens ?? [],
+          is_final_flush: isFinalFlush,
+        });
+
+      if (insertError) {
+        if ((insertError as { code?: string }).code === '23505') {
+          res.status(409).json({ error: 'Checkpoint sequence conflict' });
+          return;
+        }
+        console.error('[Sessions] Error inserting checkpoint:', insertError);
+        res.status(500).json({ error: 'Failed to store checkpoint' });
+        return;
+      }
+
+      res.json({ acceptedSequence: sequence });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const TranscriptFinalizeSchema = z.object({
+  finalSequence: z.number().int().min(0),
+  expectedDurationSeconds: z.number().int().min(0),
+  clientStreamElapsedSeconds: z.number().int().min(0).max(3600).optional(),
+});
+
+interface TranscriptCheckpointRow {
+  sequence: number;
+  base_offset: number;
+  delta_text: string | null;
+  delta_tokens: unknown;
+}
+
+function normalizeCheckpointToken(token: unknown): TranscriptToken | null {
+  if (!token || typeof token !== 'object') {
+    return null;
+  }
+
+  const tokenRecord = token as Record<string, unknown>;
+  const text = typeof tokenRecord.text === 'string' ? tokenRecord.text : '';
+  const rawOffset = tokenRecord.timeOffsetSeconds ?? tokenRecord.time_offset_seconds;
+  const rawDuration = tokenRecord.durationSeconds ?? tokenRecord.duration_seconds;
+
+  if (typeof rawOffset !== 'number' || Number.isNaN(rawOffset)) {
+    return null;
+  }
+
+  return {
+    text,
+    timeOffsetSeconds: rawOffset,
+    durationSeconds:
+      typeof rawDuration === 'number' && !Number.isNaN(rawDuration)
+        ? rawDuration
+        : undefined,
+  };
+}
+
+function assembleTranscriptFromCheckpoints(checkpoints: TranscriptCheckpointRow[] | null | undefined): {
+  fullText: string;
+  tokens: TranscriptToken[];
+  finalSequence: number;
+} {
+  if (!checkpoints || checkpoints.length === 0) {
+    return {
+      fullText: '',
+      tokens: [],
+      finalSequence: -1,
+    };
+  }
+
+  const ordered = [...checkpoints].sort((a, b) => a.sequence - b.sequence);
+  const textParts: string[] = [];
+  const tokens: TranscriptToken[] = [];
+  let appliedSequence = 0;
+
+  for (const checkpoint of ordered) {
+    const sequence = checkpoint.sequence;
+    const baseOffset = checkpoint.base_offset;
+
+    if (sequence <= appliedSequence) {
+      continue;
+    }
+
+    if (baseOffset < appliedSequence) {
+      continue;
+    }
+
+    const deltaText = typeof checkpoint.delta_text === 'string' ? checkpoint.delta_text.trim() : '';
+    if (deltaText.length > 0) {
+      textParts.push(deltaText);
+    }
+
+    if (Array.isArray(checkpoint.delta_tokens)) {
+      for (const rawToken of checkpoint.delta_tokens) {
+        const normalized = normalizeCheckpointToken(rawToken);
+        if (normalized) {
+          tokens.push(normalized);
+        }
+      }
+    }
+
+    appliedSequence = sequence;
+  }
+
+  return {
+    fullText: textParts.join(' ').trim(),
+    tokens,
+    finalSequence: appliedSequence > 0 ? appliedSequence : -1,
+  };
+}
+
+/**
+ * GET /v1/sessions/:sessionId/transcript-checkpoint/latest
+ * Returns assembled transcript from checkpoints.
+ * Response: { fullText: string, tokens: TranscriptToken[], finalSequence: number }
+ */
+sessionsRouter.get(
+  '/:sessionId/transcript-checkpoint/latest',
+  authMiddleware,
+  async (req, res, next) => {
+    try {
+      const parsedParams = SessionIdParamsSchema.safeParse(req.params);
+      if (!parsedParams.success) {
+        res.status(400).json({ error: 'Invalid session ID' });
+        return;
+      }
+
+      const userId = (req as AuthenticatedRequest).user.id;
+      const supabase = createSupabaseAdminClient();
+      if (!supabase) {
+        res.status(500).json({ error: 'Database unavailable' });
+        return;
+      }
+
+      const { sessionId } = parsedParams.data;
+
+      // Verify session ownership
+      const { data: session, error: sessionError } = await supabase
+        .from('practice_sessions')
+        .select('id')
+        .eq('id', sessionId)
+        .eq('user_id', userId)
+        .single();
+
+      if (sessionError || !session) {
+        res.status(404).json({ error: 'Session not found' });
+        return;
+      }
+
+      // Fetch all checkpoints for this session, ordered by sequence
+      const { data: checkpoints, error: checkpointsError } = await supabase
+        .from('session_transcript_checkpoints')
+        .select('sequence, base_offset, delta_text, delta_tokens')
+        .eq('session_id', sessionId)
+        .eq('user_id', userId)
+        .order('sequence', { ascending: true })
+        .range(0, 10000);
+
+      if (checkpointsError) {
+        console.error('[Sessions] Error fetching checkpoints:', checkpointsError);
+        res.status(500).json({ error: 'Failed to fetch checkpoints' });
+        return;
+      }
+
+      const assembled = assembleTranscriptFromCheckpoints(checkpoints as TranscriptCheckpointRow[]);
+
+      res.json({
+        fullText: assembled.fullText,
+        tokens: assembled.tokens,
+        finalSequence: assembled.finalSequence,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /v1/sessions/:sessionId/transcript-finalize
+ * Assembles canonical transcript from checkpoints and updates practice_sessions.transcript.
+ * Sets purge_after = now() + 24 hours on checkpoint rows.
+ * Returns: { coveragePercent: number, shouldFallback: boolean }
+ * shouldFallback = true if coveragePercent < 85
+ */
+sessionsRouter.post(
+  '/:sessionId/transcript-finalize',
+  authMiddleware,
+  async (req, res, next) => {
+    try {
+      const parsedParams = SessionIdParamsSchema.safeParse(req.params);
+      if (!parsedParams.success) {
+        res.status(400).json({ error: 'Invalid session ID' });
+        return;
+      }
+
+      const parsedBody = TranscriptFinalizeSchema.safeParse(req.body);
+      if (!parsedBody.success) {
+        res.status(400).json({ error: 'Invalid request body' });
+        return;
+      }
+
+      const userId = (req as AuthenticatedRequest).user.id;
+      const supabase = createSupabaseAdminClient();
+      if (!supabase) {
+        res.status(500).json({ error: 'Database unavailable' });
+        return;
+      }
+
+      const { sessionId } = parsedParams.data;
+      const { finalSequence, expectedDurationSeconds, clientStreamElapsedSeconds } = parsedBody.data;
+
+      // Verify session ownership
+      const { data: session, error: sessionError } = await supabase
+        .from('practice_sessions')
+        .select('id, duration_seconds')
+        .eq('id', sessionId)
+        .eq('user_id', userId)
+        .single();
+
+      if (sessionError || !session) {
+        res.status(404).json({ error: 'Session not found' });
+        return;
+      }
+
+      // Fetch all checkpoints up to finalSequence
+      const { data: checkpoints, error: checkpointsError } = await supabase
+        .from('session_transcript_checkpoints')
+        .select('sequence, base_offset, delta_text, delta_tokens')
+        .eq('session_id', sessionId)
+        .eq('user_id', userId)
+        .lte('sequence', finalSequence)
+        .order('sequence', { ascending: true })
+        .range(0, 10000);
+
+      if (checkpointsError) {
+        console.error('[Sessions] Error fetching checkpoints for finalization:', checkpointsError);
+        res.status(500).json({ error: 'Failed to fetch checkpoints' });
+        return;
+      }
+
+      const assembled = assembleTranscriptFromCheckpoints(checkpoints as TranscriptCheckpointRow[]);
+      const fullText = assembled.fullText;
+      const tokens = assembled.tokens;
+
+      // Calculate coverage: based on the time span covered by checkpoints vs expected duration
+      // Estimate: each token covers duration_seconds or average time between tokens
+      const coveredDurationSeconds = estimateCoveredDurationFromTokens(tokens);
+
+      const coveragePercent = expectedDurationSeconds > 0
+        ? Math.min(100, Math.round((coveredDurationSeconds / expectedDurationSeconds) * 100))
+        : 0;
+
+      const shouldFallback = coveragePercent < 85;
+      logTranscriptionCostDebug({
+        event: 'streaming_finalize_evaluated',
+        payload: {
+          userId,
+          sessionId,
+          finalSequence,
+          expectedDurationSeconds,
+          coveredDurationSeconds,
+          coveragePercent,
+          shouldFallback,
+          estimatedCostUsd: estimateCostUsd(
+            coveredDurationSeconds,
+            ASSEMBLY_AI_STREAMING_USD_PER_HOUR
+          ),
+          estimatedClientElapsedCostUsd: estimateCostUsd(
+            clientStreamElapsedSeconds ?? 0,
+            ASSEMBLY_AI_STREAMING_USD_PER_HOUR
+          ),
+          clientStreamElapsedSeconds: clientStreamElapsedSeconds ?? null,
+          pricingAssumptionUsdPerHour: ASSEMBLY_AI_STREAMING_USD_PER_HOUR,
+          tokenCount: tokens.length,
+          transcriptChars: fullText.length,
+          note: shouldFallback
+            ? 'Fallback likely: transcript page may invoke prerecorded /v1/transcribe (extra cost). Covered-token estimate is a lower bound; use clientStreamElapsedSeconds estimate for connection-time billing.'
+            : 'Streaming transcript likely sufficient: fallback should not be needed. Covered-token estimate is a lower bound; use clientStreamElapsedSeconds estimate for connection-time billing.',
+        },
+      });
+
+      // Update session with canonical transcript (idempotent - always overwrites)
+      const { error: updateError } = await supabase
+        .from('practice_sessions')
+        .update({ transcript: fullText })
+        .eq('id', sessionId)
+        .eq('user_id', userId);
+
+      if (updateError) {
+        console.error('[Sessions] Error updating session transcript:', updateError);
+        res.status(500).json({ error: 'Failed to update session transcript' });
+        return;
+      }
+
+      // Set purge_after on checkpoint rows (24 hours from now)
+      const purgeAfter = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const { error: purgeError } = await supabase
+        .from('session_transcript_checkpoints')
+        .update({ purge_after: purgeAfter })
+        .eq('session_id', sessionId)
+        .eq('user_id', userId)
+        .lte('sequence', finalSequence);
+
+      if (purgeError) {
+        // Non-fatal: log but don't fail the request
+        console.warn('[Sessions] Error setting purge_after on checkpoints:', purgeError);
+      }
+
+      res.json({
+        coveragePercent,
+        shouldFallback,
+      });
     } catch (err) {
       next(err);
     }

@@ -79,9 +79,10 @@ export default async function AppLayout({
             <Link href="/app" className={styles.brand} aria-label="Dashboard">
               <div className={styles.logoWrapper}>
                 <Image
-                  src="/logo.png"
+                  src="/logo.webp"
                   alt=""
                   fill
+                  sizes="40px"
                   className={styles.logoImage}
                   priority
                 />

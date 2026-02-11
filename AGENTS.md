@@ -2,50 +2,54 @@
 
 This file contains essential information for AI coding agents working on the PresentPro Web project.
 
+NOTE FROM USER - NEVER EVER EVER MAKE ANY ASSUMPTIONS - ALWAYS CONFIRM WITH USER IF U HAVE ANY QUESTIONS DONT HESITATE TO ASK
+
 ## Project Overview
 
-PresentPro Web is a **privacy-first presentation practice application**. Real-time coaching stays on-device; cloud/LLM features are opt-in and post-session only.
+PresentPro Web is a privacy-first presentation practice application. Real-time coaching stays on-device; cloud/LLM features are opt-in and post-session only.
 
 | Layer | Technology |
 |-------|------------|
-| **Frontend** | Next.js 14+ (App Router), TypeScript, Tailwind CSS v4, Framer Motion |
-| **Backend** | Express + TypeScript (ES Modules) |
-| **Auth/Database** | Supabase (email/password auth, Postgres with RLS) |
-| **AI/LLM** | Google Gemini API (coach notes, transcription) |
-| **Transcription** | AssemblyAI (primary), Gemini fallback |
+| Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion |
+| Backend | Express + TypeScript (ES Modules) |
+| Auth/Database | Supabase (email/password auth, Postgres with RLS) |
+| AI/LLM | Google Gemini API (coach notes, fallback transcription) |
+| Transcription | AssemblyAI (primary), Gemini fallback |
+| Billing | Stripe subscriptions + entitlement/usage enforcement |
 
 ## Repository Structure
 
-```
-├── frontend/           # Next.js application
-│   ├── src/app/        # App Router pages
-│   │   ├── (auth)/     # Login/signup (Server Actions)
-│   │   └── app/        # Protected routes (dashboard, practice, history)
-│   ├── src/components/ # React components
-│   │   ├── ui/         # Reusable UI primitives
-│   │   ├── coach/      # Coach-related components
-│   │   ├── dashboard/  # Dashboard components
-│   │   └── landing/    # Landing page components
-│   ├── src/lib/        # Utilities and services
-│   │   ├── services/   # API client functions
-│   │   ├── supabase/   # Supabase client configuration
-│   │   ├── types/      # TypeScript type definitions
-│   │   └── storage/    # Local storage utilities
-│   └── public/         # Static assets
-├── backend/            # Express API server
-│   ├── src/
-│   │   ├── routes/     # Express routers (one per feature)
-│   │   ├── middleware/ # auth, rateLimit, errorHandler
-│   │   ├── services/   # Business logic (transcription, chat tools)
-│   │   ├── prompts/    # LLM prompts (DECA, Interview, Coach)
-│   │   ├── security/   # SSRF protection, file validation
-│   │   ├── types/      # TypeScript definitions
-│   │   └── __tests__/  # Jest test files
-│   └── supabase/migrations/  # Database migrations
-├── docs/               # Documentation and plans
-│   ├── plans/          # Implementation plans (dated)
-│   └── *_LLM/          # LLM prompt libraries (DECA, FBLA, HOSA)
-└── scripts/            # Development helpers
+```text
+frontend/                       # Next.js application
+├── src/app/                    # App Router routes
+│   ├── app/                    # Authenticated app routes
+│   │   ├── (dashboard)/        # Dashboard home
+│   │   ├── custom-practice/    # Setup + live session + transcript
+│   │   ├── drills/             # DECA, interview, AI scenarios
+│   │   ├── history/            # Session history
+│   │   ├── improvements/       # Improvement plans + chat
+│   │   ├── billing/            # Billing page
+│   │   └── profile/            # Profile + subscription management
+│   ├── login/ signup/ pricing/ # Public auth/pricing routes
+│   └── checkout/               # Stripe success flow
+├── src/components/             # React components (ui, coach, dashboard, landing)
+├── src/lib/                    # Utilities, services, auth, billing, storage, supabase
+└── public/                     # Static assets
+
+backend/                        # Express API server
+├── src/
+│   ├── routes/                 # Feature routers (sessions, coach, billing, etc.)
+│   ├── middleware/             # auth, rate limiting, billing access, error handler
+│   ├── services/               # Business logic (transcription, billing, chat tools)
+│   ├── jobs/                   # Background jobs (video cleanup)
+│   ├── prompts/                # LLM prompts (DECA, interview, presentation)
+│   ├── security/               # SSRF protection, file validation
+│   ├── types/                  # TypeScript definitions
+│   └── __tests__/              # Jest tests
+└── supabase/migrations/        # Database migrations
+
+docs/                           # Documentation and plans
+scripts/                        # Development helpers (setup/dev/test/start)
 ```
 
 ## Quick Start Commands
@@ -54,46 +58,55 @@ PresentPro Web is a **privacy-first presentation practice application**. Real-ti
 # First-time setup (creates .env files, installs deps)
 ./scripts/setup
 
-# Run both frontend (localhost:3000) and backend (localhost:4000)
+# Run frontend (localhost:3000) and backend (localhost:4000)
 ./scripts/dev
 
 # Frontend only
 cd frontend && npm run dev
+cd frontend && npm run lint
+cd frontend && npm run build
 
 # Backend only
 cd backend && npm run dev
-
-# Run backend tests
-./scripts/test
-# or: cd backend && npm test
-
-# Lint frontend
-cd frontend && npm run lint
-
-# Build for production
-cd frontend && npm run build
+cd backend && npm test
+cd backend && npm run test:watch
 cd backend && npm run build && npm run start
 ```
 
 ## Environment Variables
 
+Use `.env.example` files as source of truth.
+
 ### Frontend (`frontend/.env.local`)
+
 ```env
-NEXT_PUBLIC_SUPABASE_URL=https://xxx.supabase.co
+NEXT_PUBLIC_SUPABASE_PROJECT_REF=your-project-ref
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 # Legacy support:
-NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-legacy-anon-jwt
+
+# Optional:
+NEXT_PUBLIC_API_URL=http://localhost:4000
+NEXT_PUBLIC_POSTHOG_KEY=your_posthog_project_api_key
+NEXT_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com
 ```
 
 ### Backend (`backend/.env`)
-```env
-# Supabase (required)
-SUPABASE_URL=https://xxx.supabase.co
-SUPABASE_SECRET_KEY=sb_secret_...           # Preferred (server-only)
-SUPABASE_SERVICE_ROLE_KEY=eyJ...            # Legacy elevated key
 
-# AI Services
-GEMINI_API_KEY=AIza...
+```env
+# Admin bootstrap (dev only)
+ADMIN_EMAIL=you@example.com
+ADMIN_PASSWORD=change-me
+
+# Supabase
+SUPABASE_PROJECT_REF=your-project-ref
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_SECRET_KEY=sb_secret_...            # Preferred elevated key
+SUPABASE_SERVICE_ROLE_KEY=your-legacy-service-role-jwt
+
+# AI
+GEMINI_API_KEY=enter_here
 GEMINI_COACH_MODEL=gemini-3-flash-preview
 GEMINI_TRANSCRIBE_MODEL=gemini-2.5-flash-lite
 
@@ -103,6 +116,18 @@ ASSEMBLY_AI_POLL_INTERVAL_MS=2500
 ASSEMBLY_AI_POLL_TIMEOUT_MS=120000
 TRANSCRIPTION_GEMINI_FALLBACK_ENABLED=true
 
+# Billing (optional; required as a set when STRIPE_SECRET_KEY is set)
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+STRIPE_PRICE_BASE_MONTHLY=price_...
+STRIPE_PRICE_BASE_ANNUAL=price_...
+STRIPE_PRICE_PREMIUM_MONTHLY=price_...
+STRIPE_PRICE_PREMIUM_ANNUAL=price_...
+STRIPE_PRICE_LIFETIME=price_...
+STRIPE_LIFETIME_MAX_PURCHASES=100
+APP_BASE_URL=http://localhost:3000
+BILLING_SIGNUP_ENCRYPTION_KEY=
+
 # Server
 PORT=4000
 ```
@@ -111,52 +136,54 @@ PORT=4000
 
 ### Core Tables
 
-| Table | Purpose | Key Columns |
-|-------|---------|-------------|
-| `profiles` | User data | `id` (FK to auth.users), `email`, `role`, `first_name`, `last_name`, `save_practice_videos` |
-| `practice_sessions` | Session tracking | `user_id`, `mode`, `duration_seconds`, `transcript`, `word_count`, `filler_word_count` |
-| `llm_coach_notes` | AI feedback | `user_id`, `session_id`, `content`, `created_at` |
-| `coach_conversations` | Chat history | `user_id`, `session_id`, `messages` (JSONB) |
-| `improvement_analysis` | Aggregated insights | `user_id`, `mode`, `top_issues`, `generated_at` |
+| Table | Purpose |
+|-------|---------|
+| `profiles` | User profile and preferences |
+| `practice_sessions` | Session metadata and speech stats |
+| `llm_coach_notes` | AI feedback for sessions |
+| `coach_conversations` | Coach chat history |
+| `improvement_analysis` | Aggregated improvement insights |
+| `billing_entitlements` | Access level and Stripe linkage |
+| `billing_usage_monthly` | Monthly usage counters |
+| `billing_feature_usage` | Feature-specific day/week counters |
+| `billing_lifetime_claims` | Lifetime purchase capacity claims |
+| `billing_signup_intents` | Signup metadata during checkout |
+| `billing_webhook_events` | Stripe webhook idempotency log |
 
 ### Key Design Principles
 
-- **All tables have RLS enabled** - Users can only access their own data
-- **Use SELECT wrapper for performance** in RLS policies
-- **user_id references** `auth.users(id) ON DELETE CASCADE`
+- All tables use RLS.
+- Backend routes mostly use Supabase admin credentials and must enforce authorization manually.
+- Query by `user_id` on all user-scoped reads/writes.
+- For ownership checks, query by both resource ID and `user_id`.
 
 ### Running Migrations
 
-Migrations are in `backend/supabase/migrations/`. Run them in Supabase Dashboard → SQL Editor in filename order.
+Migrations are in `backend/supabase/migrations/`. Run them in Supabase Dashboard SQL editor in filename order.
 
 ## Code Style Guidelines
 
 ### TypeScript
 
-- **Target**: ES2022
-- **Module system**: ES Modules (`"type": "module"`)
-- **Strict mode**: Enabled
-- **Import extensions**: Use `.js` for relative imports (even for `.ts` files)
+- Target: ES2022
+- Module system: ES Modules (`"type": "module"`)
+- Strict mode: enabled
+- Relative imports in backend TypeScript use `.js` extensions
 
 ### Frontend Styling
 
-| Approach | Use Case |
+| Approach | Use case |
 |----------|----------|
-| **CSS Modules** | Page-scoped styles (`*.module.css`) |
-| **Tailwind** | Utility classes |
-| **CSS variables** | Theme values in `globals.css` |
-
-**Design Tokens:**
-- Primary accent: `#74c044` (green)
-- Fonts: Fraunces (headings), Instrument Sans (body)
-- Dark mode: `class` strategy with `next-themes`
+| CSS Modules | Page/component-scoped styles (`*.module.css`) |
+| Tailwind | Utility styling |
+| CSS variables | Shared theme tokens in `globals.css` |
 
 ### Naming Conventions
 
-- **Files**: camelCase for utilities, PascalCase for components
-- **API routes**: kebab-case (`/coach-notes`, `/generate-session-label`)
-- **Database**: snake_case columns
-- **Types**: PascalCase interfaces in dedicated `types/` directories
+- Files: camelCase for utilities, PascalCase for components
+- API routes: kebab-case (`/coach-notes`, `/generate-session-label`)
+- Database columns: snake_case
+- Types: PascalCase interfaces/types in `types/` directories
 
 ## Adding a Backend Endpoint
 
@@ -165,18 +192,20 @@ Migrations are in `backend/supabase/migrations/`. Run them in Supabase Dashboard
 ```typescript
 import { Router } from 'express';
 import { z } from 'zod';
-import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
+import { authMiddleware } from '../middleware/auth.js';
+import { requireActivePaidAccess } from '../middleware/billingAccess.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
+import { createSupabaseAdminClient } from '../supabase.js';
+import type { AuthenticatedRequest } from '../types/api.js';
 
 export const myFeatureRouter = Router();
 
 const MySchema = z.object({
   sessionId: z.string().uuid(),
   text: z.string().max(50000),
-  count: z.number().min(0).optional(),
 });
 
-myFeatureRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
+myFeatureRouter.post('/', authMiddleware, requireActivePaidAccess, coachLimiter, async (req, res, next) => {
   try {
     const parsed = MySchema.safeParse(req.body);
     if (!parsed.success) {
@@ -184,15 +213,21 @@ myFeatureRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       return;
     }
 
-    // CRITICAL: Get userId from token, NEVER from request body
+    // CRITICAL: derive userId from verified token, never from body/query.
     const userId = (req as AuthenticatedRequest).user.id;
+    const supabase = createSupabaseAdminClient();
+    if (!supabase) {
+      res.status(500).json({ error: 'Internal server error' });
+      return;
+    }
 
-    // Always filter queries by userId
-    const { data } = await supabase
+    // Always scope data access by user.
+    const { data, error } = await supabase
       .from('my_table')
       .select('*')
       .eq('user_id', userId);
 
+    if (error) throw error;
     res.json({ data });
   } catch (error) {
     console.error('[MyFeature] Error:', error);
@@ -227,146 +262,122 @@ export async function callMyFeature(data: MyRequest) {
 
 ### Critical: Authorization
 
-> The backend uses a **Supabase admin client that BYPASSES RLS**. Every route MUST implement authorization manually.
+The backend uses Supabase admin capabilities that can bypass RLS. Every user-scoped route must enforce authorization explicitly.
 
 | Rule | Implementation |
 |------|----------------|
 | Get user ID from token | `const userId = (req as AuthenticatedRequest).user.id` |
-| Filter all queries | `.eq('user_id', userId)` |
-| Verify resource ownership | Query with both `id` AND `user_id`, return 403 if not found |
-| Never trust request params | Don't use `req.params.userId` or `req.body.userId` for auth |
+| Filter queries by user | `.eq('user_id', userId)` |
+| Verify ownership | Query with resource `id` and `user_id`; return 403/404 when missing |
+| Never trust client `userId` | Ignore `req.body.userId`, `req.params.userId`, etc. |
 
 ### Input Validation (Zod)
 
-| Field Type | Validation |
+| Field type | Validation |
 |------------|------------|
 | UUIDs | `.uuid()` |
 | Large text | `.max(50000)` |
 | Numbers | `.min(0)` for counts/durations |
-| Dates | `.regex(/^\d{4}-\d{2}-\d{2}/)` for ISO format |
+| Dates | `.regex(/^\\d{4}-\\d{2}-\\d{2}/)` for ISO-style date strings |
 
 ### Rate Limiting
 
-| Endpoint Type | Limiter | Limits |
-|---------------|---------|--------|
-| AI/LLM calls | `coachLimiter` | 20/hour |
-| File processing | `pdfLimiter` | 10/minute |
+| Endpoint type | Limiter | Current max |
+|---------------|---------|-------------|
+| AI/coach calls | `coachLimiter` | 150/hour |
 | Transcription | `transcriptionLimiter` | 10/minute |
-| Default | `defaultLimiter` | 100/minute |
+| PDF/OCR processing | `pdfLimiter` | 10/minute |
+| General API | `defaultLimiter` | 100/minute |
+| Read-heavy endpoints | `readLimiter` | 60/minute |
 
 ### SSRF Protection
 
-When fetching user-provided URLs, use `validateUrlForSSRF()` from `backend/src/security/ssrf.ts`:
-- Blocks internal IPs (10.x, 172.x, 192.168.x, 127.x)
-- Blocks cloud metadata (169.254.169.254)
-- Only allows HTTP/HTTPS
+When fetching user-provided URLs, use `validateUrlForSSRF()` from `backend/src/security/ssrf.ts`.
+
+- Blocks local/private network IP ranges
+- Blocks metadata endpoints (for example `169.254.169.254`)
+- Allows only HTTP/HTTPS
 
 ### Error Messages
 
-| Context | Message |
-|---------|---------|
-| Validation error | `"Invalid request"` |
-| Auth failure | `"Invalid email or password"` |
-| Server error | `"Internal server error"` |
-
-**Never expose** stack traces, schema details, or database errors to clients.
+- Keep client errors generic and safe.
+- Never expose stack traces, schema internals, DB errors, or provider secrets.
+- Use the centralized `errorHandler` middleware as the last app middleware.
 
 ## Testing Strategy
 
 ### Backend Tests (Jest)
 
 ```bash
-cd backend && npm test           # Run once
-cd backend && npm run test:watch # Watch mode
+cd backend && npm test
+cd backend && npm run test:watch
+cd backend && npm run test:coverage
 ```
 
-- **Location**: `src/**/__tests__/**/*.test.ts`
-- **Framework**: Jest with ts-jest
-- **Pattern**: Co-located with source (`route.ts` + `__tests__/route.test.ts`)
-
-### Test Examples
-
-```typescript
-import { describe, it, expect, jest } from '@jest/globals';
-
-describe('Feature', () => {
-  it('should validate input', async () => {
-    const response = await request(app)
-      .post('/v1/feature')
-      .set('Authorization', 'Bearer invalid')
-      .send({});
-    expect(response.status).toBe(401);
-  });
-});
-```
+- Location: `backend/src/**/__tests__/**/*.test.ts`
+- Framework: Jest + ts-jest
+- Pattern: co-locate tests by feature area
 
 ### Frontend Testing
 
-Currently minimal; rely on TypeScript strict mode and ESLint.
+Frontend automated tests are currently minimal. Rely on strict TypeScript, ESLint, and manual verification of critical flows.
 
-## Key Features & Pages
+## Key Features and Routes
 
-### Public Pages
-- `/` - Landing page
-- `/login`, `/signup` - Authentication
-- `/privacy`, `/terms` - Legal pages
+### Public
 
-### App (Authenticated)
-- `/app` - Dashboard with stats and insights
-- `/app/self-practice` - Free-form practice with real-time coaching
-- `/app/drills` - Structured practice scenarios
-  - DECA roleplay events (`/app/drills/deca/[eventCode]`)
-  - Job interview practice (`/app/drills/job-interview/[category]`)
-  - AI-generated scenarios (`/app/drills/ai-scenarios`)
-- `/app/improvements` - Personalized improvement plans
-- `/app/history` - Past sessions and transcripts
-- `/app/profile` - Account settings
+- `/` landing page
+- `/pricing` pricing page
+- `/login`, `/signup` auth
+- `/start-signup`, `/complete-account` billing/signup funnel
+- `/terms` legal
 
-## Deployment
+### Authenticated App (`/app/*`)
 
-| Component | Recommended Platform |
-|-----------|---------------------|
-| Frontend | Vercel |
-| Backend | Render or Fly.io |
-| Database | Supabase (hosted) |
-
-Both frontend and backend deploy independently via environment variables.
+- `/app` dashboard
+- `/app/custom-practice` custom practice home
+- `/app/custom-practice/setup` setup flow
+- `/app/custom-practice/session` live session
+- `/app/custom-practice/transcript` transcript review
+- `/app/drills` drills home
+- `/app/drills/deca/[eventCode]` DECA roleplay
+- `/app/drills/job-interview/[category]` interview practice
+- `/app/drills/ai-scenarios` AI-generated scenarios
+- `/app/improvements` improvements
+- `/app/history` session history
+- `/app/session/[sessionId]` session detail
+- `/app/billing` billing
+- `/app/profile` profile and account preferences
 
 ## Common Patterns
 
-### Authentication Flow
+### Authentication and Access Flow
 
-1. **Frontend**: Uses Supabase SSR client for session management
-2. **Middleware** (`frontend/middleware.ts`): Protects `/app/*` routes, redirects to `/login`
-3. **Backend**: Validates JWT via `authMiddleware`, extracts `user.id`
-4. **API Calls**: Frontend sends `Authorization: Bearer <token>` header
+1. Frontend uses Supabase SSR client/session.
+2. `frontend/middleware.ts` protects `/app/*` and checks entitlement.
+3. Backend `authMiddleware` validates Bearer token and sets `req.user`.
+4. Most `/v1/*` app routes also use `requireActivePaidAccess`.
+5. Frontend API calls send `Authorization: Bearer <token>`.
 
-### Session Recording Flow
+### Session Flow
 
-1. User starts practice session → Creates record in `practice_sessions`
-2. Real-time speech analysis on-device (filler words, WPM)
-3. Video/audio recorded locally
-4. On completion: Upload to backend → Transcribe via AssemblyAI → Generate AI feedback
-5. Results stored in database
+1. User starts session and creates/updates `practice_sessions`.
+2. Real-time coaching signals run client-side.
+3. Media is recorded client-side and uploaded after completion.
+4. Backend transcribes audio (AssemblyAI first, Gemini fallback), then generates notes/insights.
+5. Results are persisted and surfaced in history/improvements.
 
-### Error Handling
+### Billing Flow
 
-**Backend**: Use `errorHandler` middleware (last in chain)
-```typescript
-import { errorHandler } from '../middleware/errorHandler.js';
-app.use(errorHandler);  // Must be last
-```
-
-**Frontend**: Use error boundaries and toast notifications
+1. Stripe checkout and webhooks manage entitlement updates.
+2. Entitlement is mirrored in `billing_entitlements`.
+3. Usage is tracked in monthly and feature-specific usage tables.
+4. Middleware + route guards enforce paid access for gated features.
 
 ## Important Notes
 
-1. **ES Modules**: Both frontend and backend use `"type": "module"`. Always use `.js` extensions in imports.
-
-2. **Privacy-First Design**: Real-time processing stays client-side. Only transcript and final analysis go to the server.
-
-3. **Video Storage**: Videos are stored temporarily (24h) then cleaned up by scheduled job (`cleanupExpiredVideos`).
-
-4. **MediaPipe Removal**: The project previously used MediaPipe for posture analysis but this has been removed in favor of simpler client-side approaches.
-
-5. **Migration Order**: Always run migrations in filename order. New migrations should be timestamped: `YYYYMMDDhhmmss_description.sql`
+1. ESM everywhere: frontend and backend are both `type: module`.
+2. Privacy-first architecture: real-time coaching remains client-side.
+3. Video cleanup: temporary media is cleaned by scheduled job (`cleanupExpiredVideos`).
+4. Migration naming: use `YYYYMMDDhhmmss_description.sql`.
+5. Keep AGENTS.md and README.md aligned when stack/features change.

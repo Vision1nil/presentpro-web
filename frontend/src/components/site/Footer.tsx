@@ -10,7 +10,7 @@ export function Footer() {
         <div className={styles.inner}>
           <div className={styles.brand} aria-label="PresentPro">
             <Image
-              src="/logo.png"
+              src="/logo.webp"
               alt=""
               width={40}
               height={40}

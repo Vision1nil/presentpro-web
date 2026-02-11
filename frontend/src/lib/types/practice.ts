@@ -233,6 +233,14 @@ export interface CompletedSessionContext {
   questionTimings?: QuestionTiming[];
   // Where the session was started from
   origin?: 'drills' | 'custom-practice';
+  // Streaming transcription metadata
+  streaming?: {
+    attempted: boolean;
+    finalSequence: number;
+    coveragePercent: number;
+    shouldFallback: boolean;
+    clientStreamElapsedSeconds?: number;
+  };
 }
 
 export interface PracticePostureStats {
@@ -266,6 +274,7 @@ export interface SpeechService {
   stopRecording(): void;
   finalize(): Promise<TranscriptResult>;
   reset(): void;
+  getAudioStream(): MediaStream | null;
 }
 
 export interface VisionService {

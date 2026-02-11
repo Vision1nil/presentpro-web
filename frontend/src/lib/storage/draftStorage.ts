@@ -11,6 +11,7 @@ import type {
   DecaCluster,
   InterviewCluster,
 } from '../types/practice';
+import { clearAllTranscriptCheckpointsLocal } from './transcriptCheckpointStorage';
 
 const DRAFT_KEY = 'presentpro_practice_draft';
 const SESSION_KEY = 'presentpro_completed_session';
@@ -118,6 +119,7 @@ export function saveCompletedSession(params: {
   interviewingFor?: string;
   questionTimings?: CompletedSessionContext["questionTimings"];
   origin?: CompletedSessionContext["origin"];
+  streaming?: CompletedSessionContext["streaming"];
 }): CompletedSessionContext {
   const context: CompletedSessionContext = {
     sessionId: params.sessionId,
@@ -135,6 +137,7 @@ export function saveCompletedSession(params: {
     interviewingFor: params.interviewingFor,
     questionTimings: params.questionTimings,
     origin: params.origin,
+    streaming: params.streaming,
   };
 
   if (typeof window !== 'undefined') {
@@ -173,9 +176,11 @@ export function clearCompletedSession(): void {
 /**
  * Clear all practice-related storage
  */
-export function clearAllPracticeStorage(): void {
+export async function clearAllPracticeStorage(): Promise<void> {
   clearDraft();
   clearCompletedSession();
+  // Also clear IndexedDB transcript checkpoints
+  await clearAllTranscriptCheckpointsLocal();
 }
 
 /**

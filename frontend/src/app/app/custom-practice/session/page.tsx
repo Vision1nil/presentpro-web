@@ -16,6 +16,7 @@ import { useMediaSetup } from "./hooks/useMediaSetup";
 import { useSessionFinalization } from "./hooks/useSessionFinalization";
 import { useQuestionFlow } from "./hooks/useQuestionFlow";
 import { useSessionFlow } from "./hooks/useSessionFlow";
+import { useLiveTranscription } from "./hooks/useLiveTranscription";
 import { isPermissionErrorMessage } from "./sessionErrors";
 import { sessionPhaseReducer } from "./sessionPhaseMachine";
 
@@ -75,9 +76,11 @@ export default function SessionPage() {
   const sessionStartProofPromiseRef = useRef<Promise<string | null> | null>(null);
   const sessionRecorderRef = useRef(getSessionRecorder());
   const videoRecorderRef = useRef<VideoRecorderService | null>(null);
+  const streamingSessionIdRef = useRef<string | null>(null);
 
   // State
   const [draft, setDraft] = useState<SelfPracticeDraft | null>(null);
+  const [streamingSessionId, setStreamingSessionId] = useState<string>("");
   const [phase, dispatchPhase] = useReducer(sessionPhaseReducer, { type: "idle" } as SessionPhase);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [saveVideos, setSaveVideos] = useState(true);
@@ -270,12 +273,52 @@ export default function SessionPage() {
     setPhase,
   });
 
+  // Live transcription hook - must be before handleSessionStart which uses startStreaming
+  const {
+    isStreaming,
+    finalSequence,
+    coveragePercent,
+    shouldFallback: streamingShouldFallback,
+    clientStreamElapsedSeconds,
+    startStreaming,
+    stopStreaming,
+  } = useLiveTranscription({
+    sessionId: streamingSessionId,
+    targetDurationSeconds: draft?.targetDurationSeconds ?? 300,
+    isActive: phase.type === "running",
+    onError: (error) => {
+      console.error("[Session] Live transcription error:", error);
+    },
+  });
+
+  // Track streaming metadata for session finalization
+  const streamingMetadataRef = useRef({
+    attempted: false,
+    finalSequence: 0,
+    coveragePercent: 0,
+    shouldFallback: false,
+    clientStreamElapsedSeconds: 0,
+  });
+
+  // Update streaming metadata ref when values change
+  useEffect(() => {
+    streamingMetadataRef.current = {
+      attempted: isStreaming || finalSequence > 0 || clientStreamElapsedSeconds > 0,
+      finalSequence,
+      coveragePercent,
+      shouldFallback: streamingShouldFallback,
+      clientStreamElapsedSeconds,
+    };
+  }, [isStreaming, finalSequence, coveragePercent, streamingShouldFallback, clientStreamElapsedSeconds]);
+
   const handleSessionStart = useCallback(() => {
     startQuestionFlow();
 
     if (draft) {
       sessionStartProofRef.current = null;
-      sessionStartProofPromiseRef.current = startPracticeSession({
+      streamingSessionIdRef.current = null;
+      setStreamingSessionId("");
+      const lifecyclePromise = startPracticeSession({
         mode: draft.mode,
         subject: draft.subject,
         decaCluster: draft.decaCluster,
@@ -283,12 +326,15 @@ export default function SessionPage() {
       })
         .then((result) => {
           sessionStartProofRef.current = result.sessionStartProof;
-          return result.sessionStartProof;
+          streamingSessionIdRef.current = result.sessionId;
+          setStreamingSessionId(result.sessionId);
+          return result;
         })
         .catch((error) => {
           console.error("[Session] Failed to start server session lifecycle:", error);
           return null;
         });
+      sessionStartProofPromiseRef.current = lifecyclePromise.then((result) => result?.sessionStartProof ?? null);
 
       sessionRecorderRef.current.startSession({
         subject: draft.mode,
@@ -296,11 +342,24 @@ export default function SessionPage() {
         durationSeconds: draft.targetDurationSeconds,
         decaCluster: draft.decaCluster,
       });
-    }
 
-    const sourceStream = saveVideos ? (cameraRef.current?.stream ?? undefined) : undefined;
-    speechRef.current?.startRecording(sourceStream).catch(console.error);
-  }, [startQuestionFlow, draft, saveVideos, cameraRef]);
+      const sourceStream = saveVideos ? (cameraRef.current?.stream ?? undefined) : undefined;
+      const startRecordingPromise = speechRef.current
+        ? speechRef.current.startRecording(sourceStream)
+        : Promise.resolve();
+
+      void Promise.all([lifecyclePromise, startRecordingPromise])
+        .then(([lifecycle]) => {
+          if (!lifecycle?.sessionId) return;
+          const audioStream = speechRef.current?.getAudioStream();
+          if (!audioStream) return;
+          return startStreaming(audioStream, lifecycle.sessionId);
+        })
+        .catch((error) => {
+          console.error("[Session] Failed to initialize live transcription:", error);
+        });
+    }
+  }, [startQuestionFlow, draft, saveVideos, cameraRef, startStreaming]);
 
   const pushToTranscript = useCallback((sessionId: string) => {
     router.push(`/app/custom-practice/transcript?sessionId=${sessionId}`);
@@ -319,6 +378,8 @@ export default function SessionPage() {
     sessionStartProofRef,
     sessionStartProofPromiseRef,
     getFinalQuestionTimings,
+    streamingMetadataRef,
+    stopStreaming,
   });
 
   useSessionFlow({

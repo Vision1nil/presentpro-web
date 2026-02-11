@@ -34,6 +34,13 @@ export class SpeechServiceImpl implements ISpeechService {
     return new Blob(this._audioChunks, { type: 'audio/webm' });
   }
 
+  /**
+   * Get the current audio stream for external use (e.g., live transcription)
+   */
+  getAudioStream(): MediaStream | null {
+    return this._audioStream;
+  }
+
   private _checkAvailability(): void {
     // Check MediaRecorder support
     this._isAvailable =

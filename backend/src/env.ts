@@ -25,6 +25,9 @@ const schema = z.object({
   ASSEMBLY_AI_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2500),
   ASSEMBLY_AI_POLL_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
   TRANSCRIPTION_GEMINI_FALLBACK_ENABLED: booleanEnvSchema.default(true),
+  // Streaming transcription (live sessions)
+  ASSEMBLY_AI_STREAM_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(60),
+  ASSEMBLY_AI_STREAM_MAX_SESSION_SECONDS: z.coerce.number().int().positive().default(1500),
   // Billing: Stripe integration
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
