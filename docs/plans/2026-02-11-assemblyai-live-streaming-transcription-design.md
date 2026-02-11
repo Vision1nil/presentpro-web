@@ -193,7 +193,7 @@ Priority order for transcript source:
 - Input validation (Zod) with strict payload bounds.
 - Keep existing backend auth invariant: derive user from JWT only.
 
-## Rollout Strategy
+## Launch Strategy
 
 ### Phase 1: Backend primitives
 
@@ -213,11 +213,11 @@ Priority order for transcript source:
 - Keep existing transcribe call as automatic fallback.
 - Add telemetry for stream success/fallback rates.
 
-### Phase 4: Controlled release
+### Phase 4: Immediate production launch
 
-- Feature flag (opt-in cohort).
-- Observe error/fallback/concurrency metrics.
-- Ramp traffic gradually before default-on.
+- Ship to all eligible users at once (no feature-flag gating).
+- Keep existing `/v1/transcribe` fallback always available.
+- Monitor stream errors, fallback rate, and token mint failures from day 1.
 
 ## Testing Plan
 
@@ -250,4 +250,4 @@ Priority order for transcript source:
 
 ## Open Items (to lock before implementation)
 
-- Final feature-flag ownership and rollout criteria.
+- None.
