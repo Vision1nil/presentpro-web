@@ -60,7 +60,7 @@ export async function createPracticeSessionRow(
   }
 }
 
-const MB_PER_MINUTE = 25;
+const MB_PER_MINUTE = 20;
 const MIN_VIDEO_SIZE_MB = 50;
 
 function getMaxVideoSizeBytes(durationSeconds: number): number {
