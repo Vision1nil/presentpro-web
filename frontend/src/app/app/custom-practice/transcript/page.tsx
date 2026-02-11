@@ -9,6 +9,10 @@ import type { QuestionTiming } from "@/lib/types/drills";
 import { getCompletedSession, clearCompletedSession } from "@/lib/storage/draftStorage";
 import { getSessionAudio, deleteSessionAudio } from "@/lib/storage/audioStorage";
 import {
+  getTranscriptCheckpointLocal,
+  deleteTranscriptCheckpointLocal,
+} from "@/lib/storage/transcriptCheckpointStorage";
+import {
   transcribeAudio,
   getCoachNotes,
   checkHealth,
@@ -16,6 +20,7 @@ import {
   getPracticeSession,
   patchPracticeSessionSpeechStats,
   deleteCoachNoteById,
+  getLatestTranscriptCheckpoint,
 } from "@/lib/services/api";
 import { isUuid } from "@/lib/utils/isUuid";
 import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
@@ -24,11 +29,13 @@ import type { CoachFeedbackResponse, FullConversation } from "@/lib/types/coach"
 import posthog from "posthog-js";
 import styles from "./transcript.module.css";
 
+type TranscriptSource = "streamed" | "checkpoint" | "fallback" | "database";
+
 type TranscriptState =
   | { status: "idle" }
-  | { status: "transcribing" }
-  | { status: "analyzing" }
-  | { status: "complete"; transcript: TranscriptResult; stats: PracticeSpeechStats }
+  | { status: "transcribing"; source?: TranscriptSource }
+  | { status: "analyzing"; source?: TranscriptSource }
+  | { status: "complete"; transcript: TranscriptResult; stats: PracticeSpeechStats; source?: TranscriptSource }
   | { status: "error"; message: string }
   | { status: "unavailable" }; // Backend not configured
 
@@ -113,6 +120,76 @@ async function tryLoadQuestionTimings(sessionId: string): Promise<QuestionTiming
   }
 }
 
+/**
+ * Get transcript with priority fallback logic:
+ * 1. Streamed transcript aggregate (if coverage >= 85% and shouldFallback is false)
+ * 2. Local checkpoint recovery (if session was interrupted)
+ * 3. Audio transcription fallback
+ */
+async function getTranscriptWithPriority(
+  session: CompletedSessionContext,
+  audioBlob: Blob | null
+): Promise<{ transcript: TranscriptResult; source: TranscriptSource }> {
+  // 1. Check if streaming was attempted and succeeded
+  if (
+    session.streaming?.attempted &&
+    !session.streaming.shouldFallback &&
+    session.streaming.coveragePercent >= 85
+  ) {
+    try {
+      const streamed = await getLatestTranscriptCheckpoint(session.sessionId);
+      console.log("[Transcript] Using streamed transcript from server");
+      return { transcript: streamed, source: "streamed" };
+    } catch (e) {
+      console.warn("[Transcript] Failed to get streamed transcript, falling back:", e);
+    }
+  }
+
+  // 2. Try local checkpoint recovery
+  try {
+    const local = await getTranscriptCheckpointLocal(session.sessionId);
+    if (local && local.fullText) {
+      console.log("[Transcript] Using local checkpoint recovery");
+      return {
+        transcript: { fullText: local.fullText, tokens: local.tokens },
+        source: "checkpoint",
+      };
+    }
+  } catch (e) {
+    console.warn("[Transcript] Failed to get local checkpoint:", e);
+  }
+
+  // 3. Fallback to audio transcription
+  if (audioBlob) {
+    console.log("[Transcript] Using audio transcription fallback");
+    const fallback = await transcribeAudio(audioBlob);
+    return { transcript: fallback, source: "fallback" };
+  }
+
+  throw new Error("No transcript source available");
+}
+
+/**
+ * Clean up session-related storage after successful transcript retrieval
+ */
+async function cleanupSessionStorage(sessionId: string): Promise<void> {
+  try {
+    // Delete local checkpoint
+    await deleteTranscriptCheckpointLocal(sessionId);
+    console.log("[Transcript] Cleaned up local checkpoint");
+  } catch (e) {
+    console.warn("[Transcript] Failed to clean up local checkpoint:", e);
+  }
+
+  try {
+    // Delete audio blob
+    await deleteSessionAudio(sessionId);
+    console.log("[Transcript] Cleaned up audio blob");
+  } catch (e) {
+    console.warn("[Transcript] Failed to clean up audio blob:", e);
+  }
+}
+
 async function tryDeleteCoachNote(noteId: string): Promise<void> {
   await deleteCoachNoteById(noteId);
 }
@@ -135,6 +212,7 @@ export default function TranscriptPage() {
   const [hoveredTimingIndex, setHoveredTimingIndex] = useState<number | null>(null);
   const [expandedTimingIndex, setExpandedTimingIndex] = useState<number | null>(null);
   const [loadedConversation, setLoadedConversation] = useState<FullConversation | null>(null);
+  const [transcriptSource, setTranscriptSource] = useState<TranscriptSource | null>(null);
 
   // Validate session context on mount and auto-transcribe
   useEffect(() => {
@@ -160,36 +238,49 @@ export default function TranscriptPage() {
 
       setIsLoading(false);
 
-      // Auto-transcribe if audio is available
-      if (audioAvailable) {
+      // Auto-transcribe if audio is available or streaming was attempted
+      const streamingAttempted = loadedSession.streaming?.attempted ?? false;
+      const shouldUseStreaming = streamingAttempted && 
+        !loadedSession.streaming?.shouldFallback && 
+        (loadedSession.streaming?.coveragePercent ?? 0) >= 85;
+
+      if (audioAvailable || shouldUseStreaming || streamingAttempted) {
         setTranscriptState({ status: "transcribing" });
 
         try {
           const isHealthy = await checkHealth();
-          if (!isHealthy) {
+          if (!isHealthy && !shouldUseStreaming) {
             setTranscriptState({ status: "unavailable" });
             return;
           }
 
-          const audioBlob = await getSessionAudio(loadedSession.sessionId);
-          if (!audioBlob) {
+          // Get audio blob (may be null if only streaming was used)
+          let audioBlob: Blob | null = null;
+          try {
+            audioBlob = await getSessionAudio(loadedSession.sessionId);
+          } catch {
+            // Audio may not be available if streaming-only session
+          }
+
+          if (audioBlob) {
+            console.log("[Transcript] Audio blob retrieved:", audioBlob.size, "bytes, type:", audioBlob.type);
+
+            if (audioBlob.size < 1000) {
+              console.warn("[Transcript] Audio blob is very small - may be empty recording");
+              // Don't fail immediately - try streaming first
+            }
+          } else if (!shouldUseStreaming && !streamingAttempted) {
             setTranscriptState({ status: "error", message: "No audio recording found" });
             return;
           }
 
-          console.log("[Transcript] Audio blob retrieved:", audioBlob.size, "bytes, type:", audioBlob.type);
-
-          if (audioBlob.size < 1000) {
-            console.warn("[Transcript] Audio blob is very small - may be empty recording");
-            setTranscriptState({ status: "error", message: "Audio recording appears to be empty. Your microphone may not have captured audio." });
-            return;
-          }
-
-          const transcript = await transcribeAudio(audioBlob);
-          setTranscriptState({ status: "analyzing" });
+          // Use priority-based transcript retrieval
+          const { transcript, source } = await getTranscriptWithPriority(loadedSession, audioBlob);
+          setTranscriptSource(source);
+          setTranscriptState({ status: "analyzing", source });
 
           const stats = analyzeTranscript(transcript.tokens, loadedSession.actualDurationSeconds);
-          setTranscriptState({ status: "complete", transcript, stats });
+          setTranscriptState({ status: "complete", transcript, stats, source });
 
           if (isUuid(loadedSession.sessionId)) {
             const saved = await tryUpdatePracticeSessionSpeechStats(
@@ -202,7 +293,8 @@ export default function TranscriptPage() {
             setCloudStatsSaved(false);
           }
 
-          await deleteSessionAudio(loadedSession.sessionId);
+          // Clean up storage after successful transcript retrieval
+          await cleanupSessionStorage(loadedSession.sessionId);
         } catch (error) {
           console.error("[Transcript] Error:", error);
           setTranscriptState({
@@ -235,6 +327,7 @@ export default function TranscriptPage() {
           setTranscriptState({ status: "complete", transcript, stats });
           setCloudStatsSaved(true);
           console.log("[Transcript] Loaded saved transcript and stats from database");
+          setTranscriptSource("database");
         }
       }
     };
@@ -677,6 +770,31 @@ export default function TranscriptPage() {
           {/* Transcript display */}
           {hasTranscript && (
             <div className={styles.transcriptContent}>
+              {transcriptSource && transcriptSource !== "fallback" && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    marginBottom: "12px",
+                    padding: "6px 10px",
+                    background: "rgba(34, 197, 94, 0.1)",
+                    borderRadius: "6px",
+                    fontSize: "12px",
+                    color: "#16a34a",
+                    width: "fit-content",
+                  }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12"/>
+                  </svg>
+                  <span>
+                    {transcriptSource === "streamed" && "Live transcript"}
+                    {transcriptSource === "checkpoint" && "Recovered from checkpoint"}
+                    {transcriptSource === "database" && "Loaded from database"}
+                  </span>
+                </div>
+              )}
               <p className={styles.transcriptText}>
                 {transcriptState.transcript.fullText}
               </p>

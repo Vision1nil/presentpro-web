@@ -16,6 +16,7 @@ import { useMediaSetup } from "./hooks/useMediaSetup";
 import { useSessionFinalization } from "./hooks/useSessionFinalization";
 import { useQuestionFlow } from "./hooks/useQuestionFlow";
 import { useSessionFlow } from "./hooks/useSessionFlow";
+import { useLiveTranscription } from "./hooks/useLiveTranscription";
 import { isPermissionErrorMessage } from "./sessionErrors";
 import { sessionPhaseReducer } from "./sessionPhaseMachine";
 
@@ -75,6 +76,7 @@ export default function SessionPage() {
   const sessionStartProofPromiseRef = useRef<Promise<string | null> | null>(null);
   const sessionRecorderRef = useRef(getSessionRecorder());
   const videoRecorderRef = useRef<VideoRecorderService | null>(null);
+  const streamingSessionIdRef = useRef<string | null>(null);
 
   // State
   const [draft, setDraft] = useState<SelfPracticeDraft | null>(null);
@@ -270,6 +272,41 @@ export default function SessionPage() {
     setPhase,
   });
 
+  // Live transcription hook - must be before handleSessionStart which uses startStreaming
+  const {
+    isStreaming,
+    finalSequence,
+    coveragePercent,
+    shouldFallback: streamingShouldFallback,
+    startStreaming,
+    stopStreaming,
+  } = useLiveTranscription({
+    sessionId: streamingSessionIdRef.current ?? "",
+    targetDurationSeconds: draft?.targetDurationSeconds ?? 300,
+    isActive: phase.type === "running",
+    onError: (error) => {
+      console.error("[Session] Live transcription error:", error);
+    },
+  });
+
+  // Track streaming metadata for session finalization
+  const streamingMetadataRef = useRef({
+    attempted: false,
+    finalSequence: 0,
+    coveragePercent: 0,
+    shouldFallback: false,
+  });
+
+  // Update streaming metadata ref when values change
+  useEffect(() => {
+    streamingMetadataRef.current = {
+      attempted: isStreaming || finalSequence > 0,
+      finalSequence,
+      coveragePercent,
+      shouldFallback: streamingShouldFallback,
+    };
+  }, [isStreaming, finalSequence, coveragePercent, streamingShouldFallback]);
+
   const handleSessionStart = useCallback(() => {
     startQuestionFlow();
 
@@ -283,6 +320,8 @@ export default function SessionPage() {
       })
         .then((result) => {
           sessionStartProofRef.current = result.sessionStartProof;
+          // Set the streaming session ID to the server session proof
+          streamingSessionIdRef.current = result.sessionStartProof;
           return result.sessionStartProof;
         })
         .catch((error) => {
@@ -300,7 +339,15 @@ export default function SessionPage() {
 
     const sourceStream = saveVideos ? (cameraRef.current?.stream ?? undefined) : undefined;
     speechRef.current?.startRecording(sourceStream).catch(console.error);
-  }, [startQuestionFlow, draft, saveVideos, cameraRef]);
+
+    // Start live transcription streaming
+    const audioStream = speechRef.current?.getAudioStream();
+    if (audioStream && streamingSessionIdRef.current) {
+      startStreaming(audioStream).catch((error) => {
+        console.error("[Session] Failed to start live transcription:", error);
+      });
+    }
+  }, [startQuestionFlow, draft, saveVideos, cameraRef, startStreaming]);
 
   const pushToTranscript = useCallback((sessionId: string) => {
     router.push(`/app/custom-practice/transcript?sessionId=${sessionId}`);
@@ -319,6 +366,8 @@ export default function SessionPage() {
     sessionStartProofRef,
     sessionStartProofPromiseRef,
     getFinalQuestionTimings,
+    streamingMetadataRef,
+    stopStreaming,
   });
 
   useSessionFlow({

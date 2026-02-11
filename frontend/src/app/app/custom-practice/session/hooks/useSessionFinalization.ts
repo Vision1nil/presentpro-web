@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, type MutableRefObject } from "react";
-import type { SessionPhase, SelfPracticeDraft, SessionRecorderService } from "@/lib/types/practice";
+import type { SessionPhase, SelfPracticeDraft, SessionRecorderService, CompletedSessionContext } from "@/lib/types/practice";
 import type { QuestionTiming } from "@/lib/types/drills";
 import { saveCompletedSession, clearDraft } from "@/lib/storage/draftStorage";
 import { saveSessionAudio } from "@/lib/storage/audioStorage";
@@ -12,6 +12,13 @@ import { VideoRecorderService } from "@/lib/services/VideoRecorderService";
 import { getSessionErrorMessage } from "../sessionErrors";
 import { createPracticeSessionRow, uploadVideoInBackground } from "../sessionPersistence";
 import posthog from "posthog-js";
+
+interface StreamingMetadata {
+  attempted: boolean;
+  finalSequence: number;
+  coveragePercent: number;
+  shouldFallback: boolean;
+}
 
 interface UseSessionFinalizationParams {
   phase: SessionPhase;
@@ -26,6 +33,8 @@ interface UseSessionFinalizationParams {
   sessionStartProofRef: MutableRefObject<string | null>;
   sessionStartProofPromiseRef: MutableRefObject<Promise<string | null> | null>;
   getFinalQuestionTimings: () => QuestionTiming[];
+  streamingMetadataRef: MutableRefObject<StreamingMetadata>;
+  stopStreaming: () => Promise<void>;
 }
 
 interface UseSessionFinalizationResult {
@@ -45,6 +54,8 @@ export function useSessionFinalization({
   sessionStartProofRef,
   sessionStartProofPromiseRef,
   getFinalQuestionTimings,
+  streamingMetadataRef,
+  stopStreaming,
 }: UseSessionFinalizationParams): UseSessionFinalizationResult {
   const handleEndSession = useCallback(async () => {
     if (phase.type !== "running" || !draft) return;
@@ -53,6 +64,9 @@ export function useSessionFinalization({
 
     try {
       const finalQuestionTimings = getFinalQuestionTimings();
+
+      // Stop live transcription streaming
+      await stopStreaming();
 
       if (speechRef.current) {
         await speechRef.current.finalize();
@@ -103,6 +117,14 @@ export function useSessionFinalization({
       }
 
       const sessionId = persistedSessionId ?? `session_${Date.now()}`;
+      // Build streaming metadata for session context
+      const streamingMetadata: CompletedSessionContext["streaming"] = {
+        attempted: streamingMetadataRef.current.attempted,
+        finalSequence: streamingMetadataRef.current.finalSequence,
+        coveragePercent: streamingMetadataRef.current.coveragePercent,
+        shouldFallback: streamingMetadataRef.current.shouldFallback,
+      };
+
       saveCompletedSession({
         sessionId,
         draftId: draft.draftId,
@@ -125,6 +147,7 @@ export function useSessionFinalization({
         interviewingFor: draft.interviewingFor,
         questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
         origin: draft.origin,
+        streaming: streamingMetadata,
       });
 
       const audioBlob = speechRef.current?.getAudioBlob();
@@ -178,6 +201,8 @@ export function useSessionFinalization({
     draft,
     setPhase,
     getFinalQuestionTimings,
+    stopStreaming,
+    streamingMetadataRef,
     cameraRef,
     speechRef,
     videoRecorderRef,

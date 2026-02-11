@@ -3,7 +3,7 @@
  * Frontend client for backend API endpoints
  */
 
-import type { TranscriptResult, PracticeSpeechStats, PracticeSubject } from '../types/practice';
+import type { TranscriptResult, PracticeSpeechStats, PracticeSubject, TranscriptToken } from '../types/practice';
 import type { QuestionType, QuestionTiming } from '../types/drills';
 import type {
   ChatResponse,
@@ -827,5 +827,144 @@ export async function createBillingPortalSession(): Promise<PortalSessionRespons
   if (!response.ok) {
     throw new Error('Failed to create billing portal session');
   }
+  return response.json();
+}
+
+/**
+ * ============================================================================
+ * Streaming Transcription API
+ * ============================================================================
+ */
+
+export interface CreateStreamingTokenRequest {
+  sessionId: string;
+  requestedMaxDurationSeconds: number;
+}
+
+export interface CreateStreamingTokenResponse {
+  token: string;
+  expiresAt: string;
+  maxSessionDurationSeconds: number;
+}
+
+/**
+ * Create a streaming transcription token for a session
+ */
+export async function createStreamingToken(
+  request: CreateStreamingTokenRequest
+): Promise<CreateStreamingTokenResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${API_BASE_URL}/v1/transcribe/stream-token`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify(request),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to create streaming token' }));
+    throw new Error(error.error || 'Failed to create streaming token');
+  }
+
+  return response.json();
+}
+
+export interface PostTranscriptCheckpointRequest {
+  sequence: number;
+  baseOffset: number;
+  deltaText: string;
+  deltaTokens?: TranscriptToken[];
+  isFinalFlush: boolean;
+}
+
+export interface PostTranscriptCheckpointResponse {
+  acceptedSequence: number;
+}
+
+/**
+ * Post a transcript checkpoint for a session
+ */
+export async function postTranscriptCheckpoint(
+  sessionId: string,
+  request: PostTranscriptCheckpointRequest
+): Promise<PostTranscriptCheckpointResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(
+    `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/transcript-checkpoint`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...authHeaders,
+      },
+      body: JSON.stringify(request),
+    }
+  );
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to post transcript checkpoint' }));
+    throw new Error(error.error || 'Failed to post transcript checkpoint');
+  }
+
+  return response.json();
+}
+
+/**
+ * Get the latest transcript checkpoint for a session
+ */
+export async function getLatestTranscriptCheckpoint(sessionId: string): Promise<TranscriptResult> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(
+    `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/transcript-checkpoint/latest`,
+    {
+      headers: authHeaders,
+    }
+  );
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to fetch latest transcript checkpoint' }));
+    throw new Error(error.error || 'Failed to fetch latest transcript checkpoint');
+  }
+
+  return response.json();
+}
+
+export interface FinalizeTranscriptCheckpointsRequest {
+  finalSequence: number;
+  expectedDurationSeconds: number;
+}
+
+export interface FinalizeTranscriptCheckpointsResponse {
+  shouldFallback: boolean;
+  coveragePercent: number;
+}
+
+/**
+ * Finalize transcript checkpoints for a session
+ */
+export async function finalizeTranscriptCheckpoints(
+  sessionId: string,
+  request: FinalizeTranscriptCheckpointsRequest
+): Promise<FinalizeTranscriptCheckpointsResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(
+    `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/transcript-finalize`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...authHeaders,
+      },
+      body: JSON.stringify(request),
+    }
+  );
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to finalize transcript checkpoints' }));
+    throw new Error(error.error || 'Failed to finalize transcript checkpoints');
+  }
+
   return response.json();
 }
