@@ -2,7 +2,13 @@
 
 import fixWebmDuration from "fix-webm-duration";
 import type { QuestionTiming } from "@/lib/types/drills";
-import { createPracticeSession, uploadPracticeVideo } from "@/lib/services/api";
+import {
+  createPracticeSession,
+  uploadPracticeVideo,
+  createVideoUploadIntent,
+  completeVideoUpload,
+  uploadToSignedUrl,
+} from "@/lib/services/api";
 
 interface CreatePracticeSessionRowParams {
   mode: string;
@@ -69,12 +75,71 @@ function getMaxVideoSizeBytes(durationSeconds: number): number {
   return maxMB * 1024 * 1024;
 }
 
+/**
+ * Attempt direct upload to Supabase Storage via signed URL.
+ * Returns true on success, false on failure (caller should fall back).
+ */
+async function tryDirectUpload(sessionId: string, blob: Blob): Promise<boolean> {
+  try {
+    const mimeType = blob.type || "video/webm";
+    const intent = await createVideoUploadIntent(sessionId, mimeType, blob.size);
+
+    await uploadToSignedUrl(intent.signedUrl, intent.token, blob, mimeType);
+
+    const result = await completeVideoUpload(sessionId);
+    return result.status === "complete";
+  } catch (err) {
+    console.warn("[Session] Direct upload failed, will try fallback:", err);
+    try {
+      const retryResult = await completeVideoUpload(sessionId);
+      if (retryResult.status === "complete") {
+        console.log("[Session] Direct upload recovered after completion retry");
+        return true;
+      }
+    } catch {
+      // Best-effort: transitions status from 'pending' to 'failed'
+    }
+    return false;
+  }
+}
+
+async function reconcileVideoUploadStatus(sessionId: string, reason: string): Promise<boolean> {
+  try {
+    const result = await completeVideoUpload(sessionId);
+    if (result.status === "complete") {
+      console.log("[Session] Video upload status reconciled to complete", { sessionId, reason });
+      return true;
+    }
+    console.warn("[Session] Video upload status reconciliation returned non-complete state", {
+      sessionId,
+      reason,
+      status: result.status,
+    });
+    return false;
+  } catch (statusError) {
+    console.warn("[Session] Video upload status reconciliation failed", {
+      sessionId,
+      reason,
+      statusError,
+    });
+    return false;
+  }
+}
+
 export async function uploadVideoInBackground(
   sessionId: string,
   videoBlob: Blob,
   durationSeconds: number,
 ) {
   try {
+    console.log("[Session] uploadVideoInBackground called", {
+      sessionId,
+      durationSeconds,
+      sizeBytes: videoBlob.size,
+      type: videoBlob.type,
+      directUploadEnabled: true,
+    });
+
     if (!videoBlob.type.startsWith("video/")) {
       console.error("[Session] Invalid video type:", videoBlob.type);
       return;
@@ -101,7 +166,49 @@ export async function uploadVideoInBackground(
       console.warn("[Session] Could not fix WebM duration, uploading original:", fixError);
     }
 
-    await uploadPracticeVideo(sessionId, fixedBlob);
+    const directOk = await tryDirectUpload(sessionId, fixedBlob);
+    if (directOk) {
+      console.log("[Session] Direct video upload succeeded");
+      return;
+    }
+    console.warn("[Session] Direct upload failed, falling back to proxy upload");
+
+    // Avoid re-uploading if the object already exists and only completion polling failed.
+    const recoveredAfterDirectFailure = await reconcileVideoUploadStatus(
+      sessionId,
+      "after direct upload failure before proxy fallback",
+    );
+    if (recoveredAfterDirectFailure) {
+      return;
+    }
+
+    // Fallback (or only path when direct upload is disabled)
+    console.log("[Session] Uploading video via proxy endpoint");
+    try {
+      await uploadPracticeVideo(sessionId, fixedBlob);
+    } catch (proxyUploadError) {
+      // Proxy upload can fail with duplicate-object errors when direct upload succeeded
+      // but completion checks were transiently unavailable.
+      const recoveredAfterProxyFailure = await reconcileVideoUploadStatus(
+        sessionId,
+        "after proxy fallback failure",
+      );
+      if (recoveredAfterProxyFailure) {
+        console.log("[Session] Proxy fallback reported failure, but upload was already complete");
+        return;
+      }
+      throw proxyUploadError;
+    }
+    console.log("[Session] Proxy upload request completed");
+
+    // Proxy fallback succeeded after direct upload failed. Reconcile upload status.
+    const reconciledAfterProxyUpload = await reconcileVideoUploadStatus(
+      sessionId,
+      "after proxy fallback upload success",
+    );
+    if (!reconciledAfterProxyUpload) {
+      console.warn("[Session] Proxy fallback upload succeeded but status did not reconcile to complete");
+    }
   } catch (error) {
     console.error("[Session] Video upload error:", error);
   }

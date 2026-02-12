@@ -133,9 +133,19 @@ const VIDEO_UPLOAD_MAX_ATTEMPTS = 2;
 const VIDEO_UPLOAD_RETRY_DELAY_MS = 150;
 
 const ALLOWED_VIDEO_TYPES = ['video/webm', 'video/mp4'];
+const ALLOWED_UPLOAD_INTENT_MIME_TYPES = ['video/webm', 'video/mp4'];
+const MAX_UPLOAD_FILE_SIZE_BYTES = 500 * 1024 * 1024; // 500 MB
+
 const uploadVideo = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 500 * 1024 * 1024 },
+  limits: { fileSize: MAX_UPLOAD_FILE_SIZE_BYTES },
+});
+
+const UploadIntentSchema = z.object({
+  mimeType: z.string().refine((v) => ALLOWED_UPLOAD_INTENT_MIME_TYPES.includes(v), {
+    message: 'Invalid mime type',
+  }),
+  fileSizeBytes: z.number().int().min(1).max(MAX_UPLOAD_FILE_SIZE_BYTES),
 });
 
 function getSessionProofSecret(): string | null {
@@ -267,6 +277,43 @@ function isTransientStorageUploadError(error: unknown): boolean {
 
 async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseStorageObjectSize(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return value;
+  }
+
+  if (typeof value === 'string') {
+    const parsed = Number.parseInt(value, 10);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      return parsed;
+    }
+  }
+
+  return null;
+}
+
+function getStorageObjectSizeBytes(storageObject: unknown): number | null {
+  if (!storageObject || typeof storageObject !== 'object') {
+    return null;
+  }
+
+  const record = storageObject as Record<string, unknown>;
+  const directSize = parseStorageObjectSize(record.size);
+  if (directSize !== null) {
+    return directSize;
+  }
+
+  if (record.metadata && typeof record.metadata === 'object') {
+    const metadata = record.metadata as Record<string, unknown>;
+    const metadataSize = parseStorageObjectSize(metadata.size);
+    if (metadataSize !== null) {
+      return metadataSize;
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -708,6 +755,12 @@ sessionsRouter.post(
       }
 
       const filePath = `${userId}/${sessionId}.webm`;
+      console.log('[Sessions] Proxy video upload started', {
+        sessionId,
+        userId,
+        mimeType: req.file.mimetype,
+        bytes: req.file.size,
+      });
       let uploadError: unknown = null;
       for (let attempt = 1; attempt <= VIDEO_UPLOAD_MAX_ATTEMPTS; attempt += 1) {
         const uploadResult = await supabase.storage
@@ -741,7 +794,244 @@ sessionsRouter.post(
         return;
       }
 
+      console.log('[Sessions] Proxy video upload completed', {
+        sessionId,
+        userId,
+        path: filePath,
+      });
       res.status(201).json({ success: true });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /v1/sessions/:sessionId/video/upload-intent
+ * Returns signed upload credentials so the frontend can upload directly
+ * to Supabase Storage, bypassing the backend memory buffer.
+ */
+sessionsRouter.post(
+  '/:sessionId/video/upload-intent',
+  authMiddleware,
+  async (req, res, next) => {
+    try {
+      const parsedParams = SessionIdParamsSchema.safeParse(req.params);
+      if (!parsedParams.success) {
+        res.status(400).json({ error: 'Invalid session ID' });
+        return;
+      }
+
+      const parsedBody = UploadIntentSchema.safeParse(req.body);
+      if (!parsedBody.success) {
+        res.status(400).json({ error: 'Invalid request body' });
+        return;
+      }
+
+      const userId = (req as AuthenticatedRequest).user.id;
+      const { sessionId } = parsedParams.data;
+      const { mimeType, fileSizeBytes } = parsedBody.data;
+      const supabase = createSupabaseAdminClient();
+      if (!supabase) {
+        res.status(500).json({ error: 'Database unavailable' });
+        return;
+      }
+
+      // Verify session ownership
+      const { data: session, error: sessionError } = await supabase
+        .from('practice_sessions')
+        .select('id')
+        .eq('id', sessionId)
+        .eq('user_id', userId)
+        .single();
+
+      if (sessionError || !session) {
+        res.status(404).json({ error: 'Session not found' });
+        return;
+      }
+
+      const filePath = `${userId}/${sessionId}.webm`;
+      console.log('[Sessions] Direct upload intent requested', {
+        sessionId,
+        userId,
+        mimeType,
+        requestedBytes: fileSizeBytes,
+        path: filePath,
+      });
+
+      // Set status to pending, clear prior error
+      const { error: updateError } = await supabase
+        .from('practice_sessions')
+        .update({
+          video_upload_status: 'pending',
+          video_upload_error: null,
+        })
+        .eq('id', sessionId)
+        .eq('user_id', userId);
+
+      if (updateError) {
+        console.error('[Sessions] Failed to set video upload status to pending:', updateError);
+        res.status(500).json({ error: 'Failed to prepare upload' });
+        return;
+      }
+
+      // Generate signed upload URL
+      const { data: signedData, error: signedError } = await supabase.storage
+        .from('practice-videos')
+        .createSignedUploadUrl(filePath, { upsert: true });
+
+      if (signedError || !signedData) {
+        console.error('[Sessions] Failed to create signed upload URL:', signedError);
+        const { error: markFailedError } = await supabase
+          .from('practice_sessions')
+          .update({
+            video_upload_status: 'failed',
+            video_upload_error: 'Failed to generate upload credentials',
+          })
+          .eq('id', sessionId)
+          .eq('user_id', userId);
+        if (markFailedError) {
+          console.error('[Sessions] Failed to mark upload intent as failed:', markFailedError);
+        }
+        res.status(500).json({ error: 'Failed to generate upload credentials' });
+        return;
+      }
+
+      console.log('[Sessions] Direct upload intent issued', {
+        sessionId,
+        userId,
+        path: signedData.path,
+      });
+      res.json({
+        bucket: 'practice-videos',
+        path: signedData.path,
+        token: signedData.token,
+        signedUrl: signedData.signedUrl,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /v1/sessions/:sessionId/video/complete
+ * Confirms the direct upload succeeded by verifying the storage object exists.
+ */
+sessionsRouter.post(
+  '/:sessionId/video/complete',
+  authMiddleware,
+  async (req, res, next) => {
+    try {
+      const parsedParams = SessionIdParamsSchema.safeParse(req.params);
+      if (!parsedParams.success) {
+        res.status(400).json({ error: 'Invalid session ID' });
+        return;
+      }
+
+      const userId = (req as AuthenticatedRequest).user.id;
+      const { sessionId } = parsedParams.data;
+      const supabase = createSupabaseAdminClient();
+      if (!supabase) {
+        res.status(500).json({ error: 'Database unavailable' });
+        return;
+      }
+
+      // Verify session ownership
+      const { data: session, error: sessionError } = await supabase
+        .from('practice_sessions')
+        .select('id')
+        .eq('id', sessionId)
+        .eq('user_id', userId)
+        .single();
+
+      if (sessionError || !session) {
+        res.status(404).json({ error: 'Session not found' });
+        return;
+      }
+
+      // Check that the object actually exists in storage
+      const { data: objects, error: listError } = await supabase.storage
+        .from('practice-videos')
+        .list(userId, { search: `${sessionId}.webm` });
+
+      if (listError) {
+        console.error('[Sessions] Failed to verify uploaded video object:', listError);
+        res.status(500).json({ error: 'Failed to verify uploaded video' });
+        return;
+      }
+
+      const expectedObjectName = `${sessionId}.webm`;
+      const uploadedObject = objects?.find((obj) => obj.name === expectedObjectName) ?? null;
+
+      const markUploadFailed = async (errorMessage: string) => {
+        console.warn('[Sessions] Marking video upload as failed', {
+          sessionId,
+          userId,
+          reason: errorMessage,
+        });
+        const { error: updateError } = await supabase
+          .from('practice_sessions')
+          .update({
+            video_upload_status: 'failed',
+            video_upload_error: errorMessage,
+          })
+          .eq('id', sessionId)
+          .eq('user_id', userId);
+
+        if (updateError) {
+          console.error('[Sessions] Failed to mark video upload failed:', updateError);
+        }
+      };
+
+      if (!uploadedObject) {
+        const errorMessage = 'Video object not found in storage after upload';
+        await markUploadFailed(errorMessage);
+        res.status(409).json({ status: 'failed', error: errorMessage });
+        return;
+      }
+
+      const uploadedSizeBytes = getStorageObjectSizeBytes(uploadedObject);
+      if (uploadedSizeBytes === null) {
+        const errorMessage = 'Failed to verify uploaded video size';
+        await markUploadFailed(errorMessage);
+        console.error('[Sessions] Unable to determine uploaded video size for verification', {
+          sessionId,
+          userId,
+        });
+        res.status(500).json({ error: errorMessage });
+        return;
+      }
+
+      if (uploadedSizeBytes > MAX_UPLOAD_FILE_SIZE_BYTES) {
+        const errorMessage = `Uploaded video exceeds maximum size limit (${MAX_UPLOAD_FILE_SIZE_BYTES} bytes)`;
+        await markUploadFailed(errorMessage);
+        res.status(409).json({ status: 'failed', error: errorMessage });
+        return;
+      }
+
+      const { error: updateError } = await supabase
+        .from('practice_sessions')
+        .update({
+          video_upload_status: 'complete',
+          video_uploaded_at: new Date().toISOString(),
+          video_upload_error: null,
+        })
+        .eq('id', sessionId)
+        .eq('user_id', userId);
+
+      if (updateError) {
+        console.error('[Sessions] Failed to mark video upload complete:', updateError);
+        res.status(500).json({ error: 'Failed to update upload status' });
+        return;
+      }
+
+      console.log('[Sessions] Direct video upload verified and completed', {
+        sessionId,
+        userId,
+        uploadedSizeBytes,
+      });
+      res.json({ status: 'complete' });
     } catch (err) {
       next(err);
     }
