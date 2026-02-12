@@ -79,7 +79,18 @@ export function useSessionFinalization({
 
       let videoBlob: Blob | null = null;
       if (videoRecorderRef.current?.isRecording) {
-        videoBlob = await videoRecorderRef.current.stopRecording();
+        const capturedVideoBlob = await videoRecorderRef.current.stopRecording();
+        if (capturedVideoBlob) {
+          videoBlob = capturedVideoBlob;
+          console.log("[Session] Video blob captured:", {
+            sizeBytes: capturedVideoBlob.size,
+            type: capturedVideoBlob.type,
+          });
+        } else {
+          console.warn("[Session] Video recorder stopped but returned no blob");
+        }
+      } else {
+        console.warn("[Session] Video recorder was not recording at end-session; no video blob captured");
       }
 
       const actualDuration = sessionStartTimeRef.current
@@ -112,6 +123,11 @@ export function useSessionFinalization({
             questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
           })
           : null) ?? null;
+
+      console.log("[Session] Session persistence result:", {
+        hasSessionStartProof: !!resolvedSessionStartProof,
+        persistedSessionId,
+      });
 
       if (!resolvedSessionStartProof) {
         console.error("[Session] Missing session start proof; skipping DB session persistence.");
@@ -171,7 +187,18 @@ export function useSessionFinalization({
       }
 
       if (persistedSessionId && videoBlob && videoBlob.size > 0) {
+        console.log("[Session] Dispatching background video upload", {
+          persistedSessionId,
+          sizeBytes: videoBlob.size,
+          type: videoBlob.type,
+        });
         void uploadVideoInBackground(persistedSessionId, videoBlob, actualDurationSeconds);
+      } else {
+        console.warn("[Session] Skipping background video upload", {
+          hasPersistedSessionId: !!persistedSessionId,
+          hasVideoBlob: !!videoBlob,
+          videoBlobSizeBytes: videoBlob?.size ?? 0,
+        });
       }
 
       // Track practice session completed event

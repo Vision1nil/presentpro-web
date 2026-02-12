@@ -331,6 +331,83 @@ export async function uploadPracticeVideo(sessionId: string, videoFile: Blob): P
   }
 }
 
+/**
+ * Direct video upload control-plane: request signed upload credentials
+ */
+export interface VideoUploadIntentResponse {
+  bucket: string;
+  path: string;
+  token: string;
+  signedUrl: string;
+}
+
+export async function createVideoUploadIntent(
+  sessionId: string,
+  mimeType: string,
+  fileSizeBytes: number,
+): Promise<VideoUploadIntentResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(
+    `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/video/upload-intent`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      body: JSON.stringify({ mimeType, fileSizeBytes }),
+    },
+  );
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to create upload intent' }));
+    throw new Error(error.error || 'Failed to create upload intent');
+  }
+
+  return response.json();
+}
+
+/**
+ * Direct video upload control-plane: confirm upload completed
+ */
+export async function completeVideoUpload(
+  sessionId: string,
+): Promise<{ status: 'complete' | 'failed' }> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(
+    `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/video/complete`,
+    {
+      method: 'POST',
+      headers: authHeaders,
+    },
+  );
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to complete video upload' }));
+    throw new Error(error.error || 'Failed to complete video upload');
+  }
+
+  return response.json();
+}
+
+/**
+ * Upload a file directly to a Supabase Storage signed URL.
+ * The signedUrl already contains the token, so no extra auth is needed.
+ */
+export async function uploadToSignedUrl(
+  signedUrl: string,
+  _token: string,
+  file: Blob,
+  mimeType: string,
+): Promise<void> {
+  const response = await fetch(signedUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': mimeType },
+    body: file,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Direct upload failed: ${response.status}`);
+  }
+}
+
 export async function getProfile(): Promise<ProfileResponse> {
   const authHeaders = await getAuthHeaders();
   const response = await fetch(`${API_BASE_URL}/v1/profile`, {

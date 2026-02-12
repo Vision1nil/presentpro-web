@@ -2,7 +2,13 @@
 
 import fixWebmDuration from "fix-webm-duration";
 import type { QuestionTiming } from "@/lib/types/drills";
-import { createPracticeSession, uploadPracticeVideo } from "@/lib/services/api";
+import {
+  createPracticeSession,
+  uploadPracticeVideo,
+  createVideoUploadIntent,
+  completeVideoUpload,
+  uploadToSignedUrl,
+} from "@/lib/services/api";
 
 interface CreatePracticeSessionRowParams {
   mode: string;
@@ -69,12 +75,48 @@ function getMaxVideoSizeBytes(durationSeconds: number): number {
   return maxMB * 1024 * 1024;
 }
 
+/**
+ * Attempt direct upload to Supabase Storage via signed URL.
+ * Returns true on success, false on failure (caller should fall back).
+ */
+async function tryDirectUpload(sessionId: string, blob: Blob): Promise<boolean> {
+  try {
+    const mimeType = blob.type || "video/webm";
+    const intent = await createVideoUploadIntent(sessionId, mimeType, blob.size);
+
+    await uploadToSignedUrl(intent.signedUrl, intent.token, blob, mimeType);
+
+    const result = await completeVideoUpload(sessionId);
+    return result.status === "complete";
+  } catch (err) {
+    console.warn("[Session] Direct upload failed, will try fallback:", err);
+    try {
+      const retryResult = await completeVideoUpload(sessionId);
+      if (retryResult.status === "complete") {
+        console.log("[Session] Direct upload recovered after completion retry");
+        return true;
+      }
+    } catch {
+      // Best-effort: transitions status from 'pending' to 'failed'
+    }
+    return false;
+  }
+}
+
 export async function uploadVideoInBackground(
   sessionId: string,
   videoBlob: Blob,
   durationSeconds: number,
 ) {
   try {
+    console.log("[Session] uploadVideoInBackground called", {
+      sessionId,
+      durationSeconds,
+      sizeBytes: videoBlob.size,
+      type: videoBlob.type,
+      directUploadEnabled: true,
+    });
+
     if (!videoBlob.type.startsWith("video/")) {
       console.error("[Session] Invalid video type:", videoBlob.type);
       return;
@@ -101,7 +143,31 @@ export async function uploadVideoInBackground(
       console.warn("[Session] Could not fix WebM duration, uploading original:", fixError);
     }
 
+    let fallbackAfterDirectFailure = false;
+    const directOk = await tryDirectUpload(sessionId, fixedBlob);
+    if (directOk) {
+      console.log("[Session] Direct video upload succeeded");
+      return;
+    }
+    fallbackAfterDirectFailure = true;
+    console.warn("[Session] Direct upload failed, falling back to proxy upload");
+
+    // Fallback (or only path when direct upload is disabled)
+    console.log("[Session] Uploading video via proxy endpoint");
     await uploadPracticeVideo(sessionId, fixedBlob);
+    console.log("[Session] Proxy upload request completed");
+
+    // Proxy fallback succeeded after direct upload failed. Reconcile upload status.
+    if (fallbackAfterDirectFailure) {
+      try {
+        const result = await completeVideoUpload(sessionId);
+        if (result.status !== "complete") {
+          console.warn("[Session] Upload status did not reconcile to complete after fallback");
+        }
+      } catch (statusError) {
+        console.warn("[Session] Proxy fallback upload succeeded but status reconciliation failed:", statusError);
+      }
+    }
   } catch (error) {
     console.error("[Session] Video upload error:", error);
   }

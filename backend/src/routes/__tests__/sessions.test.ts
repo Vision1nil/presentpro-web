@@ -19,6 +19,8 @@ const mockUpdate = jest.fn() as MockFn;
 const mockSingle = jest.fn() as MockFn;
 const mockStorageFrom = jest.fn() as MockFn;
 const mockUpload = jest.fn() as MockFn;
+const mockCreateSignedUploadUrl = jest.fn() as MockFn;
+const mockList = jest.fn() as MockFn;
 
 const mockSupabaseClient = {
   from: mockFrom,
@@ -74,7 +76,11 @@ describe('Sessions Routes', () => {
 
     // Reset to return the mock client by default
     mockedCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient as any);
-    mockStorageFrom.mockReturnValue({ upload: mockUpload });
+    mockStorageFrom.mockReturnValue({
+      upload: mockUpload,
+      createSignedUploadUrl: mockCreateSignedUploadUrl,
+      list: mockList,
+    });
     mockUpload.mockResolvedValue({ error: null });
     mockGetBillingStatus.mockResolvedValue({
       entitlement: { accessLevel: 'base', isActive: true },
@@ -1285,6 +1291,275 @@ describe('Sessions Routes', () => {
       const res = await request(app)
         .post('/v1/sessions/not-a-uuid/transcript-finalize')
         .send({ finalSequence: 1, expectedDurationSeconds: 60 });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Invalid session ID');
+    });
+  });
+
+  describe('POST /v1/sessions/:sessionId/video/upload-intent', () => {
+    const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+
+    it('returns signed upload credentials for owned session', async () => {
+      // Mock session ownership check
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, user_id: 'test-user-id' },
+        error: null,
+      });
+
+      // Mock update for video_upload_status = 'pending'
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockResolvedValueOnce({ error: null });
+
+      // Mock createSignedUploadUrl
+      mockCreateSignedUploadUrl.mockResolvedValueOnce({
+        data: {
+          path: `test-user-id/${sessionId}.webm`,
+          token: 'signed-token-abc',
+          signedUrl: 'https://storage.example.com/upload?token=signed-token-abc',
+        },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post(`/v1/sessions/${sessionId}/video/upload-intent`)
+        .send({ mimeType: 'video/webm', fileSizeBytes: 1024 * 1024 });
+
+      expect(res.status).toBe(200);
+      expect(res.body.path).toBeDefined();
+      expect(res.body.token).toBe('signed-token-abc');
+      expect(res.body.signedUrl).toBeDefined();
+    });
+
+    it('sets video_upload_status to pending', async () => {
+      // Mock session ownership check
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, user_id: 'test-user-id' },
+        error: null,
+      });
+
+      // Mock update for video_upload_status = 'pending'
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockResolvedValueOnce({ error: null });
+
+      // Mock createSignedUploadUrl
+      mockCreateSignedUploadUrl.mockResolvedValueOnce({
+        data: {
+          path: `test-user-id/${sessionId}.webm`,
+          token: 'signed-token-abc',
+          signedUrl: 'https://storage.example.com/upload?token=signed-token-abc',
+        },
+        error: null,
+      });
+
+      await request(app)
+        .post(`/v1/sessions/${sessionId}/video/upload-intent`)
+        .send({ mimeType: 'video/webm', fileSizeBytes: 1024 * 1024 });
+
+      expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        video_upload_status: 'pending',
+      }));
+    });
+
+    it('returns 404 for non-owned session', async () => {
+      // Mock session ownership check - not found
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'Not found' },
+      });
+
+      const res = await request(app)
+        .post(`/v1/sessions/${sessionId}/video/upload-intent`)
+        .send({ mimeType: 'video/webm', fileSizeBytes: 1024 * 1024 });
+
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe('Session not found');
+    });
+
+    it('validates request body', async () => {
+      const res = await request(app)
+        .post(`/v1/sessions/${sessionId}/video/upload-intent`)
+        .send({});
+
+      expect(res.status).toBe(400);
+    });
+
+    it('validates session id format', async () => {
+      const res = await request(app)
+        .post('/v1/sessions/not-a-uuid/video/upload-intent')
+        .send({ mimeType: 'video/webm', fileSizeBytes: 1024 });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Invalid session ID');
+    });
+  });
+
+  describe('POST /v1/sessions/:sessionId/video/complete', () => {
+    const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+    const maxUploadSizeBytes = 500 * 1024 * 1024;
+
+    it('returns 200 when storage object exists and marks complete', async () => {
+      // Mock session ownership check
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, user_id: 'test-user-id' },
+        error: null,
+      });
+
+      // Mock storage list to confirm object exists
+      mockList.mockResolvedValueOnce({
+        data: [{
+          name: `${sessionId}.webm`,
+          metadata: { size: maxUploadSizeBytes - 1 },
+        }],
+        error: null,
+      });
+
+      // Mock update for video_upload_status = 'complete'
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockResolvedValueOnce({ error: null });
+
+      const res = await request(app)
+        .post(`/v1/sessions/${sessionId}/video/complete`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('complete');
+    });
+
+    it('returns 409 when storage object missing and marks failed', async () => {
+      // Mock session ownership check
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, user_id: 'test-user-id' },
+        error: null,
+      });
+
+      // Mock storage list - no objects found
+      mockList.mockResolvedValueOnce({
+        data: [],
+        error: null,
+      });
+
+      // Mock update for video_upload_status = 'failed'
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockResolvedValueOnce({ error: null });
+
+      const res = await request(app)
+        .post(`/v1/sessions/${sessionId}/video/complete`);
+
+      expect(res.status).toBe(409);
+      expect(res.body.status).toBe('failed');
+    });
+
+    it('returns 500 when storage verification fails and does not mark failed', async () => {
+      // Mock session ownership check
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, user_id: 'test-user-id' },
+        error: null,
+      });
+
+      // Mock storage list failure (transient API/storage error)
+      mockList.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'storage unavailable' },
+      });
+
+      const res = await request(app)
+        .post(`/v1/sessions/${sessionId}/video/complete`);
+
+      expect(res.status).toBe(500);
+      expect(res.body.error).toBe('Failed to verify uploaded video');
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('returns 409 when uploaded object exceeds max size and marks failed', async () => {
+      // Mock session ownership check
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, user_id: 'test-user-id' },
+        error: null,
+      });
+
+      // Mock storage list with oversize object
+      mockList.mockResolvedValueOnce({
+        data: [{
+          name: `${sessionId}.webm`,
+          metadata: { size: maxUploadSizeBytes + 1 },
+        }],
+        error: null,
+      });
+
+      // Mock update for video_upload_status = 'failed'
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockResolvedValueOnce({ error: null });
+
+      const res = await request(app)
+        .post(`/v1/sessions/${sessionId}/video/complete`);
+
+      expect(res.status).toBe(409);
+      expect(res.body.status).toBe('failed');
+      expect(res.body.error).toContain('exceeds');
+      expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        video_upload_status: 'failed',
+      }));
+    });
+
+    it('returns 404 for non-owned session', async () => {
+      // Mock session ownership check - not found
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'Not found' },
+      });
+
+      const res = await request(app)
+        .post(`/v1/sessions/${sessionId}/video/complete`);
+
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe('Session not found');
+    });
+
+    it('validates session id format', async () => {
+      const res = await request(app)
+        .post('/v1/sessions/not-a-uuid/video/complete');
 
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('Invalid session ID');
