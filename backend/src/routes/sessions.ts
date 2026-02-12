@@ -882,6 +882,17 @@ sessionsRouter.post(
 
       if (signedError || !signedData) {
         console.error('[Sessions] Failed to create signed upload URL:', signedError);
+        const { error: markFailedError } = await supabase
+          .from('practice_sessions')
+          .update({
+            video_upload_status: 'failed',
+            video_upload_error: 'Failed to generate upload credentials',
+          })
+          .eq('id', sessionId)
+          .eq('user_id', userId);
+        if (markFailedError) {
+          console.error('[Sessions] Failed to mark upload intent as failed:', markFailedError);
+        }
         res.status(500).json({ error: 'Failed to generate upload credentials' });
         return;
       }
@@ -982,11 +993,13 @@ sessionsRouter.post(
 
       const uploadedSizeBytes = getStorageObjectSizeBytes(uploadedObject);
       if (uploadedSizeBytes === null) {
+        const errorMessage = 'Failed to verify uploaded video size';
+        await markUploadFailed(errorMessage);
         console.error('[Sessions] Unable to determine uploaded video size for verification', {
           sessionId,
           userId,
         });
-        res.status(500).json({ error: 'Failed to verify uploaded video size' });
+        res.status(500).json({ error: errorMessage });
         return;
       }
 

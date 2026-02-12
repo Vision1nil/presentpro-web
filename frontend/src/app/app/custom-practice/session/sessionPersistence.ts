@@ -103,6 +103,29 @@ async function tryDirectUpload(sessionId: string, blob: Blob): Promise<boolean> 
   }
 }
 
+async function reconcileVideoUploadStatus(sessionId: string, reason: string): Promise<boolean> {
+  try {
+    const result = await completeVideoUpload(sessionId);
+    if (result.status === "complete") {
+      console.log("[Session] Video upload status reconciled to complete", { sessionId, reason });
+      return true;
+    }
+    console.warn("[Session] Video upload status reconciliation returned non-complete state", {
+      sessionId,
+      reason,
+      status: result.status,
+    });
+    return false;
+  } catch (statusError) {
+    console.warn("[Session] Video upload status reconciliation failed", {
+      sessionId,
+      reason,
+      statusError,
+    });
+    return false;
+  }
+}
+
 export async function uploadVideoInBackground(
   sessionId: string,
   videoBlob: Blob,
@@ -143,30 +166,48 @@ export async function uploadVideoInBackground(
       console.warn("[Session] Could not fix WebM duration, uploading original:", fixError);
     }
 
-    let fallbackAfterDirectFailure = false;
     const directOk = await tryDirectUpload(sessionId, fixedBlob);
     if (directOk) {
       console.log("[Session] Direct video upload succeeded");
       return;
     }
-    fallbackAfterDirectFailure = true;
     console.warn("[Session] Direct upload failed, falling back to proxy upload");
+
+    // Avoid re-uploading if the object already exists and only completion polling failed.
+    const recoveredAfterDirectFailure = await reconcileVideoUploadStatus(
+      sessionId,
+      "after direct upload failure before proxy fallback",
+    );
+    if (recoveredAfterDirectFailure) {
+      return;
+    }
 
     // Fallback (or only path when direct upload is disabled)
     console.log("[Session] Uploading video via proxy endpoint");
-    await uploadPracticeVideo(sessionId, fixedBlob);
+    try {
+      await uploadPracticeVideo(sessionId, fixedBlob);
+    } catch (proxyUploadError) {
+      // Proxy upload can fail with duplicate-object errors when direct upload succeeded
+      // but completion checks were transiently unavailable.
+      const recoveredAfterProxyFailure = await reconcileVideoUploadStatus(
+        sessionId,
+        "after proxy fallback failure",
+      );
+      if (recoveredAfterProxyFailure) {
+        console.log("[Session] Proxy fallback reported failure, but upload was already complete");
+        return;
+      }
+      throw proxyUploadError;
+    }
     console.log("[Session] Proxy upload request completed");
 
     // Proxy fallback succeeded after direct upload failed. Reconcile upload status.
-    if (fallbackAfterDirectFailure) {
-      try {
-        const result = await completeVideoUpload(sessionId);
-        if (result.status !== "complete") {
-          console.warn("[Session] Upload status did not reconcile to complete after fallback");
-        }
-      } catch (statusError) {
-        console.warn("[Session] Proxy fallback upload succeeded but status reconciliation failed:", statusError);
-      }
+    const reconciledAfterProxyUpload = await reconcileVideoUploadStatus(
+      sessionId,
+      "after proxy fallback upload success",
+    );
+    if (!reconciledAfterProxyUpload) {
+      console.warn("[Session] Proxy fallback upload succeeded but status did not reconcile to complete");
     }
   } catch (error) {
     console.error("[Session] Video upload error:", error);
