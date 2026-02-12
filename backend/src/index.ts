@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import compression from 'compression';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
@@ -77,6 +78,9 @@ app.use(
     credentials: true,
   })
 );
+
+// Compress text-based responses (e.g. transcripts, JSON payloads)
+app.use(compression());
 
 // Raw body middleware for Stripe webhooks (must be before express.json())
 app.use('/v1/billing/webhook', express.raw({ type: 'application/json' }));
