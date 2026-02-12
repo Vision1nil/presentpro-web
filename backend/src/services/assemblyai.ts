@@ -60,8 +60,31 @@ async function parseJsonResponse<T>(response: Response): Promise<T> {
   throw new Error(message);
 }
 
-async function sleep(ms: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, ms));
+function createAbortError(message: string): Error {
+  const error = new Error(message);
+  error.name = 'AbortError';
+  return error;
+}
+
+async function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    throw createAbortError('AssemblyAI polling aborted');
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+
+    const onAbort = () => {
+      clearTimeout(timeout);
+      signal?.removeEventListener('abort', onAbort);
+      reject(createAbortError('AssemblyAI polling aborted'));
+    };
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 function normalizeSyntheticTokens(text: string): NormalizedTranscriptToken[] {
@@ -128,11 +151,16 @@ export async function pollTranscriptUntilDone(
   apiKey: string,
   transcriptId: string,
   pollIntervalMs: number,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<AssemblyAICompletedTranscript> {
   const start = Date.now();
 
   while (Date.now() - start <= timeoutMs) {
+    if (signal?.aborted) {
+      throw createAbortError('AssemblyAI polling aborted');
+    }
+
     const transcript = await getTranscript(apiKey, transcriptId);
     if (transcript.status === 'completed') {
       return {
@@ -147,7 +175,7 @@ export async function pollTranscriptUntilDone(
       throw new Error(transcript.error || 'AssemblyAI transcription failed');
     }
 
-    await sleep(pollIntervalMs);
+    await sleep(pollIntervalMs, signal);
   }
 
   throw new AssemblyAITranscriptionTimeoutError(transcriptId, timeoutMs);

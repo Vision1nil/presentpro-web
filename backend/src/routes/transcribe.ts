@@ -60,6 +60,10 @@ export const TranscriptResponseSchema = z.object({
 export type TranscriptToken = z.infer<typeof TranscriptTokenSchema>;
 export type TranscriptResponse = z.infer<typeof TranscriptResponseSchema>;
 
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError';
+}
+
 function buildSyntheticTokens(fullText: string): TranscriptToken[] {
   return fullText
     .split(/\s+/)
@@ -150,6 +154,10 @@ transcribeRouter.post(
       if (assemblyApiKey) {
         let transcriptId = 'unknown';
         const pollStartedAt = Date.now();
+        const pollingAbortController = new AbortController();
+        const abortPolling = () => pollingAbortController.abort();
+        req.on('aborted', abortPolling);
+        req.on('close', abortPolling);
 
         try {
           const uploadUrl = await uploadAudio(assemblyApiKey, req.file.buffer);
@@ -159,7 +167,8 @@ transcribeRouter.post(
             assemblyApiKey,
             transcriptId,
             e.ASSEMBLY_AI_POLL_INTERVAL_MS,
-            e.ASSEMBLY_AI_POLL_TIMEOUT_MS
+            e.ASSEMBLY_AI_POLL_TIMEOUT_MS,
+            pollingAbortController.signal
           );
 
           const normalized = normalizeAssemblyAITranscript(completedTranscript);
@@ -194,6 +203,13 @@ transcribeRouter.post(
           res.json(response);
           return;
         } catch (assemblyError) {
+          if (isAbortError(assemblyError)) {
+            console.warn('[Transcribe] Client disconnected during AssemblyAI polling', {
+              transcriptId,
+            });
+            return;
+          }
+
           const fallbackReason = assemblyError instanceof Error ? assemblyError.message : 'unknown';
           const canUseGeminiFallback = fallbackEnabled && geminiConfigured;
 
@@ -235,6 +251,9 @@ transcribeRouter.post(
           }
 
           throw assemblyError;
+        } finally {
+          req.off('aborted', abortPolling);
+          req.off('close', abortPolling);
         }
       }
 

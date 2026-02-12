@@ -44,7 +44,9 @@ const schema = z.object({
 
 export type Env = z.infer<typeof schema>;
 
-export function env(): Env {
+let cachedEnv: Env | null = null;
+
+function parseEnv(): Env {
   const parsed = schema.safeParse(process.env);
   if (!parsed.success) {
     const message = parsed.error.issues.map((i) => i.message).join("; ");
@@ -69,4 +71,11 @@ export function env(): Env {
   }
 
   return parsed.data;
+}
+
+export function env(): Env {
+  if (!cachedEnv) {
+    cachedEnv = parseEnv();
+  }
+  return cachedEnv;
 }

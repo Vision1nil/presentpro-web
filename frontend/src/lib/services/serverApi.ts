@@ -1,6 +1,43 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const REQUEST_TIMEOUT_MS = 30_000;
+
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  timeoutMs = REQUEST_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const signal = init.signal;
+
+  const abortFromCaller = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      signal.addEventListener("abort", abortFromCaller, { once: true });
+    }
+  }
+
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    return await globalThis.fetch(input, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError" && !signal?.aborted) {
+      throw new Error(`Request timed out after ${timeoutMs}ms`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    if (signal) {
+      signal.removeEventListener("abort", abortFromCaller);
+    }
+  }
+}
 
 async function getServerAuthHeaders(): Promise<Record<string, string>> {
   const supabase = await createSupabaseServerClient();
@@ -24,7 +61,7 @@ async function getServerAuthHeaders(): Promise<Record<string, string>> {
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   const authHeaders = await getServerAuthHeaders();
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
       ...(init?.headers ?? {}),

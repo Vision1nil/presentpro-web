@@ -99,8 +99,18 @@ export function isLikeAFiller(text: string, position: number): boolean {
  */
 export function detectFillerWords(tokens: TranscriptToken[]): SpeechLocationEvent[] {
   const events: SpeechLocationEvent[] = [];
+  const tokenTexts = tokens.map((token) => token.text);
+  const fullText = tokenTexts.join(' ');
+  const tokenStartOffsets: number[] = [];
+  let runningOffset = 0;
 
-  for (const token of tokens) {
+  for (const tokenText of tokenTexts) {
+    tokenStartOffsets.push(runningOffset);
+    runningOffset += tokenText.length + 1; // +1 for inter-token space in fullText
+  }
+
+  for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex += 1) {
+    const token = tokens[tokenIndex];
     const words = normalizeWords(token.text);
 
     for (const word of words) {
@@ -116,9 +126,8 @@ export function detectFillerWords(tokens: TranscriptToken[]): SpeechLocationEven
 
       // Check contextual "like"
       if (word === 'like') {
-        // For individual tokens, we need to check if it's part of a phrase
-        const fullText = tokens.map(t => t.text).join(' ');
-        const position = fullText.toLowerCase().indexOf(token.text.toLowerCase());
+        const localIndex = token.text.toLowerCase().indexOf('like');
+        const position = tokenStartOffsets[tokenIndex] + Math.max(localIndex, 0);
         if (position >= 0 && isLikeAFiller(fullText, position)) {
           events.push({
             text: word,

@@ -237,7 +237,8 @@ describe('Transcribe Routes', () => {
         'assembly-test-key',
         'transcript-123',
         2500,
-        120000
+        120000,
+        expect.any(Object)
       );
     });
 

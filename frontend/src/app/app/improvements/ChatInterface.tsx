@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useCallback, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import dynamic from "next/dynamic";
 import type { ChatMessage } from "@/lib/types/improvements";
 import posthog from "posthog-js";
 import styles from "./improvements.module.css";
 
 const MAX_MESSAGE_CHARS = 3000;
+const ReactMarkdown = dynamic(() => import("react-markdown"));
 
 export interface ChatInterfaceProps {
   title: string;
