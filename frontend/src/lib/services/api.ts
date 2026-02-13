@@ -29,6 +29,8 @@ import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 const REQUEST_TIMEOUT_MS = 30_000;
+const TRANSCRIBE_REQUEST_TIMEOUT_MS = 180_000;
+const VIDEO_UPLOAD_REQUEST_TIMEOUT_MS = 600_000;
 
 type PracticeSessionMode = 'jobInterviewPrep' | 'deca' | 'generalPresentation';
 const QUESTION_TYPES = ['behavioral', 'technical', 'motivational', 'situational', 'general'] as const;
@@ -168,7 +170,7 @@ export async function transcribeAudio(audioBlob: Blob): Promise<TranscriptResult
     method: 'POST',
     headers: authHeaders,
     body: formData,
-  });
+  }, TRANSCRIBE_REQUEST_TIMEOUT_MS);
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Transcription failed' }));
@@ -360,7 +362,7 @@ export async function uploadPracticeVideo(sessionId: string, videoFile: Blob): P
     method: 'POST',
     headers: authHeaders,
     body: formData,
-  });
+  }, VIDEO_UPLOAD_REQUEST_TIMEOUT_MS);
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Failed to upload video' }));
@@ -438,7 +440,7 @@ export async function uploadToSignedUrl(
     method: 'PUT',
     headers: { 'Content-Type': mimeType },
     body: file,
-  });
+  }, VIDEO_UPLOAD_REQUEST_TIMEOUT_MS);
 
   if (!response.ok) {
     throw new Error(`Direct upload failed: ${response.status}`);

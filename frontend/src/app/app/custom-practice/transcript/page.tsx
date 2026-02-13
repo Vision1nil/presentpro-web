@@ -572,7 +572,7 @@ export default function TranscriptPage() {
 
     const destination = session?.origin === 'drills'
       ? '/app/drills'
-      : '/app/custom-practice/setup';
+      : '/app/custom-practice';
     router.push(destination);
   };
 
@@ -631,6 +631,7 @@ export default function TranscriptPage() {
   const totalQuestionDuration = questionTimings
     ? questionTimings.reduce((sum, timing) => sum + timing.durationSeconds, 0)
     : 0;
+  const wordCount = stats?.wordCount ?? null;
 
   return (
     <div className={styles.container}>
@@ -662,7 +663,13 @@ export default function TranscriptPage() {
           <div className={styles.statLabel}>Duration</div>
         </div>
         <div className={styles.statCard}>
-          <div className={styles.statValue}>{stats?.wordCount ?? "—"}</div>
+          <div
+            className={`${styles.statValue} ${styles.wordCountValue} ${
+              typeof wordCount === "number" && wordCount > 30 ? styles.wordCountValueGood : ""
+            }`}
+          >
+            {typeof wordCount === "number" ? `${wordCount} words` : "—"}
+          </div>
           <div className={styles.statLabel}>Words</div>
         </div>
         <div className={styles.statCard}>

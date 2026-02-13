@@ -157,7 +157,6 @@ transcribeRouter.post(
         const pollingAbortController = new AbortController();
         const abortPolling = () => pollingAbortController.abort();
         req.on('aborted', abortPolling);
-        req.on('close', abortPolling);
 
         try {
           const uploadUrl = await uploadAudio(assemblyApiKey, req.file.buffer);
@@ -253,7 +252,6 @@ transcribeRouter.post(
           throw assemblyError;
         } finally {
           req.off('aborted', abortPolling);
-          req.off('close', abortPolling);
         }
       }
 

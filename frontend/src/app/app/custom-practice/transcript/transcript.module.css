@@ -207,6 +207,14 @@
   line-height: 1;
 }
 
+.wordCountValue {
+  color: var(--pp-text);
+}
+
+.wordCountValueGood {
+  color: #2f9e44;
+}
+
 .statLabel {
   font-size: 12px;
   font-weight: 700;
