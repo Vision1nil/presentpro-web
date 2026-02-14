@@ -104,6 +104,7 @@ export default function ImprovementsPage() {
   if (analysis?.interview) availableModes.push("interview");
 
   const currentAnalysis: ModeAnalysis | null = analysis?.[mode] || null;
+  const hasPlanForMode = analysis?.planStatus?.[mode]?.hasPlan ?? false;
   const hasNoEligibleModes = !analysis?.deca && !analysis?.interview;
   const minimumRequired = analysis?.minimumSessionsRequired || 3;
   const decaNeeded = analysis?.modeProgress?.deca?.sessionsNeeded ?? minimumRequired;
@@ -220,14 +221,14 @@ export default function ImprovementsPage() {
           <section className={styles.planSection}>
             <div className={styles.planCard}>
               <div className={styles.planContent}>
-                <h3 className={styles.planTitle}>Create an Improvement Plan</h3>
+                <h3 className={styles.planTitle}>Create/View your Improvement Plan</h3>
                 <p className={styles.planDescription}>
                   Get a personalized practice plan based on your top improvement areas
                   with specific exercises and goals.
                 </p>
               </div>
               <button onClick={handleStartPlan} className={styles.planButton}>
-                Create Plan
+                {hasPlanForMode ? "View Plan" : "Create Plan"}
               </button>
             </div>
           </section>

@@ -114,6 +114,14 @@ export interface AnalysisResponse {
       isReady: boolean;
     };
   };
+  planStatus: {
+    deca: {
+      hasPlan: boolean;
+    };
+    interview: {
+      hasPlan: boolean;
+    };
+  };
   minimumSessionsRequired: number;
 }
 

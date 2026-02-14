@@ -34,6 +34,14 @@ export interface AnalysisResponse {
       isReady: boolean;
     };
   };
+  planStatus: {
+    deca: {
+      hasPlan: boolean;
+    };
+    interview: {
+      hasPlan: boolean;
+    };
+  };
   minimumSessionsRequired: number;
 }
 
@@ -50,7 +58,7 @@ export interface ImprovementChat {
   topicId: string | null;
   messages: ChatMessage[];
   messageCount: number;
-  expiresAt: string;
+  expiresAt: string | null;
 }
 
 export interface ChatResponse {

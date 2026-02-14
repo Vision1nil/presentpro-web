@@ -248,6 +248,10 @@ improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res
           isReady: false,
         },
       },
+      planStatus: {
+        deca: { hasPlan: false },
+        interview: { hasPlan: false },
+      },
       minimumSessionsRequired: IMPROVEMENT_LIMITS.MIN_SESSIONS,
     };
 
@@ -255,6 +259,32 @@ improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res
       getSessionCount(userId, 'deca'),
       getSessionCount(userId, 'interview'),
     ]);
+
+    const [{ data: decaPlan }, { data: interviewPlan }] = await Promise.all([
+      supabase
+        .from('improvements')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('mode', 'deca')
+        .eq('type', 'plan_chat')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from('improvements')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('mode', 'interview')
+        .eq('type', 'plan_chat')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    response.planStatus = {
+      deca: { hasPlan: !!decaPlan },
+      interview: { hasPlan: !!interviewPlan },
+    };
 
     const modeProgress = buildAnalysisModeProgress(
       decaCount,
@@ -510,7 +540,7 @@ improvementsRouter.get('/chat/:chatId', authMiddleware, readLimiter, async (req,
 
     const row = chat as ImprovementRow;
 
-    if (row.expires_at && new Date(row.expires_at) < new Date()) {
+    if (row.type !== 'plan_chat' && row.expires_at && new Date(row.expires_at) < new Date()) {
       res.status(410).json({ error: 'This conversation has expired' });
       return;
     }
@@ -569,25 +599,33 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
     // Find existing chat
     let existingChat: ImprovementRow | null = null;
     if (!createNew) {
-      let existingChatQuery = supabase
-        .from('improvements')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('mode', mode)
-        .eq('type', chatType === 'topic' ? 'topic_chat' : 'plan_chat')
-        .gt('expires_at', new Date().toISOString());
-
-      if (chatType === 'topic') {
-        existingChatQuery = existingChatQuery.eq('topic_id', topicId);
+      if (chatType === 'plan') {
+        const { data } = await supabase
+          .from('improvements')
+          .select('*')
+          .eq('user_id', userId)
+          .eq('mode', mode)
+          .eq('type', 'plan_chat')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        existingChat = (data as ImprovementRow | null) || null;
+      } else {
+        const createdSince = new Date(Date.now() - IMPROVEMENT_LIMITS.CHAT_EXPIRY_HOURS * 60 * 60 * 1000);
+        const { data } = await supabase
+          .from('improvements')
+          .select('*')
+          .eq('user_id', userId)
+          .eq('mode', mode)
+          .eq('type', 'topic_chat')
+          .eq('topic_id', topicId)
+          .gt('expires_at', new Date().toISOString())
+          .gte('created_at', createdSince.toISOString())
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        existingChat = (data as ImprovementRow | null) || null;
       }
-
-      const createdSince = new Date(Date.now() - IMPROVEMENT_LIMITS.CHAT_EXPIRY_HOURS * 60 * 60 * 1000);
-      const { data } = await existingChatQuery
-        .gte('created_at', createdSince.toISOString())
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .single();
-      existingChat = (data as ImprovementRow | null) || null;
     }
 
     let chatRow: ImprovementRow;
@@ -714,7 +752,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
         messages: [{ role: 'assistant' as const, content: openingMessage, created_at: now.toISOString() }],
         message_summary: null,
         context,
-        expires_at: expiresAt.toISOString(),
+        expires_at: chatType === 'plan' ? null : expiresAt.toISOString(),
         update_version: 0,
       };
 
