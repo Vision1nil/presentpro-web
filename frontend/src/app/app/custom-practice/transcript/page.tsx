@@ -2,8 +2,8 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import ReactMarkdown from "react-markdown";
 import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats, SpeechLocationEvent, WPMBucket } from "@/lib/types/practice";
 import type { QuestionTiming } from "@/lib/types/drills";
 import { getCompletedSession, clearCompletedSession } from "@/lib/storage/draftStorage";
@@ -58,6 +58,7 @@ type CoachSaveState =
   | { status: "error"; message: string };
 
 const TRANSCRIPT_FETCH_CACHE_TTL_MS = 30_000;
+const ReactMarkdown = dynamic(() => import("react-markdown"));
 const inFlightTranscriptFetchBySession = new Map<
   string,
   Promise<{ transcript: TranscriptResult; source: TranscriptSource }>
@@ -571,7 +572,7 @@ export default function TranscriptPage() {
 
     const destination = session?.origin === 'drills'
       ? '/app/drills'
-      : '/app/custom-practice/setup';
+      : '/app/custom-practice';
     router.push(destination);
   };
 
@@ -630,6 +631,7 @@ export default function TranscriptPage() {
   const totalQuestionDuration = questionTimings
     ? questionTimings.reduce((sum, timing) => sum + timing.durationSeconds, 0)
     : 0;
+  const wordCount = stats?.wordCount ?? null;
 
   return (
     <div className={styles.container}>
@@ -661,7 +663,13 @@ export default function TranscriptPage() {
           <div className={styles.statLabel}>Duration</div>
         </div>
         <div className={styles.statCard}>
-          <div className={styles.statValue}>{stats?.wordCount ?? "—"}</div>
+          <div
+            className={`${styles.statValue} ${styles.wordCountValue} ${
+              typeof wordCount === "number" && wordCount > 30 ? styles.wordCountValueGood : ""
+            }`}
+          >
+            {typeof wordCount === "number" ? `${wordCount} words` : "—"}
+          </div>
           <div className={styles.statLabel}>Words</div>
         </div>
         <div className={styles.statCard}>

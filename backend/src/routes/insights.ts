@@ -12,6 +12,7 @@ const ActivityQuerySchema = z.object({
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const INSIGHTS_QUERY_PAGE_SIZE = 500;
 
 /**
  * GET /v1/insights
@@ -43,37 +44,47 @@ insightsRouter.get('/', authMiddleware, async (req, res, next) => {
     }
 
     // SECURITY: Filter by authenticated user's ID - never trust client-provided userId
-    const { data, error } = await supabase
-      .from('practice_sessions')
-      .select('duration_seconds, created_at, word_count, filler_word_count')
-      .eq('user_id', userId);
+    let from = 0;
+    let totalSessions = 0;
+    let totalSeconds = 0;
+    let totalWords = 0;
+    let totalFillerWords = 0;
+    let lastPracticedAt: string | null = null;
 
-    if (error) {
-      // SECURITY: Log actual error server-side, return generic message to client
-      console.error('[Insights] Database error:', error);
-      res.status(500).json({ error: 'Database error' });
-      return;
+    while (true) {
+      const { data, error } = await supabase
+        .from('practice_sessions')
+        .select('duration_seconds, created_at, word_count, filler_word_count')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .range(from, from + INSIGHTS_QUERY_PAGE_SIZE - 1);
+
+      if (error) {
+        // SECURITY: Log actual error server-side, return generic message to client
+        console.error('[Insights] Database error:', error);
+        res.status(500).json({ error: 'Database error' });
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        break;
+      }
+
+      totalSessions += data.length;
+      for (const row of data) {
+        totalSeconds += row.duration_seconds ?? 0;
+        totalWords += row.word_count ?? 0;
+        totalFillerWords += row.filler_word_count ?? 0;
+        if (!lastPracticedAt && row.created_at) {
+          lastPracticedAt = row.created_at;
+        }
+      }
+
+      if (data.length < INSIGHTS_QUERY_PAGE_SIZE) {
+        break;
+      }
+      from += INSIGHTS_QUERY_PAGE_SIZE;
     }
-
-    const totalSessions = data?.length ?? 0;
-    const totalSeconds = (data ?? []).reduce(
-      (sum, row) => sum + (row.duration_seconds ?? 0),
-      0
-    );
-    const totalWords = (data ?? []).reduce(
-      (sum, row) => sum + (row.word_count ?? 0),
-      0
-    );
-    const totalFillerWords = (data ?? []).reduce(
-      (sum, row) => sum + (row.filler_word_count ?? 0),
-      0
-    );
-    const lastPracticedAt =
-      (data ?? [])
-        .map((r) => r.created_at as string | null)
-        .filter(Boolean)
-        .sort()
-        .at(-1) ?? null;
 
     res.json({ totalSessions, totalSeconds, lastPracticedAt, totalWords, totalFillerWords });
   } catch (err) {

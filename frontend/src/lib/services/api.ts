@@ -28,9 +28,48 @@ import type {
 import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const REQUEST_TIMEOUT_MS = 30_000;
+const TRANSCRIBE_REQUEST_TIMEOUT_MS = 180_000;
+const VIDEO_UPLOAD_REQUEST_TIMEOUT_MS = 600_000;
 
 type PracticeSessionMode = 'jobInterviewPrep' | 'deca' | 'generalPresentation';
 const QUESTION_TYPES = ['behavioral', 'technical', 'motivational', 'situational', 'general'] as const;
+
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  timeoutMs = REQUEST_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const signal = init.signal;
+
+  const abortFromCaller = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      signal.addEventListener('abort', abortFromCaller, { once: true });
+    }
+  }
+
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    return await globalThis.fetch(input, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError' && !signal?.aborted) {
+      throw new Error(`Request timed out after ${timeoutMs}ms`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    if (signal) {
+      signal.removeEventListener('abort', abortFromCaller);
+    }
+  }
+}
 
 function normalizeQuestionType(value: unknown, fallback: QuestionType): QuestionType {
   if (typeof value !== 'string') return fallback;
@@ -127,11 +166,11 @@ export async function transcribeAudio(audioBlob: Blob): Promise<TranscriptResult
 
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetch(`${API_BASE_URL}/v1/transcribe`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/transcribe`, {
     method: 'POST',
     headers: authHeaders,
     body: formData,
-  });
+  }, TRANSCRIBE_REQUEST_TIMEOUT_MS);
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Transcription failed' }));
@@ -182,7 +221,7 @@ export async function getCoachNotes(request: CoachNotesRequest): Promise<CoachFe
     questionTimings: sanitizeQuestionTimings(request.questionTimings),
   };
 
-  const response = await fetch(`${API_BASE_URL}/v1/coach-notes`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/coach-notes`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -204,7 +243,7 @@ export async function getCoachNotes(request: CoachNotesRequest): Promise<CoachFe
  */
 export async function checkHealth(): Promise<boolean> {
   try {
-    const response = await fetch(`${API_BASE_URL}/health`);
+    const response = await fetchWithTimeout(`${API_BASE_URL}/health`);
     return response.ok;
   } catch {
     return false;
@@ -227,7 +266,7 @@ export async function createPracticeSession(payload: {
     title: typeof payload.title === 'string' ? payload.title.slice(0, 200) : payload.title,
     questionTimings: sanitizeQuestionTimings(payload.questionTimings),
   };
-  const response = await fetch(`${API_BASE_URL}/v1/sessions`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/sessions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -251,7 +290,7 @@ export async function startPracticeSession(payload: {
   interviewCluster?: string;
 }): Promise<{ sessionId: string; sessionStartProof: string; startedAt: string }> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(`${API_BASE_URL}/v1/sessions/start`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/sessions/start`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -270,7 +309,7 @@ export async function startPracticeSession(payload: {
 
 export async function getPracticeSession(sessionId: string): Promise<PracticeSessionResponse> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(`${API_BASE_URL}/v1/sessions/${sessionId}`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/sessions/${sessionId}`, {
     headers: authHeaders,
   });
 
@@ -299,7 +338,7 @@ export async function patchPracticeSessionSpeechStats(
   }
 ): Promise<void> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(`${API_BASE_URL}/v1/sessions/${sessionId}/speech-stats`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/sessions/${sessionId}/speech-stats`, {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
@@ -319,11 +358,11 @@ export async function uploadPracticeVideo(sessionId: string, videoFile: Blob): P
   const formData = new FormData();
   formData.append('video', videoFile, 'recording.webm');
 
-  const response = await fetch(`${API_BASE_URL}/v1/sessions/${sessionId}/video`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/sessions/${sessionId}/video`, {
     method: 'POST',
     headers: authHeaders,
     body: formData,
-  });
+  }, VIDEO_UPLOAD_REQUEST_TIMEOUT_MS);
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Failed to upload video' }));
@@ -347,7 +386,7 @@ export async function createVideoUploadIntent(
   fileSizeBytes: number,
 ): Promise<VideoUploadIntentResponse> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/video/upload-intent`,
     {
       method: 'POST',
@@ -371,7 +410,7 @@ export async function completeVideoUpload(
   sessionId: string,
 ): Promise<{ status: 'complete' | 'failed' }> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/video/complete`,
     {
       method: 'POST',
@@ -397,11 +436,11 @@ export async function uploadToSignedUrl(
   file: Blob,
   mimeType: string,
 ): Promise<void> {
-  const response = await fetch(signedUrl, {
+  const response = await fetchWithTimeout(signedUrl, {
     method: 'PUT',
     headers: { 'Content-Type': mimeType },
     body: file,
-  });
+  }, VIDEO_UPLOAD_REQUEST_TIMEOUT_MS);
 
   if (!response.ok) {
     throw new Error(`Direct upload failed: ${response.status}`);
@@ -410,7 +449,7 @@ export async function uploadToSignedUrl(
 
 export async function getProfile(): Promise<ProfileResponse> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(`${API_BASE_URL}/v1/profile`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/profile`, {
     headers: authHeaders,
   });
 
@@ -429,7 +468,7 @@ export async function updateProfileViaApi(payload: {
   save_practice_videos: boolean;
 }): Promise<void> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(`${API_BASE_URL}/v1/profile`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/profile`, {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
@@ -446,7 +485,7 @@ export async function updateProfileViaApi(payload: {
 
 export async function deleteCoachNoteById(noteId: string): Promise<void> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(`${API_BASE_URL}/v1/coach-history/note/${noteId}`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/coach-history/note/${noteId}`, {
     method: 'DELETE',
     headers: authHeaders,
   });
@@ -475,7 +514,7 @@ export async function extractPdfText(file: File): Promise<PdfExtractResponse> {
 
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetch(`${API_BASE_URL}/v1/extract-pdf`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/extract-pdf`, {
     method: "POST",
     headers: authHeaders,
     body: formData,
@@ -496,7 +535,7 @@ export async function generateSessionLabel(prompt: string): Promise<string> {
   const authHeaders = await getAuthHeaders();
 
   try {
-    const response = await fetch(`${API_BASE_URL}/v1/generate-session-label`, {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/v1/generate-session-label`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -532,7 +571,7 @@ export interface OcrExtractResponse {
 export async function extractPdfFromUrl(pdfUrl: string): Promise<OcrExtractResponse> {
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetch(`${API_BASE_URL}/v1/ocr-extract`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/ocr-extract`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -558,7 +597,7 @@ export async function sendCoachMessage(
 ): Promise<ChatResponse> {
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetch(`${API_BASE_URL}/v1/coach-chat`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/coach-chat`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -586,7 +625,7 @@ export async function getCoachChatStatus(
 ): Promise<{ ready: boolean }> {
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetch(`${API_BASE_URL}/v1/coach-chat/status/${sessionId}`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/coach-chat/status/${sessionId}`, {
     headers: authHeaders,
   });
 
@@ -607,7 +646,7 @@ export async function getCoachHistory(
 ): Promise<{ conversations: ConversationListItem[]; total: number }> {
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/v1/coach-history?limit=${limit}&offset=${offset}`,
     {
       headers: authHeaders,
@@ -627,7 +666,7 @@ export async function getCoachHistory(
 export async function getCoachConversation(sessionId: string): Promise<FullConversation> {
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetch(`${API_BASE_URL}/v1/coach-history/${sessionId}`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/coach-history/${sessionId}`, {
     headers: authHeaders,
   });
 
@@ -647,7 +686,7 @@ export async function getCoachConversation(sessionId: string): Promise<FullConve
 export async function deleteCoachSession(sessionId: string): Promise<void> {
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetch(`${API_BASE_URL}/v1/coach-history/${sessionId}`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/coach-history/${sessionId}`, {
     method: 'DELETE',
     headers: authHeaders,
   });
@@ -679,7 +718,7 @@ export async function tweakInterviewQuestions(params: {
   }
 
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(`${API_BASE_URL}/v1/interview-questions/tweak`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/interview-questions/tweak`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify(params),
@@ -716,7 +755,7 @@ export async function tweakInterviewQuestions(params: {
 export async function getImprovementAnalysis(): Promise<AnalysisResponse> {
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetch(`${API_BASE_URL}/v1/improvements/analysis`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/improvements/analysis`, {
     headers: authHeaders,
   });
 
@@ -738,7 +777,7 @@ export async function refreshImprovementAnalysis(mode: ImprovementMode): Promise
 }> {
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetch(`${API_BASE_URL}/v1/improvements/analysis/refresh`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/improvements/analysis/refresh`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -761,7 +800,7 @@ export async function refreshImprovementAnalysis(mode: ImprovementMode): Promise
 export async function getImprovementChat(chatId: string): Promise<ImprovementChat> {
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetch(`${API_BASE_URL}/v1/improvements/chat/${chatId}`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/improvements/chat/${chatId}`, {
     headers: authHeaders,
   });
 
@@ -787,7 +826,7 @@ export async function sendImprovementChatMessage(params: {
 }): Promise<ImprovementChatResponse> {
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetch(`${API_BASE_URL}/v1/improvements/chat`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/improvements/chat`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -810,7 +849,7 @@ export async function sendImprovementChatMessage(params: {
 export async function deleteImprovementChat(chatId: string): Promise<void> {
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetch(`${API_BASE_URL}/v1/improvements/chat/${chatId}`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/improvements/chat/${chatId}`, {
     method: 'DELETE',
     headers: authHeaders,
   });
@@ -831,7 +870,7 @@ export async function deleteImprovementChat(chatId: string): Promise<void> {
  */
 export async function getBillingStatus(): Promise<BillingStatusResponse> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(`${API_BASE_URL}/v1/billing/status`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/billing/status`, {
     headers: authHeaders,
   });
   if (!response.ok) {
@@ -845,7 +884,7 @@ export async function getBillingStatus(): Promise<BillingStatusResponse> {
  */
 export async function createCheckoutSession(planCode: PlanCode): Promise<CheckoutSessionResponse> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(`${API_BASE_URL}/v1/billing/checkout`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/billing/checkout`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify({ planCode }),
@@ -863,7 +902,7 @@ export async function createCheckoutSession(planCode: PlanCode): Promise<Checkou
 export async function startSignupCheckout(
   payload: StartSignupCheckoutRequest
 ): Promise<CheckoutSessionResponse> {
-  const response = await fetch(`${API_BASE_URL}/v1/billing/start-signup`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/billing/start-signup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -882,7 +921,7 @@ export async function getCheckoutResult(
   sessionId: string,
   signupToken: string
 ): Promise<CheckoutResultResponse> {
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/v1/billing/checkout-result/${encodeURIComponent(sessionId)}?st=${encodeURIComponent(signupToken)}`
   );
   if (!response.ok) {
@@ -897,7 +936,7 @@ export async function getCheckoutResult(
  */
 export async function createBillingPortalSession(): Promise<PortalSessionResponse> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(`${API_BASE_URL}/v1/billing/portal`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/billing/portal`, {
     method: 'POST',
     headers: authHeaders,
   });
@@ -931,7 +970,7 @@ export async function createStreamingToken(
   request: CreateStreamingTokenRequest
 ): Promise<CreateStreamingTokenResponse> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(`${API_BASE_URL}/v1/transcribe/stream-token`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/transcribe/stream-token`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -980,7 +1019,7 @@ export async function postTranscriptCheckpoint(
   request: PostTranscriptCheckpointRequest
 ): Promise<PostTranscriptCheckpointResponse> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/transcript-checkpoint`,
     {
       method: 'POST',
@@ -1009,7 +1048,7 @@ export async function postTranscriptCheckpoint(
  */
 export async function getLatestTranscriptCheckpoint(sessionId: string): Promise<TranscriptResult> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/transcript-checkpoint/latest`,
     {
       headers: authHeaders,
@@ -1043,7 +1082,7 @@ export async function finalizeTranscriptCheckpoints(
   request: FinalizeTranscriptCheckpointsRequest
 ): Promise<FinalizeTranscriptCheckpointsResponse> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/transcript-finalize`,
     {
       method: 'POST',

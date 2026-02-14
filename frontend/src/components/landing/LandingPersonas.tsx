@@ -100,7 +100,7 @@ export function LandingPersonas() {
           <p className="text-xs font-semibold tracking-[0.2em] uppercase text-[#9ECA83]">
             Who it&apos;s for
           </p>
-          <h2 className="mt-4 text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight text-white">
+          <h2 className="mt-4 text-3xl sm:text-6xl lg:text-7xl font-bold tracking-tight text-white">
             Built for the moments
             <br className="hidden sm:block" />
             <span className="sm:hidden"> </span>

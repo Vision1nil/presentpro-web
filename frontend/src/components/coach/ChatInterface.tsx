@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import ReactMarkdown from "react-markdown";
+import dynamic from "next/dynamic";
 import type { ChatMessage, ExpandableSentence } from "@/lib/types/coach";
 import { sendCoachMessage, getCoachChatStatus } from "@/lib/services/api";
 import { CHAT_LIMITS } from "@/lib/types/coach";
@@ -10,7 +10,9 @@ import posthog from "posthog-js";
 import styles from "./ChatInterface.module.css";
 
 const CHAT_STATUS_POLL_INTERVAL_MS = 2000;
+const CHAT_STATUS_MAX_BACKOFF_MS = 16000;
 const CHAT_STATUS_MAX_POLL_ATTEMPTS = 45;
+const ReactMarkdown = dynamic(() => import("react-markdown"));
 
 interface ChatInterfaceProps {
   sessionId: string;
@@ -81,8 +83,18 @@ export function ChatInterface({
     }
 
     let cancelled = false;
-    let interval: ReturnType<typeof setInterval> | null = null;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
     let attempts = 0;
+    let pollDelayMs = CHAT_STATUS_POLL_INTERVAL_MS;
+
+    const scheduleNextPoll = () => {
+      if (cancelled) return;
+      timeoutId = setTimeout(() => {
+        void poll();
+      }, pollDelayMs);
+      pollDelayMs = Math.min(pollDelayMs * 2, CHAT_STATUS_MAX_BACKOFF_MS);
+    };
+
     const poll = async () => {
       if (cancelled) return;
       attempts += 1;
@@ -92,36 +104,29 @@ export function ChatInterface({
         if (!cancelled && status.ready) {
           setContextReady(true);
           setError(null);
-          if (interval) {
-            clearInterval(interval);
-          }
           return;
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : "";
         if (!cancelled && message.toLowerCase().includes("too many")) {
           setError(message || "Too many requests. Please wait before trying again.");
-          if (interval) {
-            clearInterval(interval);
-          }
           return;
         }
       }
 
       if (!cancelled && attempts >= CHAT_STATUS_MAX_POLL_ATTEMPTS) {
         setError("Transcript context is still preparing. Please wait a moment and try again.");
-        if (interval) {
-          clearInterval(interval);
-        }
+        return;
       }
+
+      scheduleNextPoll();
     };
 
-    poll();
-    interval = setInterval(poll, CHAT_STATUS_POLL_INTERVAL_MS);
+    void poll();
     return () => {
       cancelled = true;
-      if (interval) {
-        clearInterval(interval);
+      if (timeoutId) {
+        clearTimeout(timeoutId);
       }
     };
   }, [sessionId, transcriptContextPending]);
@@ -282,24 +287,28 @@ export function ChatInterface({
       return <ReactMarkdown>{formattedInitialNotes}</ReactMarkdown>;
     }
 
-    let remainingText = formattedInitialNotes;
+    const normalizedFeedbackText = formattedInitialNotes.toLowerCase();
+    let cursor = 0;
     const parts: React.ReactNode[] = [];
     let keyIndex = 0;
 
     for (const sentence of expandableSentences) {
       const lowerSentence = sentence.text.toLowerCase().trim();
-      const index = remainingText.toLowerCase().indexOf(lowerSentence);
+      if (!lowerSentence) {
+        continue;
+      }
+      const index = normalizedFeedbackText.indexOf(lowerSentence, cursor);
 
       if (index !== -1) {
         // Add text before the sentence (with inline markdown)
-        if (index > 0) {
+        if (index > cursor) {
           parts.push(
-            <span key={keyIndex++}>{renderInlineMarkdown(remainingText.slice(0, index))}</span>
+            <span key={keyIndex++}>{renderInlineMarkdown(formattedInitialNotes.slice(cursor, index))}</span>
           );
         }
 
         // Add the expandable sentence (with inline markdown)
-        const originalText = remainingText.slice(index, index + sentence.text.length);
+        const originalText = formattedInitialNotes.slice(index, index + sentence.text.length);
         parts.push(
           <span
             key={keyIndex++}
@@ -326,13 +335,13 @@ export function ChatInterface({
           </span>
         );
 
-        remainingText = remainingText.slice(index + sentence.text.length);
+        cursor = index + sentence.text.length;
       }
     }
 
     // Add any remaining text (with inline markdown)
-    if (remainingText) {
-      parts.push(<span key={keyIndex++}>{renderInlineMarkdown(remainingText)}</span>);
+    if (cursor < formattedInitialNotes.length) {
+      parts.push(<span key={keyIndex++}>{renderInlineMarkdown(formattedInitialNotes.slice(cursor))}</span>);
     }
 
     return (

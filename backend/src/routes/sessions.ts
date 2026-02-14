@@ -4,7 +4,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { transcriptCheckpointLimiter } from '../middleware/rateLimit.js';
+import { transcriptCheckpointLimiter, videoUploadLimiter } from '../middleware/rateLimit.js';
 import {
   getBillingStatus,
   reserveMonthlyUsageWithinLimits,
@@ -814,6 +814,7 @@ sessionsRouter.post(
 sessionsRouter.post(
   '/:sessionId/video/upload-intent',
   authMiddleware,
+  videoUploadLimiter,
   async (req, res, next) => {
     try {
       const parsedParams = SessionIdParamsSchema.safeParse(req.params);
@@ -921,6 +922,7 @@ sessionsRouter.post(
 sessionsRouter.post(
   '/:sessionId/video/complete',
   authMiddleware,
+  videoUploadLimiter,
   async (req, res, next) => {
     try {
       const parsedParams = SessionIdParamsSchema.safeParse(req.params);

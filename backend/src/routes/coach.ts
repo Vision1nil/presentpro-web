@@ -515,28 +515,19 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
 
     const redactedTranscript = redactPromptInjectionLines(transcript);
 
+    const sessionContext = contextParts.join('\n');
     const systemPrompt = buildCoachPrompt({
       mode: (mode as PracticeMode) || 'jobInterviewPrep',
       decaCluster: decaCluster as DecaCluster | undefined,
       interviewCluster: interviewCluster as InterviewCluster | undefined,
-      sessionContext: contextParts.join('\n'),
+      sessionContext,
       transcript: redactedTranscript,
       performanceIndicators: extractedPIs.length > 0 ? extractedPIs : undefined,
       questionTimings: questionTimings,
     });
     const userDataPrompt = buildCoachUserDataPrompt({
-      sessionContext: contextParts.join('\n'),
+      sessionContext,
       transcript: redactedTranscript,
-    });
-
-    const contextPrompt = buildTranscriptContextPrompt({
-      transcript: redactedTranscript,
-      subject: subject || '',
-      mode: (mode as PracticeMode) || 'jobInterviewPrep',
-      decaCluster: decaCluster as DecaCluster | undefined,
-      interviewCluster: interviewCluster as InterviewCluster | undefined,
-      durationSeconds,
-      targetDurationSeconds,
     });
 
     const coachResult = await genAI.models.generateContent({
@@ -612,6 +603,16 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       // Chat is gated until this context exists.
       void (async () => {
         try {
+          const contextPrompt = buildTranscriptContextPrompt({
+            transcript: redactedTranscript,
+            subject: subject || '',
+            mode: (mode as PracticeMode) || 'jobInterviewPrep',
+            decaCluster: decaCluster as DecaCluster | undefined,
+            interviewCluster: interviewCluster as InterviewCluster | undefined,
+            durationSeconds,
+            targetDurationSeconds,
+          });
+
           const contextResult = await genAI.models.generateContent({
             model: internalModelName,
             contents: contextPrompt,

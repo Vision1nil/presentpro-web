@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { Search, Trash2 } from "lucide-react";
-import ReactMarkdown from "react-markdown";
 import { getCoachHistory, deleteCoachSession } from "@/lib/services/api";
 import type { ConversationListItem } from "@/lib/types/coach";
 import { HistorySkeleton } from "./HistorySkeleton";
@@ -17,6 +17,7 @@ const MODE_FILTERS = [
 ] as const;
 
 type ModeFilterKey = (typeof MODE_FILTERS)[number]["key"];
+const ReactMarkdown = dynamic(() => import("react-markdown"));
 
 export default function HistoryPage() {
   const router = useRouter();

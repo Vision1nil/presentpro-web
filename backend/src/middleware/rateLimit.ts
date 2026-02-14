@@ -57,3 +57,10 @@ export const transcriptCheckpointLimiter = rateLimit({
   keyGenerator,
   message: { error: 'Too many transcript checkpoint requests, try again later' },
 });
+
+export const videoUploadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  keyGenerator,
+  message: { error: 'Too many video upload requests, try again later' },
+});
