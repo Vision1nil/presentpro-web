@@ -132,6 +132,16 @@
 .cardContent {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cardTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .cardTitle {
@@ -140,25 +150,27 @@
   font-size: 18px;
   letter-spacing: -0.02em;
   color: var(--pp-text);
-  margin: 0 0 4px 0;
+  margin: 0;
 }
 
 .cardDescription {
   font-size: 14px;
   color: var(--pp-text-muted);
-  margin: 0 0 8px 0;
+  margin: 0;
   line-height: 1.4;
 }
 
 .cardCount {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
+  padding: 5px 12px;
   border-radius: 999px;
-  background: rgba(116, 192, 68, 0.12);
+  background: #14532d;
   font-size: 12px;
   font-weight: 700;
-  color: var(--pp-accent-2);
+  color: #ffffff;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .cardArrow {

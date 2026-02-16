@@ -32,11 +32,11 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: rgba(116, 192, 68, 0.10);
-  border: 1px solid rgba(116, 192, 68, 0.18);
-  color: var(--pp-text);
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: #14532d;
+  border: none;
+  color: #f8fafc;
   font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
@@ -48,7 +48,7 @@
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: var(--pp-accent);
+  background: rgba(248, 250, 252, 0.72);
 }
 
 .title {

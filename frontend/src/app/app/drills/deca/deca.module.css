@@ -140,10 +140,10 @@
   align-self: flex-start;
   padding: 4px 10px;
   border-radius: 6px;
-  background: rgba(116, 192, 68, 0.12);
+  background: #14532d;
   font-size: 12px;
   font-weight: 800;
-  color: var(--pp-accent-2);
+  color: #f8fafc;
   letter-spacing: 0.02em;
   margin-bottom: 12px;
 }

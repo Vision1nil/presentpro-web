@@ -567,6 +567,7 @@ improvementsRouter.get('/chat/:chatId', authMiddleware, readLimiter, async (req,
 improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, next) => {
   let releasePlanUsage = false;
   let planUsagePeriodStart: string | null = null;
+  let planUsageMode: ImprovementMode | null = null;
   try {
     const genAI = getGeminiClient();
     if (!genAI) {
@@ -717,14 +718,15 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
       if (isPlanChat) {
         const usageConsumption = await consumeFeatureUsageWithinLimit(
           userId,
-          'improvement_plan_create',
+          `improvement_plan_create_${mode}`,
           'week',
           improvementPlansPerWeekLimit,
           1
         );
         if (!usageConsumption.consumed) {
+          const modeLabel = mode === 'deca' ? 'DECA' : 'Interview';
           res.status(429).json({
-            error: 'Weekly improvement plan creation limit reached for your plan',
+            error: `Weekly ${modeLabel} improvement plan creation limit reached for your plan`,
             upgradeRequired: true,
             redirectTo: '/app/profile',
           });
@@ -732,6 +734,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
         }
         releasePlanUsage = true;
         planUsagePeriodStart = usageConsumption.periodStart;
+        planUsageMode = mode;
       }
 
       const openingMessage = await generateModelText(genAI, {
@@ -767,7 +770,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
           try {
             await releaseFeatureUsageConsumption(
               userId,
-              'improvement_plan_create',
+              `improvement_plan_create_${planUsageMode}`,
               'week',
               1,
               planUsagePeriodStart ?? undefined
