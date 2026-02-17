@@ -18,6 +18,7 @@ import {
 } from '../services/transcriptionCostDebug.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import type { TranscriptToken } from './transcribe.js';
+import { evaluateTranscriptEdit } from '../utils/transcriptEditGuards.js';
 
 /**
  * Sessions Router
@@ -679,6 +680,18 @@ sessionsRouter.patch('/:sessionId/speech-stats', authMiddleware, async (req, res
       wpmSeries = [],
     } = parsedBody.data;
 
+    const { data: existingSession, error: existingSessionError } = await supabase
+      .from('practice_sessions')
+      .select('id, original_transcript, edited_transcript')
+      .eq('id', sessionId)
+      .eq('user_id', userId)
+      .single();
+
+    if (existingSessionError || !existingSession) {
+      res.status(404).json({ error: 'Session not found' });
+      return;
+    }
+
     const updatePayload: Record<string, unknown> = {
       word_count: wordCount,
       filler_word_count: fillerWordCount,
@@ -687,8 +700,17 @@ sessionsRouter.patch('/:sessionId/speech-stats', authMiddleware, async (req, res
       filler_events: fillerEvents,
       weak_language_events: weakLanguageEvents,
       wpm_series: wpmSeries,
-      ...(transcript !== undefined ? { transcript } : {}),
     };
+
+    if (transcript !== undefined) {
+      if (!existingSession.original_transcript) {
+        updatePayload.original_transcript = transcript;
+      }
+
+      if (!existingSession.edited_transcript) {
+        updatePayload.transcript = transcript;
+      }
+    }
 
     const { error } = await supabase
       .from('practice_sessions')
@@ -703,6 +725,99 @@ sessionsRouter.patch('/:sessionId/speech-stats', authMiddleware, async (req, res
     }
 
     res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const TranscriptEditPatchSchema = z.object({
+  editedTranscript: z.string().max(100_000),
+});
+
+/**
+ * PATCH /v1/sessions/:sessionId/transcript-edit
+ * Updates the edited transcript for a session owned by the authenticated user.
+ * Enforces word limit based on session duration and blocks edits when locked.
+ */
+sessionsRouter.patch('/:sessionId/transcript-edit', authMiddleware, async (req, res, next) => {
+  try {
+    const parsedParams = SessionIdParamsSchema.safeParse(req.params);
+    if (!parsedParams.success) {
+      res.status(400).json({ error: 'Invalid session ID' });
+      return;
+    }
+
+    const parsedBody = TranscriptEditPatchSchema.safeParse(req.body);
+    if (!parsedBody.success) {
+      res.status(400).json({ error: 'Invalid request body' });
+      return;
+    }
+
+    const userId = (req as AuthenticatedRequest).user.id;
+    const supabase = createSupabaseAdminClient();
+    if (!supabase) {
+      res.status(500).json({ error: 'Database unavailable' });
+      return;
+    }
+
+    const { sessionId } = parsedParams.data;
+    const { editedTranscript } = parsedBody.data;
+
+    const { data: session, error: sessionError } = await supabase
+      .from('practice_sessions')
+      .select('id, duration_seconds, transcript_edit_locked')
+      .eq('id', sessionId)
+      .eq('user_id', userId)
+      .single();
+
+    if (sessionError || !session) {
+      res.status(404).json({ error: 'Session not found' });
+      return;
+    }
+
+    if (session.transcript_edit_locked) {
+      res.status(409).json({ error: 'Transcript editing is locked for this session' });
+      return;
+    }
+
+    const evaluation = evaluateTranscriptEdit(editedTranscript, session.duration_seconds ?? 0);
+    if (!evaluation.withinLimit) {
+      res.status(400).json({
+        error: 'Edited transcript exceeds the allowed word limit for this session duration',
+        wordCount: evaluation.wordCount,
+        maxWords: evaluation.maxWords,
+      });
+      return;
+    }
+
+    const { data: updatedRows, error: updateError } = await supabase
+      .from('practice_sessions')
+      .update({
+        edited_transcript: editedTranscript,
+        transcript: editedTranscript,
+        transcript_edit_word_limit: evaluation.maxWords,
+      })
+      .eq('id', sessionId)
+      .eq('user_id', userId)
+      .eq('transcript_edit_locked', false)
+      .select('id');
+
+    if (updateError) {
+      res.status(500).json({ error: 'Failed to save edited transcript' });
+      return;
+    }
+
+    if (!updatedRows || updatedRows.length === 0) {
+      res.status(409).json({ error: 'Transcript editing is locked for this session' });
+      return;
+    }
+
+    res.json({
+      success: true,
+      wordCount: evaluation.wordCount,
+      maxWords: evaluation.maxWords,
+      remainingWords: evaluation.remainingWords,
+    });
   } catch (err) {
     next(err);
   }

@@ -42,6 +42,49 @@ jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
 }));
 
+// Mock Supabase
+const mockFrom = jest.fn() as jest.Mock;
+const mockSelect = jest.fn() as jest.Mock;
+const mockEq = jest.fn() as jest.Mock;
+const mockUpdate = jest.fn() as jest.Mock;
+const mockSingle = jest.fn() as jest.Mock;
+const mockMaybeSingle = jest.fn() as jest.Mock;
+const mockDelete = jest.fn() as jest.Mock;
+const mockInsert = jest.fn() as jest.Mock;
+
+const mockSupabaseClient = {
+  from: mockFrom,
+};
+
+function setupSupabaseMockChain() {
+  mockFrom.mockReturnValue({
+    select: mockSelect,
+    update: mockUpdate,
+    delete: mockDelete,
+    insert: mockInsert,
+  });
+  // Each mock returns ALL methods that might be chained off it
+  mockSelect.mockReturnValue({ eq: mockEq, maybeSingle: mockMaybeSingle });
+  mockEq.mockReturnValue({ eq: mockEq, single: mockSingle, select: mockSelect });
+  mockUpdate.mockReturnValue({ eq: mockEq });
+  mockDelete.mockReturnValue({ eq: mockEq });
+  mockInsert.mockReturnValue(Promise.resolve({ error: null }));
+  // Default: session found, not locked, 300s duration
+  mockSingle.mockReturnValue(Promise.resolve({
+    data: { id: '123e4567-e89b-12d3-a456-426614174000', duration_seconds: 300, transcript_edit_locked: false },
+    error: null,
+  }));
+  // Default: lock update succeeds
+  mockMaybeSingle.mockReturnValue(Promise.resolve({ data: { id: '123e4567-e89b-12d3-a456-426614174000' }, error: null }));
+}
+
+setupSupabaseMockChain();
+
+jest.unstable_mockModule('../../supabase.js', () => ({
+  createSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
+  getSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
+}));
+
 const { coachRouter } = await import('../coach.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 
@@ -57,6 +100,7 @@ describe('Coach Routes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    setupSupabaseMockChain();
     mockEnv.mockReturnValue({
       GEMINI_API_KEY: 'test-api-key',
       GEMINI_COACH_MODEL: 'gemini-2.0-flash',
@@ -426,7 +470,8 @@ Performance Indicators:
         });
 
       expect(res.status).toBe(200);
-      expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+      // PI extraction would add an extra generateContent call before the coach feedback call.
+      // With Supabase mocked, background transcript context also fires, so don't assert exact count.
       expect(mockBuildCoachPrompt).toHaveBeenCalledWith(expect.objectContaining({
         performanceIndicators: undefined,
       }));
@@ -532,6 +577,76 @@ Performance Indicators:
         .send({ ...validRequest, mode: 'deca', origin: 'custom-practice', subject: 'Performance Indicators: ...' });
 
       expect(res.status).toBe(200);
+    });
+
+    describe('transcript lock and word limit guards', () => {
+
+      it('returns 403 when session is not owned by user', async () => {
+        mockSingle.mockReturnValueOnce({ data: null, error: { message: 'Not found' } });
+
+        const res = await request(app)
+          .post('/v1/coach-notes')
+          .send(validRequest);
+
+        expect(res.status).toBe(403);
+        expect(res.body.error).toBe('You do not have access to this session');
+      });
+
+      it('returns 409 when transcript is already locked', async () => {
+        mockSingle.mockReturnValueOnce({ data: { id: validRequest.sessionId, duration_seconds: 300, transcript_edit_locked: true }, error: null });
+
+        const res = await request(app)
+          .post('/v1/coach-notes')
+          .send(validRequest);
+
+        expect(res.status).toBe(409);
+        expect(res.body.error).toBe('Transcript editing is locked for this session');
+      });
+
+      it('returns 400 when transcript exceeds word limit', async () => {
+        // 300 seconds = 1250 max words at 250 WPM
+        const longTranscript = Array(1300).fill('word').join(' ');
+        mockSingle.mockReturnValueOnce({ data: { id: validRequest.sessionId, duration_seconds: 300, transcript_edit_locked: false }, error: null });
+
+        const res = await request(app)
+          .post('/v1/coach-notes')
+          .send({ ...validRequest, transcript: longTranscript });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toContain('exceeds the allowed word limit');
+        expect(res.body.wordCount).toBe(1300);
+        expect(res.body.maxWords).toBe(1250);
+      });
+
+      it('locks transcript and returns 200 on successful generation', async () => {
+        mockSingle.mockReturnValueOnce({ data: { id: validRequest.sessionId, duration_seconds: 300, transcript_edit_locked: false }, error: null });
+        mockMaybeSingle.mockReturnValueOnce({ data: { id: validRequest.sessionId }, error: null });
+        mockGenerateContent.mockResolvedValue({
+          text: JSON.stringify({ feedback: 'Good', expandableSentences: [], suggestedQuestions: [] }),
+        });
+
+        const res = await request(app)
+          .post('/v1/coach-notes')
+          .send(validRequest);
+
+        expect(res.status).toBe(200);
+        expect(mockUpdate).toHaveBeenCalled();
+        const updateCall = mockUpdate.mock.calls[0][0] as Record<string, unknown>;
+        expect(updateCall.transcript_edit_locked).toBe(true);
+        expect(updateCall.transcript_edit_word_limit).toBe(1250);
+      });
+
+      it('returns 409 when lock update matches zero rows (race condition)', async () => {
+        mockSingle.mockReturnValueOnce({ data: { id: validRequest.sessionId, duration_seconds: 300, transcript_edit_locked: false }, error: null });
+        mockMaybeSingle.mockReturnValueOnce({ data: null, error: null });
+
+        const res = await request(app)
+          .post('/v1/coach-notes')
+          .send(validRequest);
+
+        expect(res.status).toBe(409);
+        expect(res.body.error).toBe('Transcript editing is locked for this session');
+      });
     });
   });
 });

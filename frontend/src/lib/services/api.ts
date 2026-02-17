@@ -108,6 +108,10 @@ export interface PracticeSessionResponse {
   session: {
     id: string;
     transcript: string | null;
+    original_transcript: string | null;
+    edited_transcript: string | null;
+    transcript_edit_locked: boolean | null;
+    transcript_edit_word_limit: number | null;
     word_count: number | null;
     filler_word_count: number | null;
     weak_language_count: number | null;
@@ -351,6 +355,28 @@ export async function patchPracticeSessionSpeechStats(
     const error = await response.json().catch(() => ({ error: 'Failed to update speech stats' }));
     throw new Error(error.error || 'Failed to update speech stats');
   }
+}
+
+export async function patchPracticeSessionEditedTranscript(
+  sessionId: string,
+  payload: { editedTranscript: string }
+): Promise<{ success: true; wordCount: number; maxWords: number; remainingWords: number }> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/sessions/${sessionId}/transcript-edit`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to save edited transcript' }));
+    throw new Error(error.error || 'Failed to save edited transcript');
+  }
+
+  return response.json();
 }
 
 export async function uploadPracticeVideo(sessionId: string, videoFile: Blob): Promise<void> {

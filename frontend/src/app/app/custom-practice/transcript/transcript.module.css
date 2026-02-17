@@ -451,6 +451,64 @@
   white-space: pre-wrap;
 }
 
+.transcriptTextarea {
+  width: 100%;
+  font-size: 15px;
+  color: var(--pp-text);
+  background: var(--pp-bg-secondary);
+  border: 1px solid var(--pp-border);
+  border-radius: 8px;
+  padding: 12px;
+  font-family: inherit;
+  resize: vertical;
+  min-height: 200px;
+}
+
+.wordCountRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.wordCountOk {
+  color: var(--pp-text-secondary);
+}
+
+.wordCountError {
+  color: #f44336;
+  font-weight: 600;
+}
+
+.wordLimitWarning {
+  color: #f44336;
+  font-size: 12px;
+}
+
+.editError {
+  color: #f44336;
+  font-size: 14px;
+  margin-top: 8px;
+}
+
+.saveBtn {
+  margin-top: 12px;
+  padding: 10px 20px;
+  background: var(--pp-primary);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.saveBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* Analysis Section */
 .analysisSection {
   margin-top: 24px;

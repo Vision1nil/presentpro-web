@@ -63,11 +63,20 @@ const SUGGESTION_MODEL = 'gemini-2.5-flash-lite';
 const CHAT_THINKING_BUDGET = 512;
 const ROLLING_SUMMARY_THINKING_BUDGET = 512;
 const SUGGESTION_MAX_OUTPUT_TOKENS = 180;
+const BASE_PLAN_CHAT_MESSAGE_LIMIT = 15;
+const PREMIUM_PLAN_CHAT_MESSAGE_LIMIT = 30;
 
 function getPlanUsageFeatureKey(mode: ImprovementMode): FeatureUsageKey {
   return mode === 'deca'
     ? 'improvement_plan_create_deca'
     : 'improvement_plan_create_interview';
+}
+
+function getPlanChatMessageLimit(accessLevel: string): number {
+  if (accessLevel === 'premium' || accessLevel === 'lifetime') {
+    return PREMIUM_PLAN_CHAT_MESSAGE_LIMIT;
+  }
+  return BASE_PLAN_CHAT_MESSAGE_LIMIT;
 }
 
 function getDefaultPlanSuggestions(mode: ImprovementMode): string[] {
@@ -592,6 +601,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
     const userId = (req as AuthenticatedRequest).user.id;
     const billing = await getBillingStatus(userId);
     const improvementPlansPerWeekLimit = billing.limits.improvementPlansPerWeek || 0;
+    const planChatMessageLimit = getPlanChatMessageLimit(billing.entitlement.accessLevel);
     const supabase = createSupabaseAdminClient();
 
     if (!supabase) {
@@ -819,11 +829,15 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
     // Handle sending a message
     if (message) {
       const existingMessages = chatRow.messages || [];
+      const messageLimit = chatRow.type === 'plan_chat'
+        ? planChatMessageLimit
+        : IMPROVEMENT_LIMITS.MAX_MESSAGES;
 
-      if (existingMessages.length >= IMPROVEMENT_LIMITS.MAX_MESSAGES) {
+      if (existingMessages.length >= messageLimit) {
         res.status(400).json({
           error: 'Conversation limit reached',
           messageCount: existingMessages.length,
+          messageLimit,
         });
         return;
       }

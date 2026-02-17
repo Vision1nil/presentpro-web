@@ -11,6 +11,7 @@ import type { AuthenticatedRequest } from '../types/api.js';
 import type { TranscriptContext } from '../types/coach.js';
 import type { GoogleGenAI } from '@google/genai';
 import { NON_DISCLOSURE_SYSTEM_RULE, guardOutputAgainstPromptLeak, sanitizeUntrustedUserText } from '../security/promptSafety.js';
+import { evaluateTranscriptEdit } from '../utils/transcriptEditGuards.js';
 
 const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
 const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
@@ -432,30 +433,62 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     // SECURITY: Verify the authenticated user owns this session before generating coach notes
     // This prevents users from requesting AI feedback for other users' sessions
     const supabase = createSupabaseAdminClient();
-    if (supabase) {
-      const { data: session, error: sessionError } = await supabase
-        .from('practice_sessions')
-        .select('id')
-        .eq('id', sessionId)
-        .eq('user_id', userId)
-        .single();
+    if (!supabase) {
+      res.status(500).json({ error: 'Database unavailable' });
+      return;
+    }
 
-      if (sessionError || !session) {
-        res.status(403).json({ error: 'You do not have access to this session' });
-        return;
-      }
+    const { data: session, error: sessionError } = await supabase
+      .from('practice_sessions')
+      .select('id, duration_seconds, transcript_edit_locked')
+      .eq('id', sessionId)
+      .eq('user_id', userId)
+      .single();
 
-      // Store transcript for chat tool retrieval
-      const { error: transcriptError } = await supabase
-        .from('practice_sessions')
-        .update({ transcript })
-        .eq('id', sessionId)
-        .eq('user_id', userId);
+    if (sessionError || !session) {
+      res.status(403).json({ error: 'You do not have access to this session' });
+      return;
+    }
 
-      if (transcriptError) {
-        console.warn('[Coach] Failed to store transcript:', transcriptError);
-        // Non-blocking - continue even if transcript storage fails
-      }
+    if (session.transcript_edit_locked) {
+      res.status(409).json({ error: 'Transcript editing is locked for this session' });
+      return;
+    }
+
+    const evaluation = evaluateTranscriptEdit(transcript, session.duration_seconds ?? durationSeconds);
+    if (!evaluation.withinLimit) {
+      res.status(400).json({
+        error: 'Edited transcript exceeds the allowed word limit for this session duration',
+        wordCount: evaluation.wordCount,
+        maxWords: evaluation.maxWords,
+      });
+      return;
+    }
+
+    const lockTimestamp = new Date().toISOString();
+    const { data: lockedSession, error: lockError } = await supabase
+      .from('practice_sessions')
+      .update({
+        edited_transcript: transcript,
+        transcript,
+        transcript_edit_locked: true,
+        transcript_edit_locked_at: lockTimestamp,
+        transcript_edit_word_limit: evaluation.maxWords,
+      })
+      .eq('id', sessionId)
+      .eq('user_id', userId)
+      .eq('transcript_edit_locked', false)
+      .select('id')
+      .maybeSingle();
+
+    if (lockError) {
+      res.status(500).json({ error: 'Failed to lock transcript for coach generation' });
+      return;
+    }
+
+    if (!lockedSession) {
+      res.status(409).json({ error: 'Transcript editing is locked for this session' });
+      return;
     }
 
     // User-facing coach feedback uses configured coach model.

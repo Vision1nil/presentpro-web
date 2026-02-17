@@ -558,8 +558,20 @@ describe('Sessions Routes', () => {
   describe('PATCH /v1/sessions/:sessionId/speech-stats', () => {
     it('updates session speech stats', async () => {
       const sessionId = '550e8400-e29b-41d4-a716-446655440000';
-      mockFrom.mockReturnValue({ update: mockUpdate });
-      mockUpdate.mockReturnValue({ eq: mockEq });
+
+      // SELECT existing session (new existingSession lookup)
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, original_transcript: null, edited_transcript: null },
+        error: null,
+      });
+
+      // UPDATE
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockResolvedValueOnce({ error: null });
 
@@ -581,8 +593,20 @@ describe('Sessions Routes', () => {
 
     it('stores transcript when provided in speech stats patch', async () => {
       const sessionId = '550e8400-e29b-41d4-a716-446655440000';
-      mockFrom.mockReturnValue({ update: mockUpdate });
-      mockUpdate.mockReturnValue({ eq: mockEq });
+
+      // SELECT existing session
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, original_transcript: null, edited_transcript: null },
+        error: null,
+      });
+
+      // UPDATE
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockResolvedValueOnce({ error: null });
 
@@ -613,6 +637,172 @@ describe('Sessions Routes', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('Invalid request body');
+    });
+
+    it('stores original_transcript on first speech stats patch with transcript', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, original_transcript: null, edited_transcript: null },
+        error: null,
+      });
+
+      // UPDATE (route does from().update().eq().eq() — no extra eq or select)
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockResolvedValueOnce({ error: null });
+
+      await request(app).patch(`/v1/sessions/${sessionId}/speech-stats`).send({
+        wordCount: 120,
+        fillerWordCount: 4,
+        weakLanguageCount: 1,
+        averageWPM: 115,
+        transcript: 'Original ASR transcript',
+        fillerEvents: [],
+        weakLanguageEvents: [],
+        wpmSeries: [],
+      });
+
+      expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        original_transcript: 'Original ASR transcript',
+        transcript: 'Original ASR transcript',
+      }));
+    });
+
+    it('does not overwrite original_transcript when already set', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, original_transcript: 'First transcript', edited_transcript: 'User edit' },
+        error: null,
+      });
+
+      // UPDATE
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockResolvedValueOnce({ error: null });
+
+      await request(app).patch(`/v1/sessions/${sessionId}/speech-stats`).send({
+        wordCount: 120,
+        fillerWordCount: 4,
+        weakLanguageCount: 1,
+        averageWPM: 115,
+        transcript: 'Second transcript',
+        fillerEvents: [],
+        weakLanguageEvents: [],
+        wpmSeries: [],
+      });
+
+      expect(mockUpdate).not.toHaveBeenCalledWith(expect.objectContaining({
+        original_transcript: 'Second transcript',
+      }));
+    });
+  });
+
+  describe('PATCH /v1/sessions/:sessionId/transcript-edit', () => {
+    it('updates edited transcript when unlocked and within limit', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, duration_seconds: 120, transcript_edit_locked: false },
+        error: null,
+      });
+
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockResolvedValueOnce({ data: [{ id: sessionId }], error: null });
+
+      const res = await request(app)
+        .patch(`/v1/sessions/${sessionId}/transcript-edit`)
+        .send({ editedTranscript: 'hello world' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.maxWords).toBe(500);
+    });
+
+    it('returns 400 when edited transcript exceeds duration-based limit', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+      const tooLong = Array(501).fill('word').join(' ');
+
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, duration_seconds: 120, transcript_edit_locked: false },
+        error: null,
+      });
+
+      const res = await request(app)
+        .patch(`/v1/sessions/${sessionId}/transcript-edit`)
+        .send({ editedTranscript: tooLong });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('word limit');
+    });
+
+    it('returns 409 when transcript editing is locked', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, duration_seconds: 120, transcript_edit_locked: true },
+        error: null,
+      });
+
+      const res = await request(app)
+        .patch(`/v1/sessions/${sessionId}/transcript-edit`)
+        .send({ editedTranscript: 'cannot edit' });
+
+      expect(res.status).toBe(409);
+    });
+
+    it('returns 409 when session becomes locked during update race', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, duration_seconds: 120, transcript_edit_locked: false },
+        error: null,
+      });
+
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockResolvedValueOnce({ data: [], error: null });
+
+      const res = await request(app)
+        .patch(`/v1/sessions/${sessionId}/transcript-edit`)
+        .send({ editedTranscript: 'race condition text' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('Transcript editing is locked for this session');
     });
   });
 

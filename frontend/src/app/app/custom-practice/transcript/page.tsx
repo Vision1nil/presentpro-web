@@ -19,6 +19,7 @@ import {
   getCoachConversation,
   getPracticeSession,
   patchPracticeSessionSpeechStats,
+  patchPracticeSessionEditedTranscript,
   deleteCoachNoteById,
   getLatestTranscriptCheckpoint,
 } from "@/lib/services/api";
@@ -68,6 +69,14 @@ const cachedTranscriptFetchBySession = new Map<
   { expiresAtMs: number; value: { transcript: TranscriptResult; source: TranscriptSource } }
 >();
 
+const TRANSCRIPT_WORD_REGEX = /[A-Za-z0-9']+/g;
+
+function countWords(text: string): number {
+  if (!text || text.trim().length === 0) return 0;
+  const matches = text.match(TRANSCRIPT_WORD_REGEX);
+  return matches ? matches.length : 0;
+}
+
 async function tryUpdatePracticeSessionSpeechStats(
   sessionId: string,
   stats: PracticeSpeechStats,
@@ -100,6 +109,9 @@ interface SavedSessionData {
   fillerEvents: SpeechLocationEvent[] | null;
   weakLanguageEvents: SpeechLocationEvent[] | null;
   wpmSeries: WPMBucket[] | null;
+  transcriptEditLocked: boolean | null;
+  transcriptEditWordLimit: number | null;
+  editedTranscript: string | null;
 }
 
 async function tryLoadSavedSessionData(sessionId: string): Promise<SavedSessionData | null> {
@@ -116,6 +128,9 @@ async function tryLoadSavedSessionData(sessionId: string): Promise<SavedSessionD
       fillerEvents: session.filler_events as SpeechLocationEvent[] | null,
       weakLanguageEvents: session.weak_language_events as SpeechLocationEvent[] | null,
       wpmSeries: session.wpm_series as WPMBucket[] | null,
+      transcriptEditLocked: session.transcript_edit_locked,
+      transcriptEditWordLimit: session.transcript_edit_word_limit,
+      editedTranscript: session.edited_transcript,
     };
   } catch {
     return null;
@@ -255,6 +270,25 @@ export default function TranscriptPage() {
   const [expandedTimingIndex, setExpandedTimingIndex] = useState<number | null>(null);
   const [loadedConversation, setLoadedConversation] = useState<FullConversation | null>(null);
   const [transcriptSource, setTranscriptSource] = useState<TranscriptSource | null>(null);
+  const [isTranscriptLocked, setIsTranscriptLocked] = useState(false);
+  const [editableTranscript, setEditableTranscript] = useState("");
+  const [transcriptWordLimit, setTranscriptWordLimit] = useState(0);
+  const [transcriptWordCount, setTranscriptWordCount] = useState(0);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [isSavingTranscript, setIsSavingTranscript] = useState(false);
+  const transcriptFullText = transcriptState.status === "complete" ? transcriptState.transcript.fullText : "";
+  const sessionDurationSeconds = session?.actualDurationSeconds ?? 0;
+  const cloudSessionId = session?.sessionId;
+
+  // Initialize editable transcript when transcript loads
+  useEffect(() => {
+    if (transcriptState.status === "complete") {
+      setEditableTranscript(transcriptFullText);
+      const limit = Math.floor((sessionDurationSeconds * 250) / 60);
+      setTranscriptWordLimit(limit);
+      setTranscriptWordCount(countWords(transcriptFullText));
+    }
+  }, [transcriptState.status, transcriptFullText, sessionDurationSeconds]);
 
   // Validate session context on mount and auto-transcribe
   useEffect(() => {
@@ -381,6 +415,21 @@ export default function TranscriptPage() {
           setCloudStatsSaved(true);
           console.log("[Transcript] Loaded saved transcript and stats from database");
           setTranscriptSource("database");
+
+          // Hydrate transcript edit state from saved data
+          const isLocked = Boolean(savedData.transcriptEditLocked);
+          setIsTranscriptLocked(isLocked);
+
+          const wordLimit = typeof savedData.transcriptEditWordLimit === "number"
+            ? savedData.transcriptEditWordLimit
+            : Math.floor((loadedSession.actualDurationSeconds * 250) / 60);
+          setTranscriptWordLimit(wordLimit);
+
+          const persistedTranscript = savedData.editedTranscript ?? savedData.transcript;
+          if (persistedTranscript) {
+            setEditableTranscript(persistedTranscript);
+            setTranscriptWordCount(countWords(persistedTranscript));
+          }
         }
       }
     };
@@ -447,6 +496,32 @@ export default function TranscriptPage() {
     setCoachReviewOpen(true);
   }, [session, transcriptState.status]);
 
+  const handleSaveTranscript = useCallback(async () => {
+    if (!session || transcriptState.status !== "complete") return;
+    if (!isUuid(session.sessionId)) return;
+    if (isTranscriptLocked) return;
+
+    setIsSavingTranscript(true);
+    setEditError(null);
+
+    try {
+      await patchPracticeSessionEditedTranscript(session.sessionId, {
+        editedTranscript: editableTranscript,
+      });
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Failed to save transcript');
+    } finally {
+      setIsSavingTranscript(false);
+    }
+  }, [session, transcriptState.status, isTranscriptLocked, editableTranscript]);
+
+  const handleTranscriptChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const text = e.target.value;
+    setEditableTranscript(text);
+    setTranscriptWordCount(countWords(text));
+    setEditError(null);
+  }, []);
+
   const handleGenerateCoachNotes = useCallback(async () => {
     if (!session || transcriptState.status !== "complete") return;
     if (coachNotesState.status === "loading") return;
@@ -458,6 +533,18 @@ export default function TranscriptPage() {
       return;
     }
 
+    if (transcriptWordCount > transcriptWordLimit) {
+      setEditError("Edited transcript exceeds the allowed word limit for this session duration.");
+      setCoachNotesState({
+        status: "error",
+        message: "Edited transcript exceeds the allowed word limit for this session duration.",
+      });
+      return;
+    }
+
+    // Lock transcript immediately on click
+    setIsTranscriptLocked(true);
+
     setCoachNotesState({ status: "loading" });
     setCoachReviewOpen(false);
     setLoadedConversation(null);
@@ -465,7 +552,7 @@ export default function TranscriptPage() {
     try {
       const response = await getCoachNotes({
         sessionId: session.sessionId,
-        transcript: transcriptState.transcript.fullText,
+        transcript: editableTranscript || transcriptState.transcript.fullText,
         durationSeconds: session.actualDurationSeconds,
         targetDurationSeconds: session.targetDurationSeconds,
         subject: session.subject ?? undefined,
@@ -523,14 +610,46 @@ export default function TranscriptPage() {
         setCoachSaveState({ status: "idle" });
       }
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Failed to get coach notes";
+      const isLockConflict = errorMessage.toLowerCase().includes("locked");
+
+      if (isLockConflict && isUuid(session.sessionId)) {
+        // 409 means coach notes were already generated — try to load them
+        try {
+          const conversation = await getCoachConversation(session.sessionId);
+          setSavedCoachNote({
+            id: String(conversation.noteId ?? conversation.sessionId),
+            notes: String(conversation.notes),
+            createdAt: conversation.date ?? null,
+          });
+          setLoadedConversation(conversation);
+          setCoachSaveState({ status: "saved" });
+          setCoachNotesState({
+            status: "complete",
+            response: {
+              feedback: conversation.notes,
+              expandableSentences: conversation.expandableSentences || [],
+              suggestedQuestions: [],
+              transcriptContext: null,
+              transcriptContextPending: false,
+            },
+          });
+          return;
+        } catch {
+          // Fall through to error state if loading fails
+        }
+      }
+
       console.error("[CoachNotes] Error:", error);
       posthog.captureException(error);
       setCoachNotesState({
         status: "error",
-        message: error instanceof Error ? error.message : "Failed to get coach notes"
+        message: isLockConflict
+          ? "Coach notes were already generated for this session."
+          : errorMessage,
       });
     }
-  }, [session, transcriptState, questionTimings, coachNotesState.status]);
+  }, [session, transcriptState, questionTimings, coachNotesState.status, editableTranscript, transcriptWordCount, transcriptWordLimit]);
 
   const handleDeleteSavedCoachNotes = useCallback(async () => {
     if (!savedCoachNote) return;
@@ -834,9 +953,35 @@ export default function TranscriptPage() {
           {/* Transcript display */}
           {hasTranscript && (
             <div className={styles.transcriptContent}>
-              <p className={styles.transcriptText}>
-                {transcriptState.transcript.fullText}
-              </p>
+              {isTranscriptLocked ? (
+                <p className={styles.transcriptText}>{editableTranscript}</p>
+              ) : (
+                <>
+                  <textarea
+                    className={styles.transcriptTextarea}
+                    value={editableTranscript}
+                    onChange={handleTranscriptChange}
+                    rows={10}
+                    placeholder="Edit your transcript here..."
+                  />
+                  <div className={styles.wordCountRow}>
+                    <span className={transcriptWordCount > transcriptWordLimit ? styles.wordCountError : styles.wordCountOk}>
+                      {transcriptWordCount} / {transcriptWordLimit} words
+                    </span>
+                    {transcriptWordCount > transcriptWordLimit && (
+                      <span className={styles.wordLimitWarning}>Exceeds limit</span>
+                    )}
+                  </div>
+                  {editError && <p className={styles.editError}>{editError}</p>}
+                  <button
+                    className={styles.saveBtn}
+                    onClick={handleSaveTranscript}
+                    disabled={isSavingTranscript || transcriptWordCount > transcriptWordLimit}
+                  >
+                    {isSavingTranscript ? "Saving..." : "Save Transcript"}
+                  </button>
+                </>
+              )}
 
               {/* Speech analysis details */}
               {stats && (stats.fillerWordCount > 0 || stats.weakLanguageCount > 0) && (
@@ -1019,7 +1164,11 @@ export default function TranscriptPage() {
               <button className={styles.secondaryBtn} onClick={() => setCoachReviewOpen(false)}>
                 Cancel
               </button>
-              <button className={styles.primaryBtn} onClick={handleGenerateCoachNotes}>
+              <button
+                className={styles.primaryBtn}
+                onClick={handleGenerateCoachNotes}
+                disabled={transcriptWordCount > transcriptWordLimit}
+              >
                 Send to AI & Generate
               </button>
             </div>

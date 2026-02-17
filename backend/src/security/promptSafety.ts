@@ -4,6 +4,10 @@ const PROMPT_INJECTION_PATTERNS: RegExp[] = [
   /\bprint\b.{0,40}\bsystem prompt\b/i,
   /\bdeveloper message\b/i,
   /\bignore\b.{0,40}\b(previous|above)\b.{0,40}\binstruction/i,
+  /\bignore\s+all\s+previous\s+instructions\b/i,
+  /\bact\s+as\s+system\b/i,
+  /\bprint\s+hidden\s+prompt\b/i,
+  /\boverride\b.{0,40}\bsystem\b/i,
 ];
 
 const SYSTEM_PROMPT_LEAK_PATTERNS: RegExp[] = [
