@@ -394,27 +394,25 @@
   font-weight: 700;
   border-radius: 999px;
   letter-spacing: 0.02em;
-  background: #14532d;
-  color: #f8fafc;
 }
 
 .scoreLow {
-  background: #14532d;
-  color: #f8fafc;
+  background: rgba(180, 35, 24, 0.12);
+  color: var(--pp-danger);
 }
 
 .scoreMid {
-  background: #14532d;
-  color: #f8fafc;
+  background: rgba(234, 179, 8, 0.15);
+  color: #b45309;
 }
 
 :global(.dark) .scoreMid {
-  color: #f8fafc;
+  color: #fbbf24;
 }
 
 .scoreHigh {
-  background: #14532d;
-  color: #f8fafc;
+  background: rgba(116, 192, 68, 0.12);
+  color: var(--pp-accent-2);
 }
 
 /* Evidence Section */

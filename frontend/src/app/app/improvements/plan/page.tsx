@@ -378,9 +378,11 @@ function PlanChatContent() {
 
 function PlanFallback() {
   return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: 300, gap: 16, color: "var(--pp-text-muted)" }}>
-      <div style={{ width: 32, height: 32, border: "3px solid var(--pp-border)", borderTopColor: "var(--pp-accent)", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
-      <p>Loading...</p>
+    <div className={styles.container}>
+      <div className={styles.loadingState}>
+        <div className={styles.spinner} />
+        <p>Loading...</p>
+      </div>
     </div>
   );
 }
