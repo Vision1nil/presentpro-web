@@ -175,11 +175,13 @@ export default function DrillsPage() {
                   aria-disabled={option.disabled}
                 >
                   <div className={styles.cardContent}>
-                    <h2 className={styles.cardTitle}>{option.title}</h2>
+                    <div className={styles.cardTitleRow}>
+                      <h2 className={styles.cardTitle}>{option.title}</h2>
+                      <span className={styles.cardCount}>
+                        {option.count}
+                      </span>
+                    </div>
                     <p className={styles.cardDescription}>{option.description}</p>
-                    <span className={styles.cardCount}>
-                      {option.count}
-                    </span>
                   </div>
 
                   <ChevronRight size={24} className={styles.cardArrow} />

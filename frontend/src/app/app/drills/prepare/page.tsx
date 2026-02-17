@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { ArrowLeft, Play, Pause, Clock, AlertCircle, Loader2 } from "lucide-react";
+import { ArrowLeft, Play, Pause, Clock, AlertCircle, Loader2, PenLine } from "lucide-react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { DECA_ROLEPLAYS } from "@/lib/data/deca-roleplays";
@@ -313,32 +313,69 @@ export default function PreparePage() {
         </header>
       </div>
 
-      {/* Content area */}
-      <motion.div
-        className={styles.contentArea}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.1 }}
-      >
-        {type === "deca" && roleplay ? (
+      {/* Content area — DECA PDF or interview loading */}
+      {type === "deca" && roleplay && (
+        <motion.div
+          className={styles.contentArea}
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.1 }}
+        >
           <iframe
             src={`${roleplay.pdfUrl}#toolbar=0`}
             className={styles.pdfViewer}
             title={roleplay.title}
           />
-        ) : type === "interview" && scenario ? (
-          tweakedScenario ? (
-            <div className={styles.contentScroll}>
-              <pre className={styles.contentText}>{formatQuestionsAsContent(tweakedScenario)}</pre>
-            </div>
-          ) : (
-            <div className={styles.loadingState}>
-              <Loader2 size={32} className={styles.loadingSpinner} />
-              <p className={styles.loadingText}>Personalizing questions...</p>
-            </div>
-          )
-        ) : null}
-      </motion.div>
+        </motion.div>
+      )}
+
+      {type === "interview" && scenario && !tweakedScenario && (
+        <motion.div
+          className={styles.contentArea}
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.1 }}
+        >
+          <div className={styles.loadingState}>
+            <Loader2 size={32} className={styles.loadingSpinner} />
+            <p className={styles.loadingText}>Personalizing questions...</p>
+          </div>
+        </motion.div>
+      )}
+
+      {/* Interview questions — rendered directly on page */}
+      {type === "interview" && tweakedScenario && (
+        <motion.div
+          className={styles.questionsSection}
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.1 }}
+        >
+          <p className={styles.scenarioDescription}>{tweakedScenario.description}</p>
+          <div className={styles.questionsGrid}>
+            {tweakedScenario.questions.map((question, index) => (
+              <div key={index} className={styles.questionCard}>
+                <div className={styles.questionHeader}>
+                  <span className={styles.questionNumber}>{index + 1}.</span>
+                  <p className={styles.questionText}>{question.text}</p>
+                </div>
+                <div className={styles.notesArea}>
+                  <label className={styles.notesLabel}>
+                    <PenLine size={13} />
+                    Scratch pad
+                  </label>
+                  <textarea
+                    className={styles.notesInput}
+                    placeholder="Jot down key points, examples, or a rough outline..."
+                    rows={3}
+                  />
+                  <p className={styles.notesDisclaimer}>Not saved — for your prep only</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </motion.div>
+      )}
 
       {/* Timer */}
       <motion.div

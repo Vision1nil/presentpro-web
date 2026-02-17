@@ -41,7 +41,11 @@ export interface BillingStatus {
   };
 }
 
-export type FeatureUsageKey = 'improvement_analysis_refresh' | 'improvement_plan_create';
+export type FeatureUsageKey =
+  | 'improvement_analysis_refresh'
+  | 'improvement_plan_create'
+  | 'improvement_plan_create_deca'
+  | 'improvement_plan_create_interview';
 export type FeatureUsagePeriod = 'day' | 'week';
 export interface MonthlyUsageReservation {
   reserved: boolean;

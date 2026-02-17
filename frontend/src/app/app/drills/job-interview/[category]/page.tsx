@@ -85,7 +85,7 @@ export default function InterviewScenarioListPage() {
       badges: [
         {
           label: `${scenario.questionCount} questions`,
-          color: "bg-[var(--pp-accent)]/10 text-[var(--pp-accent-2)]",
+          color: "bg-[#14532d] text-[#f8fafc]",
         },
       ],
       onClick: () => {

@@ -1,14 +1,18 @@
 "use client";
 
-import { Suspense, useEffect, useState, useCallback } from "react";
+import { Suspense, useEffect, useState, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import { sendImprovementChatMessage } from "@/lib/services/api";
 import type {
   ImprovementMode,
   ChatMessage,
   ChatResponse,
 } from "@/lib/types/improvements";
-import { ChatInterface, ChatInterfaceFallback } from "../ChatInterface";
+import styles from "./plan.module.css";
+
+const MAX_MESSAGE_CHARS = 3000;
+const ReactMarkdown = dynamic(() => import("react-markdown"));
 
 function PlanChatContent() {
   const router = useRouter();
@@ -22,6 +26,10 @@ function PlanChatContent() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [suggestionPrompts, setSuggestionPrompts] = useState<string[]>([]);
+  const [inputValue, setInputValue] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const getDefaultSuggestionPrompts = useCallback((currentMode: ImprovementMode): string[] => {
     return currentMode === "deca"
@@ -34,6 +42,14 @@ function PlanChatContent() {
           "Turn this plan into a 7-day interview practice schedule.",
         ];
   }, []);
+
+  const scrollToBottom = useCallback(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, []);
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages, scrollToBottom]);
 
   // Initialize chat on mount
   useEffect(() => {
@@ -52,7 +68,6 @@ function PlanChatContent() {
     const initChat = async () => {
       try {
         setError(null);
-        // Call without message to get/create the plan chat
         const response: ChatResponse = await sendImprovementChatMessage({
           mode,
           chatType: "plan",
@@ -61,11 +76,9 @@ function PlanChatContent() {
         setChatId(response.chatId);
         setSuggestionPrompts(response.suggestions ?? getDefaultSuggestionPrompts(mode));
 
-        // Existing chats are returned inline by the backend.
         if (!response.isNewChat && response.messages) {
           setMessages(response.messages);
         } else {
-          // For new chat, add the initial assistant response
           setMessages([
             {
               role: "assistant",
@@ -85,15 +98,22 @@ function PlanChatContent() {
   }, [getDefaultSuggestionPrompts, mode]);
 
   const handleSendMessage = useCallback(async (userMessage: string) => {
-    if (!mode) return;
+    if (!mode || sending) return;
+    const trimmed = userMessage.trim();
+    if (!trimmed) return;
+    if (trimmed.length > MAX_MESSAGE_CHARS) {
+      setLocalError(`Message too long. Maximum ${MAX_MESSAGE_CHARS} characters.`);
+      return;
+    }
 
     setError(null);
+    setLocalError(null);
     setSending(true);
+    setInputValue("");
 
-    // Optimistically add user message
     const userMsg: ChatMessage = {
       role: "user",
-      content: userMessage,
+      content: trimmed,
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, userMsg]);
@@ -102,11 +122,10 @@ function PlanChatContent() {
       const response = await sendImprovementChatMessage({
         mode,
         chatType: "plan",
-        message: userMessage,
+        message: trimmed,
       });
       setSuggestionPrompts(response.suggestions ?? getDefaultSuggestionPrompts(mode));
 
-      // Add assistant response
       const assistantMsg: ChatMessage = {
         role: "assistant",
         content: response.reply,
@@ -116,13 +135,13 @@ function PlanChatContent() {
       setChatId(response.chatId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to send message");
-      // Remove optimistic user message on error
       setMessages((prev) => prev.slice(0, -1));
-      throw err; // Re-throw so ChatInterface can restore the input
+      setInputValue(trimmed);
     } finally {
       setSending(false);
+      inputRef.current?.focus();
     }
-  }, [getDefaultSuggestionPrompts, mode]);
+  }, [getDefaultSuggestionPrompts, mode, sending]);
 
   const handleBack = useCallback(() => {
     router.push("/app/improvements");
@@ -163,31 +182,214 @@ function PlanChatContent() {
     }
   }, [getDefaultSuggestionPrompts, mode]);
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void handleSendMessage(inputValue);
+    }
+  };
+
   const modeLabel = mode === "deca" ? "DECA" : "Interview";
+  const displayError = localError || error;
+  const chatInitialized = chatId !== null;
+
+  if (loading) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.loadingState}>
+          <div className={styles.spinner} />
+          <p>Creating your improvement plan...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error && !chatInitialized) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.errorState}>
+          <p>{error}</p>
+          <button onClick={handleBack} className={styles.backLink}>
+            Back to Improvements
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Separate the first assistant message (the plan) from follow-up conversation
+  const planMessage = messages.length > 0 && messages[0].role === "assistant" ? messages[0] : null;
+  const conversationMessages = planMessage ? messages.slice(1) : messages;
 
   return (
-    <ChatInterface
-      title="Improvement Plan"
-      subtitle={`${modeLabel} Practice Strategy`}
-      messages={messages}
-      onSendMessage={handleSendMessage}
-      loading={loading}
-      sending={sending}
-      error={error}
-      onBack={handleBack}
-      placeholder="Ask about your improvement plan..."
-      loadingText="Creating your improvement plan..."
-      chatInitialized={chatId !== null}
-      headerActionLabel="Create New Plan"
-      onHeaderAction={handleCreateNewPlan}
-      suggestionPrompts={suggestionPrompts}
-    />
+    <div className={styles.container}>
+      {/* Header */}
+      <div className={styles.header}>
+        <button onClick={handleBack} className={styles.backButton} aria-label="Back">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M15.833 10H4.167M10 4.167L4.167 10 10 15.833" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        <div className={styles.headerText}>
+          <h1 className={styles.title}>{modeLabel} Improvement Plan</h1>
+          <span className={styles.subtitle}>Personalized practice strategy based on your sessions</span>
+        </div>
+        <button onClick={handleCreateNewPlan} className={styles.newPlanButton}>
+          Create New Plan
+        </button>
+      </div>
+
+      {/* Plan Content */}
+      <div className={styles.content}>
+        {planMessage && (
+          <div className={styles.planDocument}>
+            <div className={styles.planMarkdown}>
+              <ReactMarkdown>{planMessage.content}</ReactMarkdown>
+            </div>
+          </div>
+        )}
+
+        {/* Follow-up conversation */}
+        {conversationMessages.length > 0 && (
+          <div className={styles.conversation}>
+            <div className={styles.conversationDivider}>
+              <span>Follow-up conversation</span>
+            </div>
+            {conversationMessages.map((message, index) => (
+              <div
+                key={index}
+                className={`${styles.message} ${
+                  message.role === "user" ? styles.messageUser : styles.messageAssistant
+                }`}
+              >
+                <div className={styles.messageContent}>
+                  {message.role === "assistant" ? (
+                    <div className={styles.messageMarkdown}>
+                      <ReactMarkdown>{message.content}</ReactMarkdown>
+                    </div>
+                  ) : (
+                    message.content.split("\n").map((line, lineIndex) => (
+                      <p key={lineIndex} className={styles.messageLine}>
+                        {line || "\u00A0"}
+                      </p>
+                    ))
+                  )}
+                </div>
+              </div>
+            ))}
+            {sending && (
+              <div className={`${styles.message} ${styles.messageAssistant}`}>
+                <div className={styles.messageContent}>
+                  <span className={styles.typingIndicator}>
+                    <span className={styles.typingDot} />
+                    <span className={styles.typingDot} />
+                    <span className={styles.typingDot} />
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Typing indicator when no conversation yet */}
+        {sending && conversationMessages.length === 0 && (
+          <div className={styles.conversation}>
+            <div className={styles.conversationDivider}>
+              <span>Follow-up conversation</span>
+            </div>
+            <div className={`${styles.message} ${styles.messageUser}`}>
+              <div className={styles.messageContent}>
+                <p className={styles.messageLine}>{messages[messages.length - 1]?.content}</p>
+              </div>
+            </div>
+            <div className={`${styles.message} ${styles.messageAssistant}`}>
+              <div className={styles.messageContent}>
+                <span className={styles.typingIndicator}>
+                  <span className={styles.typingDot} />
+                  <span className={styles.typingDot} />
+                  <span className={styles.typingDot} />
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Bottom input area */}
+      {displayError && chatInitialized && (
+        <div className={styles.errorBanner}>
+          <p>{displayError}</p>
+        </div>
+      )}
+
+      {chatInitialized && suggestionPrompts.length > 0 && (
+        <div className={styles.suggestions}>
+          {suggestionPrompts.map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              className={styles.suggestionButton}
+              disabled={sending}
+              onClick={() => {
+                void handleSendMessage(suggestion);
+              }}
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className={styles.inputArea}>
+        <div className={styles.inputWrapper}>
+          <textarea
+            ref={inputRef}
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Ask about your improvement plan..."
+            className={styles.input}
+            rows={1}
+            disabled={sending}
+            maxLength={MAX_MESSAGE_CHARS}
+          />
+          <button
+            onClick={() => void handleSendMessage(inputValue)}
+            disabled={!inputValue.trim() || sending}
+            className={styles.sendButton}
+            aria-label="Send message"
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M18.333 1.667L9.167 10.833M18.333 1.667l-6.25 16.666-2.916-7.5-7.5-2.916 16.666-6.25z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </div>
+        <div className={styles.inputMeta}>
+          <span className={styles.characterCount}>
+            {inputValue.length}/{MAX_MESSAGE_CHARS}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PlanFallback() {
+  return (
+    <div className={styles.container}>
+      <div className={styles.loadingState}>
+        <div className={styles.spinner} />
+        <p>Loading...</p>
+      </div>
+    </div>
   );
 }
 
 export default function ImprovementPlanPage() {
   return (
-    <Suspense fallback={<ChatInterfaceFallback />}>
+    <Suspense fallback={<PlanFallback />}>
       <PlanChatContent />
     </Suspense>
   );

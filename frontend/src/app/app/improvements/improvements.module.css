@@ -556,7 +556,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 12px;
-  padding: 0 16px 16px;
+  padding: 12px 16px 16px;
 }
 
 /* Resource Card */
@@ -690,7 +690,7 @@
   .resourceGrid {
     grid-template-columns: 1fr;
     gap: 10px;
-    padding: 0 12px 12px;
+    padding: 10px 12px 12px;
   }
 
   .resourceCard {

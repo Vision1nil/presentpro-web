@@ -21,6 +21,7 @@ export function SuggestedQuestions({
       <div className={styles.questions}>
         {questions.map((question, index) => (
           <button
+            type="button"
             key={index}
             className={styles.questionBtn}
             onClick={() => onSelectQuestion(question)}

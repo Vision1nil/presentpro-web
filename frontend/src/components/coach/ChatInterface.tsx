@@ -322,6 +322,7 @@ export function ChatInterface({
             {activeSentence?.text === sentence.text && (
               <span className={styles.tooltip}>
                 <button
+                  type="button"
                   className={styles.learnMoreBtn}
                   onClick={(e) => {
                     e.stopPropagation();

@@ -1,11 +1,10 @@
 .container {
-  height: 100vh;
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
   padding: 24px 20px;
   max-width: 1200px;
   margin: 0 auto;
-  overflow: hidden;
 }
 
 /* Header Area */
@@ -55,9 +54,9 @@
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(116, 192, 68, 0.12);
-  color: var(--pp-accent-2);
+  border-radius: 4px;
+  background: var(--pp-accent-2, #2d6a1e);
+  color: #fff;
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
@@ -107,9 +106,115 @@
   word-wrap: break-word;
 }
 
+/* Interview Questions Section (outside the bordered box) */
+.questionsSection {
+  margin-bottom: 12px;
+}
+
+.scenarioDescription {
+  margin: 0 0 20px 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--pp-text-muted);
+}
+
+/* Questions Grid */
+.questionsGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.questionCard {
+  border-radius: 10px;
+  border: 1.5px solid var(--pp-border);
+  background: var(--pp-surface);
+  overflow: hidden;
+  transition: border-color 0.2s ease;
+}
+
+.questionCard:focus-within {
+  border-color: var(--pp-accent);
+}
+
+.questionHeader {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 16px 18px 8px;
+}
+
+.questionNumber {
+  flex-shrink: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--pp-text-muted);
+}
+
+.questionText {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--pp-text);
+}
+
+.notesArea {
+  padding: 0 18px 14px;
+}
+
+.notesLabel {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pp-text-muted);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+
+.notesInput {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px dashed var(--pp-border);
+  background: transparent;
+  color: var(--pp-text);
+  font-family: var(--pp-font-body), ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+  box-sizing: border-box;
+}
+
+.notesInput::placeholder {
+  color: var(--pp-text-muted);
+  opacity: 0.5;
+}
+
+.notesInput:focus {
+  outline: none;
+  border-color: var(--pp-accent);
+  border-style: solid;
+  background: var(--pp-bg);
+}
+
+.notesDisclaimer {
+  margin: 5px 0 0;
+  font-size: 11px;
+  color: var(--pp-text-muted);
+  opacity: 0.55;
+}
+
 /* Timer Area */
 .timerArea {
-  flex-shrink: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -369,6 +474,19 @@
   .contentText {
     font-size: 14px;
   }
+
+  .questionHeader {
+    padding: 14px 14px 6px;
+  }
+
+  .notesArea {
+    padding: 0 14px 12px;
+  }
+
+  .questionText {
+    font-size: 14px;
+  }
+
 
   .actionsArea {
     flex-direction: column;

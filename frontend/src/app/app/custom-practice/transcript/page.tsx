@@ -834,30 +834,6 @@ export default function TranscriptPage() {
           {/* Transcript display */}
           {hasTranscript && (
             <div className={styles.transcriptContent}>
-              {transcriptSource && transcriptSource !== "fallback" && transcriptSource !== "checkpoint" && (
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    marginBottom: "12px",
-                    padding: "6px 10px",
-                    background: "rgba(34, 197, 94, 0.1)",
-                    borderRadius: "6px",
-                    fontSize: "12px",
-                    color: "#16a34a",
-                    width: "fit-content",
-                  }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 6 9 17 4 12"/>
-                  </svg>
-                  <span>
-                    {transcriptSource === "streamed" && "Live transcript"}
-                    {transcriptSource === "database" && "Loaded from database"}
-                  </span>
-                </div>
-              )}
               <p className={styles.transcriptText}>
                 {transcriptState.transcript.fullText}
               </p>

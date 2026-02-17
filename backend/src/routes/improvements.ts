@@ -39,6 +39,7 @@ import {
   getBillingStatus,
   releaseFeatureUsageConsumption,
 } from '../services/billingUsage.js';
+import type { FeatureUsageKey } from '../services/billingUsage.js';
 import { buildAnalysisModeProgress } from './improvementsProgress.js';
 
 export const improvementsRouter = Router();
@@ -62,6 +63,12 @@ const SUGGESTION_MODEL = 'gemini-2.5-flash-lite';
 const CHAT_THINKING_BUDGET = 512;
 const ROLLING_SUMMARY_THINKING_BUDGET = 512;
 const SUGGESTION_MAX_OUTPUT_TOKENS = 180;
+
+function getPlanUsageFeatureKey(mode: ImprovementMode): FeatureUsageKey {
+  return mode === 'deca'
+    ? 'improvement_plan_create_deca'
+    : 'improvement_plan_create_interview';
+}
 
 function getDefaultPlanSuggestions(mode: ImprovementMode): string[] {
   return mode === 'deca'
@@ -567,6 +574,7 @@ improvementsRouter.get('/chat/:chatId', authMiddleware, readLimiter, async (req,
 improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, next) => {
   let releasePlanUsage = false;
   let planUsagePeriodStart: string | null = null;
+  let planUsageFeatureKey: FeatureUsageKey | null = null;
   try {
     const genAI = getGeminiClient();
     if (!genAI) {
@@ -715,16 +723,18 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
       }
 
       if (isPlanChat) {
+        const planFeatureKey = getPlanUsageFeatureKey(mode);
         const usageConsumption = await consumeFeatureUsageWithinLimit(
           userId,
-          'improvement_plan_create',
+          planFeatureKey,
           'week',
           improvementPlansPerWeekLimit,
           1
         );
         if (!usageConsumption.consumed) {
+          const modeLabel = mode === 'deca' ? 'DECA' : 'Interview';
           res.status(429).json({
-            error: 'Weekly improvement plan creation limit reached for your plan',
+            error: `Weekly ${modeLabel} improvement plan creation limit reached for your plan`,
             upgradeRequired: true,
             redirectTo: '/app/profile',
           });
@@ -732,6 +742,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
         }
         releasePlanUsage = true;
         planUsagePeriodStart = usageConsumption.periodStart;
+        planUsageFeatureKey = planFeatureKey;
       }
 
       const openingMessage = await generateModelText(genAI, {
@@ -767,7 +778,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
           try {
             await releaseFeatureUsageConsumption(
               userId,
-              'improvement_plan_create',
+              planUsageFeatureKey ?? getPlanUsageFeatureKey(mode),
               'week',
               1,
               planUsagePeriodStart ?? undefined
@@ -939,7 +950,7 @@ Write the assistant response only.`;
       try {
         await releaseFeatureUsageConsumption(
           userId,
-          'improvement_plan_create',
+          planUsageFeatureKey ?? 'improvement_plan_create',
           'week',
           1,
           planUsagePeriodStart ?? undefined
