@@ -1,11 +1,18 @@
 import { Footer } from "@/components/site/Footer";
 import { Topbar } from "@/components/site/Topbar";
+import { ButtonLink } from "@/components/ui/button-link";
 import styles from "../legal.module.css";
 
 export default function TermsPage() {
   return (
     <div className="pp-grid-bg">
-      <Topbar />
+      <Topbar
+        right={
+          <ButtonLink href="/login" size="sm" prefetch={false}>
+            Sign in
+          </ButtonLink>
+        }
+      />
       <main className="pp-container">
         <div className={styles.wrap}>
           <h1 className={styles.title}>Terms and Privacy Policy</h1>

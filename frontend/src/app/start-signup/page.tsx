@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
 import { Button } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button-link';
 import { Input, Label } from '@/components/ui/Input';
 import { startSignupCheckout } from '@/lib/services/api';
 import type { PlanCode } from '@/lib/types/billing';
@@ -117,9 +118,9 @@ export default function StartSignupPage() {
     <div className="pp-grid-bg">
       <Topbar
         right={
-          <Link href="/login" prefetch={false} style={{ fontWeight: 650 }}>
+          <ButtonLink href="/login" size="sm" prefetch={false}>
             Sign in
-          </Link>
+          </ButtonLink>
         }
       />
       <main className="pp-container">
@@ -149,7 +150,9 @@ export default function StartSignupPage() {
               ) : (
                 <form className={styles.form} onSubmit={handleSubmit}>
                   <div className={styles.row}>
-                    <Label htmlFor="email">Email</Label>
+                    <Label htmlFor="email">
+                      Email<span className={styles.requiredMark} aria-hidden="true">*</span>
+                    </Label>
                     <Input
                       id="email"
                       name="email"
@@ -159,15 +162,21 @@ export default function StartSignupPage() {
                     />
                   </div>
                   <div className={styles.row}>
-                    <Label htmlFor="firstName">First Name</Label>
+                    <Label htmlFor="firstName">
+                      First Name<span className={styles.requiredMark} aria-hidden="true">*</span>
+                    </Label>
                     <Input id="firstName" name="firstName" autoComplete="given-name" required />
                   </div>
                   <div className={styles.row}>
-                    <Label htmlFor="lastName">Last Name</Label>
+                    <Label htmlFor="lastName">
+                      Last Name<span className={styles.requiredMark} aria-hidden="true">*</span>
+                    </Label>
                     <Input id="lastName" name="lastName" autoComplete="family-name" required />
                   </div>
                   <div className={styles.row}>
-                    <Label htmlFor="dateOfBirth">Date of Birth</Label>
+                    <Label htmlFor="dateOfBirth">
+                      Date of Birth<span className={styles.requiredMark} aria-hidden="true">*</span>
+                    </Label>
                     <Input
                       id="dateOfBirth"
                       name="dateOfBirth"
@@ -177,7 +186,9 @@ export default function StartSignupPage() {
                     />
                   </div>
                   <div className={styles.row}>
-                    <Label htmlFor="password">Password</Label>
+                    <Label htmlFor="password">
+                      Password<span className={styles.requiredMark} aria-hidden="true">*</span>
+                    </Label>
                     <Input
                       id="password"
                       name="password"
@@ -189,7 +200,9 @@ export default function StartSignupPage() {
                     />
                   </div>
                   <div className={styles.row}>
-                    <Label htmlFor="confirmPassword">Confirm Password</Label>
+                    <Label htmlFor="confirmPassword">
+                      Confirm Password<span className={styles.requiredMark} aria-hidden="true">*</span>
+                    </Label>
                     <Input
                       id="confirmPassword"
                       name="confirmPassword"
@@ -198,11 +211,6 @@ export default function StartSignupPage() {
                       minLength={8}
                       required
                     />
-                  </div>
-                  <div className={styles.actions}>
-                    <Button type="submit" size="lg" disabled={submitting}>
-                      {submitting ? 'Redirecting to payment...' : 'Continue to payment'}
-                    </Button>
                   </div>
                   <label className={styles.checkboxRow} htmlFor="acceptedLegal">
                     <input
@@ -214,6 +222,7 @@ export default function StartSignupPage() {
                       required
                     />
                     <span>
+                      <span className={styles.requiredMark} aria-hidden="true">*</span>{' '}
                       I agree to the{' '}
                       <Link href="/terms" prefetch={false} style={{ fontWeight: 650 }}>
                         Terms and Privacy Policy
@@ -221,6 +230,11 @@ export default function StartSignupPage() {
                       , including product analytics via PostHog as described there.
                     </span>
                   </label>
+                  <div className={styles.actions}>
+                    <Button type="submit" size="lg" disabled={submitting || !acceptedLegal}>
+                      {submitting ? 'Redirecting to payment...' : 'Continue to payment'}
+                    </Button>
+                  </div>
                   <p className={styles.note}>
                     Already have an account?{' '}
                     <Link href="/login" prefetch={false} style={{ fontWeight: 650 }}>

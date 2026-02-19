@@ -55,6 +55,12 @@
   margin-top: 4px;
 }
 
+.requiredMark {
+  margin-left: 4px;
+  color: #dc2626;
+  font-weight: 700;
+}
+
 .checkboxRow {
   display: flex;
   align-items: flex-start;
