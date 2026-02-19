@@ -372,6 +372,7 @@ describe('billing routes', () => {
           lastName: 'Patel',
           dateOfBirth: '2000-01-01',
           password: 'StrongPass1',
+          acceptedLegal: true,
         });
 
       expect(res.status).toBe(200);
@@ -394,6 +395,7 @@ describe('billing routes', () => {
           first_name: 'Harshit',
           password_ciphertext: 'enc_pass',
           signup_token_hash: 'hashed_token',
+          terms_privacy_accepted_at: expect.any(String),
         })
       );
     });
@@ -416,6 +418,7 @@ describe('billing routes', () => {
           lastName: 'Patel',
           dateOfBirth: '2000-01-01',
           password: 'StrongPass1',
+          acceptedLegal: true,
         });
 
       expect(res.status).toBe(409);
@@ -432,6 +435,7 @@ describe('billing routes', () => {
           lastName: 'Patel',
           dateOfBirth: '2000-01-01',
           password: 'weakpass',
+          acceptedLegal: true,
         });
 
       expect(res.status).toBe(400);
@@ -444,6 +448,22 @@ describe('billing routes', () => {
         .send({
           planCode: 'base_monthly',
           email: TEST_EMAIL,
+        });
+
+      expect(res.status).toBe(400);
+    });
+
+    it('requires terms and privacy acceptance', async () => {
+      const res = await request(app)
+        .post('/v1/billing/start-signup')
+        .send({
+          planCode: 'base_monthly',
+          email: TEST_EMAIL,
+          firstName: 'Harshit',
+          lastName: 'Patel',
+          dateOfBirth: '2000-01-01',
+          password: 'StrongPass1',
+          acceptedLegal: false,
         });
 
       expect(res.status).toBe(400);

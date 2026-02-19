@@ -83,7 +83,8 @@ export default function SessionPage() {
   const [streamingSessionId, setStreamingSessionId] = useState<string>("");
   const [phase, dispatchPhase] = useReducer(sessionPhaseReducer, { type: "idle" } as SessionPhase);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [saveVideos, setSaveVideos] = useState(true);
+  const [saveVideos, setSaveVideos] = useState(false);
+  const [saveVideosReady, setSaveVideosReady] = useState(false);
   const setPhase = useCallback((next: SessionPhase) => {
     dispatchPhase({ type: "transition", next });
   }, []);
@@ -249,22 +250,36 @@ export default function SessionPage() {
 
   // Load video preference from profile
   useEffect(() => {
+    let cancelled = false;
+
     const loadVideoPreference = async () => {
       try {
         const profileResponse = await getProfile();
-        setSaveVideos(profileResponse.profile.save_practice_videos ?? true);
+        if (cancelled) return;
+        setSaveVideos(profileResponse.profile.save_practice_videos ?? false);
       } catch (error) {
         console.warn('[Session] Could not load video preference:', error);
+        if (cancelled) return;
+        // Privacy-first fallback: when preference retrieval fails, do not persist session video.
+        setSaveVideos(false);
+      } finally {
+        if (!cancelled) {
+          setSaveVideosReady(true);
+        }
       }
     };
 
-    loadVideoPreference();
+    void loadVideoPreference();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const { handleRetry } = useMediaSetup({
     draft,
     phaseType: phase.type,
     saveVideos,
+    saveVideosReady,
     countdownSeconds: COUNTDOWN_SECONDS,
     videoRef,
     cameraRef,

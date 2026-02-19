@@ -289,15 +289,21 @@ export default function TranscriptPage() {
       const shouldUseStreaming = streamingAttempted && 
         !loadedSession.streaming?.shouldFallback && 
         (loadedSession.streaming?.coveragePercent ?? 0) >= 85;
+      let localCheckpoint: Awaited<ReturnType<typeof getTranscriptCheckpointLocal>> | null = null;
+      try {
+        localCheckpoint = await getTranscriptCheckpointLocal(loadedSession.sessionId);
+      } catch {
+        localCheckpoint = null;
+      }
+      const hasLocalCheckpoint = !!localCheckpoint?.fullText;
 
-      if (audioAvailable || shouldUseStreaming || streamingAttempted) {
+      if (audioAvailable || shouldUseStreaming || streamingAttempted || hasLocalCheckpoint) {
         setTranscriptState({ status: "transcribing" });
 
         try {
-          const localCheckpoint = await getTranscriptCheckpointLocal(loadedSession.sessionId);
           const isHealthy = await checkHealth();
           if (cancelled) return;
-          if (!isHealthy && !shouldUseStreaming && !localCheckpoint?.fullText) {
+          if (!isHealthy && !shouldUseStreaming && !hasLocalCheckpoint) {
             setTranscriptState({ status: "unavailable" });
             return;
           }
@@ -317,7 +323,7 @@ export default function TranscriptPage() {
               console.warn("[Transcript] Audio blob is very small - may be empty recording");
               // Don't fail immediately - try streaming first
             }
-          } else if (!shouldUseStreaming && !streamingAttempted) {
+          } else if (!shouldUseStreaming && !streamingAttempted && !hasLocalCheckpoint) {
             setTranscriptState({ status: "error", message: "No audio recording found" });
             return;
           }

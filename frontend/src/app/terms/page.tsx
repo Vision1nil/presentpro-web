@@ -8,10 +8,9 @@ export default function TermsPage() {
       <Topbar />
       <main className="pp-container">
         <div className={styles.wrap}>
-          <h1 className={styles.title}>Terms</h1>
+          <h1 className={styles.title}>Terms and Privacy Policy</h1>
           <p className={styles.subtitle}>
-            By using PresentPro, you agree to these terms covering subscriptions,
-            account responsibilities, and acceptable use.
+            By creating an account or using PresentPro, you agree to these terms and privacy practices.
           </p>
 
           <div className={styles.card}>
@@ -48,6 +47,17 @@ export default function TermsPage() {
               We may update features, pricing, and limits over time. The service is
               provided as-is to the extent permitted by law. PresentPro is not liable
               for indirect, incidental, or consequential damages.
+            </p>
+          </div>
+
+          <div className={styles.card}>
+            <h2 className={styles.h3}>Privacy, recordings, and analytics</h2>
+            <p className={styles.p}>
+              PresentPro is designed to be privacy-first. Real-time coaching signals are processed on-device.
+              If you enable session recording, uploaded practice videos are retained for up to 7 days and then
+              deleted. By signing up, you consent to product analytics via PostHog so we can understand product
+              usage, reliability, and feature performance. You can disable PostHog analytics anytime from your
+              profile preferences. We do not use PostHog analytics to store your full session video files.
             </p>
           </div>
         </div>

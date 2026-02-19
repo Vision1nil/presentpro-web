@@ -62,6 +62,7 @@ describe('Profile Routes', () => {
           last_name: 'User',
           date_of_birth: null,
           save_practice_videos: true,
+          posthog_analytics_enabled: true,
           created_at: '2026-01-01T00:00:00.000Z',
           updated_at: '2026-01-01T00:00:00.000Z',
         },
@@ -88,6 +89,7 @@ describe('Profile Routes', () => {
       expect(res.body.profile.id).toBe(TEST_USER_ID);
       expect(res.body.profile.email).toBe(TEST_EMAIL);
       expect(res.body.profile.save_practice_videos).toBe(true);
+      expect(res.body.profile.posthog_analytics_enabled).toBe(true);
     });
   });
 
@@ -104,6 +106,7 @@ describe('Profile Routes', () => {
           last_name: 'K',
           date_of_birth: '2000-01-01',
           save_practice_videos: false,
+          posthog_analytics_enabled: false,
         });
 
       expect(res.status).toBe(200);
@@ -114,7 +117,7 @@ describe('Profile Routes', () => {
       const res = await request(app)
         .patch('/v1/profile')
         .set('Authorization', 'Bearer token')
-        .send({ save_practice_videos: 'nope' });
+        .send({ save_practice_videos: 'nope', posthog_analytics_enabled: 'nope' });
 
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('Invalid request body');

@@ -16,6 +16,7 @@ import {
   estimateCoveredDurationFromTokens,
   logTranscriptionCostDebug,
 } from '../services/transcriptionCostDebug.js';
+import { recordUsageCostEvent } from '../services/usageCostEvents.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import type { TranscriptToken } from './transcribe.js';
 
@@ -1412,6 +1413,15 @@ sessionsRouter.post(
             : 'Streaming transcript likely sufficient: fallback should not be needed. Covered-token estimate is a lower bound; use clientStreamElapsedSeconds estimate for connection-time billing.',
         },
       });
+
+      const billedDurationSeconds = clientStreamElapsedSeconds ?? coveredDurationSeconds;
+      const streamingCost = estimateCostUsd(billedDurationSeconds, ASSEMBLY_AI_STREAMING_USD_PER_HOUR);
+      await recordUsageCostEvent({
+        userId,
+        source: 'assemblyai_streaming',
+        estimatedCostUsd: streamingCost,
+        meta: { sessionId, billedDurationSeconds, coveredDurationSeconds, clientStreamElapsedSeconds: clientStreamElapsedSeconds ?? null },
+      }).catch(err => console.error('[Sessions/transcript-finalize] Failed to record streaming cost event:', err));
 
       // Update session with canonical transcript (idempotent - always overwrites)
       const { error: updateError } = await supabase

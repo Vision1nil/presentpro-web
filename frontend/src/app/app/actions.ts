@@ -18,6 +18,16 @@ export async function signOut() {
     data: { user },
   } = await supabase.auth.getUser();
   const userId = user?.id;
+  let posthogAnalyticsEnabled = true;
+
+  if (userId) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("posthog_analytics_enabled")
+      .eq("id", userId)
+      .maybeSingle();
+    posthogAnalyticsEnabled = profile?.posthog_analytics_enabled ?? true;
+  }
 
   await supabase.auth.signOut({ scope: "global" });
 
@@ -36,7 +46,7 @@ export async function signOut() {
   });
 
   // Track sign out event with PostHog (server-side)
-  if (userId) {
+  if (userId && posthogAnalyticsEnabled) {
     try {
       const posthog = getPostHogClient();
       posthog.capture({

@@ -23,6 +23,7 @@ export default async function ProfilePage() {
     last_name: null,
     date_of_birth: null,
     save_practice_videos: true,
+    posthog_analytics_enabled: true,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
@@ -59,7 +60,8 @@ export default async function ProfilePage() {
           <section className={styles.section}>
             <h2 className={styles.sectionTitle}>Preferences</h2>
             <PreferencesCard 
-              savePracticeVideos={userProfile.save_practice_videos ?? true} 
+              savePracticeVideos={userProfile.save_practice_videos ?? true}
+              posthogAnalyticsEnabled={userProfile.posthog_analytics_enabled ?? true}
             />
           </section>
 

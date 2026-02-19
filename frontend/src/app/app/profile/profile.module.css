@@ -322,6 +322,13 @@
   line-height: 1.4;
 }
 
+.preferenceDivider {
+  height: 1px;
+  width: 100%;
+  background: var(--pp-border);
+  margin: 14px 0;
+}
+
 /* Toggle Switch */
 .toggle {
   width: 44px;

@@ -30,6 +30,7 @@ export default function StartSignupPage() {
   const [planCode, setPlanCode] = useState('');
   const [queryReady, setQueryReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [acceptedLegal, setAcceptedLegal] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const planLabel = useMemo(() => {
@@ -86,6 +87,11 @@ export default function StartSignupPage() {
       return;
     }
 
+    if (!acceptedLegal) {
+      setError('Please accept the Terms and Privacy Policy to continue.');
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -96,6 +102,7 @@ export default function StartSignupPage() {
         lastName,
         dateOfBirth,
         password,
+        acceptedLegal: true,
       });
       window.location.href = url;
     } catch (err) {
@@ -197,6 +204,23 @@ export default function StartSignupPage() {
                       {submitting ? 'Redirecting to payment...' : 'Continue to payment'}
                     </Button>
                   </div>
+                  <label className={styles.checkboxRow} htmlFor="acceptedLegal">
+                    <input
+                      id="acceptedLegal"
+                      name="acceptedLegal"
+                      type="checkbox"
+                      checked={acceptedLegal}
+                      onChange={(event) => setAcceptedLegal(event.target.checked)}
+                      required
+                    />
+                    <span>
+                      I agree to the{' '}
+                      <Link href="/terms" prefetch={false} style={{ fontWeight: 650 }}>
+                        Terms and Privacy Policy
+                      </Link>
+                      , including product analytics via PostHog as described there.
+                    </span>
+                  </label>
                   <p className={styles.note}>
                     Already have an account?{' '}
                     <Link href="/login" prefetch={false} style={{ fontWeight: 650 }}>

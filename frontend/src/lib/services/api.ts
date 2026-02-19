@@ -127,6 +127,7 @@ export interface ProfileResponse {
     last_name: string | null;
     date_of_birth: string | null;
     save_practice_videos: boolean;
+    posthog_analytics_enabled: boolean;
     full_name?: string | null;
     created_at: string;
     updated_at: string;
@@ -466,6 +467,7 @@ export async function updateProfileViaApi(payload: {
   last_name: string | null;
   date_of_birth: string | null;
   save_practice_videos: boolean;
+  posthog_analytics_enabled: boolean;
 }): Promise<void> {
   const authHeaders = await getAuthHeaders();
   const response = await fetchWithTimeout(`${API_BASE_URL}/v1/profile`, {
@@ -1097,6 +1099,100 @@ export async function finalizeTranscriptCheckpoints(
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Failed to finalize transcript checkpoints' }));
     throw new Error(error.error || 'Failed to finalize transcript checkpoints');
+  }
+
+  return response.json();
+}
+
+export interface ImportUserRow {
+  first_name: string;
+  last_name: string;
+  email: string;
+  password: string;
+  date_of_birth: string;
+}
+
+export interface ImportUsersRequest {
+  organization: string;
+  rows: ImportUserRow[];
+}
+
+export interface ImportUsersResponse {
+  processed: number;
+  created: number;
+  failed: number;
+  results: Array<{
+    status: string;
+    email: string;
+    user_id?: string;
+    error?: string;
+  }>;
+}
+
+export interface UsageSummaryUser {
+  userId: string;
+  minutes: number;
+  assemblyai: number;
+  gemini: number;
+}
+
+export interface UsageSummaryResponse {
+  from: string;
+  to: string;
+  organization: string | null;
+  totals: {
+    total_session_minutes: number;
+    assemblyai_estimated_usd: number;
+    gemini_estimated_usd: number;
+    storage_charge_usd: number;
+    total_estimated_usd: number;
+  };
+  users: UsageSummaryUser[];
+}
+
+export async function importUsers(request: ImportUsersRequest): Promise<ImportUsersResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}/v1/admin/import-users`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...authHeaders,
+      },
+      body: JSON.stringify(request),
+    }
+  );
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to import users' }));
+    throw new Error(error.error || 'Failed to import users');
+  }
+
+  return response.json();
+}
+
+export async function getUsageSummary(
+  from: string,
+  to: string,
+  organization?: string
+): Promise<UsageSummaryResponse> {
+  const authHeaders = await getAuthHeaders();
+  const params = new URLSearchParams({ from, to });
+  if (organization) {
+    params.append('organization', organization);
+  }
+
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}/v1/admin/usage-summary?${params.toString()}`,
+    {
+      headers: authHeaders,
+    }
+  );
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to fetch usage summary' }));
+    throw new Error(error.error || 'Failed to fetch usage summary');
   }
 
   return response.json();

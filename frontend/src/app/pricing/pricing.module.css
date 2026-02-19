@@ -21,6 +21,18 @@
   margin-bottom: 2rem;
 }
 
+.errorBanner {
+  margin: 0 auto 1rem auto;
+  max-width: 640px;
+  border-radius: 14px;
+  border: 1px solid rgba(180, 35, 24, 0.22);
+  background: rgba(180, 35, 24, 0.06);
+  padding: 10px 12px;
+  color: rgba(180, 35, 24, 0.96);
+  font-weight: 650;
+  font-size: 13px;
+}
+
 .toggle {
   display: inline-flex;
   gap: 0.5rem;
@@ -182,6 +194,12 @@
 .cta:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.planRestriction {
+  margin: 0.6rem 0 0;
+  font-size: 0.85rem;
+  color: var(--pp-text-muted);
 }
 
 .promo {

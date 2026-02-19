@@ -56,10 +56,12 @@ export default async function AppLayout({
   let firstName: string | null = null;
   let userId: string | null = null;
   let userEmail: string | null = null;
+  let posthogAnalyticsEnabled = false;
   try {
     const profileResponse = await serverGetProfile();
     userId = profileResponse.profile?.id ?? null;
     userEmail = profileResponse.profile?.email ?? null;
+    posthogAnalyticsEnabled = profileResponse.profile?.posthog_analytics_enabled ?? true;
     firstName =
       profileResponse.profile?.first_name?.trim() ||
       profileResponse.profile?.full_name?.trim().split(/\s+/)[0] ||
@@ -69,6 +71,7 @@ export default async function AppLayout({
       redirect("/login?next=/app");
     }
     firstName = null;
+    posthogAnalyticsEnabled = false;
   }
 
   return (
@@ -136,7 +139,12 @@ export default async function AppLayout({
       </main>
 
       {/* PostHog user identification for authenticated users */}
-      <PostHogIdentify userId={userId} email={userEmail} firstName={firstName} />
+      <PostHogIdentify
+        userId={userId}
+        email={userEmail}
+        firstName={firstName}
+        analyticsEnabled={posthogAnalyticsEnabled}
+      />
     </div>
   );
 }

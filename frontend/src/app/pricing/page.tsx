@@ -6,8 +6,10 @@ import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
 import { ButtonLink } from '@/components/ui/button-link';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { createCheckoutSession } from '@/lib/services/api';
+import { createCheckoutSession, getBillingStatus } from '@/lib/services/api';
 import type { PlanCode } from '@/lib/types/billing';
+import { getDisabledReason } from '@/lib/billing/planTransitions';
+import { getCheckoutErrorMessage } from '@/lib/billing/checkoutErrors';
 import styles from './pricing.module.css';
 
 type SubscriptionPlan = 
@@ -17,7 +19,7 @@ type SubscriptionPlan =
       monthlyPrice: number;
       annualPrice: number;
       features: string[];
-      planCodes: { monthly: string; annual: string };
+      planCodes: { monthly: PlanCode; annual: PlanCode };
       popular?: boolean;
       badge?: string;
       isLifetime?: false;
@@ -27,7 +29,7 @@ type SubscriptionPlan =
       description: string;
       price: number;
       features: string[];
-      planCodes: { monthly: string; annual: string };
+      planCodes: { monthly: PlanCode; annual: PlanCode };
       popular?: boolean;
       badge: string;
       isLifetime: true;
@@ -99,14 +101,52 @@ export default function PricingPage() {
   const [isAnnual, setIsAnnual] = useState(true);
   const [loading, setLoading] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  const [billingReady, setBillingReady] = useState(false);
+  const [currentPlanCode, setCurrentPlanCode] = useState<PlanCode>('none');
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+
     const supabase = getSupabaseBrowserClient();
-    if (supabase) {
-      supabase.auth.getUser().then(({ data }) => {
-        setSignedIn(Boolean(data.user));
-      });
+    if (!supabase) {
+      setBillingReady(true);
+      return;
     }
+
+    const initialize = async () => {
+      const { data } = await supabase.auth.getUser();
+      const isSignedIn = Boolean(data.user);
+      if (cancelled) return;
+
+      setSignedIn(isSignedIn);
+      setCheckoutError(null);
+
+      if (!isSignedIn) {
+        setCurrentPlanCode('none');
+        setBillingReady(true);
+        return;
+      }
+
+      try {
+        const status = await getBillingStatus();
+        if (cancelled) return;
+        setCurrentPlanCode(status.entitlement.planCode);
+      } catch {
+        if (cancelled) return;
+        setCurrentPlanCode('none');
+        setCheckoutError('Could not load your current plan. You can still try checkout.');
+      } finally {
+        if (!cancelled) {
+          setBillingReady(true);
+        }
+      }
+    };
+
+    void initialize();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleSignOut = async () => {
@@ -114,20 +154,30 @@ export default function PricingPage() {
     if (supabase) {
       await supabase.auth.signOut();
       setSignedIn(false);
+      setCurrentPlanCode('none');
+      setCheckoutError(null);
       router.refresh();
     }
   };
 
-  const handleSubscribe = async (planCode: string) => {
+  const handleSubscribe = async (planCode: PlanCode) => {
     if (signedIn) {
       // Authenticated user: direct Stripe checkout
+      const disabledReason = getDisabledReason(currentPlanCode, planCode);
+      if (billingReady && disabledReason) {
+        setCheckoutError(disabledReason === 'Current plan'
+          ? 'You are already on this plan.'
+          : disabledReason);
+        return;
+      }
+
+      setCheckoutError(null);
       setLoading(planCode);
       try {
-        const { url } = await createCheckoutSession(planCode as PlanCode);
+        const { url } = await createCheckoutSession(planCode);
         window.location.href = url;
       } catch (error) {
-        console.error('Checkout error:', error);
-        alert('Failed to start checkout. Please try again.');
+        setCheckoutError(getCheckoutErrorMessage(error));
       } finally {
         setLoading(null);
       }
@@ -161,6 +211,9 @@ export default function PricingPage() {
       <section className={styles.hero}>
         <h1 className={styles.title}>Simple, transparent pricing</h1>
         <p className={styles.subtitle}>Choose the plan that fits your practice needs</p>
+        {checkoutError ? (
+          <p className={styles.errorBanner} role="alert">{checkoutError}</p>
+        ) : null}
 
         <div className={styles.toggle}>
           <button
@@ -180,55 +233,74 @@ export default function PricingPage() {
       </section>
 
       <section className={styles.plans}>
-        {plans.map((plan) => (
-          <div
-            key={plan.name}
-            className={`${styles.card} ${plan.popular ? styles.popular : ''}`}
-          >
-            {plan.popular && <div className={styles.popularBadge}>Most Popular</div>}
-            {plan.badge && <div className={styles.limitedBadge}>{plan.badge}</div>}
-            
-            <h3 className={styles.planName}>{plan.name}</h3>
-            <p className={styles.planDescription}>{plan.description}</p>
+        {plans.map((plan) => {
+          const selectedPlanCode = isAnnual || plan.isLifetime ? plan.planCodes.annual : plan.planCodes.monthly;
+          const isCheckingPlan = signedIn && !billingReady;
+          const disabledReason = signedIn && billingReady
+            ? getDisabledReason(currentPlanCode, selectedPlanCode)
+            : null;
+          const isDisabled = loading !== null || isCheckingPlan || disabledReason !== null;
+          const isCurrentPlan = disabledReason === 'Current plan';
 
-            <div className={styles.price}>
-              {plan.isLifetime ? (
-                <>
-                  <span className={styles.amount}>${plan.price}</span>
-                  <span className={styles.period}>one-time</span>
-                </>
-              ) : (
-                <>
-                  <span className={styles.amount}>
-                    ${isAnnual ? formatMonthlyEquivalent(plan.annualPrice, plan.name) : plan.monthlyPrice}
-                  </span>
-                  <span className={styles.period}>/month</span>
-                  {isAnnual && !plan.isLifetime && (
-                    <p className={styles.annualPrice}>${plan.annualPrice}/year</p>
-                  )}
-                </>
-              )}
-            </div>
-
-            <ul className={styles.features}>
-              {plan.features.map((feature) => (
-                <li key={feature}>{feature}</li>
-              ))}
-            </ul>
-
-            <button
-              className={styles.cta}
-              onClick={() => handleSubscribe(isAnnual || plan.isLifetime ? plan.planCodes.annual : plan.planCodes.monthly)}
-              disabled={!!loading}
+          return (
+            <div
+              key={plan.name}
+              className={`${styles.card} ${plan.popular ? styles.popular : ''}`}
             >
-              {loading === (isAnnual || plan.isLifetime ? plan.planCodes.annual : plan.planCodes.monthly)
-                ? 'Loading...'
-                : signedIn
-                ? 'Subscribe'
-                : 'Get Started'}
-            </button>
-          </div>
-        ))}
+              {plan.popular && <div className={styles.popularBadge}>Most Popular</div>}
+              {plan.badge && <div className={styles.limitedBadge}>{plan.badge}</div>}
+
+              <h3 className={styles.planName}>{plan.name}</h3>
+              <p className={styles.planDescription}>{plan.description}</p>
+
+              <div className={styles.price}>
+                {plan.isLifetime ? (
+                  <>
+                    <span className={styles.amount}>${plan.price}</span>
+                    <span className={styles.period}>one-time</span>
+                  </>
+                ) : (
+                  <>
+                    <span className={styles.amount}>
+                      ${isAnnual ? formatMonthlyEquivalent(plan.annualPrice, plan.name) : plan.monthlyPrice}
+                    </span>
+                    <span className={styles.period}>/month</span>
+                    {isAnnual && !plan.isLifetime && (
+                      <p className={styles.annualPrice}>${plan.annualPrice}/year</p>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <ul className={styles.features}>
+                {plan.features.map((feature) => (
+                  <li key={feature}>{feature}</li>
+                ))}
+              </ul>
+
+              <button
+                className={styles.cta}
+                onClick={() => handleSubscribe(selectedPlanCode)}
+                disabled={isDisabled}
+              >
+                {loading === selectedPlanCode
+                  ? 'Loading...'
+                  : isCheckingPlan
+                  ? 'Checking...'
+                  : isCurrentPlan
+                  ? 'Current Plan'
+                  : disabledReason
+                  ? 'Unavailable'
+                  : signedIn
+                  ? 'Subscribe'
+                  : 'Get Started'}
+              </button>
+              {signedIn && disabledReason && !isCurrentPlan ? (
+                <p className={styles.planRestriction}>{disabledReason}</p>
+              ) : null}
+            </div>
+          );
+        })}
       </section>
 
       <section className={styles.promo}>
