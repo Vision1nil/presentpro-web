@@ -39,6 +39,7 @@ export async function importUsersHandler(req: Request, res: Response, next: Next
 
   for (const row of rows) {
     let createdUserId: string | null = null;
+    const legalAcceptedAt = new Date().toISOString();
 
     const rollbackCreatedUser = async () => {
       if (!createdUserId) {
@@ -68,6 +69,8 @@ export async function importUsersHandler(req: Request, res: Response, next: Next
           first_name: row.first_name,
           last_name: row.last_name,
           date_of_birth: row.date_of_birth,
+          accepted_legal: true,
+          terms_privacy_accepted_at: legalAcceptedAt,
         },
       });
 

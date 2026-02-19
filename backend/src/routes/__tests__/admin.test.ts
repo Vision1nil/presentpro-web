@@ -88,7 +88,13 @@ describe('admin import-users', () => {
       email: 'john@test.com',
       password: 'password123',
       email_confirm: true,
-      user_metadata: { first_name: 'John', last_name: 'Doe', date_of_birth: '2000-01-01' },
+      user_metadata: expect.objectContaining({
+        first_name: 'John',
+        last_name: 'Doe',
+        date_of_birth: '2000-01-01',
+        accepted_legal: true,
+        terms_privacy_accepted_at: expect.any(String),
+      }),
     });
 
     expect(mockRes.json).toHaveBeenCalledWith(

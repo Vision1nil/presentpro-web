@@ -1,13 +1,25 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { importUsers, getUsageSummary, type ImportUserRow, type UsageSummaryResponse } from '@/lib/services/api';
+import {
+  importUsers,
+  getUsageSummary,
+  type ImportUserRow,
+  type ImportUsersResponse,
+  type UsageSummaryResponse,
+} from '@/lib/services/api';
 import styles from './admin.module.css';
 
 type Tab = 'import' | 'usage';
 type ImportMode = 'csv' | 'manual';
 
 const EXPECTED_HEADERS = ['first_name', 'last_name', 'email', 'password', 'date_of_birth'];
+const IMPORT_ERROR_LABELS: Record<string, string> = {
+  duplicate_email: 'Email already exists',
+  profile_upsert_failed: 'Failed to create user profile',
+  entitlement_upsert_failed: 'Failed to assign access entitlement',
+  create_user_failed: 'Failed to create auth user',
+};
 
 function splitNonEmptyLines(value: string): string[] {
   return value
@@ -125,11 +137,19 @@ function parseManualRows(input: {
   return rows;
 }
 
+function getImportErrorLabel(error?: string): string {
+  if (!error) {
+    return 'Unknown error';
+  }
+
+  return IMPORT_ERROR_LABELS[error] ?? error;
+}
+
 export default function AdminClient() {
   const [activeTab, setActiveTab] = useState<Tab>('import');
   const [importMode, setImportMode] = useState<ImportMode>('manual');
   const [importStatus, setImportStatus] = useState<string>('');
-  const [importResults, setImportResults] = useState<{ created: number; failed: number } | null>(null);
+  const [importResults, setImportResults] = useState<ImportUsersResponse | null>(null);
   const [isImporting, setIsImporting] = useState(false);
 
   const [manualFirstNames, setManualFirstNames] = useState('');
@@ -187,7 +207,7 @@ export default function AdminClient() {
       }
 
       const response = await importUsers({ organization, rows });
-      setImportResults({ created: response.created, failed: response.failed });
+      setImportResults(response);
       setImportStatus(`Import complete: ${response.created} created, ${response.failed} failed`);
     } catch (err) {
       setImportStatus(err instanceof Error ? err.message : 'Import failed');
@@ -359,6 +379,20 @@ export default function AdminClient() {
             <div className={styles.results}>
               <p>Created: {importResults.created}</p>
               <p>Failed: {importResults.failed}</p>
+              {importResults.results.filter((result) => result.status === 'failed').length > 0 && (
+                <div className={styles.failedList}>
+                  <p className={styles.failedListTitle}>Failed rows</p>
+                  <ul>
+                    {importResults.results
+                      .filter((result) => result.status === 'failed')
+                      .map((result, index) => (
+                        <li key={`${result.email}-${index}`}>
+                          <strong>{result.email}</strong>: {getImportErrorLabel(result.error)}
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
         </div>
