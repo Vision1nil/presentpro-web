@@ -14,17 +14,27 @@ export function PreferencesCard({ savePracticeVideos, posthogAnalyticsEnabled }:
   const [isSaving, setIsSaving] = useState(false);
   const [saveRecordings, setSaveRecordings] = useState(savePracticeVideos);
   const [analyticsEnabled, setAnalyticsEnabled] = useState(posthogAnalyticsEnabled);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  async function persistPreferences(nextSaveRecordings: boolean, nextAnalyticsEnabled: boolean) {
+  async function persistPreferences(updates: {
+    savePracticeVideos?: boolean;
+    posthogAnalyticsEnabled?: boolean;
+  }) {
     setIsSaving(true);
+    setErrorMessage(null);
 
     const formData = new FormData();
-    formData.set("save_practice_videos", nextSaveRecordings ? "on" : "off");
-    formData.set("posthog_analytics_enabled", nextAnalyticsEnabled ? "on" : "off");
+    if (updates.savePracticeVideos !== undefined) {
+      formData.set("save_practice_videos", updates.savePracticeVideos ? "on" : "off");
+    }
+    if (updates.posthogAnalyticsEnabled !== undefined) {
+      formData.set("posthog_analytics_enabled", updates.posthogAnalyticsEnabled ? "on" : "off");
+    }
 
     try {
       const result = await updatePreferences(formData);
       if (result.error) {
+        setErrorMessage(result.error);
         return false;
       }
       return true;
@@ -41,7 +51,7 @@ export function PreferencesCard({ savePracticeVideos, posthogAnalyticsEnabled }:
     const prevSaveRecordings = saveRecordings;
     setSaveRecordings(nextSaveRecordings);
 
-    const success = await persistPreferences(nextSaveRecordings, analyticsEnabled);
+    const success = await persistPreferences({ savePracticeVideos: nextSaveRecordings });
     if (!success) {
       setSaveRecordings(prevSaveRecordings);
     }
@@ -52,7 +62,7 @@ export function PreferencesCard({ savePracticeVideos, posthogAnalyticsEnabled }:
     const prevAnalyticsEnabled = analyticsEnabled;
     setAnalyticsEnabled(nextAnalyticsEnabled);
 
-    const success = await persistPreferences(saveRecordings, nextAnalyticsEnabled);
+    const success = await persistPreferences({ posthogAnalyticsEnabled: nextAnalyticsEnabled });
     if (!success) {
       setAnalyticsEnabled(prevAnalyticsEnabled);
       return;
@@ -68,7 +78,7 @@ export function PreferencesCard({ savePracticeVideos, posthogAnalyticsEnabled }:
       console.error("Failed to update PostHog client opt state:", error);
       // Revert UI and server state if PostHog opt state fails.
       setAnalyticsEnabled(prevAnalyticsEnabled);
-      void persistPreferences(saveRecordings, prevAnalyticsEnabled);
+      void persistPreferences({ posthogAnalyticsEnabled: prevAnalyticsEnabled });
     }
   }
 
@@ -111,6 +121,9 @@ export function PreferencesCard({ savePracticeVideos, posthogAnalyticsEnabled }:
           className={styles.toggle}
         />
       </div>
+      {errorMessage ? (
+        <p className={styles.preferenceError}>{errorMessage}</p>
+      ) : null}
     </div>
   );
 }

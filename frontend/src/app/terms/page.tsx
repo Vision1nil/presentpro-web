@@ -56,8 +56,9 @@ export default function TermsPage() {
               PresentPro is designed to be privacy-first. Real-time coaching signals are processed on-device.
               If you enable session recording, uploaded practice videos are retained for up to 7 days and then
               deleted. By signing up, you consent to product analytics via PostHog so we can understand product
-              usage, reliability, and feature performance. You can disable PostHog analytics anytime from your
-              profile preferences. We do not use PostHog analytics to store your full session video files.
+              usage, reliability, and feature performance. PostHog analytics is enabled by default and can be
+              disabled anytime from the profile page. We do not use PostHog analytics to store your full session
+              video files.
             </p>
           </div>
         </div>

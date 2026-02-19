@@ -29,7 +29,7 @@ import type { CoachFeedbackResponse, FullConversation } from "@/lib/types/coach"
 import posthog from "posthog-js";
 import styles from "./transcript.module.css";
 
-type TranscriptSource = "streamed" | "checkpoint" | "fallback" | "database";
+type TranscriptSource = "streamed" | "checkpoint" | "fallback" | "database" | "empty";
 
 type TranscriptState =
   | { status: "idle" }
@@ -177,7 +177,14 @@ async function fetchTranscriptWithPriority(
     return { transcript: fallback, source: "fallback" };
   }
 
-  throw new Error("No transcript source available");
+  console.warn("[Transcript] No transcript source available, returning empty transcript");
+  return {
+    transcript: {
+      fullText: "",
+      tokens: [],
+    },
+    source: "empty",
+  };
 }
 
 async function getTranscriptWithPriority(
