@@ -19,6 +19,36 @@ const ImportUsersRequestSchema = z.object({
   rows: z.array(ImportUserRowSchema).min(1),
 });
 
+const UsageSummaryQuerySchema = z.object({
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  organization: z.string().min(1).optional(),
+});
+
+function parseIsoDateStart(date: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) {
+    return null;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+
+  // Reject calendar rollovers (e.g. 2026-02-31 -> 2026-03-03).
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return parsed;
+}
+
 export async function importUsersHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
   const parsed = ImportUsersRequestSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -136,14 +166,23 @@ adminRouter.post('/import-users', authMiddleware, requirePlatformAdmin, importUs
 
 adminRouter.get('/usage-summary', authMiddleware, requirePlatformAdmin, async (req, res, next) => {
   try {
-    const from = req.query.from as string;
-    const to = req.query.to as string;
-    const organization = req.query.organization as string | undefined;
-
-    if (!from || !to) {
-      res.status(400).json({ error: 'from and to query params are required' });
+    const parsedQuery = UsageSummaryQuerySchema.safeParse(req.query);
+    if (!parsedQuery.success) {
+      res.status(400).json({ error: 'from and to query params are required in YYYY-MM-DD format' });
       return;
     }
+
+    const { from, to, organization } = parsedQuery.data;
+    const fromDate = parseIsoDateStart(from);
+    const toDate = parseIsoDateStart(to);
+
+    if (!fromDate || !toDate || fromDate.getTime() > toDate.getTime()) {
+      res.status(400).json({ error: 'Invalid date range' });
+      return;
+    }
+
+    const fromInclusiveIso = fromDate.toISOString();
+    const toExclusiveIso = new Date(toDate.getTime() + 86400000).toISOString();
 
     const supabase = createSupabaseAdminClient();
     if (!supabase) {
@@ -154,8 +193,8 @@ adminRouter.get('/usage-summary', authMiddleware, requirePlatformAdmin, async (r
     let sessionsQuery = supabase
       .from('practice_sessions')
       .select('user_id, duration_seconds, created_at')
-      .gte('created_at', from)
-      .lt('created_at', new Date(new Date(`${to}T00:00:00.000Z`).getTime() + 86400000).toISOString());
+      .gte('created_at', fromInclusiveIso)
+      .lt('created_at', toExclusiveIso);
 
     if (organization) {
       const { data: orgUsers, error: orgUsersError } = await supabase
@@ -196,8 +235,8 @@ adminRouter.get('/usage-summary', authMiddleware, requirePlatformAdmin, async (r
     let costQuery = supabase
       .from('usage_cost_events')
       .select('user_id, source, estimated_cost_usd')
-      .gte('occurred_at', from)
-      .lt('occurred_at', new Date(new Date(`${to}T00:00:00.000Z`).getTime() + 86400000).toISOString());
+      .gte('occurred_at', fromInclusiveIso)
+      .lt('occurred_at', toExclusiveIso);
 
     if (organization) {
       costQuery = costQuery.eq('organization', organization);

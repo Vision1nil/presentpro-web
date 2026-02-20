@@ -184,6 +184,19 @@ describe('admin usage-summary', () => {
     expect(mockRes.status).toHaveBeenCalledWith(400);
   });
 
+  it('returns 400 for invalid calendar dates in range params', async () => {
+    mockReq.query = { from: '2026-02-31', to: '2026-03-01' };
+    const { adminRouter } = await import('../admin.js');
+    const usageRoute = adminRouter.stack.find(r => r.route?.path === '/usage-summary');
+    const handler = usageRoute?.route?.stack[2]?.handle;
+    if (handler) {
+      await handler(mockReq as Request, mockRes as Response, mockNext);
+    }
+    expect(mockRes.status).toHaveBeenCalledWith(400);
+    expect(mockRes.json).toHaveBeenCalledWith({ error: 'Invalid date range' });
+    expect(mockNext).not.toHaveBeenCalled();
+  });
+
   it('propagates organization lookup errors instead of returning zero summary', async () => {
     mockReq.query = { from: '2026-01-01', to: '2026-01-31', organization: 'Eastlake DECA' };
 
