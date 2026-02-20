@@ -7,6 +7,8 @@ import { Footer } from '@/components/site/Footer';
 import { Button } from '@/components/ui/button';
 import { ButtonLink } from '@/components/ui/button-link';
 import { Input, Label } from '@/components/ui/Input';
+import { PasswordInput } from '@/components/ui/PasswordInput';
+import { TermsModal } from '@/components/ui/terms-modal';
 import { startSignupCheckout } from '@/lib/services/api';
 import type { PlanCode } from '@/lib/types/billing';
 import styles from '../auth.module.css';
@@ -32,6 +34,7 @@ export default function StartSignupPage() {
   const [queryReady, setQueryReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [acceptedLegal, setAcceptedLegal] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const planLabel = useMemo(() => {
@@ -183,17 +186,16 @@ export default function StartSignupPage() {
                       type="date"
                       autoComplete="bday"
                       required
+                      className={styles.dateInput}
                     />
                   </div>
                   <div className={styles.row}>
                     <Label htmlFor="password">
                       Password<span className={styles.requiredMark} aria-hidden="true">*</span>
                     </Label>
-                    <Input
+                    <PasswordInput
                       id="password"
                       name="password"
-                      type="password"
-                      autoComplete="new-password"
                       placeholder="At least 8 characters"
                       minLength={8}
                       required
@@ -203,11 +205,9 @@ export default function StartSignupPage() {
                     <Label htmlFor="confirmPassword">
                       Confirm Password<span className={styles.requiredMark} aria-hidden="true">*</span>
                     </Label>
-                    <Input
+                    <PasswordInput
                       id="confirmPassword"
                       name="confirmPassword"
-                      type="password"
-                      autoComplete="new-password"
                       minLength={8}
                       required
                     />
@@ -224,9 +224,14 @@ export default function StartSignupPage() {
                     <span>
                       <span className={styles.requiredMark} aria-hidden="true">*</span>{' '}
                       I agree to the{' '}
-                      <Link href="/terms" prefetch={false} style={{ fontWeight: 650 }}>
+                      <button
+                        type="button"
+                        className={styles.termsLink}
+                        onClick={() => setShowTermsModal(true)}
+                        style={{ fontWeight: 650 }}
+                      >
                         Terms and Privacy Policy
-                      </Link>
+                      </button>
                       , including product analytics via PostHog as described there.
                     </span>
                   </label>
@@ -248,6 +253,11 @@ export default function StartSignupPage() {
         </div>
       </main>
       <Footer />
+      
+      <TermsModal 
+        isVisible={showTermsModal}
+        onDismiss={() => setShowTermsModal(false)}
+      />
     </div>
   );
 }
