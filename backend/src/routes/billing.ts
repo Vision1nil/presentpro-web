@@ -203,6 +203,16 @@ function getAppBaseUrl(req: Request): string {
   return configured;
 }
 
+function isSignupsAndBillingEnabled(): boolean {
+  const rawValue = process.env.SIGNUPS_AND_BILLING_ENABLED;
+  if (!rawValue) {
+    return false;
+  }
+
+  const normalizedValue = rawValue.trim().toLowerCase();
+  return ['1', 'true', 'yes', 'on'].includes(normalizedValue);
+}
+
 async function hasLifetimeCapacity(supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>): Promise<boolean> {
   const maxClaims = env().STRIPE_LIFETIME_MAX_PURCHASES;
   const { count: directClaims } = await supabase
@@ -218,6 +228,11 @@ export const billingRouter = Router();
 // ============================================================================
 billingRouter.post('/checkout', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
+    if (!isSignupsAndBillingEnabled()) {
+      res.status(403).json({ error: 'Checkout is currently unavailable during beta' });
+      return;
+    }
+
     if (!isStripeEnabled()) {
       res.status(503).json({ error: 'Billing is not configured' });
       return;
@@ -320,6 +335,11 @@ billingRouter.post('/checkout', authMiddleware, coachLimiter, async (req, res, n
 // ============================================================================
 billingRouter.post('/start-signup', coachLimiter, async (req, res, next) => {
   try {
+    if (!isSignupsAndBillingEnabled()) {
+      res.status(403).json({ error: 'Signup is currently unavailable during beta' });
+      return;
+    }
+
     if (!isStripeEnabled()) {
       res.status(503).json({ error: 'Billing is not configured' });
       return;
@@ -528,6 +548,11 @@ billingRouter.get('/checkout-result/:sessionId', async (req, res, next) => {
 // ============================================================================
 billingRouter.post('/portal', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
+    if (!isSignupsAndBillingEnabled()) {
+      res.status(403).json({ error: 'Billing changes are currently unavailable during beta' });
+      return;
+    }
+
     if (!isStripeEnabled()) {
       res.status(503).json({ error: 'Billing is not configured' });
       return;

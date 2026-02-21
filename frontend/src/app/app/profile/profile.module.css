@@ -825,6 +825,11 @@
   background: var(--pp-primary-hover);
 }
 
+.billingActions .primaryButton:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
 .billingActions .secondaryButton {
   width: 100%;
   padding: 10px 16px;
@@ -841,6 +846,11 @@
 .billingActions .secondaryButton:hover {
   background: var(--pp-bg-subtle);
   border-color: var(--pp-text-muted);
+}
+
+.billingActions .secondaryButton:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .upgradeModalOverlay {

@@ -1,4 +1,5 @@
 import { ButtonLink } from "@/components/ui/button-link";
+import { WaitlistButtonLink } from "@/components/waitlist/WaitlistButtonLink";
 import styles from "./LandingSignupCta.module.css";
 
 export function LandingSignupCta() {
@@ -10,13 +11,13 @@ export function LandingSignupCta() {
             <div className={styles.kicker}>Start now</div>
             <h2 className={styles.title}>Build the habit. Keep it private.</h2>
             <p className={styles.subtitle}>
-              Create an account to access the dashboard and start tracking practice sessions.
+              Join the waitlist for access while private beta is active.
             </p>
           </div>
           <div className={styles.actions}>
-            <ButtonLink href="/pricing" size="lg" className={styles.primary}>
-              Create account
-            </ButtonLink>
+            <WaitlistButtonLink size="lg" className={styles.primary} source="landing_signup_cta">
+              Waitlist
+            </WaitlistButtonLink>
             <ButtonLink href="/login" prefetch={false} variant="secondary" size="lg" className={styles.secondary}>
               Sign in
             </ButtonLink>

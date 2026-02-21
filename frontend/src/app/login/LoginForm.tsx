@@ -1,18 +1,17 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { ButtonLink } from '@/components/ui/button-link';
 import { Input, Label } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
+import { WaitlistOpenButton } from '@/components/waitlist/WaitlistOpenButton';
 import { validateSupabaseClientEnv } from '@/lib/supabase/config';
-import Link from 'next/link';
+import { isNextRedirectError } from '@/lib/utils/isNextRedirectError';
 import styles from '../auth.module.css';
 import { login } from './actions';
 
 export function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -44,6 +43,10 @@ export function LoginForm() {
       // The login action will redirect on success, so we don't need to handle the result
       await login(formData);
     } catch (err) {
+      if (isNextRedirectError(err)) {
+        // Let Next.js handle redirect navigation from the server action.
+        throw err;
+      }
       // If redirect fails or there's an error, show a generic message
       setError('An unexpected error occurred. Please try again.');
       setIsSubmitting(false);
@@ -62,10 +65,10 @@ export function LoginForm() {
       ) : null}
       {planRequired ? (
         <div className={styles.bannerPlanRequired}>
-          <p>No active plan found. Set up a plan before signing in.</p>
-          <Link href="/pricing" className={styles.planRequiredLink}>
-            Open pricing
-          </Link>
+          <p>No active plan found. Access is currently invite-only during beta.</p>
+          <WaitlistOpenButton className={styles.planRequiredLink} source="login_plan_required">
+            Join waitlist
+          </WaitlistOpenButton>
         </div>
       ) : null}
       
@@ -94,9 +97,9 @@ export function LoginForm() {
         <Button type="submit" size="lg" disabled={isSubmitting}>
           {isSubmitting ? 'Signing in...' : 'Sign in'}
         </Button>
-        <Link href="/pricing" style={{ fontWeight: 650 }}>
-          New here? Choose a plan →
-        </Link>
+        <WaitlistOpenButton style={{ fontWeight: 650 }} source="login_form_footer">
+          New here? Join waitlist →
+        </WaitlistOpenButton>
       </div>
     </form>
   );
