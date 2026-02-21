@@ -60,6 +60,7 @@ export interface StartSignupCheckoutRequest {
   lastName: string;
   dateOfBirth: string;
   password: string;
+  acceptedLegal: boolean;
 }
 
 export interface CheckoutResultResponse {

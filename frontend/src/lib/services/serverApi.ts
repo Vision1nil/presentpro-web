@@ -87,6 +87,7 @@ export async function serverGetProfile() {
       last_name: string | null;
       date_of_birth: string | null;
       save_practice_videos: boolean;
+      posthog_analytics_enabled: boolean;
       full_name?: string | null;
       created_at: string;
       updated_at: string;
@@ -99,6 +100,7 @@ export async function serverPatchProfile(payload: {
   last_name?: string | null;
   date_of_birth?: string | null;
   save_practice_videos?: boolean;
+  posthog_analytics_enabled?: boolean;
 }) {
   await fetchJson<{ success: true }>("/v1/profile", {
     method: "PATCH",

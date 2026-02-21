@@ -1,0 +1,10 @@
+1. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1dcb04763a03406c18472_DECA_ENT_2025_District_Event_1.pdf
+2. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c22109b25be1787190e24f_DECA_ENT_2025_District_Event_2.pdf
+3. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dcdc39f0df8b7a80fd8a04_DECA_ENT_2024_District_Event_1.pdf
+4. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dcdbdc9386043358922a77_DECA_ENT_2024_District_Event_2.pdf
+5. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcd50caedbd8a6030647b6_DECA_ENT_2023_District_Event_1-CR.pdf
+6. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fce9ab7074e163de698ee4_DECA_ENT_2023_District_Event_2_CR.pdf
+7. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b69719f12d86dbe356f3f_DECA_ENT_2022_District_Event_1.pdf
+8. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b68f378511f34a01a14a9_DECA_ENT_2021_District_Event_1_Virtual.pdf
+9. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b693b54a2654f79d63d2c_DECA_ENT_2021_District_Event_2_Virtual.pdf
+10. https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b684697a28147be62d70c_DECA_ENT_2020_District_Event_1.pdf

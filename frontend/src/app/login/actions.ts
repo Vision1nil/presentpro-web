@@ -58,6 +58,7 @@ export async function login(formData: FormData) {
   }
 
   let userId: string | undefined;
+  let posthogAnalyticsEnabled = false;
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -87,6 +88,18 @@ export async function login(formData: FormData) {
         );
         redirect(`/login?error=${message}&next=%2Fapp&planRequired=1`);
       }
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("posthog_analytics_enabled")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      if (profileError) {
+        console.warn("[PostHog] Failed to load analytics preference on login:", profileError);
+        posthogAnalyticsEnabled = false;
+      } else {
+        posthogAnalyticsEnabled = profile?.posthog_analytics_enabled ?? true;
+      }
     }
   } catch (err) {
     if (isNextRedirectError(err)) throw err;
@@ -96,7 +109,7 @@ export async function login(formData: FormData) {
   }
 
   // Track login event with PostHog (server-side)
-  if (userId) {
+  if (userId && posthogAnalyticsEnabled) {
     try {
       const posthog = getPostHogClient();
       posthog.capture({

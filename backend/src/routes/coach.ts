@@ -11,6 +11,8 @@ import type { AuthenticatedRequest } from '../types/api.js';
 import type { TranscriptContext } from '../types/coach.js';
 import type { GoogleGenAI } from '@google/genai';
 import { NON_DISCLOSURE_SYSTEM_RULE, guardOutputAgainstPromptLeak, sanitizeUntrustedUserText } from '../security/promptSafety.js';
+import { estimateGeminiCostUsd } from '../services/geminiCost.js';
+import { recordUsageCostEvent } from '../services/usageCostEvents.js';
 
 const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
 const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
@@ -545,6 +547,27 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
 
     const notesResult = coachResult.text || '';
     logGenerationDiagnostics('[Coach] Feedback generation', coachResult);
+
+    // Record Gemini cost event
+    const coachUsage = (coachResult.usageMetadata || {}) as Record<string, unknown>;
+    const coachInputTokens = Number(coachUsage.promptTokenCount || 0);
+    const coachOutputTokens = Number(coachUsage.candidatesTokenCount || coachUsage.responseTokenCount || 0);
+    const coachCost = estimateGeminiCostUsd({
+      model: userVisibleModelName,
+      inputTokens: coachInputTokens,
+      outputTokens: coachOutputTokens,
+    });
+    if (coachCost > 0) {
+      await recordUsageCostEvent({
+        userId,
+        source: 'gemini_coach',
+        estimatedCostUsd: coachCost,
+        model: userVisibleModelName,
+        inputTokens: coachInputTokens,
+        outputTokens: coachOutputTokens,
+        meta: { sessionId },
+      }).catch(err => console.error('[Coach] Failed to record cost event:', err));
+    }
 
     // Parse the structured response from the LLM
     let feedback = '';

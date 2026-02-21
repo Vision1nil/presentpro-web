@@ -352,3 +352,14 @@ input {
 .animate-rippling {
   animation: rippling 600ms ease-out forwards;
 }
+
+/* Global styles for date input calendar icon */
+input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0%) brightness(0%) !important;
+  opacity: 0.8 !important;
+  cursor: pointer;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1 !important;
+}

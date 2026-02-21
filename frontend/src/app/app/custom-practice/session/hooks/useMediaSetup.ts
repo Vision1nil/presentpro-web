@@ -14,6 +14,7 @@ interface UseMediaSetupParams {
   draft: SelfPracticeDraft | null;
   phaseType: SessionPhase["type"];
   saveVideos: boolean;
+  saveVideosReady: boolean;
   countdownSeconds: number;
   videoRef: RefObject<HTMLVideoElement | null>;
   cameraRef: MutableRefObject<CameraServiceImpl | null>;
@@ -30,6 +31,7 @@ export function useMediaSetup({
   draft,
   phaseType,
   saveVideos,
+  saveVideosReady,
   countdownSeconds,
   videoRef,
   cameraRef,
@@ -50,7 +52,7 @@ export function useMediaSetup({
   }, []);
 
   useEffect(() => {
-    if (!draft || phaseType !== "initializing" || initStartedRef.current) return;
+    if (!draft || phaseType !== "initializing" || !saveVideosReady || initStartedRef.current) return;
 
     initStartedRef.current = true;
 
@@ -167,7 +169,7 @@ export function useMediaSetup({
     };
 
     void initServices();
-  }, [draft, phaseType, saveVideos, countdownSeconds, videoRef, cameraRef, speechRef, videoRecorderRef, setPhase]);
+  }, [draft, phaseType, saveVideos, saveVideosReady, countdownSeconds, videoRef, cameraRef, speechRef, videoRecorderRef, setPhase]);
 
   const handleRetry = useCallback(() => {
     retryCountRef.current += 1;

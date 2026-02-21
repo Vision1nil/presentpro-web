@@ -18,6 +18,7 @@ function supabasePublicKey() {
 
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  const isAdminRoute = pathname === "/app/admin" || pathname.startsWith("/app/admin/");
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-pp-pathname", pathname);
 
@@ -69,9 +70,28 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/app/profile", request.url));
   }
 
-  // Billing paywall check for all /app/* routes
+  // Billing paywall check for all /app/* routes (except platform admins)
   if (isApp && user) {
-    // Check billing entitlement using the billing invariant predicate
+    // Check if user is platform admin - they bypass billing requirement
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    const isPlatformAdmin = !profileError && profile?.role === 'platform_admin';
+
+    // Platform admin check for /app/admin
+    if (isAdminRoute && !isPlatformAdmin) {
+      return NextResponse.redirect(new URL('/app', request.url));
+    }
+
+    // Skip billing check for platform admins
+    if (isPlatformAdmin) {
+      return response;
+    }
+
+    // Check billing entitlement for regular users
     const { data: entitlement } = await supabase
       .from('billing_entitlements')
       .select('access_level, billing_status, current_period_end, lifetime_granted_at')

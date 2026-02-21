@@ -7,6 +7,8 @@ import {
   createCheckoutSession,
 } from '@/lib/services/api';
 import { BillingStatusResponse, PlanCode } from '@/lib/types/billing';
+import { getDisabledReason } from '@/lib/billing/planTransitions';
+import { getCheckoutErrorMessage } from '@/lib/billing/checkoutErrors';
 import styles from './profile.module.css';
 
 const planDisplayNames: Record<string, string> = {
@@ -35,50 +37,6 @@ function formatMonthLabel(periodStart: string | null | undefined): string {
   const date = new Date(`${periodStart}T00:00:00`);
   if (Number.isNaN(date.getTime())) return 'This month';
   return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-}
-
-function getPlanTier(planCode: PlanCode): 'none' | 'base' | 'premium' | 'lifetime' {
-  if (planCode === 'lifetime') return 'lifetime';
-  if (planCode.startsWith('premium')) return 'premium';
-  if (planCode.startsWith('base')) return 'base';
-  return 'none';
-}
-
-function getPlanRank(planCode: PlanCode): number {
-  const tier = getPlanTier(planCode);
-  if (tier === 'lifetime') return 3;
-  if (tier === 'premium') return 2;
-  if (tier === 'base') return 1;
-  return 0;
-}
-
-function isAnnualPlan(planCode: PlanCode): boolean {
-  return planCode === 'base_annual' || planCode === 'premium_annual';
-}
-
-function isMonthlyPlan(planCode: PlanCode): boolean {
-  return planCode === 'base_monthly' || planCode === 'premium_monthly';
-}
-
-function isLifetimeToPremiumUpgrade(currentPlan: PlanCode, targetPlan: PlanCode): boolean {
-  return currentPlan === 'lifetime' && (targetPlan === 'premium_monthly' || targetPlan === 'premium_annual');
-}
-
-function getDisabledReason(currentPlan: PlanCode, targetPlan: PlanCode): string | null {
-  const betterPlanMessage = 'You are on a better plan already';
-
-  if (currentPlan === targetPlan) return 'Current plan';
-  if (currentPlan === 'none') return null;
-  if (isLifetimeToPremiumUpgrade(currentPlan, targetPlan)) return null;
-  if (currentPlan === 'lifetime' && targetPlan !== 'lifetime') return betterPlanMessage;
-  if (getPlanRank(targetPlan) < getPlanRank(currentPlan)) return betterPlanMessage;
-
-  const sameTier = getPlanTier(currentPlan) === getPlanTier(targetPlan);
-  if (sameTier && isAnnualPlan(currentPlan) && isMonthlyPlan(targetPlan)) {
-    return betterPlanMessage;
-  }
-
-  return null;
 }
 
 export function BillingCard() {
@@ -123,7 +81,7 @@ export function BillingCard() {
       window.location.href = url;
     } catch (error) {
       console.error('Upgrade checkout error:', error);
-      setModalError(error instanceof Error ? error.message : 'Failed to start checkout. Please try again.');
+      setModalError(getCheckoutErrorMessage(error));
       setCheckoutLoading(null);
     }
   };

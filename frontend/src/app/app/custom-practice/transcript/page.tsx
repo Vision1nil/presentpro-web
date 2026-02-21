@@ -29,7 +29,7 @@ import type { CoachFeedbackResponse, FullConversation } from "@/lib/types/coach"
 import posthog from "posthog-js";
 import styles from "./transcript.module.css";
 
-type TranscriptSource = "streamed" | "checkpoint" | "fallback" | "database";
+type TranscriptSource = "streamed" | "checkpoint" | "fallback" | "database" | "empty";
 
 type TranscriptState =
   | { status: "idle" }
@@ -177,7 +177,14 @@ async function fetchTranscriptWithPriority(
     return { transcript: fallback, source: "fallback" };
   }
 
-  throw new Error("No transcript source available");
+  console.warn("[Transcript] No transcript source available, returning empty transcript");
+  return {
+    transcript: {
+      fullText: "",
+      tokens: [],
+    },
+    source: "empty",
+  };
 }
 
 async function getTranscriptWithPriority(
@@ -289,15 +296,21 @@ export default function TranscriptPage() {
       const shouldUseStreaming = streamingAttempted && 
         !loadedSession.streaming?.shouldFallback && 
         (loadedSession.streaming?.coveragePercent ?? 0) >= 85;
+      let localCheckpoint: Awaited<ReturnType<typeof getTranscriptCheckpointLocal>> | null = null;
+      try {
+        localCheckpoint = await getTranscriptCheckpointLocal(loadedSession.sessionId);
+      } catch {
+        localCheckpoint = null;
+      }
+      const hasLocalCheckpoint = !!localCheckpoint?.fullText;
 
-      if (audioAvailable || shouldUseStreaming || streamingAttempted) {
+      if (audioAvailable || shouldUseStreaming || streamingAttempted || hasLocalCheckpoint) {
         setTranscriptState({ status: "transcribing" });
 
         try {
-          const localCheckpoint = await getTranscriptCheckpointLocal(loadedSession.sessionId);
           const isHealthy = await checkHealth();
           if (cancelled) return;
-          if (!isHealthy && !shouldUseStreaming && !localCheckpoint?.fullText) {
+          if (!isHealthy && !shouldUseStreaming && !hasLocalCheckpoint) {
             setTranscriptState({ status: "unavailable" });
             return;
           }
@@ -317,7 +330,7 @@ export default function TranscriptPage() {
               console.warn("[Transcript] Audio blob is very small - may be empty recording");
               // Don't fail immediately - try streaming first
             }
-          } else if (!shouldUseStreaming && !streamingAttempted) {
+          } else if (!shouldUseStreaming && !streamingAttempted && !hasLocalCheckpoint) {
             setTranscriptState({ status: "error", message: "No audio recording found" });
             return;
           }

@@ -11,6 +11,7 @@ const UpdateProfileSchema = z.object({
   last_name: z.string().max(100).nullable().optional(),
   date_of_birth: z.string().max(20).nullable().optional(),
   save_practice_videos: z.boolean().optional(),
+  posthog_analytics_enabled: z.boolean().optional(),
 });
 
 /**
@@ -49,6 +50,7 @@ profileRouter.get('/', authMiddleware, async (req, res, next) => {
           last_name: null,
           date_of_birth: null,
           save_practice_videos: true,
+          posthog_analytics_enabled: true,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         },

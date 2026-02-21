@@ -51,6 +51,7 @@ const StartSignupSchema = z.object({
   lastName: z.string().trim().min(1).max(100),
   dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   password: z.string().min(8).max(200),
+  acceptedLegal: z.literal(true),
 });
 
 const CheckoutResultParamsSchema = z.object({
@@ -416,6 +417,7 @@ billingRouter.post('/start-signup', coachLimiter, async (req, res, next) => {
         password_iv: encryptedPassword.iv,
         signup_token_hash: signupToken.hash,
         signup_token_expires_at: tokenExpiresAt,
+        terms_privacy_accepted_at: nowIso,
         updated_at: nowIso,
       });
 

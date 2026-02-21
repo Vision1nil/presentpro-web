@@ -12,27 +12,34 @@
  */
 export type DecaDrillCluster =
   | 'businessManagementAdmin'
+  | 'entrepreneurship'
   | 'finance'
   | 'hospitalityTourism'
   | 'marketing';
 
 /**
- * All 17 DECA roleplay event codes
+ * All 20 DECA roleplay event codes
  */
 export type DecaEvent =
   // Business Management & Administration
   | 'PBM'  // Principles of Business Management & Administration
   | 'HRM'  // Human Resources Management
   | 'BSM'  // Business Services Marketing
+  // Entrepreneurship
+  | 'PEN'  // Principles of Entrepreneurship
+  | 'ENT'  // Entrepreneurship Series
   // Finance
+  | 'PFN'  // Principles of Finance
   | 'ACT'  // Accounting Applications
   | 'BFS'  // Business Finance
   | 'PFL'  // Personal Financial Literacy
   // Hospitality & Tourism
+  | 'PHT'  // Principles of Hospitality & Tourism
   | 'HLM'  // Hotel & Lodging Management
   | 'QSR'  // Quick Serve Restaurant Management
   | 'RFSM' // Restaurant & Food Service Management
   // Marketing
+  | 'PMK'  // Principles of Marketing
   | 'AAM'  // Apparel & Accessories Marketing
   | 'ASM'  // Automotive Services Marketing
   | 'FMS'  // Food Marketing
@@ -229,10 +236,35 @@ export const DECA_CLUSTERS: DecaClusterInfo[] = [
     ],
   },
   {
+    id: 'entrepreneurship',
+    name: 'Entrepreneurship',
+    description: 'Events focused on startup strategy, venture planning, and innovation',
+    events: [
+      {
+        code: 'PEN',
+        name: 'Principles of Entrepreneurship',
+        shortName: 'Principles of Entrepreneurship',
+        cluster: 'entrepreneurship',
+      },
+      {
+        code: 'ENT',
+        name: 'Entrepreneurship Series',
+        shortName: 'Entrepreneurship Series',
+        cluster: 'entrepreneurship',
+      },
+    ],
+  },
+  {
     id: 'finance',
     name: 'Finance',
     description: 'Events covering accounting, business finance, and personal financial literacy',
     events: [
+      {
+        code: 'PFN',
+        name: 'Principles of Finance',
+        shortName: 'Principles of Finance',
+        cluster: 'finance',
+      },
       {
         code: 'ACT',
         name: 'Accounting Applications',
@@ -259,6 +291,12 @@ export const DECA_CLUSTERS: DecaClusterInfo[] = [
     description: 'Events related to hotels, restaurants, and travel & tourism industries',
     events: [
       {
+        code: 'PHT',
+        name: 'Principles of Hospitality & Tourism',
+        shortName: 'Principles of Hospitality',
+        cluster: 'hospitalityTourism',
+      },
+      {
         code: 'HLM',
         name: 'Hotel & Lodging Management',
         shortName: 'Hotel & Lodging',
@@ -283,6 +321,12 @@ export const DECA_CLUSTERS: DecaClusterInfo[] = [
     name: 'Marketing',
     description: 'Events covering various marketing specializations and retail merchandising',
     events: [
+      {
+        code: 'PMK',
+        name: 'Principles of Marketing',
+        shortName: 'Principles of Marketing',
+        cluster: 'marketing',
+      },
       {
         code: 'AAM',
         name: 'Apparel & Accessories Marketing',

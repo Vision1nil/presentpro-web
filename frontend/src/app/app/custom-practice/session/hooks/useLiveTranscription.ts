@@ -38,6 +38,7 @@ interface UseLiveTranscriptionReturn {
   shouldFallback: boolean;
   clientStreamElapsedSeconds: number;
   startStreaming: (stream: MediaStream, sessionIdOverride?: string) => Promise<void>;
+  replaceStreamingStream: (stream: MediaStream) => Promise<void>;
   stopStreaming: () => Promise<void>;
 }
 
@@ -482,6 +483,23 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
     }
   }, [targetDurationSeconds, sendServerCheckpoint, handleVisibilityChange, onError, isStreaming]);
 
+  const replaceStreamingStream = useCallback(async (stream: MediaStream): Promise<void> => {
+    if (!isInitializedRef.current || !liveServiceRef.current || !isStreaming || isStoppingRef.current) {
+      return;
+    }
+
+    try {
+      await liveServiceRef.current.replaceStream(stream);
+      setStreamError(null);
+    } catch (error) {
+      const replaceError = error instanceof Error ? error : new Error("Failed to replace streaming audio input");
+      setStreamError(replaceError);
+      setShouldFallback(true);
+      onError?.(replaceError);
+      throw replaceError;
+    }
+  }, [isStreaming, onError]);
+
   // Clean up on unmount
   useEffect(() => {
     return () => {
@@ -521,6 +539,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
     shouldFallback,
     clientStreamElapsedSeconds,
     startStreaming,
+    replaceStreamingStream,
     stopStreaming,
   };
 }

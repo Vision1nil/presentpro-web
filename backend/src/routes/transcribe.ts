@@ -24,6 +24,7 @@ import {
   estimateCoveredDurationFromTokens,
   logTranscriptionCostDebug,
 } from '../services/transcriptionCostDebug.js';
+import { recordUsageCostEvent } from '../services/usageCostEvents.js';
 
 export const transcribeRouter = Router();
 const TRANSCRIBE_MODEL_FALLBACK = 'gemini-2.5-flash-lite';
@@ -199,6 +200,15 @@ transcribeRouter.post(
               note: 'This indicates a billable pre-recorded transcription call.',
             },
           });
+
+          const estimatedCost = estimateCostUsd(estimatedCoveredSeconds, ASSEMBLY_AI_PRERECORDED_USD_PER_HOUR);
+          await recordUsageCostEvent({
+            userId,
+            source: 'assemblyai_prerecorded',
+            estimatedCostUsd: estimatedCost,
+            meta: { transcriptId, mimeType, audioBytes: req.file.buffer.length },
+          }).catch(err => console.error('[Transcribe] Failed to record cost event:', err));
+
           res.json(response);
           return;
         } catch (assemblyError) {

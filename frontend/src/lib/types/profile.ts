@@ -5,6 +5,7 @@ export interface UserProfile {
   last_name: string | null;
   date_of_birth: string | null;
   save_practice_videos: boolean;
+  posthog_analytics_enabled: boolean;
   created_at: string;
   updated_at: string;
 }

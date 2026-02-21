@@ -83,7 +83,8 @@ export default function SessionPage() {
   const [streamingSessionId, setStreamingSessionId] = useState<string>("");
   const [phase, dispatchPhase] = useReducer(sessionPhaseReducer, { type: "idle" } as SessionPhase);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [saveVideos, setSaveVideos] = useState(true);
+  const [saveVideos, setSaveVideos] = useState(false);
+  const [saveVideosReady, setSaveVideosReady] = useState(false);
   const setPhase = useCallback((next: SessionPhase) => {
     dispatchPhase({ type: "transition", next });
   }, []);
@@ -249,22 +250,36 @@ export default function SessionPage() {
 
   // Load video preference from profile
   useEffect(() => {
+    let cancelled = false;
+
     const loadVideoPreference = async () => {
       try {
         const profileResponse = await getProfile();
-        setSaveVideos(profileResponse.profile.save_practice_videos ?? true);
+        if (cancelled) return;
+        setSaveVideos(profileResponse.profile.save_practice_videos ?? false);
       } catch (error) {
         console.warn('[Session] Could not load video preference:', error);
+        if (cancelled) return;
+        // Privacy-first fallback: when preference retrieval fails, do not persist session video.
+        setSaveVideos(false);
+      } finally {
+        if (!cancelled) {
+          setSaveVideosReady(true);
+        }
       }
     };
 
-    loadVideoPreference();
+    void loadVideoPreference();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const { handleRetry } = useMediaSetup({
     draft,
     phaseType: phase.type,
     saveVideos,
+    saveVideosReady,
     countdownSeconds: COUNTDOWN_SECONDS,
     videoRef,
     cameraRef,
@@ -281,6 +296,7 @@ export default function SessionPage() {
     shouldFallback: streamingShouldFallback,
     clientStreamElapsedSeconds,
     startStreaming,
+    replaceStreamingStream,
     stopStreaming,
   } = useLiveTranscription({
     sessionId: streamingSessionId,
@@ -360,6 +376,147 @@ export default function SessionPage() {
         });
     }
   }, [startQuestionFlow, draft, saveVideos, cameraRef, startStreaming]);
+
+  useEffect(() => {
+    if (phase.type !== "running") return;
+
+    let isCancelled = false;
+    let isRefreshing = false;
+    let audioTrackCleanup: (() => void) | null = null;
+    let refreshTimeoutId: number | null = null;
+    let inputWatchIntervalId: number | null = null;
+
+    const scheduleRefresh = (reason: string) => {
+      if (isCancelled) return;
+
+      if (refreshTimeoutId) {
+        window.clearTimeout(refreshTimeoutId);
+      }
+
+      refreshTimeoutId = window.setTimeout(() => {
+        void refreshAudioStream(reason);
+      }, 350);
+    };
+
+    const normalizeLabel = (label: string): string => {
+      return label
+        .toLowerCase()
+        .replace(/^default\s*-\s*/i, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    };
+
+    const attachAudioTrackListeners = () => {
+      if (audioTrackCleanup) {
+        audioTrackCleanup();
+        audioTrackCleanup = null;
+      }
+
+      const track = speechRef.current?.getAudioStream()?.getAudioTracks()[0];
+      if (!track) return;
+
+      const handleEnded = () => {
+        scheduleRefresh("track-ended");
+      };
+      const handleMute = () => {
+        if (track.muted) {
+          scheduleRefresh("track-muted");
+        }
+      };
+
+      track.addEventListener("ended", handleEnded);
+      track.addEventListener("mute", handleMute);
+
+      audioTrackCleanup = () => {
+        track.removeEventListener("ended", handleEnded);
+        track.removeEventListener("mute", handleMute);
+      };
+    };
+
+    const refreshAudioStream = async (reason: string) => {
+      if (isCancelled || isRefreshing || phase.type !== "running") return;
+
+      isRefreshing = true;
+      try {
+        const refreshedStream = await speechRef.current?.refreshAudioStream();
+        if (!refreshedStream) return;
+
+        if (isStreaming) {
+          await replaceStreamingStream(refreshedStream);
+        }
+        attachAudioTrackListeners();
+        console.log(`[Session] Refreshed audio stream after ${reason}`);
+      } catch (error) {
+        console.error(`[Session] Failed to refresh stream after ${reason}:`, error);
+      } finally {
+        isRefreshing = false;
+      }
+    };
+
+    const handleDeviceChange = () => {
+      scheduleRefresh("devicechange");
+    };
+
+    const checkDefaultInputDrift = async () => {
+      if (isCancelled || isRefreshing || phase.type !== "running") return;
+
+      const currentTrack = speechRef.current?.getAudioStream()?.getAudioTracks()[0];
+      if (!currentTrack) return;
+
+      const settings = currentTrack.getSettings();
+      const trackDeviceId = settings.deviceId;
+      const trackLabel = normalizeLabel(currentTrack.label || "");
+
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const audioInputs = devices.filter((d) => d.kind === "audioinput");
+        if (audioInputs.length === 0) return;
+
+        const defaultInput = audioInputs.find((d) => d.deviceId === "default");
+        const resolvedDefaultInput = defaultInput
+          ? audioInputs.find(
+              (d) =>
+                d.deviceId !== "default"
+                && defaultInput.groupId
+                && d.groupId === defaultInput.groupId
+            ) ?? defaultInput
+          : audioInputs[0];
+
+        const defaultLabel = normalizeLabel(resolvedDefaultInput.label || "");
+        const defaultDeviceId = resolvedDefaultInput.deviceId;
+
+        const labelDrift = defaultLabel && trackLabel && defaultLabel !== trackLabel;
+        const idDrift =
+          Boolean(trackDeviceId)
+          && defaultDeviceId !== "default"
+          && trackDeviceId !== defaultDeviceId;
+
+        if (labelDrift || idDrift) {
+          scheduleRefresh("default-input-drift");
+        }
+      } catch (error) {
+        console.warn("[Session] Failed to enumerate audio devices for drift check:", error);
+      }
+    };
+
+    navigator.mediaDevices?.addEventListener?.("devicechange", handleDeviceChange);
+    attachAudioTrackListeners();
+    inputWatchIntervalId = window.setInterval(() => {
+      void checkDefaultInputDrift();
+    }, 2500);
+
+    return () => {
+      isCancelled = true;
+      if (refreshTimeoutId) {
+        window.clearTimeout(refreshTimeoutId);
+      }
+      if (inputWatchIntervalId) {
+        window.clearInterval(inputWatchIntervalId);
+      }
+      navigator.mediaDevices?.removeEventListener?.("devicechange", handleDeviceChange);
+      audioTrackCleanup?.();
+    };
+  }, [phase.type, isStreaming, replaceStreamingStream]);
 
   const pushToTranscript = useCallback((sessionId: string) => {
     router.push(`/app/custom-practice/transcript?sessionId=${sessionId}`);

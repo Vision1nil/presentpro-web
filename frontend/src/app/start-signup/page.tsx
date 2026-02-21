@@ -5,7 +5,10 @@ import Link from 'next/link';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
 import { Button } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button-link';
 import { Input, Label } from '@/components/ui/Input';
+import { PasswordInput } from '@/components/ui/PasswordInput';
+import { TermsModal } from '@/components/ui/terms-modal';
 import { startSignupCheckout } from '@/lib/services/api';
 import type { PlanCode } from '@/lib/types/billing';
 import styles from '../auth.module.css';
@@ -30,6 +33,8 @@ export default function StartSignupPage() {
   const [planCode, setPlanCode] = useState('');
   const [queryReady, setQueryReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [acceptedLegal, setAcceptedLegal] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const planLabel = useMemo(() => {
@@ -86,6 +91,11 @@ export default function StartSignupPage() {
       return;
     }
 
+    if (!acceptedLegal) {
+      setError('Please accept the Terms and Privacy Policy to continue.');
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -96,6 +106,7 @@ export default function StartSignupPage() {
         lastName,
         dateOfBirth,
         password,
+        acceptedLegal: true,
       });
       window.location.href = url;
     } catch (err) {
@@ -110,9 +121,9 @@ export default function StartSignupPage() {
     <div className="pp-grid-bg">
       <Topbar
         right={
-          <Link href="/login" prefetch={false} style={{ fontWeight: 650 }}>
+          <ButtonLink href="/login" size="sm" prefetch={false}>
             Sign in
-          </Link>
+          </ButtonLink>
         }
       />
       <main className="pp-container">
@@ -142,7 +153,9 @@ export default function StartSignupPage() {
               ) : (
                 <form className={styles.form} onSubmit={handleSubmit}>
                   <div className={styles.row}>
-                    <Label htmlFor="email">Email</Label>
+                    <Label htmlFor="email">
+                      Email<span className={styles.requiredMark} aria-hidden="true">*</span>
+                    </Label>
                     <Input
                       id="email"
                       name="email"
@@ -152,48 +165,78 @@ export default function StartSignupPage() {
                     />
                   </div>
                   <div className={styles.row}>
-                    <Label htmlFor="firstName">First Name</Label>
+                    <Label htmlFor="firstName">
+                      First Name<span className={styles.requiredMark} aria-hidden="true">*</span>
+                    </Label>
                     <Input id="firstName" name="firstName" autoComplete="given-name" required />
                   </div>
                   <div className={styles.row}>
-                    <Label htmlFor="lastName">Last Name</Label>
+                    <Label htmlFor="lastName">
+                      Last Name<span className={styles.requiredMark} aria-hidden="true">*</span>
+                    </Label>
                     <Input id="lastName" name="lastName" autoComplete="family-name" required />
                   </div>
                   <div className={styles.row}>
-                    <Label htmlFor="dateOfBirth">Date of Birth</Label>
+                    <Label htmlFor="dateOfBirth">
+                      Date of Birth<span className={styles.requiredMark} aria-hidden="true">*</span>
+                    </Label>
                     <Input
                       id="dateOfBirth"
                       name="dateOfBirth"
                       type="date"
                       autoComplete="bday"
                       required
+                      className={styles.dateInput}
                     />
                   </div>
                   <div className={styles.row}>
-                    <Label htmlFor="password">Password</Label>
-                    <Input
+                    <Label htmlFor="password">
+                      Password<span className={styles.requiredMark} aria-hidden="true">*</span>
+                    </Label>
+                    <PasswordInput
                       id="password"
                       name="password"
-                      type="password"
-                      autoComplete="new-password"
                       placeholder="At least 8 characters"
                       minLength={8}
                       required
                     />
                   </div>
                   <div className={styles.row}>
-                    <Label htmlFor="confirmPassword">Confirm Password</Label>
-                    <Input
+                    <Label htmlFor="confirmPassword">
+                      Confirm Password<span className={styles.requiredMark} aria-hidden="true">*</span>
+                    </Label>
+                    <PasswordInput
                       id="confirmPassword"
                       name="confirmPassword"
-                      type="password"
-                      autoComplete="new-password"
                       minLength={8}
                       required
                     />
                   </div>
+                  <label className={styles.checkboxRow} htmlFor="acceptedLegal">
+                    <input
+                      id="acceptedLegal"
+                      name="acceptedLegal"
+                      type="checkbox"
+                      checked={acceptedLegal}
+                      onChange={(event) => setAcceptedLegal(event.target.checked)}
+                      required
+                    />
+                    <span>
+                      <span className={styles.requiredMark} aria-hidden="true">*</span>{' '}
+                      I agree to the{' '}
+                      <button
+                        type="button"
+                        className={styles.termsLink}
+                        onClick={() => setShowTermsModal(true)}
+                        style={{ fontWeight: 650 }}
+                      >
+                        Terms and Privacy Policy
+                      </button>
+                      , including product analytics via PostHog as described there.
+                    </span>
+                  </label>
                   <div className={styles.actions}>
-                    <Button type="submit" size="lg" disabled={submitting}>
+                    <Button type="submit" size="lg" disabled={submitting || !acceptedLegal}>
                       {submitting ? 'Redirecting to payment...' : 'Continue to payment'}
                     </Button>
                   </div>
@@ -210,6 +253,11 @@ export default function StartSignupPage() {
         </div>
       </main>
       <Footer />
+      
+      <TermsModal 
+        isVisible={showTermsModal}
+        onDismiss={() => setShowTermsModal(false)}
+      />
     </div>
   );
 }

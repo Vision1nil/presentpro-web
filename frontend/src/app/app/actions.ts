@@ -18,6 +18,21 @@ export async function signOut() {
     data: { user },
   } = await supabase.auth.getUser();
   const userId = user?.id;
+  let posthogAnalyticsEnabled = false;
+
+  if (userId) {
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("posthog_analytics_enabled")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profileError) {
+      console.warn("[PostHog] Failed to load analytics preference on sign out:", profileError);
+      posthogAnalyticsEnabled = false;
+    } else {
+      posthogAnalyticsEnabled = profile?.posthog_analytics_enabled ?? true;
+    }
+  }
 
   await supabase.auth.signOut({ scope: "global" });
 
@@ -36,7 +51,7 @@ export async function signOut() {
   });
 
   // Track sign out event with PostHog (server-side)
-  if (userId) {
+  if (userId && posthogAnalyticsEnabled) {
     try {
       const posthog = getPostHogClient();
       posthog.capture({

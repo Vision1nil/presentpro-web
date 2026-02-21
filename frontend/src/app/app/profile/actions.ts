@@ -60,11 +60,18 @@ export async function updatePreferences(formData: FormData) {
     return { error: "Not authenticated" };
   }
 
-  const savePracticeVideos = formData.get("save_practice_videos") === "on";
+  const savePracticeVideosValue = formData.get("save_practice_videos");
+  const posthogAnalyticsValue = formData.get("posthog_analytics_enabled");
+
+  const savePracticeVideos =
+    savePracticeVideosValue === null ? undefined : savePracticeVideosValue === "on";
+  const posthogAnalyticsEnabled =
+    posthogAnalyticsValue === null ? undefined : posthogAnalyticsValue === "on";
 
   try {
     await serverPatchProfile({
       save_practice_videos: savePracticeVideos,
+      posthog_analytics_enabled: posthogAnalyticsEnabled,
     });
   } catch (error) {
     console.error('[Profile] Update preferences error:', error);

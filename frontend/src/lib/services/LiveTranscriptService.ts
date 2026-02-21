@@ -170,6 +170,21 @@ export class LiveTranscriptService {
   }
 
   /**
+   * Replace the active MediaStream source while keeping the current WS session alive.
+   */
+  async replaceStream(stream: MediaStream): Promise<void> {
+    this.options.stream = stream;
+
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    this.teardownAudioPipeline();
+    await this.setupAudioPipeline(stream);
+    console.log('[LiveTranscriptService] Audio stream replaced');
+  }
+
+  /**
    * Connect to AssemblyAI Universal Streaming WebSocket and wait for Begin event
    */
   private async connect(): Promise<void> {
