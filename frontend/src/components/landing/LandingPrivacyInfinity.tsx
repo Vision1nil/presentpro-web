@@ -32,8 +32,8 @@ export function LandingPrivacyInfinity() {
           pathLengthFourth,
           pathLengthFifth
         ]}
-        title="Privacy-first by design"
-        description="Real-time coaching is designed to run on-device. Any cloud transcription or LLM coaching is opt-in and post-session."
+        title="Speak better, faster."
+        description="Use 200+ drills, custom practice, and coach conversation to improve what you say and how you say it."
       />
     </section>
   );

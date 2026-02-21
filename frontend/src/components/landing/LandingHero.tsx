@@ -47,12 +47,11 @@ export function LandingHero() {
           <div className={styles.right}>
             <div className={styles.badge}>
               <span className={styles.pulse} aria-hidden />
-              Privacy-first
+              Feedback
             </div>
             <p className={styles.body}>
-              Practice like it’s real, keep it private. PresentPro is designed so
-              real-time feedback stays on-device. Any future cloud transcription or
-              LLM coaching is opt-in and post-session.
+              Improve how you speak and what you say with feedback on delivery,
+              talking points, along with a focused follow-up conversation.
             </p>
             <a className={styles.link} href="#features">
               Explore features →

@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { motion, type MotionValue, type Transition } from "framer-motion";
-import { WaitlistOpenButton } from "@/components/waitlist/WaitlistOpenButton";
+import { WaitlistButtonLink } from "@/components/waitlist/WaitlistButtonLink";
 
 const transition: Transition = {
   duration: 0,
@@ -13,19 +13,23 @@ export function GoogleGeminiEffect({
   pathLengths,
   title,
   description,
+  kicker,
   className
 }: {
   pathLengths: MotionValue<number>[];
   title?: string;
   description?: string;
+  kicker?: string;
   className?: string;
 }) {
   return (
     <div className={cn("sticky top-24 md:top-40 h-[calc(100vh-6rem)] md:h-[calc(100vh-10rem)]", className)}>
       <div className="pp-container pt-2">
-        <p className="text-xs font-semibold tracking-[0.2em] uppercase text-primary text-center">
-          Privacy
-        </p>
+        {kicker ? (
+          <p className="text-xs font-semibold tracking-[0.2em] uppercase text-primary text-center">
+            {kicker}
+          </p>
+        ) : null}
         <p className="mt-4 text-4xl sm:text-5xl lg:text-6xl font-bold pb-4 text-center text-foreground">
           {title}
         </p>
@@ -35,12 +39,13 @@ export function GoogleGeminiEffect({
       </div>
 
       <div className="absolute left-0 w-full h-[890px] -top-20 md:-top-40 flex items-center justify-center bg-transparent pointer-events-none">
-        <WaitlistOpenButton
+        <WaitlistButtonLink
           source="google_gemini_effect"
-          className="pointer-events-auto font-bold bg-primary rounded-none md:px-6 md:py-3 px-4 py-2 md:mt-24 mt-8 z-30 md:text-base text-primary-foreground text-sm w-fit mx-auto hover:bg-primary/90 transition-colors shadow-[0_16px_40px_rgba(84,140,49,0.28)]"
+          size="lg"
+          className="pointer-events-auto md:mt-24 mt-8 z-30"
         >
           Waitlist
-        </WaitlistOpenButton>
+        </WaitlistButtonLink>
       </div>
 
       <svg
