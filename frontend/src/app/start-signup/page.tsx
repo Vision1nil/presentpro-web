@@ -9,6 +9,8 @@ import { ButtonLink } from '@/components/ui/button-link';
 import { Input, Label } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { TermsModal } from '@/components/ui/terms-modal';
+import { WaitlistButtonLink } from '@/components/waitlist/WaitlistButtonLink';
+import { isSignupsAndBillingEnabled } from '@/lib/featureFlags';
 import { startSignupCheckout } from '@/lib/services/api';
 import type { PlanCode } from '@/lib/types/billing';
 import styles from '../auth.module.css';
@@ -30,6 +32,7 @@ const validPlanCodes = new Set([
 ]);
 
 export default function StartSignupPage() {
+  const signupsAndBillingEnabled = isSignupsAndBillingEnabled();
   const [planCode, setPlanCode] = useState('');
   const [queryReady, setQueryReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -116,6 +119,55 @@ export default function StartSignupPage() {
   };
 
   const invalidPlan = queryReady && (!planCode || !validPlanCodes.has(planCode));
+  const selectedPlanForWaitlist = validPlanCodes.has(planCode)
+    ? (planCode as Exclude<PlanCode, 'none'>)
+    : undefined;
+
+  if (!signupsAndBillingEnabled) {
+    return (
+      <div className="pp-grid-bg">
+        <Topbar
+          right={
+            <ButtonLink href="/login" size="sm" prefetch={false}>
+              Sign in
+            </ButtonLink>
+          }
+        />
+        <main className="pp-container">
+          <div className={styles.wrap}>
+            <section className={styles.panel} aria-label="Signup paused">
+              <div className={styles.header}>
+                <h1 className={styles.title}>Signup is paused</h1>
+                <p className={styles.subtitle}>
+                  Private beta is active right now. Join the waitlist and we&apos;ll notify you when signup opens.
+                </p>
+              </div>
+
+              <div className={styles.body}>
+                <div className={styles.actions}>
+                  <WaitlistButtonLink source="start_signup_page" selectedPlanCode={selectedPlanForWaitlist}>
+                    Join waitlist
+                  </WaitlistButtonLink>
+                </div>
+                <p className={styles.note}>
+                  Return to{' '}
+                  <Link href="/pricing" style={{ fontWeight: 650 }}>
+                    pricing
+                  </Link>{' '}
+                  or{' '}
+                  <Link href="/login" style={{ fontWeight: 650 }}>
+                    sign in
+                  </Link>
+                  .
+                </p>
+              </div>
+            </section>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   return (
     <div className="pp-grid-bg">

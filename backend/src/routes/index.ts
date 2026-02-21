@@ -13,6 +13,7 @@ import { improvementsRouter } from './improvements.js';
 import { profileRouter } from './profile.js';
 import { billingRouter } from './billing.js';
 import { adminRouter } from './admin.js';
+import { waitlistRouter } from './waitlist.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { requireActivePaidAccess } from '../middleware/billingAccess.js';
 
@@ -33,6 +34,7 @@ v1Router.use('/coach-conversation', authMiddleware, requireActivePaidAccess, coa
 v1Router.use('/interview-questions', authMiddleware, requireActivePaidAccess, interviewQuestionsRouter);
 v1Router.use('/improvements', authMiddleware, requireActivePaidAccess, improvementsRouter);
 v1Router.use('/billing', billingRouter);
+v1Router.use('/waitlist', waitlistRouter);
 v1Router.use('/admin', adminRouter);
 
 v1Router.get('/version', (_req, res) => {

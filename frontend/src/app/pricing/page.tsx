@@ -1,12 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
 import { ButtonLink } from '@/components/ui/button-link';
+import { useWaitlistModal } from '@/components/waitlist/WaitlistProvider';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { createCheckoutSession, getBillingStatus } from '@/lib/services/api';
+import { isSignupsAndBillingEnabled } from '@/lib/featureFlags';
 import type { PlanCode } from '@/lib/types/billing';
 import { getDisabledReason } from '@/lib/billing/planTransitions';
 import { getCheckoutErrorMessage } from '@/lib/billing/checkoutErrors';
@@ -88,6 +90,14 @@ const plans: SubscriptionPlan[] = [
   },
 ];
 
+const waitlistPlanCodes = new Set<Exclude<PlanCode, 'none'>>([
+  'base_monthly',
+  'base_annual',
+  'premium_monthly',
+  'premium_annual',
+  'lifetime',
+]);
+
 function formatMonthlyEquivalent(annualPrice: number, planName: string): string {
   const value = annualPrice / 12;
   if (planName === 'Premium') {
@@ -98,12 +108,33 @@ function formatMonthlyEquivalent(annualPrice: number, planName: string): string 
 
 export default function PricingPage() {
   const router = useRouter();
+  const { openWaitlist } = useWaitlistModal();
+  const signupsAndBillingEnabled = isSignupsAndBillingEnabled();
+  const waitlistAutoOpenedRef = useRef(false);
   const [isAnnual, setIsAnnual] = useState(true);
   const [loading, setLoading] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const [billingReady, setBillingReady] = useState(false);
   const [currentPlanCode, setCurrentPlanCode] = useState<PlanCode>('none');
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (signupsAndBillingEnabled) return;
+    if (waitlistAutoOpenedRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('waitlist') !== '1') return;
+
+    waitlistAutoOpenedRef.current = true;
+    const planParam = params.get('plan');
+    const selectedPlanCode = planParam && waitlistPlanCodes.has(planParam as Exclude<PlanCode, 'none'>)
+      ? (planParam as Exclude<PlanCode, 'none'>)
+      : undefined;
+
+    openWaitlist({
+      source: 'pricing_query_param',
+      selectedPlanCode,
+    });
+  }, [openWaitlist, signupsAndBillingEnabled]);
 
   useEffect(() => {
     let cancelled = false;
@@ -128,6 +159,12 @@ export default function PricingPage() {
         return;
       }
 
+      if (!signupsAndBillingEnabled) {
+        setCurrentPlanCode('none');
+        setBillingReady(true);
+        return;
+      }
+
       try {
         const status = await getBillingStatus();
         if (cancelled) return;
@@ -147,7 +184,7 @@ export default function PricingPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [signupsAndBillingEnabled]);
 
   const handleSignOut = async () => {
     const supabase = getSupabaseBrowserClient();
@@ -161,6 +198,16 @@ export default function PricingPage() {
   };
 
   const handleSubscribe = async (planCode: PlanCode) => {
+    if (!signupsAndBillingEnabled) {
+      openWaitlist({
+        source: signedIn ? 'pricing_signed_in' : 'pricing_public',
+        selectedPlanCode: waitlistPlanCodes.has(planCode as Exclude<PlanCode, 'none'>)
+          ? (planCode as Exclude<PlanCode, 'none'>)
+          : undefined,
+      });
+      return;
+    }
+
     if (signedIn) {
       // Authenticated user: direct Stripe checkout
       const disabledReason = getDisabledReason(currentPlanCode, planCode);
@@ -239,7 +286,9 @@ export default function PricingPage() {
           const disabledReason = signedIn && billingReady
             ? getDisabledReason(currentPlanCode, selectedPlanCode)
             : null;
-          const isDisabled = loading !== null || isCheckingPlan || disabledReason !== null;
+          const isDisabled = signupsAndBillingEnabled
+            ? loading !== null || isCheckingPlan || disabledReason !== null
+            : false;
           const isCurrentPlan = disabledReason === 'Current plan';
 
           return (
@@ -279,11 +328,13 @@ export default function PricingPage() {
               </ul>
 
               <button
-                className={styles.cta}
-                onClick={() => handleSubscribe(selectedPlanCode)}
-                disabled={isDisabled}
-              >
-                {loading === selectedPlanCode
+              className={styles.cta}
+              onClick={() => handleSubscribe(selectedPlanCode)}
+              disabled={isDisabled}
+            >
+                {!signupsAndBillingEnabled
+                  ? 'Waitlist'
+                  : loading === selectedPlanCode
                   ? 'Loading...'
                   : isCheckingPlan
                   ? 'Checking...'
@@ -295,7 +346,7 @@ export default function PricingPage() {
                   ? 'Subscribe'
                   : 'Get Started'}
               </button>
-              {signedIn && disabledReason && !isCurrentPlan ? (
+              {signupsAndBillingEnabled && signedIn && disabledReason && !isCurrentPlan ? (
                 <p className={styles.planRestriction}>{disabledReason}</p>
               ) : null}
             </div>
@@ -304,7 +355,11 @@ export default function PricingPage() {
       </section>
 
       <section className={styles.promo}>
-        <p>Have a promo code? Enter it during checkout.</p>
+        <p>
+          {signupsAndBillingEnabled
+            ? 'Have a promo code? Enter it during checkout.'
+            : 'Signup and billing are paused during private beta. Join the waitlist for access.'}
+        </p>
       </section>
 
       <Footer />

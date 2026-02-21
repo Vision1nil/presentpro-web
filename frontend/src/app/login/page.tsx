@@ -1,25 +1,18 @@
 import { Footer } from "@/components/site/Footer";
 import { Topbar } from "@/components/site/Topbar";
-import { ButtonLink } from "@/components/ui/button-link";
-import Link from "next/link";
+import { WaitlistButtonLink } from "@/components/waitlist/WaitlistButtonLink";
+import { Suspense } from "react";
 import styles from "../auth.module.css";
 import { LoginForm } from "./LoginForm";
 
-export default async function LoginPage({
-  searchParams
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const resolvedParams = await searchParams;
-  const next = typeof resolvedParams.next === "string" ? resolvedParams.next : "/app";
-
+export default function LoginPage() {
   return (
     <div className="pp-grid-bg">
       <Topbar
         right={
-          <ButtonLink href="/pricing" variant="secondary" size="sm">
-            Start checkout
-          </ButtonLink>
+          <WaitlistButtonLink variant="secondary" size="sm" source="login_topbar">
+            Waitlist
+          </WaitlistButtonLink>
         }
       />
       <main className="pp-container">
@@ -32,7 +25,9 @@ export default async function LoginPage({
               </p>
             </div>
             <div className={styles.body}>
-              <LoginForm />
+              <Suspense fallback={<div className={styles.note}>Loading sign in...</div>}>
+                <LoginForm />
+              </Suspense>
               <div className={styles.note}>
                 Privacy-first note: real-time coaching stays on-device when we add it.
                 Any cloud/LLM features will be opt-in and post-session.

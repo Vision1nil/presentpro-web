@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import localFont from "next/font/local";
 import { ThemeProvider } from "@/components/theme-provider";
 import { InstantPage } from "@/components/InstantPage";
+import { WaitlistProvider } from "@/components/waitlist/WaitlistProvider";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 
@@ -38,7 +39,9 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={`${inter.variable} ${satoshi.variable}`}>
       <body>
-          <ThemeProvider>{children}</ThemeProvider>
+          <ThemeProvider>
+            <WaitlistProvider>{children}</WaitlistProvider>
+          </ThemeProvider>
           <InstantPage />
           <SpeedInsights />
         </body>

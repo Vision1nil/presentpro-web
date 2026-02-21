@@ -25,6 +25,7 @@ import type {
   StartSignupCheckoutRequest,
   CheckoutResultResponse,
 } from '../types/billing.js';
+import type { WaitlistSubmissionRequest, WaitlistSubmissionResponse } from '../types/waitlist.js';
 import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -945,6 +946,26 @@ export async function createBillingPortalSession(): Promise<PortalSessionRespons
   if (!response.ok) {
     throw new Error('Failed to create billing portal session');
   }
+  return response.json();
+}
+
+/**
+ * Capture waitlist submission while signup is paused.
+ */
+export async function submitWaitlistEntry(
+  payload: WaitlistSubmissionRequest
+): Promise<WaitlistSubmissionResponse> {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/waitlist`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Waitlist submission failed' }));
+    throw new Error(error.error || 'Waitlist submission failed');
+  }
+
   return response.json();
 }
 

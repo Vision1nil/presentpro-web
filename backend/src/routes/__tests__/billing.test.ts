@@ -9,6 +9,7 @@ process.env.STRIPE_PRICE_LIFETIME = 'price_lifetime';
 process.env.APP_BASE_URL = 'http://localhost:3000';
 process.env.STRIPE_LIFETIME_MAX_PURCHASES = '100';
 process.env.BILLING_SIGNUP_ENCRYPTION_KEY = Buffer.from('a]3Fj!kL9#mNpQ2rStUvWxYz01234567').toString('base64');
+process.env.SIGNUPS_AND_BILLING_ENABLED = 'true';
 
 import { describe, it, expect, jest, beforeEach, beforeAll } from '@jest/globals';
 import request from 'supertest';
@@ -147,6 +148,20 @@ describe('billing routes', () => {
   // POST /v1/billing/checkout (authenticated users)
   // ========================================================================
   describe('POST /v1/billing/checkout', () => {
+    it('returns 403 when signup and checkout are paused', async () => {
+      process.env.SIGNUPS_AND_BILLING_ENABLED = 'false';
+
+      const res = await request(app)
+        .post('/v1/billing/checkout')
+        .set('Authorization', 'Bearer valid-token')
+        .send({ planCode: 'base_monthly' });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe('Checkout is currently unavailable during beta');
+
+      process.env.SIGNUPS_AND_BILLING_ENABLED = 'true';
+    });
+
     it('returns checkout URL for authenticated users', async () => {
       mockFrom.mockReturnValue({ select: mockSelect });
       mockSelect.mockReturnValue({ eq: mockEq });

@@ -9,6 +9,7 @@ import {
 import { BillingStatusResponse, PlanCode } from '@/lib/types/billing';
 import { getDisabledReason } from '@/lib/billing/planTransitions';
 import { getCheckoutErrorMessage } from '@/lib/billing/checkoutErrors';
+import { isSignupsAndBillingEnabled } from '@/lib/featureFlags';
 import styles from './profile.module.css';
 
 const planDisplayNames: Record<string, string> = {
@@ -40,6 +41,7 @@ function formatMonthLabel(periodStart: string | null | undefined): string {
 }
 
 export function BillingCard() {
+  const signupsAndBillingEnabled = isSignupsAndBillingEnabled();
   const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [isUsageModalOpen, setIsUsageModalOpen] = useState(false);
@@ -64,6 +66,11 @@ export function BillingCard() {
   };
 
   const handleManageBilling = async () => {
+    if (!signupsAndBillingEnabled) {
+      setModalError('Billing changes are currently unavailable during beta.');
+      return;
+    }
+
     try {
       const { url } = await createBillingPortalSession();
       window.location.href = url;
@@ -74,6 +81,11 @@ export function BillingCard() {
   };
 
   const handleUpgradeCheckout = async (planCode: PlanCode) => {
+    if (!signupsAndBillingEnabled) {
+      setModalError('Checkout is currently unavailable during beta.');
+      return;
+    }
+
     setCheckoutLoading(planCode);
     setModalError(null);
     try {
@@ -199,20 +211,31 @@ export function BillingCard() {
 
         <div className={styles.billingActions}>
           {isActive ? (
-            <button className={styles.secondaryButton} onClick={handleManageBilling}>
+            <button
+              className={styles.secondaryButton}
+              onClick={handleManageBilling}
+              disabled={!signupsAndBillingEnabled}
+            >
               Manage Billing
             </button>
           ) : null}
           <button
             className={styles.primaryButton}
+            disabled={!signupsAndBillingEnabled}
             onClick={() => {
               setIsUsageModalOpen(false);
               setModalError(null);
               setIsUpgradeModalOpen(true);
             }}
           >
-            View Plans
+            {signupsAndBillingEnabled ? 'View Plans' : 'Billing paused'}
           </button>
+          {!signupsAndBillingEnabled ? (
+            <p className={styles.loadingText}>Checkout and plan changes are paused during private beta.</p>
+          ) : null}
+          {modalError && !signupsAndBillingEnabled ? (
+            <p className={styles.upgradeModalError}>{modalError}</p>
+          ) : null}
         </div>
       </div>
 
@@ -272,7 +295,7 @@ export function BillingCard() {
         </div>
       ) : null}
 
-      {isUpgradeModalOpen ? (
+      {signupsAndBillingEnabled && isUpgradeModalOpen ? (
         <div className={styles.upgradeModalOverlay} role="dialog" aria-modal="true" aria-label="Upgrade plan">
           <div className={styles.upgradeModal}>
             <div className={styles.upgradeModalHeader}>

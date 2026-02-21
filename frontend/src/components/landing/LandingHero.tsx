@@ -1,4 +1,5 @@
 import { ButtonLink } from "@/components/ui/button-link";
+import { WaitlistButtonLink } from "@/components/waitlist/WaitlistButtonLink";
 import { DashboardMock } from "./DashboardMock";
 import styles from "./LandingHero.module.css";
 
@@ -16,9 +17,9 @@ export function LandingHero() {
               <span className={styles.line}>coach.</span>
             </h1>
             <div className={styles.ctaRow}>
-              <ButtonLink href="/pricing" size="lg" className={styles.ctaPrimary}>
-                Create account
-              </ButtonLink>
+              <WaitlistButtonLink size="lg" className={styles.ctaPrimary} source="landing_hero">
+                Waitlist
+              </WaitlistButtonLink>
               <ButtonLink
                 href="/login"
                 prefetch={false}
