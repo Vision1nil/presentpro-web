@@ -94,7 +94,7 @@ export default function DecaSelectionPage() {
 
   const pageSubtitle = selectedCluster
     ? `Choose an event to practice`
-    : "DECA events are organized into four career clusters.";
+    : `DECA events are organized into ${DECA_CLUSTERS.length} career clusters.`;
 
   return (
     <div className={styles.container}>

@@ -271,6 +271,7 @@ export interface SpeechService {
   readonly isRecording: boolean;
   onAvailabilityChange: ((available: boolean) => void) | null;
   startRecording(sourceStream?: MediaStream): Promise<void>;
+  refreshAudioStream(sourceStream?: MediaStream): Promise<MediaStream | null>;
   stopRecording(): void;
   finalize(): Promise<TranscriptResult>;
   reset(): void;

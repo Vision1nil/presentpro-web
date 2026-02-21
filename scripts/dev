@@ -3,10 +3,49 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+get_port_processes() {
+  local port="$1"
+  lsof -nP -iTCP:"${port}" -sTCP:LISTEN 2>/dev/null || true
+}
+
+assert_port_available() {
+  local port="$1"
+  local label="$2"
+  local holders
+  holders="$(get_port_processes "${port}")"
+
+  if [[ -n "${holders}" ]]; then
+    echo "Port ${port} is already in use (${label})."
+    echo "Stop the existing process or kill it before running ./scripts/dev."
+    echo
+    echo "${holders}"
+    exit 1
+  fi
+}
+
+kill_process_tree() {
+  local pid="$1"
+  local children
+
+  if [[ -z "${pid}" ]] || ! kill -0 "${pid}" 2>/dev/null; then
+    return
+  fi
+
+  children="$(pgrep -P "${pid}" || true)"
+  for child in ${children}; do
+    kill_process_tree "${child}"
+  done
+
+  kill "${pid}" 2>/dev/null || true
+}
+
 if [[ ! -d "${ROOT}/frontend/node_modules" ]] || [[ ! -d "${ROOT}/backend/node_modules" ]]; then
   echo "Deps missing; running ./scripts/setup ..."
   "${ROOT}/scripts/setup"
 fi
+
+assert_port_available 4000 "backend"
+assert_port_available 3000 "frontend"
 
 echo "==> Starting backend (localhost:4000)"
 (cd "${ROOT}/backend" && npm run dev) &
@@ -17,9 +56,9 @@ echo "==> Starting frontend (localhost:3000)"
 FRONT_PID=$!
 
 cleanup() {
-  kill "${BACK_PID}" "${FRONT_PID}" 2>/dev/null || true
+  kill_process_tree "${BACK_PID}"
+  kill_process_tree "${FRONT_PID}"
 }
 trap cleanup EXIT INT TERM
 
 wait
-

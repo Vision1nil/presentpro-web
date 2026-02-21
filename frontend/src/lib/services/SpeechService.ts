@@ -51,6 +51,53 @@ export class SpeechServiceImpl implements ISpeechService {
     this.onAvailabilityChange?.(this._isAvailable);
   }
 
+  private async _createAudioStream(sourceStream?: MediaStream): Promise<MediaStream> {
+    const providedAudioTrack = sourceStream?.getAudioTracks()[0];
+
+    // Reuse the already-active session stream when available to avoid
+    // opening a second microphone capture in parallel.
+    if (providedAudioTrack) {
+      return new MediaStream([providedAudioTrack.clone()]);
+    }
+
+    return navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+  }
+
+  private _createMediaRecorder(stream: MediaStream): MediaRecorder {
+    const mimeType = this._getSupportedMimeType();
+    const recorder = new MediaRecorder(stream, {
+      mimeType,
+      audioBitsPerSecond: 128000,
+    });
+
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) {
+        this._audioChunks.push(event.data);
+        // Log first few chunks for debugging
+        if (this._audioChunks.length <= 3) {
+          console.log('[SpeechService] Audio chunk received:', event.data.size, 'bytes, total chunks:', this._audioChunks.length);
+        }
+      }
+    };
+
+    recorder.onerror = (event) => {
+      console.error('[SpeechService] MediaRecorder error:', event);
+    };
+
+    recorder.onstop = () => {
+      const totalSize = this._audioChunks.reduce((acc, chunk) => acc + chunk.size, 0);
+      console.log('[SpeechService] Recording stopped. Total chunks:', this._audioChunks.length, 'Total size:', totalSize, 'bytes');
+    };
+
+    return recorder;
+  }
+
   /**
    * Start audio recording.
    */
@@ -61,21 +108,7 @@ export class SpeechServiceImpl implements ISpeechService {
     }
 
     try {
-      const providedAudioTrack = sourceStream?.getAudioTracks()[0];
-
-      // Reuse the already-active session stream when available to avoid
-      // opening a second microphone capture in parallel.
-      if (providedAudioTrack) {
-        this._audioStream = new MediaStream([providedAudioTrack.clone()]);
-      } else {
-        this._audioStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        });
-      }
+      this._audioStream = await this._createAudioStream(sourceStream);
 
       // Log audio track info for debugging
       const audioTrack = this._audioStream.getAudioTracks()[0];
@@ -90,32 +123,9 @@ export class SpeechServiceImpl implements ISpeechService {
       }
 
       // Setup MediaRecorder
-      const mimeType = this._getSupportedMimeType();
-      this._mediaRecorder = new MediaRecorder(this._audioStream, {
-        mimeType,
-        audioBitsPerSecond: 128000,
-      });
+      this._mediaRecorder = this._createMediaRecorder(this._audioStream);
 
       this._audioChunks = [];
-
-      this._mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          this._audioChunks.push(event.data);
-          // Log first few chunks for debugging
-          if (this._audioChunks.length <= 3) {
-            console.log('[SpeechService] Audio chunk received:', event.data.size, 'bytes, total chunks:', this._audioChunks.length);
-          }
-        }
-      };
-
-      this._mediaRecorder.onerror = (event) => {
-        console.error('[SpeechService] MediaRecorder error:', event);
-      };
-
-      this._mediaRecorder.onstop = () => {
-        const totalSize = this._audioChunks.reduce((acc, chunk) => acc + chunk.size, 0);
-        console.log('[SpeechService] Recording stopped. Total chunks:', this._audioChunks.length, 'Total size:', totalSize, 'bytes');
-      };
 
       this._mediaRecorder.start(1000); // Collect data every second
       console.log('[SpeechService] MediaRecorder started, state:', this._mediaRecorder.state);
@@ -123,6 +133,70 @@ export class SpeechServiceImpl implements ISpeechService {
     } catch (error) {
       this._cleanup();
       throw this._normalizeError(error);
+    }
+  }
+
+  /**
+   * Replace the active audio input stream while preserving captured chunks.
+   * Used when browser/OS audio devices change during a running session.
+   */
+  async refreshAudioStream(sourceStream?: MediaStream): Promise<MediaStream | null> {
+    if (!this._isRecording || !this._isAvailable) {
+      return this._audioStream;
+    }
+
+    try {
+      const nextAudioStream = await this._createAudioStream(sourceStream);
+      const previousRecorder = this._mediaRecorder;
+
+      if (previousRecorder && previousRecorder.state !== 'inactive') {
+        await new Promise<void>((resolve) => {
+          const timeout = window.setTimeout(resolve, 1200);
+          previousRecorder.addEventListener(
+            'stop',
+            () => {
+              window.clearTimeout(timeout);
+              resolve();
+            },
+            { once: true }
+          );
+
+          try {
+            previousRecorder.requestData();
+          } catch {
+            // Best effort.
+          }
+
+          try {
+            previousRecorder.stop();
+          } catch {
+            window.clearTimeout(timeout);
+            resolve();
+          }
+        });
+      }
+
+      if (this._audioStream) {
+        this._audioStream.getTracks().forEach((track) => track.stop());
+      }
+
+      this._audioStream = nextAudioStream;
+      this._mediaRecorder = this._createMediaRecorder(nextAudioStream);
+      this._mediaRecorder.start(1000);
+
+      const nextTrack = nextAudioStream.getAudioTracks()[0];
+      const settings = nextTrack?.getSettings();
+      console.log('[SpeechService] Audio stream refreshed:', {
+        label: nextTrack?.label,
+        deviceId: settings?.deviceId,
+        sampleRate: settings?.sampleRate,
+      });
+
+      return this._audioStream;
+    } catch (error) {
+      const normalized = this._normalizeError(error);
+      console.error('[SpeechService] Failed to refresh audio stream:', normalized);
+      throw normalized;
     }
   }
 
