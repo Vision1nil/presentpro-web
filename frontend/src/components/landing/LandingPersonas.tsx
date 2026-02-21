@@ -26,7 +26,7 @@ const timelineData = [
     category: "Business",
     icon: Presentation,
     relatedIds: [1, 3],
-    status: "completed" as const,
+    status: "in-progress" as const,
     energy: 88
   },
   {
@@ -38,7 +38,7 @@ const timelineData = [
     category: "Education",
     icon: GraduationCap,
     relatedIds: [2, 4],
-    status: "in-progress" as const,
+    status: "completed" as const,
     energy: 72
   },
   {
@@ -50,7 +50,7 @@ const timelineData = [
     category: "Competition",
     icon: Trophy,
     relatedIds: [3, 5],
-    status: "in-progress" as const,
+    status: "completed" as const,
     energy: 65
   },
   {
@@ -62,7 +62,7 @@ const timelineData = [
     category: "Media",
     icon: Video,
     relatedIds: [1, 4],
-    status: "pending" as const,
+    status: "in-progress" as const,
     energy: 50
   }
 ];

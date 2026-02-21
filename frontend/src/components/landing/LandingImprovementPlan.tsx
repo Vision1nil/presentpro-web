@@ -1,25 +1,59 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./LandingImprovementPlan.module.css";
 
 type PlanRow = {
   title: string;
-  subtitle: string;
-  progress: number;
+  evidence: string[];
+  scorePercent: number;
   primary?: boolean;
 };
 
 const rows: PlanRow[] = [
-  { title: "Reduce filler words", subtitle: "12 detected → Target: under 5", progress: 38, primary: true },
-  { title: "Consistent pacing", subtitle: "145 WPM (target: 130–160)", progress: 82 },
-  { title: "Practice frequency", subtitle: "2 sessions/week → Target: 4", progress: 46 }
+  {
+    title: "Unclear presentation structure",
+    evidence: [
+      "Your key points were hard to follow in multiple sessions.",
+      "Transitions between ideas often felt abrupt or incomplete."
+    ],
+    scorePercent: 80,
+    primary: true
+  },
+  {
+    title: "Limited supporting detail",
+    evidence: [
+      "Main claims were repeated without enough concrete examples.",
+      "Explanations often ended before the point was fully developed."
+    ],
+    scorePercent: 60
+  },
+  {
+    title: "Inconsistent session focus",
+    evidence: [
+      "Several runs drifted away from the main objective.",
+      "Practice time was spent on setup instead of message execution."
+    ],
+    scorePercent: 40
+  }
 ];
 
 const bullets = [
-  { num: 1, title: "Ranked focus areas", desc: "Know what matters most after each session." },
-  { num: 2, title: "Targeted drills", desc: "Short exercises designed for your weak spots." },
-  { num: 3, title: "Measurable goals", desc: "Clear targets so improvement is obvious." }
+  {
+    num: 1,
+    title: "Top 3 weaknesses from 5 recent sessions",
+    desc: "See the strongest patterns surfaced from your most recent practice runs."
+  },
+  {
+    num: 2,
+    title: "Turn it into a 7-day plan through conversation",
+    desc: "Use coach conversation to convert analysis into focused next actions."
+  },
+  {
+    num: 3,
+    title: "Use curated resources to improve faster",
+    desc: "Go deeper with a compiled library of guides, videos, and practice resources."
+  }
 ];
 
 function useEnteredViewport() {
@@ -57,8 +91,6 @@ export function LandingImprovementPlan() {
     return () => window.clearTimeout(t1);
   }, [entered]);
 
-  const barWidth = useMemo(() => (stage === "fill" ? 1 : 0), [stage]);
-
   return (
     <section ref={ref} className={styles.section} aria-label="Improvement plan">
       <div className="pp-container">
@@ -67,10 +99,10 @@ export function LandingImprovementPlan() {
             <div className={`${styles.card} ${entered ? styles.cardVisible : ""}`}>
               <div className={styles.cardHeader}>
                 <div>
-                  <div className={styles.cardTitle}>Your Improvement Plan</div>
-                  <div className={styles.cardSub}>5 minute practice session</div>
+                  <div className={styles.cardTitle}>Top Areas to Improve</div>
+                  <div className={styles.cardSub}>Based on your 5 most recent sessions</div>
                 </div>
-                <div className={styles.cardChip}>Just now</div>
+                <div className={styles.cardChip}>Updated</div>
               </div>
 
               <div className={`${styles.scan} ${stage === "scan" ? styles.scanRun : ""}`} aria-hidden />
@@ -83,35 +115,29 @@ export function LandingImprovementPlan() {
                   >
                     <div className={styles.rowTop}>
                       <div className={styles.rowName}>{row.title}</div>
-                      {row.primary ? <div className={styles.rank}>#1</div> : <div className={styles.ok}>OK</div>}
+                      <div className={styles.rank}>{row.scorePercent}%</div>
                     </div>
-                    <div className={styles.barTrack}>
-                      <div
-                        className={styles.bar}
-                        style={{
-                          transform: `scaleX(${row.progress * barWidth / 100})`
-                        }}
-                      />
+
+                    <div className={styles.evidenceLabel}>Evidence from sessions</div>
+                    <div className={styles.evidenceList}>
+                      {row.evidence.map((line) => (
+                        <div key={line} className={styles.evidenceItem}>
+                          {line}
+                        </div>
+                      ))}
                     </div>
-                    <div className={styles.rowSub}>{row.subtitle}</div>
                   </div>
                 ))}
-              </div>
-
-              <div className={styles.cardFooter}>
-                <div className={styles.nextLabel}>Next drill:</div>
-                <div className={styles.nextDrill}>2 minute pause practice →</div>
               </div>
             </div>
           </div>
 
           <div className={styles.copy}>
-            <div className={styles.kicker}>After every session</div>
             <h2 className={styles.title}>A plan that makes progress obvious</h2>
             <p className={styles.lede}>
-              Phase 2 will add optional post-session coaching. The goal: not just
-              stats, but a roadmap with ranked focus areas, targeted drills, and
-              measurable goals.
+              We analyze your 5 most recent sessions, extract your 3 biggest
+              weaknesses, and map them to clear next steps you can expand into a
+              focused 7-day plan through conversation.
             </p>
 
             <div className={styles.bullets}>
@@ -131,4 +157,3 @@ export function LandingImprovementPlan() {
     </section>
   );
 }
-

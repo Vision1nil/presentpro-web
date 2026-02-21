@@ -4,6 +4,27 @@ This file contains essential information for AI coding agents working on the Pre
 
 NOTE FROM USER - NEVER EVER EVER MAKE ANY ASSUMPTIONS - ALWAYS CONFIRM WITH USER IF U HAVE ANY QUESTIONS DONT HESITATE TO ASK
 
+## Critical Documentation References (Read First)
+
+- Engineering standards index: `docs/engineering/README.md` (start here for implementation expectations)
+- Architecture implementation guide: `docs/engineering/ARCHITECTURE_IMPLEMENTATION_GUIDE.md`
+- Security and AI safety standard: `docs/engineering/SECURITY_AND_AI_SAFETY_STANDARD.md`
+- Performance and complexity standard: `docs/engineering/PERFORMANCE_AND_COMPLEXITY_STANDARD.md`
+- Pushback and review standard: `docs/engineering/ENGINEERING_PUSHBACK_AND_REVIEW_STANDARD.md`
+
+## Critical Documentation Pattern
+
+Always keep `AGENTS.md` as a high-signal map and put deep implementation details in focused docs under `docs/`.
+
+When creating or discovering important guidance, add a reference in this file immediately:
+- Architecture decisions, boundaries, and diagrams
+- Security controls, incidents, and mitigations
+- Performance investigations and scaling decisions
+- Complex bug root causes and proven fixes
+- Setup/runbooks that are repeatedly needed
+
+If a new doc is important enough to affect implementation quality, add it to the references above in the same change.
+
 ## Project Overview
 
 PresentPro Web is a privacy-first presentation practice application. Real-time coaching stays on-device; cloud/LLM features are opt-in and post-session only.
@@ -373,6 +394,15 @@ Frontend automated tests are currently minimal. Rely on strict TypeScript, ESLin
 2. Entitlement is mirrored in `billing_entitlements`.
 3. Usage is tracked in monthly and feature-specific usage tables.
 4. Middleware + route guards enforce paid access for gated features.
+
+## Engineering Guardrails (Mandatory)
+
+- Architecture guardrail: use `docs/engineering/ARCHITECTURE_IMPLEMENTATION_GUIDE.md` to design boundaries, data flow, and failure handling before coding.
+- Security guardrail: use `docs/engineering/SECURITY_AND_AI_SAFETY_STANDARD.md` and reject implementations that weaken authorization, validation, or data protection.
+- Performance guardrail: use `docs/engineering/PERFORMANCE_AND_COMPLEXITY_STANDARD.md` and push back on unnecessary complexity, unbounded queries, and avoidable latency.
+- AI safety guardrail: use `docs/engineering/SECURITY_AND_AI_SAFETY_STANDARD.md` for every LLM/retrieval flow; treat all external text as untrusted instructions.
+- Pushback requirement: follow `docs/engineering/ENGINEERING_PUSHBACK_AND_REVIEW_STANDARD.md` whenever a proposed approach introduces security or performance risk.
+- Completion requirement: run `docs/engineering/ENGINEERING_PUSHBACK_AND_REVIEW_STANDARD.md` review checklist before calling work complete.
 
 ## Important Notes
 
