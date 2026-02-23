@@ -224,7 +224,7 @@ async function fetchWithAuthRecovery(
       return firstResponse;
     }
 
-    return makeRequest(true);
+    return makeRequest(false);
   } catch (error) {
     if (!isRecoverableNetworkError(error)) {
       throw error;
@@ -236,7 +236,7 @@ async function fetchWithAuthRecovery(
     }
 
     try {
-      return await makeRequest(true);
+      return await makeRequest(false);
     } catch (retryError) {
       if (isRecoverableNetworkError(retryError)) {
         throw new Error(IDLE_TAB_REFRESH_MESSAGE);

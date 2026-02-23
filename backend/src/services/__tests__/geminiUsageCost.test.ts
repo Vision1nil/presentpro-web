@@ -158,4 +158,31 @@ describe('recordGeminiUsageCost', () => {
       })
     );
   });
+
+  it('falls back to responseTokenCount when candidatesTokenCount is zero', async () => {
+    mockRecordUsageCostEvent.mockResolvedValue(undefined);
+
+    await recordGeminiUsageCost({
+      userId: 'user-222',
+      source: 'gemini_coach_chat_reply',
+      model: 'gemini-3-flash-preview',
+      usageMetadata: {
+        promptTokenCount: 1_000,
+        candidatesTokenCount: 0,
+        responseTokenCount: 250,
+      },
+    });
+
+    expect(mockRecordUsageCostEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-222',
+        inputTokens: 1_000,
+        outputTokens: 250,
+        meta: expect.objectContaining({
+          fallback_estimate: false,
+          pricing_model_known: true,
+        }),
+      })
+    );
+  });
 });

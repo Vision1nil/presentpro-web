@@ -111,13 +111,14 @@ function parseUsageTokens(usageMetadata: unknown): ParsedUsageTokens {
     ? detailsBreakdown.textPromptTokens
     : (hasPromptTokenCount ? Math.max(promptTokenCount - audioInputTokens, 0) : 0);
 
-  const hasOutputUsageMetadata = (
-    hasFiniteNumberField(usageMetadata, 'candidatesTokenCount')
-    || hasFiniteNumberField(usageMetadata, 'responseTokenCount')
-  );
-  const outputTokens = hasFiniteNumberField(usageMetadata, 'candidatesTokenCount')
-    ? toNonNegativeNumber(usageMetadata.candidatesTokenCount)
-    : toNonNegativeNumber(usageMetadata.responseTokenCount);
+  const hasCandidateTokenCount = hasFiniteNumberField(usageMetadata, 'candidatesTokenCount');
+  const hasResponseTokenCount = hasFiniteNumberField(usageMetadata, 'responseTokenCount');
+  const hasOutputUsageMetadata = hasCandidateTokenCount || hasResponseTokenCount;
+  const candidateTokenCount = toNonNegativeNumber(usageMetadata.candidatesTokenCount);
+  const responseTokenCount = toNonNegativeNumber(usageMetadata.responseTokenCount);
+  const outputTokens = hasCandidateTokenCount
+    ? (candidateTokenCount > 0 ? candidateTokenCount : responseTokenCount)
+    : responseTokenCount;
 
   const hasInputUsageMetadata = (
     hasPromptTokenCount
