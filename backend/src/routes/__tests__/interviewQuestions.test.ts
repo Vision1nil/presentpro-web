@@ -23,6 +23,11 @@ jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
 }));
 
+const mockRecordGeminiUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/geminiUsageCost.js', () => ({
+  recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
 const { interviewQuestionsRouter } = await import('../interviewQuestions.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 
@@ -73,6 +78,13 @@ describe('Interview Questions Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.questions).toEqual(baseQuestions);
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_interview_questions_tweak',
+          model: 'gemini-2.0-flash',
+        })
+      );
     });
 
     it('normalizes invalid question types and clamps long question text', async () => {

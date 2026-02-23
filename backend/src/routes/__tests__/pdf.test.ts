@@ -44,6 +44,11 @@ jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
 }));
 
+const mockRecordGeminiUsageCost = jest.fn() as any;
+jest.unstable_mockModule('../../services/geminiUsageCost.js', () => ({
+  recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
 const { pdfRouter, ocrRouter } = await import('../pdf.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 
@@ -128,6 +133,13 @@ describe('PDF Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.usedFallback).toBe(true);
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_pdf_extract_fallback',
+          model: 'gemini-2.0-flash',
+        })
+      );
     });
 
     it('returns 422 when both pdf-parse and Gemini fail', async () => {

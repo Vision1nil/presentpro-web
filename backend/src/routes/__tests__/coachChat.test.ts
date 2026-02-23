@@ -41,6 +41,11 @@ jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
 }));
 
+const mockRecordGeminiUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/geminiUsageCost.js', () => ({
+  recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
 const mockGetBillingStatus = jest.fn() as MockFn;
 const mockRecordUsage = jest.fn() as MockFn;
 jest.unstable_mockModule('../../services/billingUsage.js', () => ({
@@ -260,6 +265,125 @@ describe('Coach Chat Routes', () => {
       expect(Array.isArray(res.body.suggestedQuestions)).toBe(true);
       expect(res.body.suggestedQuestions.length).toBe(2);
       expect(res.body.suggestedQuestions).not.toContain('How can I improve?');
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_coach_chat_reply',
+        })
+      );
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_coach_chat_suggestions',
+        })
+      );
+    });
+
+    it('records rolling summary usage cost when summarization is triggered', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'base', isActive: true },
+        limits: {
+          minutes: 500,
+          sessions: 75,
+          chatMessages: 500,
+          chatMessagesPerSession: 20,
+          chatMessagesMonthlyTotal: 500,
+          improvementPlansPerWeek: 1,
+          improvementAnalysisRefreshesPerDay: 1,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      const longHistory = Array.from({ length: 10 }, (_, index) => ({
+        role: index % 2 === 0 ? 'user' : 'assistant',
+        content: `message-${index}`,
+        created_at: new Date().toISOString(),
+      }));
+
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        const tableName = String(table);
+
+        if (tableName === 'llm_coach_notes') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      id: 'note-id',
+                      notes: 'Initial notes',
+                      messages: longHistory,
+                      transcript_context: {
+                        scenario: 'Test presentation',
+                        summary: 'A test presentation summary',
+                        structure: 'Good structure',
+                        deliveryNotes: 'Good delivery',
+                        keyPoints: ['Point 1'],
+                        strengths: ['Strength 1'],
+                        identifiedIssues: [],
+                        notableQuotes: [],
+                        questionsAsked: null,
+                        keyTerminology: null,
+                        rubricGrading: null,
+                      },
+                      scenario_text: null,
+                      performance_indicators: null,
+                      message_summary: null,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+            update: () => ({
+              eq: () => ({
+                eq: async () => ({ error: null }),
+              }),
+            }),
+          };
+        }
+
+        if (tableName === 'practice_sessions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      mode: 'jobInterviewPrep',
+                      deca_cluster: null,
+                      interview_cluster: 'general',
+                      duration_seconds: 300,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+
+        return {};
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-chat')
+        .send({
+          sessionId: '123e4567-e89b-12d3-a456-426614174000',
+          message: 'Summarize and continue',
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_coach_chat_summary',
+        })
+      );
     });
 
     it('returns 403 when monthly chat message quota is exhausted', async () => {

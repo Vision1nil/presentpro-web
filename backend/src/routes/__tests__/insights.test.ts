@@ -18,6 +18,8 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
 // Mock supabase
 const mockSelect = jest.fn() as MockFn;
 const mockEq = jest.fn() as MockFn;
+const mockOrder = jest.fn() as MockFn;
+const mockRange = jest.fn() as MockFn;
 const mockGte = jest.fn() as MockFn;
 const mockLt = jest.fn() as MockFn;
 const mockFrom = jest.fn() as MockFn;
@@ -55,6 +57,8 @@ describe('Insights Routes', () => {
     mockedCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient as any);
     mockFrom.mockReturnValue({ select: mockSelect });
     mockSelect.mockReturnValue({ eq: mockEq });
+    mockEq.mockReturnValue({ order: mockOrder });
+    mockOrder.mockReturnValue({ range: mockRange });
   });
 
   describe('GET /v1/insights', () => {
@@ -76,10 +80,10 @@ describe('Insights Routes', () => {
     });
 
     it('returns aggregated insights for authenticated user', async () => {
-      mockEq.mockResolvedValue({
+      mockRange.mockResolvedValue({
         data: [
-          { duration_seconds: 300, word_count: 450, filler_word_count: 9, created_at: '2026-01-30T10:00:00Z' },
           { duration_seconds: 600, word_count: 600, filler_word_count: 12, created_at: '2026-01-31T10:00:00Z' },
+          { duration_seconds: 300, word_count: 450, filler_word_count: 9, created_at: '2026-01-30T10:00:00Z' },
         ],
         error: null,
       });
@@ -100,7 +104,7 @@ describe('Insights Routes', () => {
     });
 
     it('returns zeros when user has no sessions', async () => {
-      mockEq.mockResolvedValue({
+      mockRange.mockResolvedValue({
         data: [],
         error: null,
       });
@@ -116,7 +120,7 @@ describe('Insights Routes', () => {
     });
 
     it('handles null data from Supabase', async () => {
-      mockEq.mockResolvedValue({
+      mockRange.mockResolvedValue({
         data: null,
         error: null,
       });
@@ -132,7 +136,7 @@ describe('Insights Routes', () => {
     });
 
     it('returns 500 on database error', async () => {
-      mockEq.mockResolvedValue({
+      mockRange.mockResolvedValue({
         data: null,
         error: { message: 'Database error' },
       });
@@ -146,7 +150,7 @@ describe('Insights Routes', () => {
     });
 
     it('handles sessions with null duration_seconds', async () => {
-      mockEq.mockResolvedValue({
+      mockRange.mockResolvedValue({
         data: [
           { duration_seconds: null, word_count: null, filler_word_count: null, created_at: '2026-01-30T10:00:00Z' },
           { duration_seconds: 300, word_count: 250, filler_word_count: 5, created_at: '2026-01-31T10:00:00Z' },
@@ -165,7 +169,7 @@ describe('Insights Routes', () => {
     });
 
     it('uses authenticated user ID for all queries', async () => {
-      mockEq.mockResolvedValue({
+      mockRange.mockResolvedValue({
         data: [],
         error: null,
       });

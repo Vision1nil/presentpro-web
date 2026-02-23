@@ -8,6 +8,7 @@ import { getGeminiClient } from '../gemini.js';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { buildSessionSummaryPrompt, buildAggregationPrompt } from '../prompts/improvementSummary.js';
 import type { ImprovementMode, TopIssue, IMPROVEMENT_LIMITS } from '../types/improvements.js';
+import { recordGeminiUsageCost } from './geminiUsageCost.js';
 
 interface SessionData {
   id: string;
@@ -45,6 +46,11 @@ async function generateModelText(
     maxOutputTokens: number;
     responseMimeType?: 'application/json';
     thinkingBudget?: number;
+    usageContext?: {
+      userId: string;
+      source: string;
+      meta?: Record<string, unknown>;
+    };
   }
 ): Promise<string> {
   const result = await genAI.models.generateContent({
@@ -62,6 +68,20 @@ async function generateModelText(
         : {}),
     },
   });
+
+  if (params.usageContext) {
+    try {
+      await recordGeminiUsageCost({
+        userId: params.usageContext.userId,
+        source: params.usageContext.source,
+        model: params.model,
+        usageMetadata: result.usageMetadata,
+        meta: params.usageContext.meta,
+      });
+    } catch (err) {
+      console.error('[ImprovementAnalysis] Failed to record Gemini usage cost event:', err);
+    }
+  }
 
   return (result.text || '').trim();
 }
@@ -208,6 +228,11 @@ export async function generateImprovementAnalysis(
         prompt,
         maxOutputTokens: 300,
         thinkingBudget: SUMMARY_THINKING_BUDGET,
+        usageContext: {
+          userId,
+          source: 'gemini_improvement_analysis_summary',
+          meta: { mode, sessionId: session.id },
+        },
       });
 
       return {
@@ -241,6 +266,11 @@ export async function generateImprovementAnalysis(
     maxOutputTokens: 1400,
     responseMimeType: 'application/json',
     thinkingBudget: AGGREGATION_THINKING_BUDGET,
+    usageContext: {
+      userId,
+      source: 'gemini_improvement_analysis_aggregation',
+      meta: { mode },
+    },
   });
 
   // Parse JSON response
@@ -261,6 +291,11 @@ ${aggregationText}`;
       maxOutputTokens: 1400,
       responseMimeType: 'application/json',
       thinkingBudget: REPAIR_THINKING_BUDGET,
+      usageContext: {
+        userId,
+        source: 'gemini_improvement_analysis_repair',
+        meta: { mode },
+      },
     });
 
     parsedTopIssues = parseTopIssuesResponse(repairedAggregationText);

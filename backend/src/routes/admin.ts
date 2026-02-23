@@ -25,6 +25,25 @@ const UsageSummaryQuerySchema = z.object({
   organization: z.string().min(1).optional(),
 });
 
+const USAGE_SUMMARY_PAGE_SIZE = 1000;
+const ORG_USER_ID_FILTER_CHUNK_SIZE = 200;
+
+interface OrgUserRow {
+  id: string;
+}
+
+interface UsageSummarySessionRow {
+  user_id: string;
+  duration_seconds: number | null;
+  created_at: string;
+}
+
+interface UsageCostEventRow {
+  user_id: string;
+  source: string;
+  estimated_cost_usd: number | string | null;
+}
+
 function parseIsoDateStart(date: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) {
@@ -47,6 +66,67 @@ function parseIsoDateStart(date: string): Date | null {
   }
 
   return parsed;
+}
+
+async function fetchAllRows<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>
+): Promise<T[]> {
+  const rows: T[] = [];
+  let from = 0;
+
+  while (true) {
+    const to = from + USAGE_SUMMARY_PAGE_SIZE - 1;
+    const { data, error } = await fetchPage(from, to);
+    if (error) {
+      throw error;
+    }
+
+    if (!data || data.length === 0) {
+      break;
+    }
+
+    rows.push(...data);
+
+    if (data.length < USAGE_SUMMARY_PAGE_SIZE) {
+      break;
+    }
+
+    from += USAGE_SUMMARY_PAGE_SIZE;
+  }
+
+  return rows;
+}
+
+function chunkArray<T>(values: T[], chunkSize: number): T[][] {
+  if (values.length === 0 || chunkSize <= 0) {
+    return [];
+  }
+
+  const chunks: T[][] = [];
+  for (let index = 0; index < values.length; index += chunkSize) {
+    chunks.push(values.slice(index, index + chunkSize));
+  }
+
+  return chunks;
+}
+
+async function fetchRowsByUserIdChunks<T>(
+  orgUserIds: string[] | null,
+  fetchRowsForUserIds: (userIds: string[] | null) => Promise<T[]>
+): Promise<T[]> {
+  if (!orgUserIds) {
+    return fetchRowsForUserIds(null);
+  }
+
+  const userIdChunks = chunkArray(orgUserIds, ORG_USER_ID_FILTER_CHUNK_SIZE);
+  const rows: T[] = [];
+
+  for (const userIdChunk of userIdChunks) {
+    const chunkRows = await fetchRowsForUserIds(userIdChunk);
+    rows.push(...chunkRows);
+  }
+
+  return rows;
 }
 
 export async function importUsersHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -190,25 +270,18 @@ adminRouter.get('/usage-summary', authMiddleware, requirePlatformAdmin, async (r
       return;
     }
 
-    let sessionsQuery = supabase
-      .from('practice_sessions')
-      .select('user_id, duration_seconds, created_at')
-      .gte('created_at', fromInclusiveIso)
-      .lt('created_at', toExclusiveIso);
-
+    let orgUserIds: string[] | null = null;
     if (organization) {
-      const { data: orgUsers, error: orgUsersError } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('organization', organization);
+      const orgUsers = await fetchAllRows<OrgUserRow>((from, to) =>
+        supabase
+          .from('profiles')
+          .select('id')
+          .eq('organization', organization)
+          .order('id', { ascending: true })
+          .range(from, to)
+      );
 
-      if (orgUsersError) {
-        throw orgUsersError;
-      }
-      
-      if (orgUsers && orgUsers.length > 0) {
-        sessionsQuery = sessionsQuery.in('user_id', orgUsers.map(u => u.id));
-      } else {
+      if (!orgUsers || orgUsers.length === 0) {
         res.json({
           from,
           to,
@@ -224,28 +297,49 @@ adminRouter.get('/usage-summary', authMiddleware, requirePlatformAdmin, async (r
         });
         return;
       }
+
+      orgUserIds = orgUsers.map(u => u.id);
     }
 
-    const { data: sessions, error: sessionsError } = await sessionsQuery;
-    if (sessionsError) {
-      throw sessionsError;
-    }
-    const totalSessionMinutes = sessions ? sessions.reduce((sum, s) => sum + (s.duration_seconds || 0), 0) / 60 : 0;
+    const sessions = await fetchRowsByUserIdChunks<UsageSummarySessionRow>(orgUserIds, async userIds =>
+      fetchAllRows<UsageSummarySessionRow>((from, to) => {
+        let sessionsQuery = supabase
+          .from('practice_sessions')
+          .select('user_id, duration_seconds, created_at')
+          .gte('created_at', fromInclusiveIso)
+          .lt('created_at', toExclusiveIso);
 
-    let costQuery = supabase
-      .from('usage_cost_events')
-      .select('user_id, source, estimated_cost_usd')
-      .gte('occurred_at', fromInclusiveIso)
-      .lt('occurred_at', toExclusiveIso);
+        if (userIds) {
+          sessionsQuery = sessionsQuery.in('user_id', userIds);
+        }
 
-    if (organization) {
-      costQuery = costQuery.eq('organization', organization);
-    }
+        return sessionsQuery
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to);
+      })
+    );
 
-    const { data: costEvents, error: costEventsError } = await costQuery;
-    if (costEventsError) {
-      throw costEventsError;
-    }
+    const totalSessionMinutes = sessions.reduce((sum, s) => sum + (s.duration_seconds || 0), 0) / 60;
+
+    const costEvents = await fetchRowsByUserIdChunks<UsageCostEventRow>(orgUserIds, async userIds =>
+      fetchAllRows<UsageCostEventRow>((from, to) => {
+        let costQuery = supabase
+          .from('usage_cost_events')
+          .select('user_id, source, estimated_cost_usd')
+          .gte('occurred_at', fromInclusiveIso)
+          .lt('occurred_at', toExclusiveIso);
+
+        if (userIds) {
+          costQuery = costQuery.in('user_id', userIds);
+        }
+
+        return costQuery
+          .order('occurred_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to);
+      })
+    );
 
     let assemblyaiCost = 0;
     let geminiCost = 0;
@@ -265,24 +359,20 @@ adminRouter.get('/usage-summary', authMiddleware, requirePlatformAdmin, async (r
 
     const userMap = new Map<string, { userId: string; minutes: number; assemblyai: number; gemini: number }>();
     
-    if (sessions) {
-      for (const session of sessions) {
-        const existing = userMap.get(session.user_id) || { userId: session.user_id, minutes: 0, assemblyai: 0, gemini: 0 };
-        existing.minutes += (session.duration_seconds || 0) / 60;
-        userMap.set(session.user_id, existing);
-      }
+    for (const session of sessions) {
+      const existing = userMap.get(session.user_id) || { userId: session.user_id, minutes: 0, assemblyai: 0, gemini: 0 };
+      existing.minutes += (session.duration_seconds || 0) / 60;
+      userMap.set(session.user_id, existing);
     }
 
-    if (costEvents) {
-      for (const event of costEvents) {
-        const existing = userMap.get(event.user_id) || { userId: event.user_id, minutes: 0, assemblyai: 0, gemini: 0 };
-        if (event.source.startsWith('assemblyai')) {
-          existing.assemblyai += Number(event.estimated_cost_usd);
-        } else if (event.source.startsWith('gemini')) {
-          existing.gemini += Number(event.estimated_cost_usd);
-        }
-        userMap.set(event.user_id, existing);
+    for (const event of costEvents) {
+      const existing = userMap.get(event.user_id) || { userId: event.user_id, minutes: 0, assemblyai: 0, gemini: 0 };
+      if (event.source.startsWith('assemblyai')) {
+        existing.assemblyai += Number(event.estimated_cost_usd);
+      } else if (event.source.startsWith('gemini')) {
+        existing.gemini += Number(event.estimated_cost_usd);
       }
+      userMap.set(event.user_id, existing);
     }
 
     res.json({

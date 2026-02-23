@@ -11,8 +11,7 @@ import type { AuthenticatedRequest } from '../types/api.js';
 import type { TranscriptContext } from '../types/coach.js';
 import type { GoogleGenAI } from '@google/genai';
 import { NON_DISCLOSURE_SYSTEM_RULE, guardOutputAgainstPromptLeak, sanitizeUntrustedUserText } from '../security/promptSafety.js';
-import { estimateGeminiCostUsd } from '../services/geminiCost.js';
-import { recordUsageCostEvent } from '../services/usageCostEvents.js';
+import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
 
 const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
 const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
@@ -289,7 +288,8 @@ function redactPromptInjectionLines(text: string): string {
 async function extractPerformanceIndicators(
   genAI: GoogleGenAI,
   subjectText: string,
-  modelName: string
+  modelName: string,
+  usageContext: { userId: string; sessionId: string }
 ): Promise<string[]> {
   try {
     const sanitizedSubjectText = redactPromptInjectionLines(subjectText).substring(0, 5000);
@@ -325,6 +325,19 @@ Return ONLY the JSON array:`;
       },
     });
     logGenerationDiagnostics('[Coach] PI extraction', result);
+    try {
+      await recordGeminiUsageCost({
+        userId: usageContext.userId,
+        source: 'gemini_coach_pi_extraction',
+        model: modelName,
+        usageMetadata: result.usageMetadata,
+        meta: {
+          sessionId: usageContext.sessionId,
+        },
+      });
+    } catch (err) {
+      console.error('[Coach] Failed to record PI extraction cost event:', err);
+    }
     const responseText = (result.text || '').trim();
 
     // Parse and validate the JSON array
@@ -483,7 +496,10 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
 
     if (shouldExtractPisFromSubject) {
       console.log('[Coach] Extracting PIs from subject text for DECA session');
-      extractedPIs = await extractPerformanceIndicators(genAI, subject, internalModelName);
+      extractedPIs = await extractPerformanceIndicators(genAI, subject, internalModelName, {
+        userId,
+        sessionId,
+      });
       console.log('[Coach] Extracted PIs:', extractedPIs);
     }
 
@@ -547,26 +563,16 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
 
     const notesResult = coachResult.text || '';
     logGenerationDiagnostics('[Coach] Feedback generation', coachResult);
-
-    // Record Gemini cost event
-    const coachUsage = (coachResult.usageMetadata || {}) as Record<string, unknown>;
-    const coachInputTokens = Number(coachUsage.promptTokenCount || 0);
-    const coachOutputTokens = Number(coachUsage.candidatesTokenCount || coachUsage.responseTokenCount || 0);
-    const coachCost = estimateGeminiCostUsd({
-      model: userVisibleModelName,
-      inputTokens: coachInputTokens,
-      outputTokens: coachOutputTokens,
-    });
-    if (coachCost > 0) {
-      await recordUsageCostEvent({
+    try {
+      await recordGeminiUsageCost({
         userId,
         source: 'gemini_coach',
-        estimatedCostUsd: coachCost,
         model: userVisibleModelName,
-        inputTokens: coachInputTokens,
-        outputTokens: coachOutputTokens,
+        usageMetadata: coachResult.usageMetadata,
         meta: { sessionId },
-      }).catch(err => console.error('[Coach] Failed to record cost event:', err));
+      });
+    } catch (err) {
+      console.error('[Coach] Failed to record Gemini coach cost event:', err);
     }
 
     // Parse the structured response from the LLM
@@ -653,6 +659,17 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
           const contextToStore = parsedContext ?? buildFallbackTranscriptContext(transcript, subject);
 
           logGenerationDiagnostics('[CoachNotes] Transcript context', contextResult);
+          try {
+            await recordGeminiUsageCost({
+              userId,
+              source: 'gemini_coach_transcript_context',
+              model: internalModelName,
+              usageMetadata: contextResult.usageMetadata,
+              meta: { sessionId },
+            });
+          } catch (err) {
+            console.error('[CoachNotes] Failed to record transcript context cost event:', err);
+          }
 
           if (!parsedContext) {
             console.warn('[CoachNotes] Failed to parse transcript context; storing fallback context');

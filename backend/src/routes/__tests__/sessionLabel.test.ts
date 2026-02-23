@@ -29,6 +29,11 @@ jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
 }));
 
+const mockRecordGeminiUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/geminiUsageCost.js', () => ({
+  recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
 const { sessionLabelRouter } = await import('../sessionLabel.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 
@@ -112,6 +117,13 @@ describe('Session Label Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.label).toBe('Marketing Strategy Overview');
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_session_label',
+          model: 'gemini-2.0-flash',
+        })
+      );
     });
 
     it('truncates label to 20 words', async () => {

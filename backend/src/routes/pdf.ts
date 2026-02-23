@@ -6,8 +6,10 @@ import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { pdfLimiter } from '../middleware/rateLimit.js';
 import { getGeminiClient } from '../gemini.js';
+import type { AuthenticatedRequest } from '../types/api.js';
 import { isPdfBuffer } from '../security/fileSignatures.js';
 import { validateUrlForSSRF } from '../security/ssrf.js';
+import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
 
 export const pdfRouter = Router();
 export const ocrRouter = Router();
@@ -25,6 +27,7 @@ pdfRouter.post(
   async (req, res, next) => {
     try {
       const e = env();
+      const userId = (req as AuthenticatedRequest).user.id;
 
       if (!req.file) {
         res.status(400).json({ error: 'No PDF file provided' });
@@ -93,6 +96,20 @@ pdfRouter.post(
             },
           ],
         });
+        try {
+          await recordGeminiUsageCost({
+            userId,
+            source: 'gemini_pdf_extract_fallback',
+            model: 'gemini-2.0-flash',
+            usageMetadata: result.usageMetadata,
+            meta: {
+              route: 'extract-pdf',
+              fileSizeBytes: req.file.size,
+            },
+          });
+        } catch (err) {
+          console.error('[ExtractPDF] Failed to record Gemini usage cost event:', err);
+        }
 
         extractedText = (result.text || '').trim();
 
@@ -125,6 +142,7 @@ const OcrExtractSchema = z.object({
  */
 ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
   try {
+    const userId = (req as AuthenticatedRequest).user.id;
     const parsed = OcrExtractSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid request. Please provide a valid PDF URL.' });
@@ -243,6 +261,21 @@ ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
           },
         ],
       });
+      try {
+        await recordGeminiUsageCost({
+          userId,
+          source: 'gemini_ocr_extract_fallback',
+          model: 'gemini-2.0-flash',
+          usageMetadata: result.usageMetadata,
+          meta: {
+            route: 'ocr-extract',
+            pdfUrl,
+            fileSizeBytes: buffer.length,
+          },
+        });
+      } catch (err) {
+        console.error('[OcrExtract] Failed to record Gemini usage cost event:', err);
+      }
 
       extractedText = (result.text || '').trim();
 

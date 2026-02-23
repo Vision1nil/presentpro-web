@@ -42,6 +42,16 @@ jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
 }));
 
+const mockRecordGeminiUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/geminiUsageCost.js', () => ({
+  recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
+const mockCreateSupabaseAdminClient = jest.fn() as MockFn;
+jest.unstable_mockModule('../../supabase.js', () => ({
+  createSupabaseAdminClient: mockCreateSupabaseAdminClient,
+}));
+
 const { coachRouter } = await import('../coach.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 
@@ -66,6 +76,7 @@ describe('Coach Routes', () => {
         generateContent: mockGenerateContent,
       },
     });
+    mockCreateSupabaseAdminClient.mockReturnValue(null);
     mockBuildCoachPrompt.mockReturnValue('mock system prompt');
     mockBuildCoachUserDataPrompt.mockImplementation(
       (context: { sessionContext?: string; transcript?: string }) =>
@@ -140,6 +151,117 @@ describe('Coach Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.feedback).toContain('Great presentation');
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_coach',
+        })
+      );
+    });
+
+    it('records PI extraction and transcript-context Gemini cost events for DECA drills flow', async () => {
+      const mockSupabaseClient = {
+        from: (table: string) => {
+          if (table === 'practice_sessions') {
+            return {
+              select: () => ({
+                eq: () => ({
+                  eq: () => ({
+                    single: async () => ({ data: { id: validRequest.sessionId }, error: null }),
+                  }),
+                }),
+              }),
+              update: () => ({
+                eq: () => ({
+                  eq: async () => ({ error: null }),
+                }),
+              }),
+            };
+          }
+
+          if (table === 'llm_coach_notes') {
+            return {
+              delete: () => ({
+                eq: () => ({
+                  eq: async () => ({ error: null }),
+                }),
+              }),
+              insert: async () => ({ error: null }),
+              update: () => ({
+                eq: () => ({
+                  eq: async () => ({ error: null }),
+                }),
+              }),
+            };
+          }
+
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({ data: null, error: null }),
+                }),
+              }),
+            }),
+          };
+        },
+      };
+
+      mockCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient);
+      mockGenerateContent
+        .mockResolvedValueOnce({
+          text: JSON.stringify(['Identify customer needs']),
+          usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 20 },
+        })
+        .mockResolvedValueOnce({
+          text: JSON.stringify({
+            feedback: 'Great DECA response',
+            expandableSentences: [],
+            suggestedQuestions: [],
+          }),
+          usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 120 },
+        })
+        .mockResolvedValueOnce({
+          text: JSON.stringify({
+            summary: 'Context summary',
+            scenario: 'Scenario',
+            keyPoints: ['Point'],
+            notableQuotes: ['Quote'],
+            structure: 'Strong',
+            strengths: ['Clear structure'],
+            identifiedIssues: ['Need examples'],
+            deliveryNotes: 'Good pace',
+            questionsAsked: null,
+            keyTerminology: null,
+            rubricGrading: null,
+          }),
+          usageMetadata: { promptTokenCount: 300, candidatesTokenCount: 80 },
+        });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          origin: 'drills',
+          decaCluster: 'marketing',
+          subject: 'Performance Indicators: Identify customer needs',
+        });
+
+      expect(res.status).toBe(200);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_coach_pi_extraction',
+        })
+      );
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_coach_transcript_context',
+        })
+      );
     });
 
     it('replaces generic intake suggested questions with feedback-specific fallbacks', async () => {

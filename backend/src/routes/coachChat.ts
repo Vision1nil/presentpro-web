@@ -11,6 +11,7 @@ import { CHAT_LIMITS, type ChatMessage, type CoachNoteRow } from '../types/coach
 import { CHAT_TOOL_DEFINITIONS, executeToolCall, ToolCall } from '../services/chatTools.js';
 import { NON_DISCLOSURE_SYSTEM_RULE, buildDelimitedDataBlock, guardOutputAgainstPromptLeak, sanitizeUntrustedUserText } from '../security/promptSafety.js';
 import { getBillingStatus, recordUsage } from '../services/billingUsage.js';
+import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
 
 const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
 const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
@@ -182,6 +183,7 @@ async function generateFollowUpSuggestions(params: {
   reply: string;
   userMessage: string;
   recentUserMessages: string[];
+  usageContext: { userId: string; sessionId: string };
 }): Promise<string[]> {
   const genAI = getGeminiClient();
   if (!genAI) {
@@ -227,6 +229,17 @@ async function generateFollowUpSuggestions(params: {
     });
 
     logGenerationDiagnostics('[CoachChat] Suggested questions', result);
+    try {
+      await recordGeminiUsageCost({
+        userId: params.usageContext.userId,
+        source: 'gemini_coach_chat_suggestions',
+        model: INTERNAL_ANALYSIS_MODEL,
+        usageMetadata: result.usageMetadata,
+        meta: { sessionId: params.usageContext.sessionId },
+      });
+    } catch (err) {
+      console.error('[CoachChat] Failed to record suggested-questions cost event:', err);
+    }
     const parsed = parseSuggestedQuestionsResponse(result.text || '');
 
     return normalizeSuggestedQuestions(parsed, params.reply, params.recentUserMessages);
@@ -250,7 +263,8 @@ async function generateFollowUpSuggestions(params: {
 
 async function generateRollingSummary(
   messages: ChatMessage[],
-  existingSummary: string | null
+  existingSummary: string | null,
+  usageContext: { userId: string; sessionId: string }
 ): Promise<string> {
   const genAI = getGeminiClient();
   if (!genAI) {
@@ -292,6 +306,17 @@ async function generateRollingSummary(
     },
   });
   logGenerationDiagnostics('[CoachChat] Rolling summary', result);
+  try {
+    await recordGeminiUsageCost({
+      userId: usageContext.userId,
+      source: 'gemini_coach_chat_summary',
+      model: INTERNAL_ANALYSIS_MODEL,
+      usageMetadata: result.usageMetadata,
+      meta: { sessionId: usageContext.sessionId },
+    });
+  } catch (err) {
+    console.error('[CoachChat] Failed to record rolling-summary cost event:', err);
+  }
 
   return result.text || '';
 }
@@ -459,7 +484,8 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       if (messagesToSummarize.length > 0) {
         const newSummary = await generateRollingSummary(
           messagesToSummarize,
-          messageSummary?.content || null
+          messageSummary?.content || null,
+          { userId, sessionId }
         );
 
         messageSummary = {
@@ -508,10 +534,23 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
         tools: [{ functionDeclarations: CHAT_TOOL_DEFINITIONS }],
       },
     });
+    const replyModelName = e.GEMINI_COACH_MODEL ?? USER_VISIBLE_MODEL_FALLBACK;
 
     let response = await chat.sendMessage({ message: sanitizedIncomingMessage });
     logGenerationDiagnostics('[CoachChat] Assistant reply', response);
+    try {
+      await recordGeminiUsageCost({
+        userId,
+        source: 'gemini_coach_chat_reply',
+        model: replyModelName,
+        usageMetadata: response.usageMetadata,
+        meta: { sessionId, toolRound: 0 },
+      });
+    } catch (err) {
+      console.error('[CoachChat] Failed to record assistant reply cost event:', err);
+    }
     let responseText = '';
+    let toolRound = 0;
 
     // Handle tool calls (loop until no more tool calls)
     while (response.functionCalls?.length) {
@@ -544,6 +583,18 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
 
       response = await chat.sendMessage({ message: toolResults });
       logGenerationDiagnostics('[CoachChat] Assistant reply (after tool results)', response);
+      toolRound += 1;
+      try {
+        await recordGeminiUsageCost({
+          userId,
+          source: 'gemini_coach_chat_reply',
+          model: replyModelName,
+          usageMetadata: response.usageMetadata,
+          meta: { sessionId, toolRound },
+        });
+      } catch (err) {
+        console.error('[CoachChat] Failed to record assistant tool-round reply cost event:', err);
+      }
     }
 
     responseText = guardOutputAgainstPromptLeak(
@@ -566,6 +617,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       reply: responseText,
       userMessage: message,
       recentUserMessages,
+      usageContext: { userId, sessionId },
     });
 
     // Update database
