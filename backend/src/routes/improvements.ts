@@ -41,6 +41,7 @@ import {
 } from '../services/billingUsage.js';
 import type { FeatureUsageKey } from '../services/billingUsage.js';
 import { buildAnalysisModeProgress } from './improvementsProgress.js';
+import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
 
 export const improvementsRouter = Router();
 
@@ -105,11 +106,13 @@ function extractSuggestionJson(raw: string): string[] | null {
 async function generatePlanSuggestions(
   genAI: GoogleGenAI,
   params: {
+    userId: string;
     mode: ImprovementMode;
     messages: ChatMessage[];
+    chatId?: string;
   }
 ): Promise<string[]> {
-  const { mode, messages } = params;
+  const { userId, mode, messages, chatId } = params;
   const defaultSuggestions = getDefaultPlanSuggestions(mode);
   const userTurnCount = messages.filter(m => m.role === 'user').length;
   if (userTurnCount === 0) {
@@ -142,6 +145,11 @@ Return ONLY valid JSON in this exact format:
       model: SUGGESTION_MODEL,
       prompt,
       maxOutputTokens: SUGGESTION_MAX_OUTPUT_TOKENS,
+      usageContext: {
+        userId,
+        source: 'gemini_improvements_plan_suggestions',
+        meta: { mode, chatId: chatId ?? null },
+      },
     });
 
     return extractSuggestionJson(responseText) ?? defaultSuggestions;
@@ -158,6 +166,11 @@ async function generateModelText(
     prompt: string;
     maxOutputTokens: number;
     thinkingBudget?: number;
+    usageContext?: {
+      userId: string;
+      source: string;
+      meta?: Record<string, unknown>;
+    };
   }
 ): Promise<string> {
   const buildConfig = (includeThinking: boolean) => ({
@@ -195,6 +208,20 @@ async function generateModelText(
     });
   }
 
+  if (params.usageContext) {
+    try {
+      await recordGeminiUsageCost({
+        userId: params.usageContext.userId,
+        source: params.usageContext.source,
+        model: params.model,
+        usageMetadata: result.usageMetadata,
+        meta: params.usageContext.meta,
+      });
+    } catch (err) {
+      console.error('[Improvements] Failed to record Gemini usage cost event:', err);
+    }
+  }
+
   return (result.text || '').trim();
 }
 
@@ -203,7 +230,12 @@ async function generateModelText(
  */
 async function generateRollingSummary(
   messages: ChatMessage[],
-  existingSummary: string | null
+  existingSummary: string | null,
+  usageContext: {
+    userId: string;
+    source: string;
+    meta?: Record<string, unknown>;
+  }
 ): Promise<string> {
   const genAI = getGeminiClient();
   if (!genAI) {
@@ -223,6 +255,7 @@ async function generateRollingSummary(
     prompt,
     maxOutputTokens: 150,
     thinkingBudget: ROLLING_SUMMARY_THINKING_BUDGET,
+    usageContext,
   });
 }
 
@@ -643,8 +676,10 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
       chatRow = existingChat;
       const suggestions = chatType === 'plan'
         ? await generatePlanSuggestions(genAI, {
+            userId,
             mode,
             messages: chatRow.messages || [],
+            chatId: chatRow.id,
           })
         : undefined;
       res.json({
@@ -750,6 +785,11 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
         prompt: `${systemPrompt}\n\nGenerate your opening message now.`,
         maxOutputTokens: 1800,
         thinkingBudget: CHAT_THINKING_BUDGET,
+        usageContext: {
+          userId,
+          source: 'gemini_improvements_chat_opening',
+          meta: { mode, chatType },
+        },
       });
 
       const now = new Date();
@@ -799,8 +839,10 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
       if (!message) {
         const suggestions = chatType === 'plan'
           ? await generatePlanSuggestions(genAI, {
+              userId,
               mode,
               messages: chatRow.messages || [],
+              chatId: chatRow.id,
             })
           : undefined;
         res.json({
@@ -845,7 +887,12 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
         if (messagesToSummarize.length > 0) {
           const newSummary = await generateRollingSummary(
             messagesToSummarize,
-            messageSummary?.content || null
+            messageSummary?.content || null,
+            {
+              userId,
+              source: 'gemini_improvements_chat_summary',
+              meta: { mode, chatType: chatRow.type, chatId: chatRow.id },
+            }
           );
 
           messageSummary = {
@@ -891,6 +938,11 @@ Write the assistant response only.`;
         prompt: responsePrompt,
         maxOutputTokens: 1800,
         thinkingBudget: CHAT_THINKING_BUDGET,
+        usageContext: {
+          userId,
+          source: 'gemini_improvements_chat_reply',
+          meta: { mode, chatType: chatRow.type, chatId: chatRow.id },
+        },
       });
 
       const now = new Date().toISOString();
@@ -900,8 +952,10 @@ Write the assistant response only.`;
       const updatedMessages = [...existingMessages, newUserMessage, newAssistantMessage];
       const suggestions = chatRow.type === 'plan_chat'
         ? await generatePlanSuggestions(genAI, {
+            userId,
             mode,
             messages: updatedMessages,
+            chatId: chatRow.id,
           })
         : undefined;
 

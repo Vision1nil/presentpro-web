@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
 import { getGeminiClient } from '../gemini.js';
+import type { AuthenticatedRequest } from '../types/api.js';
+import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
 
 export const interviewQuestionsRouter = Router();
 
@@ -70,6 +72,7 @@ interviewQuestionsRouter.post('/tweak', authMiddleware, coachLimiter, async (req
     }
 
     const { questions, interviewerRole, interviewingFor } = parsed.data;
+    const userId = (req as AuthenticatedRequest).user.id;
 
     // If no context provided, return original questions
     if (!interviewerRole && !interviewingFor) {
@@ -115,6 +118,21 @@ Return JSON array:
       model: 'gemini-2.0-flash',
       contents: prompt,
     });
+    try {
+      await recordGeminiUsageCost({
+        userId,
+        source: 'gemini_interview_questions_tweak',
+        model: 'gemini-2.0-flash',
+        usageMetadata: result.usageMetadata,
+        meta: {
+          questionCount: questions.length,
+          hasInterviewerRole: Boolean(interviewerRole),
+          hasInterviewingFor: Boolean(interviewingFor),
+        },
+      });
+    } catch (err) {
+      console.error('[InterviewQuestions] Failed to record Gemini usage cost event:', err);
+    }
     const responseText = result.text || '';
 
     try {

@@ -22,6 +22,26 @@ describe('estimateGeminiCostUsd', () => {
     expect(usd).toBe(0.3);
   });
 
+  it('adds both text and audio prompt costs for gemini-2.5-flash-lite', () => {
+    const usd = estimateGeminiCostUsd({
+      model: 'gemini-2.5-flash-lite',
+      inputTokens: 1_000_000,
+      audioInputTokens: 1_000_000,
+      outputTokens: 0,
+    });
+    expect(usd).toBe(0.4);
+  });
+
+  it('falls back to text input rate for audio tokens when model has no audio-specific rate', () => {
+    const usd = estimateGeminiCostUsd({
+      model: 'gemini-2.0-flash',
+      inputTokens: 0,
+      audioInputTokens: 1_000_000,
+      outputTokens: 0,
+    });
+    expect(usd).toBe(0.1);
+  });
+
   it('returns 0 for unknown model', () => {
     const usd = estimateGeminiCostUsd({ model: 'unknown-model', inputTokens: 1_000_000, outputTokens: 1_000_000 });
     expect(usd).toBe(0);

@@ -33,6 +33,11 @@ jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
 }));
 
+const mockRecordGeminiUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/geminiUsageCost.js', () => ({
+  recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
 const mockUploadAudio = jest.fn() as MockFn;
 const mockSubmitTranscriptJob = jest.fn() as MockFn;
 const mockPollTranscriptUntilDone = jest.fn() as MockFn;
@@ -286,6 +291,13 @@ describe('Transcribe Routes', () => {
       expect(mockGenerateContent).toHaveBeenCalledWith(expect.objectContaining({
         model: 'gemini-2.0-flash',
       }));
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_transcribe_fallback',
+          model: 'gemini-2.0-flash',
+        })
+      );
     });
 
     it('returns 504 when AssemblyAI times out and fallback is disabled', async () => {
@@ -329,6 +341,13 @@ describe('Transcribe Routes', () => {
       expect(res.body.fullText).toBe('Gemini only path transcript');
       expect(mockUploadAudio).not.toHaveBeenCalled();
       expect(mockGenerateContent).toHaveBeenCalled();
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_transcribe_fallback',
+          model: 'gemini-2.0-flash',
+        })
+      );
     });
 
     it('returns 500 when provider fails and no fallback is available', async () => {

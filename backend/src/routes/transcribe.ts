@@ -25,6 +25,7 @@ import {
   logTranscriptionCostDebug,
 } from '../services/transcriptionCostDebug.js';
 import { recordUsageCostEvent } from '../services/usageCostEvents.js';
+import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
 
 export const transcribeRouter = Router();
 const TRANSCRIBE_MODEL_FALLBACK = 'gemini-2.5-flash-lite';
@@ -79,7 +80,7 @@ async function transcribeWithGemini(
   mimeType: string,
   audioBuffer: Buffer,
   modelName: string
-): Promise<TranscriptResponse> {
+): Promise<TranscriptResponse & { usageMetadata?: unknown }> {
   const genAI = getGeminiClient();
   if (!genAI) {
     throw new Error('Gemini fallback unavailable');
@@ -106,6 +107,7 @@ async function transcribeWithGemini(
   return {
     fullText,
     tokens: buildSyntheticTokens(fullText),
+    usageMetadata: result.usageMetadata,
   };
 }
 
@@ -245,10 +247,28 @@ transcribeRouter.post(
               req.file.buffer,
               e.GEMINI_TRANSCRIBE_MODEL ?? TRANSCRIBE_MODEL_FALLBACK
             );
+            try {
+              await recordGeminiUsageCost({
+                userId,
+                source: 'gemini_transcribe_fallback',
+                model: e.GEMINI_TRANSCRIBE_MODEL ?? TRANSCRIBE_MODEL_FALLBACK,
+                usageMetadata: geminiResponse.usageMetadata,
+                meta: {
+                  fallbackReason,
+                  mimeType,
+                  audioBytes: req.file.buffer.length,
+                },
+              });
+            } catch (err) {
+              console.error('[Transcribe] Failed to record Gemini fallback cost event:', err);
+            }
             console.log('[Transcribe] provider=gemini_fallback', {
               fallbackReason,
             });
-            res.json(geminiResponse);
+            res.json({
+              fullText: geminiResponse.fullText,
+              tokens: geminiResponse.tokens,
+            });
             return;
           }
 
@@ -271,10 +291,28 @@ transcribeRouter.post(
           req.file.buffer,
           e.GEMINI_TRANSCRIBE_MODEL ?? TRANSCRIBE_MODEL_FALLBACK
         );
+        try {
+          await recordGeminiUsageCost({
+            userId,
+            source: 'gemini_transcribe_fallback',
+            model: e.GEMINI_TRANSCRIBE_MODEL ?? TRANSCRIBE_MODEL_FALLBACK,
+            usageMetadata: geminiResponse.usageMetadata,
+            meta: {
+              fallbackReason: 'assemblyai_not_configured',
+              mimeType,
+              audioBytes: req.file.buffer.length,
+            },
+          });
+        } catch (err) {
+          console.error('[Transcribe] Failed to record Gemini fallback cost event:', err);
+        }
         console.log('[Transcribe] provider=gemini_fallback', {
           fallbackReason: 'assemblyai_not_configured',
         });
-        res.json(geminiResponse);
+        res.json({
+          fullText: geminiResponse.fullText,
+          tokens: geminiResponse.tokens,
+        });
         return;
       }
 
