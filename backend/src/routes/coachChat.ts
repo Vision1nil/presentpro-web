@@ -15,8 +15,8 @@ import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
 
 const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
 const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
-const CHAT_REPLY_MAX_OUTPUT_TOKENS = 375;
-const CHAT_REPLY_THINKING_BUDGET = 200;
+const CHAT_REPLY_MAX_OUTPUT_TOKENS = 500;
+const CHAT_REPLY_THINKING_BUDGET = 0;
 const ROLLING_SUMMARY_MAX_OUTPUT_TOKENS = 2000;
 // gemini-2.5-flash-lite enforces a minimum thinking budget of 512.
 const INTERNAL_ANALYSIS_THINKING_BUDGET = 512;
