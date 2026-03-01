@@ -893,7 +893,21 @@ export default function TranscriptPage() {
           </h2>
           <div className={styles.cardHeaderMeta}>
             {coachNotesState.status === "complete" && coachSaveState.status === "saved" && savedCoachNote && (
-              <p className={styles.savedNotesIndicatorInline}>Notes saved to your account</p>
+              <div className={styles.savedNotesIndicatorInlineWrap}>
+                <p className={styles.savedNotesIndicatorInline}>Notes saved to your account</p>
+                <span className={styles.savedNotesInfo}>
+                  <button
+                    type="button"
+                    className={styles.savedNotesInfoButton}
+                    aria-label="Saved notes info"
+                  >
+                    i
+                  </button>
+                  <span className={styles.savedNotesInfoTooltip} role="tooltip">
+                    Saved coach notes stay linked to this session in your account.
+                  </span>
+                </span>
+              </div>
             )}
           </div>
         </div>

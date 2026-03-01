@@ -9,6 +9,10 @@ export default function LoginPage() {
   return (
     <div className="pp-grid-bg">
       <Topbar
+        links={[
+          { href: "/terms", label: "Terms" },
+          { href: "/pricing", label: "Pricing" },
+        ]}
         right={
           <WaitlistButtonLink variant="secondary" size="sm" source="login_topbar">
             Waitlist

@@ -560,6 +560,66 @@
   white-space: nowrap;
 }
 
+.savedNotesIndicatorInlineWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.savedNotesInfo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.savedNotesInfoButton {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: default;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.savedNotesInfoButton:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.95);
+  outline-offset: 2px;
+}
+
+.savedNotesInfoTooltip {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 260px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: #083408;
+  color: rgba(255, 255, 255, 0.95);
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
+  opacity: 0;
+  transform: translateY(-2px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  z-index: 3;
+}
+
+.savedNotesInfo:hover .savedNotesInfoTooltip,
+.savedNotesInfo:focus-within .savedNotesInfoTooltip {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 .coachNotes p {
   margin: 0 0 1rem 0;
 }

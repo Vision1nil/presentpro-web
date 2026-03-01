@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useLayoutEffect } from "react";
 import dynamic from "next/dynamic";
 import type { ChatMessage, ExpandableSentence } from "@/lib/types/coach";
 import { sendCoachMessage, getCoachChatStatus } from "@/lib/services/api";
@@ -56,21 +56,38 @@ export function ChatInterface({
   const [activeSentence, setActiveSentence] = useState<ExpandableSentence | null>(null);
   const [contextReady, setContextReady] = useState(!transcriptContextPending);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const inputAreaRef = useRef<HTMLDivElement>(null);
+  const inputAreaTopRef = useRef<number | null>(null);
 
   // Character count tracking
   const charCount = inputValue.length;
   const isOverLimit = charCount > CHAT_LIMITS.MAX_MESSAGE_CHARS;
 
-  const scrollToBottom = () => {
+  const scrollToBottom = useCallback(() => {
     // Scroll within the messages container only, not the entire page
     if (messagesContainerRef.current) {
       messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
     }
-  };
+  }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     scrollToBottom();
-  }, [messages]);
+
+    const inputArea = inputAreaRef.current;
+    if (!inputArea || typeof window === "undefined") {
+      return;
+    }
+
+    const currentTop = inputArea.getBoundingClientRect().top;
+    if (inputAreaTopRef.current !== null) {
+      const delta = currentTop - inputAreaTopRef.current;
+      if (Math.abs(delta) > 1) {
+        // Keep the chat input anchored to the same viewport position as new messages render.
+        window.scrollBy(0, delta);
+      }
+    }
+    inputAreaTopRef.current = inputArea.getBoundingClientRect().top;
+  }, [messages, isLoading, scrollToBottom]);
 
   useEffect(() => {
     setCurrentSuggestedQuestions(suggestedQuestions || []);
@@ -421,7 +438,7 @@ export function ChatInterface({
         )}
       </div>
 
-      <div className={styles.inputArea}>
+      <div className={styles.inputArea} ref={inputAreaRef}>
         {error && <div className={styles.error}>{error}</div>}
         {!contextReady && (
           <div className={styles.warning}>
@@ -449,7 +466,7 @@ export function ChatInterface({
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleInputKeyDown}
               placeholder={!contextReady ? "Preparing transcript context..." : (limitReached ? "Conversation limit reached" : "Type a follow-up question...")}
-              disabled={isLoading || limitReached || !contextReady}
+              disabled={limitReached || !contextReady}
               className={`${styles.input} ${styles.inputTextarea} ${isOverLimit ? styles.inputError : ""}`}
               rows={2}
             />

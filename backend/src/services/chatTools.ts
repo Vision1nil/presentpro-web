@@ -151,7 +151,9 @@ async function getDomainKnowledge(topic: string, mode: string, cluster?: string)
     // Add specific topic knowledge
     if (lowerTopic.includes('rubric') || lowerTopic.includes('scoring')) {
       content += `\n\nDECA SCORING CRITERIA:
-- Scored 0-10 on each Performance Indicator
+- 5 Performance Indicators scored 0-14 each (70 points total)
+- 5 criteria scored 0-6 each (30 points total)
+- Total score is out of 100
 - Judges evaluate: business knowledge, strategic thinking, communication, professionalism
 - Top scores require: specific recommendations, quantified projections, risk acknowledgment
 - Delivery matters: eye contact, confidence, engagement with judge`;

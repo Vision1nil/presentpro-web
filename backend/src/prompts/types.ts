@@ -43,5 +43,6 @@ export interface CoachPromptContext {
   decaCluster?: DecaCluster;
   interviewCluster?: InterviewCluster;
   performanceIndicators?: string[];
+  twentyFirstCenturySkills?: string[];
   questionTimings?: QuestionTiming[];
 }

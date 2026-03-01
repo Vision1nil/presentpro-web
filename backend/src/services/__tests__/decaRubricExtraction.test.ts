@@ -1,0 +1,117 @@
+import { describe, it, expect } from '@jest/globals';
+import { extractDecaRubricFromScenarioText } from '../decaRubricExtraction.js';
+
+const SAMPLE_DECA_SCENARIO = `
+PARTICIPANT INSTRUCTIONS
+ You will be evaluated on how well you demonstrate the 21st Century Skills and meet the
+performance indicators of this event.
+21st CENTURY SKILLS
+ Critical Thinking - Reason effectively and use systems thinking.
+ Problem Solving - Make judgments and decisions, and solve problems.
+ Communication - Communicate clearly.
+ Creativity and Innovation - Show evidence of creativity.
+PERFORMANCE INDICATORS
+ Explain the nature of marketing plans.
+ Explain the concept of market and market identification.
+ Explain the concept of marketing strategies.
+ Identify product's/service's competitive advantage.
+ Identify communications channels used in sales promotion.
+
+-- 1 of 6 --
+
+EVENT SITUATION
+You are to assume the role of director of marketing.
+`;
+
+describe('extractDecaRubricFromScenarioText', () => {
+  it('extracts exactly 5 performance indicators from the first page section', () => {
+    const result = extractDecaRubricFromScenarioText(SAMPLE_DECA_SCENARIO);
+
+    expect(result.performanceIndicators).toEqual([
+      'Explain the nature of marketing plans.',
+      'Explain the concept of market and market identification.',
+      'Explain the concept of marketing strategies.',
+      "Identify product's/service's competitive advantage.",
+      'Identify communications channels used in sales promotion.',
+    ]);
+  });
+
+  it('extracts the 5 scoring criteria for 21st century skills', () => {
+    const result = extractDecaRubricFromScenarioText(SAMPLE_DECA_SCENARIO);
+
+    expect(result.twentyFirstCenturySkills).toEqual([
+      'Reason effectively and use systems thinking.',
+      'Make judgments and decisions, and solve problems.',
+      'Communicate clearly.',
+      'Show evidence of creativity.',
+      "Overall impression and responses to the judge's questions.",
+    ]);
+  });
+
+  it('does not treat participant instruction metadata as a PI', () => {
+    const result = extractDecaRubricFromScenarioText(SAMPLE_DECA_SCENARIO);
+    const combined = result.performanceIndicators.join(' ').toLowerCase();
+
+    expect(combined).not.toContain('participant instructions');
+    expect(combined).not.toContain('event situation');
+  });
+
+  it('falls back to the default 5 skills when 21st century section is missing', () => {
+    const result = extractDecaRubricFromScenarioText(`
+PERFORMANCE INDICATORS
+1. Explain the nature of marketing plans.
+2. Explain market identification.
+3. Explain the concept of marketing strategies.
+4. Identify product/service competitive advantage.
+5. Identify communications channels used in sales promotion.
+`);
+
+    expect(result.twentyFirstCenturySkills).toEqual([
+      'Reason effectively and use systems thinking.',
+      'Make judgments and decisions, and solve problems.',
+      'Communicate clearly.',
+      'Show evidence of creativity.',
+      "Overall impression and responses to the judge's questions.",
+    ]);
+  });
+
+  it('stays on first-page content even when later pages contain a complete PI list', () => {
+    const result = extractDecaRubricFromScenarioText(`
+PERFORMANCE INDICATORS
+1. First-page PI one.
+2. First-page PI two.
+
+-- 1 of 6 --
+PERFORMANCE INDICATORS
+1. Second-page PI one.
+2. Second-page PI two.
+3. Second-page PI three.
+4. Second-page PI four.
+5. Second-page PI five.
+`);
+
+    expect(result.performanceIndicators).toEqual([
+      'First-page PI one.',
+      'First-page PI two.',
+    ]);
+  });
+
+  it('always includes overall impression within the 5 returned 21st-century criteria', () => {
+    const result = extractDecaRubricFromScenarioText(`
+21st CENTURY SKILLS
+1. Reason effectively and use systems thinking.
+2. Make judgments and decisions, and solve problems.
+3. Communicate clearly.
+4. Show evidence of creativity.
+5. Work effectively in teams.
+`);
+
+    expect(result.twentyFirstCenturySkills).toEqual([
+      'Reason effectively and use systems thinking.',
+      'Make judgments and decisions, and solve problems.',
+      'Communicate clearly.',
+      'Show evidence of creativity.',
+      "Overall impression and responses to the judge's questions.",
+    ]);
+  });
+});

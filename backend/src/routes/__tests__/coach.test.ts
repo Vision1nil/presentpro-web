@@ -159,7 +159,7 @@ describe('Coach Routes', () => {
       );
     });
 
-    it('records PI extraction and transcript-context Gemini cost events for DECA drills flow', async () => {
+    it('records feedback and transcript-context Gemini cost events for DECA drills flow', async () => {
       const mockSupabaseClient = {
         from: (table: string) => {
           if (table === 'practice_sessions') {
@@ -210,10 +210,6 @@ describe('Coach Routes', () => {
       mockCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient);
       mockGenerateContent
         .mockResolvedValueOnce({
-          text: JSON.stringify(['Identify customer needs']),
-          usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 20 },
-        })
-        .mockResolvedValueOnce({
           text: JSON.stringify({
             feedback: 'Great DECA response',
             expandableSentences: [],
@@ -245,7 +241,14 @@ describe('Coach Routes', () => {
           mode: 'deca',
           origin: 'drills',
           decaCluster: 'marketing',
-          subject: 'Performance Indicators: Identify customer needs',
+          subject: `
+PERFORMANCE INDICATORS
+1. Explain the nature of marketing plans.
+2. Explain the concept of market and market identification.
+3. Explain the concept of marketing strategies.
+4. Identify product's/service's competitive advantage.
+5. Identify communications channels used in sales promotion.
+          `.trim(),
         });
 
       expect(res.status).toBe(200);
@@ -253,7 +256,7 @@ describe('Coach Routes', () => {
       expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: 'test-user-id',
-          source: 'gemini_coach_pi_extraction',
+          source: 'gemini_coach',
         })
       );
       expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
@@ -480,33 +483,35 @@ describe('Coach Routes', () => {
       }
     });
 
-    it('ensures DECA PI extraction supplies up to 5 indicators', async () => {
-      const subjectWithFivePis = `
-Performance Indicators:
-1. Explain the nature of effective communication.
-2. Demonstrate active listening skills.
-3. Recommend a customer service recovery plan.
-4. Analyze key operational metrics.
-5. Justify staffing decisions with data.
+    it('extracts DECA rubric from first-page sections with bullet characters', async () => {
+      const subjectWithRubric = `
+PARTICIPANT INSTRUCTIONS
+ You will be evaluated on how well you demonstrate the 21st Century Skills and meet the
+performance indicators of this event.
+21st CENTURY SKILLS
+ Critical Thinking - Reason effectively and use systems thinking.
+ Problem Solving - Make judgments and decisions, and solve problems.
+ Communication - Communicate clearly.
+ Creativity and Innovation - Show evidence of creativity.
+PERFORMANCE INDICATORS
+ Explain the nature of marketing plans.
+ Explain the concept of market and market identification.
+ Explain the concept of marketing strategies.
+ Identify product's/service's competitive advantage.
+ Identify communications channels used in sales promotion.
+
+-- 1 of 6 --
+EVENT SITUATION
+You are to assume the role of director of marketing.
       `.trim();
 
-      mockGenerateContent
-        .mockResolvedValueOnce({
-          // Simulate extraction model missing one PI.
-          text: JSON.stringify([
-            'Explain the nature of effective communication.',
-            'Demonstrate active listening skills.',
-            'Recommend a customer service recovery plan.',
-            'Analyze key operational metrics.',
-          ]),
-        })
-        .mockResolvedValueOnce({
-          text: JSON.stringify({
-            feedback: 'Solid roleplay response.',
-            expandableSentences: [],
-            suggestedQuestions: [],
-          }),
-        });
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({
+          feedback: 'Solid roleplay response.',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }),
+      });
 
       const res = await request(app)
         .post('/v1/coach-notes')
@@ -514,17 +519,96 @@ Performance Indicators:
           ...validRequest,
           mode: 'deca',
           origin: 'drills',
-          subject: subjectWithFivePis,
+          subject: subjectWithRubric,
         });
 
       expect(res.status).toBe(200);
       expect(mockBuildCoachPrompt).toHaveBeenCalledWith(expect.objectContaining({
         performanceIndicators: [
-          'Explain the nature of effective communication.',
-          'Demonstrate active listening skills.',
-          'Recommend a customer service recovery plan.',
-          'Analyze key operational metrics.',
-          'Justify staffing decisions with data.',
+          'Explain the nature of marketing plans.',
+          'Explain the concept of market and market identification.',
+          'Explain the concept of marketing strategies.',
+          "Identify product's/service's competitive advantage.",
+          'Identify communications channels used in sales promotion.',
+        ],
+        twentyFirstCenturySkills: [
+          'Reason effectively and use systems thinking.',
+          'Make judgments and decisions, and solve problems.',
+          'Communicate clearly.',
+          'Show evidence of creativity.',
+          "Overall impression and responses to the judge's questions.",
+        ],
+      }));
+    });
+
+    it('continues DECA drills when fewer than 5 PIs can be extracted', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({
+          feedback: 'Fallback still provides feedback.',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          origin: 'drills',
+          subject: 'PERFORMANCE INDICATORS\n1. Only one PI.',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.feedback).toBe('Fallback still provides feedback.');
+      expect(mockBuildCoachPrompt).toHaveBeenCalledWith(expect.objectContaining({
+        performanceIndicators: ['Only one PI.'],
+        twentyFirstCenturySkills: [
+          'Reason effectively and use systems thinking.',
+          'Make judgments and decisions, and solve problems.',
+          'Communicate clearly.',
+          'Show evidence of creativity.',
+          "Overall impression and responses to the judge's questions.",
+        ],
+      }));
+    });
+
+    it('always uses the canonical 21st century skills list for DECA', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({
+          feedback: 'Fallback still provides feedback.',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          origin: 'drills',
+          subject: `
+21st CENTURY SKILLS
+1. Reason effectively and use systems thinking.
+2. Make judgments and decisions, and solve problems.
+3. Communicate clearly.
+4. Show evidence of creativity.
+5. Work effectively in teams.
+
+PERFORMANCE INDICATORS
+1. PI one.
+          `.trim(),
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockBuildCoachPrompt).toHaveBeenCalledWith(expect.objectContaining({
+        twentyFirstCenturySkills: [
+          'Reason effectively and use systems thinking.',
+          'Make judgments and decisions, and solve problems.',
+          'Communicate clearly.',
+          'Show evidence of creativity.',
+          "Overall impression and responses to the judge's questions.",
         ],
       }));
     });
@@ -644,16 +728,63 @@ Performance Indicators:
       expect(firstCall.config.thinkingConfig.thinkingBudget).toBe(200);
     });
 
-    it('accepts custom-practice origin and treats it as self-practice semantics', async () => {
+    it('extracts rubric for custom-practice DECA sessions', async () => {
       mockGenerateContent.mockResolvedValue({
         text: JSON.stringify({ feedback: 'OK', expandableSentences: [], suggestedQuestions: [] }),
       });
 
       const res = await request(app)
         .post('/v1/coach-notes')
-        .send({ ...validRequest, mode: 'deca', origin: 'custom-practice', subject: 'Performance Indicators: ...' });
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          origin: 'custom-practice',
+          subject: `
+PERFORMANCE INDICATORS
+1. Custom PI one.
+2. Custom PI two.
+3. Custom PI three.
+4. Custom PI four.
+5. Custom PI five.
+          `.trim(),
+        });
 
       expect(res.status).toBe(200);
+      expect(mockBuildCoachPrompt).toHaveBeenCalledWith(expect.objectContaining({
+        performanceIndicators: [
+          'Custom PI one.',
+          'Custom PI two.',
+          'Custom PI three.',
+          'Custom PI four.',
+          'Custom PI five.',
+        ],
+      }));
+    });
+
+    it('extracts rubric when origin is omitted for backward compatibility', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({ feedback: 'OK', expandableSentences: [], suggestedQuestions: [] }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          subject: `
+PERFORMANCE INDICATORS
+1. Missing-origin PI one.
+2. Missing-origin PI two.
+          `.trim(),
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockBuildCoachPrompt).toHaveBeenCalledWith(expect.objectContaining({
+        performanceIndicators: [
+          'Missing-origin PI one.',
+          'Missing-origin PI two.',
+        ],
+      }));
     });
   });
 });

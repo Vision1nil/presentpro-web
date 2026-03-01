@@ -16,6 +16,14 @@ export interface CoachChatPromptInput {
   isFirstMessage?: boolean;
 }
 
+const DECA_21ST_CENTURY_CRITERIA: string[] = [
+  'Reason effectively and use systems thinking.',
+  'Make judgments and decisions, and solve problems.',
+  'Communicate clearly.',
+  'Show evidence of creativity.',
+  "Overall impression and responses to the judge's questions.",
+];
+
 export function buildCoachChatSystemPrompt(input: CoachChatPromptInput): string {
   const { initialFeedback, transcriptContext, mode, cluster, messageSummary, scenarioText, performanceIndicators, isFirstMessage } = input;
 
@@ -80,6 +88,18 @@ ${initialFeedback}
     prompt += `\n`;
   }
 
+  if (isDeca) {
+    prompt += `## DECA OFFICIAL RUBRIC WEIGHTS (TOTAL 100)\n`;
+    prompt += `- 5 Performance Indicators, each scored 0-14 (70 total)\n`;
+    prompt += `- 5 criteria, each scored 0-6 (30 total)\n`;
+    prompt += `- Overall score = PI subtotal + 21st Century Skills subtotal\n\n`;
+    prompt += `## 21ST CENTURY SKILLS CRITERIA (0-6 EACH)\n`;
+    DECA_21ST_CENTURY_CRITERIA.forEach((criterion, index) => {
+      prompt += `${index + 1}. ${criterion}\n`;
+    });
+    prompt += `\n`;
+  }
+
   // Add full scenario text only on first message to save tokens
   if (isDeca && isFirstMessage && scenarioText) {
     const scenarioPreview = scenarioText.length > 2000
@@ -122,7 +142,7 @@ function getDecaGuidelines(cluster?: string): string {
 KEY CONTEXT:
 - DECA solo roleplays are 10 minutes
 - Success = addressing ALL Performance Indicators confidently
-- Judges score 0-10 per PI + overall impression
+- Judges use a 100-point rubric: 5 PIs (0-14 each) + 5 criteria (0-6 each)
 
 YOU CAN:
 - Roleplay as a DECA judge asking tough follow-up questions
