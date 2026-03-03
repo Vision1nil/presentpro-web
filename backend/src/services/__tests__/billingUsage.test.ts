@@ -47,6 +47,7 @@ jest.unstable_mockModule('../../supabase.js', () => ({
 
 const {
   getBillingStatus,
+  getChatMessagesPerSessionLimit,
   recordUsage,
   reserveMonthlyUsageWithinLimits,
   releaseMonthlyUsageReservation,
@@ -204,6 +205,39 @@ describe('billingUsage', () => {
       expect(status.usage.minutesUsed).toBe(0);
       expect(status.usage.sessionsUsed).toBe(0);
       expect(status.usage.chatMessagesUsed).toBe(0);
+    });
+  });
+
+  describe('getChatMessagesPerSessionLimit', () => {
+    it('returns the exact billing limit, including zero', async () => {
+      mockSingle
+        .mockResolvedValueOnce({
+          data: {
+            plan_code: 'none',
+            access_level: 'none',
+            billing_status: 'inactive',
+            interval: 'none',
+            current_period_end: null,
+            cancel_at_period_end: false,
+            lifetime_granted_at: null,
+          },
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: null,
+          error: null,
+        });
+
+      const limit = await getChatMessagesPerSessionLimit(TEST_USER_ID, 30);
+      expect(limit).toBe(0);
+    });
+
+    it('falls back when billing lookup throws', async () => {
+      const { getSupabaseAdminClient } = await import('../../supabase.js');
+      (getSupabaseAdminClient as jest.Mock).mockReturnValueOnce(null);
+
+      const limit = await getChatMessagesPerSessionLimit(TEST_USER_ID, 30);
+      expect(limit).toBe(30);
     });
   });
 

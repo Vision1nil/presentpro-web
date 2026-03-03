@@ -31,6 +31,10 @@ jest.unstable_mockModule('../../supabase.js', () => ({
   getSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
 }));
 
+jest.unstable_mockModule('../../services/billingUsage.js', () => ({
+  getChatMessagesPerSessionLimit: jest.fn(async () => 30),
+}));
+
 const { coachHistoryRouter } = await import('../coachHistory.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 const { createSupabaseAdminClient } = await import('../../supabase.js');

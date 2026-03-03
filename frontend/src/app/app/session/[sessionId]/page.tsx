@@ -120,6 +120,7 @@ export default function SessionDetailPage() {
             initialMessageLimit={conversation.messageLimit}
             initialLimitReached={conversation.limitReached}
             expiresAt={conversation.expiresAt}
+            suggestedQuestions={conversation.suggestedQuestions}
             expandableSentences={conversation.expandableSentences}
           />
         </div>

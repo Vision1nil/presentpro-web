@@ -6,7 +6,7 @@ const BULLET_PREFIX_PATTERN =
 const PAGE_BREAK_PATTERN = /\n\s*--\s*\d+\s+of\s+\d+\s*--/i;
 
 const DECA_HEADING_PATTERNS = {
-  performanceIndicators: /\bperformance\s+indicators?\b/i,
+  performanceIndicators: /\b(?:performance\s+indicators?|pis)\b/i,
   twentyFirstCenturySkills: /\b21(?:st)?\s*century\s+skills?\b/i,
 };
 
@@ -60,10 +60,33 @@ function canonicalize(line: string): string {
 function isHeadingLine(line: string): boolean {
   const normalized = canonicalize(line);
   return (
-    normalized === 'performance indicators'
-    || normalized === 'performance indicator'
-    || normalized === '21st century skills'
-    || normalized === '21 century skills'
+    isPerformanceIndicatorHeading(normalized)
+    || isTwentyFirstCenturySkillsHeading(normalized)
+  );
+}
+
+function isPerformanceIndicatorHeading(normalized: string): boolean {
+  if (normalized === 'pis') {
+    return true;
+  }
+
+  const tokens = normalized.split(' ').filter(Boolean);
+  return (
+    tokens.length >= 2
+    && tokens.length <= 4
+    && tokens[0] === 'performance'
+    && (tokens[1] === 'indicator' || tokens[1] === 'indicators')
+  );
+}
+
+function isTwentyFirstCenturySkillsHeading(normalized: string): boolean {
+  const tokens = normalized.split(' ').filter(Boolean);
+  return (
+    tokens.length >= 3
+    && tokens.length <= 5
+    && (tokens[0] === '21st' || tokens[0] === '21')
+    && tokens[1] === 'century'
+    && (tokens[2] === 'skill' || tokens[2] === 'skills')
   );
 }
 
@@ -112,10 +135,8 @@ function findHeadingIndex(lines: string[], headingPattern: RegExp): number {
     if (
       headingPattern.test(canonical)
       && (
-        canonical === 'performance indicators'
-        || canonical === 'performance indicator'
-        || canonical === '21st century skills'
-        || canonical === '21 century skills'
+        (headingPattern === DECA_HEADING_PATTERNS.performanceIndicators && isPerformanceIndicatorHeading(canonical))
+        || (headingPattern === DECA_HEADING_PATTERNS.twentyFirstCenturySkills && isTwentyFirstCenturySkillsHeading(canonical))
       )
     ) {
       return index;

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback, useLayoutEffect } from "react";
-import dynamic from "next/dynamic";
+import { useState, useRef, useEffect, useCallback } from "react";
+import ReactMarkdown from "react-markdown";
 import type { ChatMessage, ExpandableSentence } from "@/lib/types/coach";
 import { sendCoachMessage, getCoachChatStatus } from "@/lib/services/api";
 import { CHAT_LIMITS } from "@/lib/types/coach";
@@ -12,7 +12,6 @@ import styles from "./ChatInterface.module.css";
 const CHAT_STATUS_POLL_INTERVAL_MS = 2000;
 const CHAT_STATUS_MAX_BACKOFF_MS = 16000;
 const CHAT_STATUS_MAX_POLL_ATTEMPTS = 45;
-const ReactMarkdown = dynamic(() => import("react-markdown"));
 
 interface ChatInterfaceProps {
   sessionId: string;
@@ -48,7 +47,7 @@ export function ChatInterface({
   const [currentSuggestedQuestions, setCurrentSuggestedQuestions] = useState<string[]>(suggestedQuestions || []);
   const [messageCount, setMessageCount] = useState(initialMessageCount);
   const [messageLimit, setMessageLimit] = useState(initialMessageLimit);
-  const [limitReached, setLimitReached] = useState(initialLimitReached);
+  const [limitReached, setLimitReached] = useState(initialLimitReached || initialMessageLimit === 0);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,8 +55,6 @@ export function ChatInterface({
   const [activeSentence, setActiveSentence] = useState<ExpandableSentence | null>(null);
   const [contextReady, setContextReady] = useState(!transcriptContextPending);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
-  const inputAreaRef = useRef<HTMLDivElement>(null);
-  const inputAreaTopRef = useRef<number | null>(null);
 
   // Character count tracking
   const charCount = inputValue.length;
@@ -70,23 +67,8 @@ export function ChatInterface({
     }
   }, []);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     scrollToBottom();
-
-    const inputArea = inputAreaRef.current;
-    if (!inputArea || typeof window === "undefined") {
-      return;
-    }
-
-    const currentTop = inputArea.getBoundingClientRect().top;
-    if (inputAreaTopRef.current !== null) {
-      const delta = currentTop - inputAreaTopRef.current;
-      if (Math.abs(delta) > 1) {
-        // Keep the chat input anchored to the same viewport position as new messages render.
-        window.scrollBy(0, delta);
-      }
-    }
-    inputAreaTopRef.current = inputArea.getBoundingClientRect().top;
   }, [messages, isLoading, scrollToBottom]);
 
   useEffect(() => {
@@ -185,7 +167,7 @@ export function ChatInterface({
         setCurrentSuggestedQuestions([]);
       }
       setMessageCount(response.messageCount);
-      setMessageLimit(response.messageLimit || initialMessageLimit);
+      setMessageLimit(response.messageLimit ?? initialMessageLimit);
       setLimitReached(response.limitReached);
 
       // Track coach chat message sent event
@@ -438,7 +420,7 @@ export function ChatInterface({
         )}
       </div>
 
-      <div className={styles.inputArea} ref={inputAreaRef}>
+      <div className={styles.inputArea}>
         {error && <div className={styles.error}>{error}</div>}
         {!contextReady && (
           <div className={styles.warning}>

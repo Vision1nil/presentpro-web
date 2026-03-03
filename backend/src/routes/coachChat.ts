@@ -394,8 +394,8 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
     const billing = await getBillingStatus(userId);
-    const perSessionMessageLimit = billing.limits.chatMessagesPerSession || CHAT_LIMITS.MAX_MESSAGES;
-    const monthlyChatMessageLimit = billing.limits.chatMessagesMonthlyTotal || billing.limits.chatMessages;
+    const perSessionMessageLimit = billing.limits.chatMessagesPerSession ?? CHAT_LIMITS.MAX_MESSAGES;
+    const monthlyChatMessageLimit = billing.limits.chatMessagesMonthlyTotal ?? billing.limits.chatMessages;
 
     // Get Supabase client
     const supabase = createSupabaseAdminClient();
@@ -623,6 +623,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     // Update database
     const updateData: Record<string, unknown> = {
       messages: updatedMessages,
+      suggested_questions: suggestedQuestions,
     };
 
     // Update message_summary if we generated a new one

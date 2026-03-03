@@ -12,11 +12,13 @@ import type { TranscriptContext } from '../types/coach.js';
 import { NON_DISCLOSURE_SYSTEM_RULE, guardOutputAgainstPromptLeak, sanitizeUntrustedUserText } from '../security/promptSafety.js';
 import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
 import { extractDecaRubricFromScenarioText, DEFAULT_DECA_21ST_CENTURY_SKILLS } from '../services/decaRubricExtraction.js';
+import { getChatMessagesPerSessionLimit } from '../services/billingUsage.js';
 
 const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
 const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
 // gemini-2.5-flash-lite enforces a minimum thinking budget of 512.
 const INTERNAL_ANALYSIS_THINKING_BUDGET = 512;
+const MAX_SUBJECT_LENGTH = 20000;
 const SUGGESTED_QUESTION_MAX_CHARS = 100;
 type ModeBudgetProfile = {
   feedbackMaxOutputTokens: number;
@@ -263,13 +265,29 @@ export const CoachNotesRequestSchema = z.object({
     handsHiddenSeconds: z.number(),
     slouchingSeconds: z.number(),
   }).optional(),
-  subject: z.string().optional(),
+  subject: z.string().max(MAX_SUBJECT_LENGTH, `Subject exceeds maximum length of ${MAX_SUBJECT_LENGTH} characters`).optional(),
   performanceIndicators: z.array(z.string()).optional(),
   questionTimings: z.array(QuestionTimingSchema).max(10).optional(),
   origin: z.enum(['drills', 'self-practice', 'custom-practice']).optional(),
 });
 
 export type CoachNotesRequest = z.infer<typeof CoachNotesRequestSchema>;
+
+function getCoachNotesValidationMessage(error: z.ZodError<CoachNotesRequest>): string {
+  const firstIssue = error.issues[0];
+  const firstPathSegment = firstIssue?.path[0];
+
+  if (
+    typeof firstPathSegment === 'string'
+    && (firstPathSegment === 'subject' || firstPathSegment === 'transcript')
+    && typeof firstIssue.message === 'string'
+    && firstIssue.message.trim().length > 0
+  ) {
+    return firstIssue.message;
+  }
+
+  return 'Invalid request body';
+}
 
 /**
  * POST /v1/coach
@@ -289,7 +307,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
 
     const parsed = CoachNotesRequestSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid request body' });
+      res.status(400).json({ error: getCoachNotesValidationMessage(parsed.error) });
       return;
     }
 
@@ -297,6 +315,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats: _postureStats, subject, mode, decaCluster, interviewCluster, interviewerRole, interviewingFor, performanceIndicators, questionTimings, origin } = parsed.data;
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
+    const perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId);
 
     // SECURITY: Verify the authenticated user owns this session before generating coach notes
     // This prevents users from requesting AI feedback for other users' sessions
@@ -488,6 +507,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
           user_id: userId,
           notes: feedback,
           expandable_sentences: expandableSentences,
+          suggested_questions: suggestedQuestions,
           transcript_context: transcriptContext,
           scenario_text: mode === 'deca' ? (subject || null) : null,
           performance_indicators: mode === 'deca' && extractedPIs.length > 0 ? extractedPIs : null,
@@ -569,6 +589,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       suggestedQuestions,
       transcriptContext,
       transcriptContextPending,
+      messageLimit: perSessionMessageLimit,
     });
   } catch (error) {
     console.error('[CoachNotes] Error:', error);

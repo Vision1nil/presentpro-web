@@ -4,7 +4,7 @@ import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { defaultLimiter, readLimiter } from '../middleware/rateLimit.js';
 import type { AuthenticatedRequest } from '../types/api.js';
-import { getBillingStatus } from '../services/billingUsage.js';
+import { getChatMessagesPerSessionLimit } from '../services/billingUsage.js';
 
 /**
  * Coach History Router
@@ -36,8 +36,7 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
   try {
     // SECURITY: User ID from authenticated token, not from request params
     const userId = (req as AuthenticatedRequest).user.id;
-    const billing = await getBillingStatus(userId);
-    const perSessionMessageLimit = billing.limits.chatMessagesPerSession || 30;
+    const perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId);
 
     const parsed = HistoryQuerySchema.safeParse(req.query);
     if (!parsed.success) {
@@ -177,8 +176,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
   try {
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
-    const billing = await getBillingStatus(userId);
-    const perSessionMessageLimit = billing.limits.chatMessagesPerSession || 30;
+    const perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId);
     const { sessionId } = req.params;
 
     if (!sessionId || !z.string().uuid().safeParse(sessionId).success) {
@@ -201,6 +199,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
         session_id,
         notes,
         expandable_sentences,
+        suggested_questions,
         messages,
         transcript_context,
         expires_at,
@@ -240,6 +239,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
 
     const messages = (note.messages as Array<{ role: string; content: string; created_at: string }>) || [];
     const expandableSentences = (note.expandable_sentences as Array<{ text: string; topic: string }>) || [];
+    const suggestedQuestions = (note.suggested_questions as string[]) || [];
 
     // Generate signed URL for video if it exists
     let videoUrl: string | null = null;
@@ -263,6 +263,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
       durationSeconds: session?.duration_seconds || 0,
       notes: note.notes,
       expandableSentences,
+      suggestedQuestions,
       messages,
       messageCount: messages.length,
       messageLimit: perSessionMessageLimit,

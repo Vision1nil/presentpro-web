@@ -52,6 +52,11 @@ jest.unstable_mockModule('../../supabase.js', () => ({
   createSupabaseAdminClient: mockCreateSupabaseAdminClient,
 }));
 
+const mockGetChatMessagesPerSessionLimit = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/billingUsage.js', () => ({
+  getChatMessagesPerSessionLimit: mockGetChatMessagesPerSessionLimit,
+}));
+
 const { coachRouter } = await import('../coach.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 
@@ -77,6 +82,7 @@ describe('Coach Routes', () => {
       },
     });
     mockCreateSupabaseAdminClient.mockReturnValue(null);
+    mockGetChatMessagesPerSessionLimit.mockResolvedValue(12);
     mockBuildCoachPrompt.mockReturnValue('mock system prompt');
     mockBuildCoachUserDataPrompt.mockImplementation(
       (context: { sessionContext?: string; transcript?: string }) =>
@@ -151,12 +157,49 @@ describe('Coach Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.feedback).toContain('Great presentation');
+      expect(res.body.messageLimit).toBe(12);
       expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: 'test-user-id',
           source: 'gemini_coach',
         })
       );
+    });
+
+    it('falls back to the default message limit when billing lookup fails', async () => {
+      mockGetChatMessagesPerSessionLimit.mockResolvedValueOnce(30);
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({
+          feedback: 'Great presentation!',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send(validRequest);
+
+      expect(res.status).toBe(200);
+      expect(res.body.messageLimit).toBe(30);
+    });
+
+    it('preserves a zero message limit from billing', async () => {
+      mockGetChatMessagesPerSessionLimit.mockResolvedValueOnce(0);
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({
+          feedback: 'Great presentation!',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send(validRequest);
+
+      expect(res.status).toBe(200);
+      expect(res.body.messageLimit).toBe(0);
     });
 
     it('records feedback and transcript-context Gemini cost events for DECA drills flow', async () => {
@@ -785,6 +828,53 @@ PERFORMANCE INDICATORS
           'Missing-origin PI two.',
         ],
       }));
+    });
+
+    it('accepts abbreviated PI headings in DECA subject text', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({ feedback: 'OK', expandableSentences: [], suggestedQuestions: [] }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          origin: 'drills',
+          subject: `
+PIs
+1. PI one.
+2. PI two.
+3. PI three.
+4. PI four.
+5. PI five.
+          `.trim(),
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockBuildCoachPrompt).toHaveBeenCalledWith(expect.objectContaining({
+        performanceIndicators: [
+          'PI one.',
+          'PI two.',
+          'PI three.',
+          'PI four.',
+          'PI five.',
+        ],
+      }));
+    });
+
+    it('rejects oversized DECA subject text before rubric extraction', async () => {
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          subject: 'A'.repeat(20001),
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Subject exceeds maximum length of 20000 characters');
+      expect(mockGenerateContent).not.toHaveBeenCalled();
     });
   });
 });

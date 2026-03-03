@@ -114,4 +114,42 @@ PERFORMANCE INDICATORS
       "Overall impression and responses to the judge's questions.",
     ]);
   });
+
+  it('accepts decorated performance indicator headings', () => {
+    const result = extractDecaRubricFromScenarioText(`
+PERFORMANCE INDICATORS (EVALUATED)
+1. Decorated PI one.
+2. Decorated PI two.
+3. Decorated PI three.
+4. Decorated PI four.
+5. Decorated PI five.
+`);
+
+    expect(result.performanceIndicators).toEqual([
+      'Decorated PI one.',
+      'Decorated PI two.',
+      'Decorated PI three.',
+      'Decorated PI four.',
+      'Decorated PI five.',
+    ]);
+  });
+
+  it('accepts abbreviated PI headings', () => {
+    const result = extractDecaRubricFromScenarioText(`
+PIs
+1. Abbreviated PI one.
+2. Abbreviated PI two.
+3. Abbreviated PI three.
+4. Abbreviated PI four.
+5. Abbreviated PI five.
+`);
+
+    expect(result.performanceIndicators).toEqual([
+      'Abbreviated PI one.',
+      'Abbreviated PI two.',
+      'Abbreviated PI three.',
+      'Abbreviated PI four.',
+      'Abbreviated PI five.',
+    ]);
+  });
 });

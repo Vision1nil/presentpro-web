@@ -423,9 +423,10 @@ export default function TranscriptPage() {
           response: {
             feedback: conversation.notes,
             expandableSentences: conversation.expandableSentences || [],
-            suggestedQuestions: [],
+            suggestedQuestions: conversation.suggestedQuestions || [],
             transcriptContext: null,
             transcriptContextPending: false,
+            messageLimit: conversation.messageLimit,
           },
         });
       } catch {
@@ -900,10 +901,15 @@ export default function TranscriptPage() {
                     type="button"
                     className={styles.savedNotesInfoButton}
                     aria-label="Saved notes info"
+                    aria-describedby="saved-notes-info-tooltip"
                   >
                     i
                   </button>
-                  <span className={styles.savedNotesInfoTooltip} role="tooltip">
+                  <span
+                    id="saved-notes-info-tooltip"
+                    className={styles.savedNotesInfoTooltip}
+                    role="tooltip"
+                  >
                     Saved coach notes stay linked to this session in your account.
                   </span>
                 </span>
@@ -979,7 +985,7 @@ export default function TranscriptPage() {
                   initialNotes={coachNotesState.response.feedback}
                   initialMessages={loadedConversation?.messages ?? []}
                   initialMessageCount={loadedConversation?.messageCount ?? 0}
-                  initialMessageLimit={loadedConversation?.messageLimit}
+                  initialMessageLimit={loadedConversation?.messageLimit ?? coachNotesState.response.messageLimit}
                   initialLimitReached={loadedConversation?.limitReached ?? false}
                   expiresAt={loadedConversation?.expiresAt}
                   suggestedQuestions={coachNotesState.response.suggestedQuestions}
