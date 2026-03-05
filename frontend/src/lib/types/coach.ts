@@ -50,6 +50,7 @@ export interface FullConversation {
   durationSeconds: number;
   notes: string;
   expandableSentences?: ExpandableSentence[];
+  suggestedQuestions?: string[];
   messages: ChatMessage[];
   messageCount: number;
   messageLimit?: number;
@@ -84,6 +85,7 @@ export interface CoachFeedbackResponse {
   suggestedQuestions: string[];
   transcriptContext: TranscriptContext | null;
   transcriptContextPending?: boolean;
+  messageLimit?: number;
 }
 
 export const CHAT_LIMITS = {

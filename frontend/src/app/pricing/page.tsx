@@ -238,8 +238,6 @@ export default function PricingPage() {
     <main className={styles.container}>
       <Topbar
         links={[
-          { href: '#features', label: 'Features' },
-          { href: '#personas', label: 'Built for' },
           { href: '/pricing', label: 'Pricing' },
         ]}
         right={

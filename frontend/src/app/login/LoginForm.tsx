@@ -16,6 +16,7 @@ export function LoginForm() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [planRequiredState, setPlanRequiredState] = useState(false);
 
   const envCheck = validateSupabaseClientEnv();
   const errorQuery = searchParams.get('error');
@@ -29,19 +30,26 @@ export function LoginForm() {
     if (successQuery || loggedOutQuery) {
       setSuccess(successQuery || (loggedOutQuery ? "You've been signed out." : ''));
     }
-  }, [errorQuery, successQuery, loggedOutQuery]);
+    setPlanRequiredState(planRequired);
+  }, [errorQuery, successQuery, loggedOutQuery, planRequired]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
     setSuccess('');
+    setPlanRequiredState(false);
     setIsSubmitting(true);
 
     const formData = new FormData(event.currentTarget);
     
     try {
-      // The login action will redirect on success, so we don't need to handle the result
-      await login(formData);
+      // The login action redirects on success and returns structured errors for recoverable failures.
+      const result = await login(formData);
+      if (result?.error) {
+        setError(result.error);
+        setPlanRequiredState(Boolean(result.planRequired));
+        setIsSubmitting(false);
+      }
     } catch (err) {
       if (isNextRedirectError(err)) {
         // Let Next.js handle redirect navigation from the server action.
@@ -63,7 +71,7 @@ export function LoginForm() {
       {success ? (
         <div className={styles.bannerSuccess}>{success}</div>
       ) : null}
-      {planRequired ? (
+      {planRequiredState ? (
         <div className={styles.bannerPlanRequired}>
           <p>No active plan found. Access is currently invite-only during beta.</p>
           <WaitlistOpenButton className={styles.planRequiredLink} source="login_plan_required">

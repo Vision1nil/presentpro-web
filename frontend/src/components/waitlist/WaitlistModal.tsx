@@ -53,18 +53,49 @@ export function WaitlistModal({ isVisible, onDismiss, prefill }: WaitlistModalPr
     }
 
     const scrollY = window.scrollY;
-    document.body.style.overflow = "hidden";
-    document.body.style.marginTop = `-${scrollY}px`;
-    document.body.style.height = "100vh";
+    const { body, documentElement } = document;
+    const previousBodyStyles = {
+      overflow: body.style.overflow,
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      right: body.style.right,
+      width: body.style.width,
+      paddingRight: body.style.paddingRight,
+    };
+    const previousHtmlStyles = {
+      overflow: documentElement.style.overflow,
+      scrollBehavior: documentElement.style.scrollBehavior,
+    };
+
+    const scrollbarWidth = window.innerWidth - documentElement.clientWidth;
+    body.style.overflow = "hidden";
+    body.style.position = "fixed";
+    body.style.top = `-${scrollY}px`;
+    body.style.left = "0";
+    body.style.right = "0";
+    body.style.width = "100%";
+    if (scrollbarWidth > 0) {
+      body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+    documentElement.style.overflow = "hidden";
 
     return () => {
-      const restoreY = Math.abs(parseInt(document.body.style.marginTop || "0", 10));
-      document.body.style.overflow = "";
-      document.body.style.marginTop = "";
-      document.body.style.height = "";
-      if (restoreY > 0) {
-        window.scrollTo(0, restoreY);
-      }
+      body.style.overflow = previousBodyStyles.overflow;
+      body.style.position = previousBodyStyles.position;
+      body.style.top = previousBodyStyles.top;
+      body.style.left = previousBodyStyles.left;
+      body.style.right = previousBodyStyles.right;
+      body.style.width = previousBodyStyles.width;
+      body.style.paddingRight = previousBodyStyles.paddingRight;
+      documentElement.style.overflow = previousHtmlStyles.overflow;
+
+      // Prevent global smooth-scroll CSS from animating modal close restoration.
+      documentElement.style.scrollBehavior = "auto";
+      window.scrollTo(0, scrollY);
+      requestAnimationFrame(() => {
+        documentElement.style.scrollBehavior = previousHtmlStyles.scrollBehavior;
+      });
     };
   }, [isVisible, prefill?.email]);
 

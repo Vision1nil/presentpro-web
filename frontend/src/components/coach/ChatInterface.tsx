@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import dynamic from "next/dynamic";
+import ReactMarkdown from "react-markdown";
 import type { ChatMessage, ExpandableSentence } from "@/lib/types/coach";
 import { sendCoachMessage, getCoachChatStatus } from "@/lib/services/api";
 import { CHAT_LIMITS } from "@/lib/types/coach";
@@ -12,7 +12,6 @@ import styles from "./ChatInterface.module.css";
 const CHAT_STATUS_POLL_INTERVAL_MS = 2000;
 const CHAT_STATUS_MAX_BACKOFF_MS = 16000;
 const CHAT_STATUS_MAX_POLL_ATTEMPTS = 45;
-const ReactMarkdown = dynamic(() => import("react-markdown"));
 
 interface ChatInterfaceProps {
   sessionId: string;
@@ -48,7 +47,7 @@ export function ChatInterface({
   const [currentSuggestedQuestions, setCurrentSuggestedQuestions] = useState<string[]>(suggestedQuestions || []);
   const [messageCount, setMessageCount] = useState(initialMessageCount);
   const [messageLimit, setMessageLimit] = useState(initialMessageLimit);
-  const [limitReached, setLimitReached] = useState(initialLimitReached);
+  const [limitReached, setLimitReached] = useState(initialLimitReached || initialMessageLimit === 0);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,16 +60,16 @@ export function ChatInterface({
   const charCount = inputValue.length;
   const isOverLimit = charCount > CHAT_LIMITS.MAX_MESSAGE_CHARS;
 
-  const scrollToBottom = () => {
+  const scrollToBottom = useCallback(() => {
     // Scroll within the messages container only, not the entire page
     if (messagesContainerRef.current) {
       messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
     }
-  };
+  }, []);
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages]);
+  }, [messages, isLoading, scrollToBottom]);
 
   useEffect(() => {
     setCurrentSuggestedQuestions(suggestedQuestions || []);
@@ -168,7 +167,7 @@ export function ChatInterface({
         setCurrentSuggestedQuestions([]);
       }
       setMessageCount(response.messageCount);
-      setMessageLimit(response.messageLimit || initialMessageLimit);
+      setMessageLimit(response.messageLimit ?? initialMessageLimit);
       setLimitReached(response.limitReached);
 
       // Track coach chat message sent event
@@ -449,7 +448,7 @@ export function ChatInterface({
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleInputKeyDown}
               placeholder={!contextReady ? "Preparing transcript context..." : (limitReached ? "Conversation limit reached" : "Type a follow-up question...")}
-              disabled={isLoading || limitReached || !contextReady}
+              disabled={limitReached || !contextReady}
               className={`${styles.input} ${styles.inputTextarea} ${isOverLimit ? styles.inputError : ""}`}
               rows={2}
             />

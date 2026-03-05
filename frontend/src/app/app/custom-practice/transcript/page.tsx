@@ -2,8 +2,8 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import dynamic from "next/dynamic";
 import Link from "next/link";
+import ReactMarkdown from "react-markdown";
 import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats, SpeechLocationEvent, WPMBucket } from "@/lib/types/practice";
 import type { QuestionTiming } from "@/lib/types/drills";
 import { getCompletedSession, clearCompletedSession } from "@/lib/storage/draftStorage";
@@ -58,7 +58,6 @@ type CoachSaveState =
   | { status: "error"; message: string };
 
 const TRANSCRIPT_FETCH_CACHE_TTL_MS = 30_000;
-const ReactMarkdown = dynamic(() => import("react-markdown"));
 const inFlightTranscriptFetchBySession = new Map<
   string,
   Promise<{ transcript: TranscriptResult; source: TranscriptSource }>
@@ -423,9 +422,10 @@ export default function TranscriptPage() {
           response: {
             feedback: conversation.notes,
             expandableSentences: conversation.expandableSentences || [],
-            suggestedQuestions: [],
+            suggestedQuestions: conversation.suggestedQuestions || [],
             transcriptContext: null,
             transcriptContextPending: false,
+            messageLimit: conversation.messageLimit,
           },
         });
       } catch {
@@ -893,7 +893,26 @@ export default function TranscriptPage() {
           </h2>
           <div className={styles.cardHeaderMeta}>
             {coachNotesState.status === "complete" && coachSaveState.status === "saved" && savedCoachNote && (
-              <p className={styles.savedNotesIndicatorInline}>Notes saved to your account</p>
+              <div className={styles.savedNotesIndicatorInlineWrap}>
+                <p className={styles.savedNotesIndicatorInline}>Notes saved to your account</p>
+                <span className={styles.savedNotesInfo}>
+                  <button
+                    type="button"
+                    className={styles.savedNotesInfoButton}
+                    aria-label="Saved notes info"
+                    aria-describedby="saved-notes-info-tooltip"
+                  >
+                    i
+                  </button>
+                  <span
+                    id="saved-notes-info-tooltip"
+                    className={styles.savedNotesInfoTooltip}
+                    role="tooltip"
+                  >
+                    Saved coach notes stay linked to this session in your account.
+                  </span>
+                </span>
+              </div>
             )}
           </div>
         </div>
@@ -965,7 +984,7 @@ export default function TranscriptPage() {
                   initialNotes={coachNotesState.response.feedback}
                   initialMessages={loadedConversation?.messages ?? []}
                   initialMessageCount={loadedConversation?.messageCount ?? 0}
-                  initialMessageLimit={loadedConversation?.messageLimit}
+                  initialMessageLimit={loadedConversation?.messageLimit ?? coachNotesState.response.messageLimit}
                   initialLimitReached={loadedConversation?.limitReached ?? false}
                   expiresAt={loadedConversation?.expiresAt}
                   suggestedQuestions={coachNotesState.response.suggestedQuestions}

@@ -65,4 +65,25 @@ describe('Prompt Composer', () => {
     expect(prompt).not.toContain('DECA competition coach');
     expect(prompt).not.toContain('interview coach');
   });
+
+  it('includes DECA 100-point rubric weighting and 21st century criteria', () => {
+    const prompt = buildCoachPrompt({
+      mode: 'deca',
+      transcript: 'test transcript',
+      sessionContext: 'Duration: 10 minutes',
+      decaCluster: 'marketing',
+      performanceIndicators: [
+        'Explain the nature of marketing plans.',
+        'Explain the concept of market and market identification.',
+        'Explain the concept of marketing strategies.',
+        "Identify product's/service's competitive advantage.",
+        'Identify communications channels used in sales promotion.',
+      ],
+    });
+
+    expect(prompt).toContain('5 Performance Indicators, each scored 0-14 (70 total)');
+    expect(prompt).toContain('5 criteria, each scored 0-6 (30 total)');
+    expect(prompt).toContain('Overall score = PI subtotal + 21st Century Skills subtotal');
+    expect(prompt).toContain('Overall impression and responses to the judge\'s questions.');
+  });
 });

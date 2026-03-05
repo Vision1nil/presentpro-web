@@ -151,8 +151,10 @@ async function getDomainKnowledge(topic: string, mode: string, cluster?: string)
     // Add specific topic knowledge
     if (lowerTopic.includes('rubric') || lowerTopic.includes('scoring')) {
       content += `\n\nDECA SCORING CRITERIA:
-- Scored 0-10 on each Performance Indicator
-- Judges evaluate: business knowledge, strategic thinking, communication, professionalism
+- 5 Performance Indicators scored 0-14 each (70 points total)
+- 5 criteria scored 0-6 each (30 points total)
+- Total score is out of 100
+- The 5 rubric criteria are: reason effectively and use systems thinking; make judgments and decisions, and solve problems; communicate clearly; show evidence of creativity; overall impression and responses to the judge's questions
 - Top scores require: specific recommendations, quantified projections, risk acknowledgment
 - Delivery matters: eye contact, confidence, engagement with judge`;
     }

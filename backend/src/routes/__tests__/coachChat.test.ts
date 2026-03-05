@@ -187,6 +187,12 @@ describe('Coach Chat Routes', () => {
     });
 
     it('returns refreshed suggested questions with each reply', async () => {
+      const mockUpdate = jest.fn(() => ({
+        eq: () => ({
+          eq: async () => ({ error: null }),
+        }),
+      })) as MockFn;
+
       mockSupabaseFrom.mockImplementation((table: unknown) => {
         const tableName = String(table);
 
@@ -222,11 +228,7 @@ describe('Coach Chat Routes', () => {
                 }),
               }),
             }),
-            update: () => ({
-              eq: () => ({
-                eq: async () => ({ error: null }),
-              }),
-            }),
+            update: mockUpdate,
           };
         }
 
@@ -265,6 +267,12 @@ describe('Coach Chat Routes', () => {
       expect(Array.isArray(res.body.suggestedQuestions)).toBe(true);
       expect(res.body.suggestedQuestions.length).toBe(2);
       expect(res.body.suggestedQuestions).not.toContain('How can I improve?');
+      expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        suggested_questions: [
+          'How should I sharpen this answer?',
+          'What should I improve next?',
+        ],
+      }));
       expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: 'test-user-id',
