@@ -12,7 +12,7 @@
 .questionBtn {
   background: var(--pp-surface);
   border: 1px solid var(--pp-border);
-  border-radius: 999px;
+  border-radius: var(--pp-radius-sm);
   padding: 9px 18px;
   font-size: 0.875rem;
   color: var(--pp-text);

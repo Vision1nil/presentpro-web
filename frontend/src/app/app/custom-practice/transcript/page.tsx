@@ -2,8 +2,8 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import dynamic from "next/dynamic";
 import Link from "next/link";
+import ReactMarkdown from "react-markdown";
 import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats, SpeechLocationEvent, WPMBucket } from "@/lib/types/practice";
 import type { QuestionTiming } from "@/lib/types/drills";
 import { getCompletedSession, clearCompletedSession } from "@/lib/storage/draftStorage";
@@ -58,7 +58,6 @@ type CoachSaveState =
   | { status: "error"; message: string };
 
 const TRANSCRIPT_FETCH_CACHE_TTL_MS = 30_000;
-const ReactMarkdown = dynamic(() => import("react-markdown"));
 const inFlightTranscriptFetchBySession = new Map<
   string,
   Promise<{ transcript: TranscriptResult; source: TranscriptSource }>
