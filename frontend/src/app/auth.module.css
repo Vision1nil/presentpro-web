@@ -1,8 +1,55 @@
 .wrap {
-  min-height: calc(100vh - 64px);
+  min-height: calc(100vh - 64px + 96px);
   display: grid;
   place-items: center;
-  padding: 34px 0 70px 0;
+  padding: 34px 0 132px 0;
+}
+
+.wrapWithGrid {
+  position: relative;
+  width: 100%;
+  min-height: clamp(560px, 72vh, 760px);
+  display: grid;
+  place-items: center;
+  padding: clamp(32px, 5vw, 56px) 0;
+  overflow: visible;
+  isolation: isolate;
+}
+
+.gridBackdrop {
+  position: absolute;
+  inset: -4% 0 -18%;
+  pointer-events: none;
+  opacity: 0.88;
+}
+
+.gridPattern {
+  color: rgba(116, 192, 68, 0.14);
+  mask-image: radial-gradient(circle at center, white 0%, rgba(255, 255, 255, 0.92) 20%, rgba(255, 255, 255, 0.62) 44%, transparent 74%);
+  -webkit-mask-image: radial-gradient(circle at center, white 0%, rgba(255, 255, 255, 0.92) 20%, rgba(255, 255, 255, 0.62) 44%, transparent 74%);
+  inset-inline: 0;
+  top: -32%;
+  height: 220%;
+  transform: skewY(12deg);
+}
+
+.gridGlow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(68vw, 760px);
+  height: min(68vw, 760px);
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background:
+    radial-gradient(circle, rgba(116, 192, 68, 0.12) 0%, rgba(116, 192, 68, 0.06) 34%, rgba(116, 192, 68, 0.015) 58%, transparent 74%);
+  filter: blur(22px);
+}
+
+.footerOffset {
+  position: relative;
+  z-index: 1;
+  margin-top: 88px;
 }
 
 .panel {
@@ -13,6 +60,11 @@
   backdrop-filter: blur(10px);
   box-shadow: var(--pp-shadow);
   overflow: hidden;
+}
+
+.panelLayer {
+  position: relative;
+  z-index: 1;
 }
 
 .header {
@@ -186,4 +238,32 @@
     center / 20px 20px no-repeat !important;
   box-shadow: none !important;
   opacity: 1 !important;
+}
+
+@media (max-width: 768px) {
+  .wrapWithGrid {
+    min-height: auto;
+    padding: 28px 0;
+  }
+
+  .gridBackdrop {
+    inset: -2% 0 -12%;
+    opacity: 0.82;
+  }
+
+  .gridPattern {
+    top: -24%;
+    height: 194%;
+    mask-image: radial-gradient(circle at center, white 0%, rgba(255, 255, 255, 0.9) 18%, rgba(255, 255, 255, 0.56) 42%, transparent 76%);
+    -webkit-mask-image: radial-gradient(circle at center, white 0%, rgba(255, 255, 255, 0.9) 18%, rgba(255, 255, 255, 0.56) 42%, transparent 76%);
+  }
+
+  .gridGlow {
+    width: min(92vw, 520px);
+    height: min(92vw, 520px);
+  }
+
+  .footerOffset {
+    margin-top: 56px;
+  }
 }

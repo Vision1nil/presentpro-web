@@ -1,11 +1,16 @@
 import Link from "next/link";
 import Image from "next/image";
+import { cn } from "@/lib/utils";
 import styles from "./Footer.module.css";
 
-export function Footer() {
+interface FooterProps {
+  className?: string;
+}
+
+export function Footer({ className }: FooterProps) {
   const year = new Date().getFullYear();
   return (
-    <footer className={styles.footer}>
+    <footer className={cn(styles.footer, className)}>
       <div className="pp-container">
         <div className={styles.inner}>
           <div className={styles.brand} aria-label="PresentPro">
@@ -20,8 +25,7 @@ export function Footer() {
           </div>
 
           <p className={styles.description}>
-            Privacy-first practice that helps you build confident speaking habits — on
-            your terms.
+            Practice that helps you build confident speaking habits on your terms.
           </p>
 
           <div className={styles.links} aria-label="Footer links">
@@ -37,10 +41,6 @@ export function Footer() {
           </div>
 
           <div className={styles.small}>© {year} PresentPro.</div>
-          <div className={styles.small}>
-            Real-time coaching is designed to stay on-device when we add it. Any cloud
-            transcription or LLM use will be opt-in and post-session.
-          </div>
         </div>
 
         <div className={styles.bgWord} aria-hidden>

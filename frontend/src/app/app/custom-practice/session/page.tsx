@@ -260,7 +260,7 @@ export default function SessionPage() {
       } catch (error) {
         console.warn('[Session] Could not load video preference:', error);
         if (cancelled) return;
-        // Privacy-first fallback: when preference retrieval fails, do not persist session video.
+        // Safe fallback: when preference retrieval fails, do not persist session video.
         setSaveVideos(false);
       } finally {
         if (!cancelled) {

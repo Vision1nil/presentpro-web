@@ -64,7 +64,7 @@ export function LandingHero() {
             <span className={styles.kickerDot} aria-hidden />
             Presentations • Interviews • Demos
           </div>
-          <div className={styles.kicker}>100% privacy-first</div>
+          <div className={styles.kicker}>Structured speaking practice</div>
         </div>
       </div>
       <div className={styles.bottomLine} aria-hidden />
