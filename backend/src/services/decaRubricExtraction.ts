@@ -73,7 +73,7 @@ function isPerformanceIndicatorHeading(normalized: string): boolean {
   const tokens = normalized.split(' ').filter(Boolean);
   return (
     tokens.length >= 2
-    && tokens.length <= 4
+    && tokens.length <= 10
     && tokens[0] === 'performance'
     && (tokens[1] === 'indicator' || tokens[1] === 'indicators')
   );
@@ -125,8 +125,8 @@ function buildRescanText(firstPageText: string): string {
     .replace(/\s+([•●▪■□◦∙·§\u2022\u2023\u25E6\u2043\u2219\u25AA\u25AB\u25CF\u25A0\u25CB\u00A7\uF0A7\uF0B7\uF0D8]\s+)/gu, '\n$1');
 }
 
-function findHeadingIndex(lines: string[], headingPattern: RegExp): number {
-  for (let index = 0; index < lines.length; index += 1) {
+function findHeadingIndex(lines: string[], headingPattern: RegExp, startIndex = 0): number {
+  for (let index = startIndex; index < lines.length; index += 1) {
     const line = lines[index];
     if (!line) {
       continue;
@@ -151,51 +151,60 @@ function extractSectionItems(
   stopPattern: RegExp,
   maxCount: number
 ): string[] {
-  const headingIndex = findHeadingIndex(lines, headingPattern);
-  if (headingIndex === -1) {
-    return [];
-  }
-
-  const items: string[] = [];
-
-  for (let index = headingIndex + 1; index < lines.length; index += 1) {
-    const line = normalizeLine(lines[index]);
-    if (!line) {
-      continue;
+  let searchStart = 0;
+  while (searchStart < lines.length) {
+    const headingIndex = findHeadingIndex(lines, headingPattern, searchStart);
+    if (headingIndex === -1) {
+      return [];
     }
 
-    if (isPageBreakLine(line) || isSectionStopLine(line) || stopPattern.test(line)) {
-      break;
-    }
-
-    if (isHeadingLine(line) && items.length > 0) {
-      break;
-    }
-
-    if (shouldIgnoreCandidate(line)) {
-      continue;
-    }
-
-    const prefixMatch = line.match(BULLET_PREFIX_PATTERN);
-    if (prefixMatch) {
-      const cleaned = normalizeExtractedItem(line.slice(prefixMatch[0].length));
-      if (!cleaned || shouldIgnoreCandidate(cleaned)) {
+    const items: string[] = [];
+    for (let index = headingIndex + 1; index < lines.length; index += 1) {
+      const line = normalizeLine(lines[index]);
+      if (!line) {
         continue;
       }
-      items.push(cleaned);
-      if (items.length >= maxCount) {
+
+      if (isPageBreakLine(line) || isSectionStopLine(line) || stopPattern.test(line)) {
         break;
       }
-      continue;
+
+      if (isHeadingLine(line) && items.length > 0) {
+        break;
+      }
+
+      if (shouldIgnoreCandidate(line)) {
+        continue;
+      }
+
+      const prefixMatch = line.match(BULLET_PREFIX_PATTERN);
+      if (prefixMatch) {
+        const cleaned = normalizeExtractedItem(line.slice(prefixMatch[0].length));
+        if (!cleaned || shouldIgnoreCandidate(cleaned)) {
+          continue;
+        }
+        items.push(cleaned);
+        if (items.length >= maxCount) {
+          break;
+        }
+        continue;
+      }
+
+      if (items.length > 0) {
+        const previous = items[items.length - 1];
+        items[items.length - 1] = normalizeExtractedItem(`${previous} ${line}`);
+      }
     }
 
-    if (items.length > 0) {
-      const previous = items[items.length - 1];
-      items[items.length - 1] = normalizeExtractedItem(`${previous} ${line}`);
+    const uniqueItems = Array.from(new Set(items)).slice(0, maxCount);
+    if (uniqueItems.length > 0) {
+      return uniqueItems;
     }
+
+    searchStart = headingIndex + 1;
   }
 
-  return Array.from(new Set(items)).slice(0, maxCount);
+  return [];
 }
 
 function normalizeTwentyFirstCenturySkills(items: string[]): string[] {

@@ -152,4 +152,61 @@ PIs
       'Abbreviated PI five.',
     ]);
   });
+
+  it('accepts long-form performance indicator headings up to 10 tokens', () => {
+    const result = extractDecaRubricFromScenarioText(`
+PERFORMANCE INDICATORS FOR THIS EVENT TODAY IN ROUND ONE
+1. Long heading PI one.
+2. Long heading PI two.
+3. Long heading PI three.
+4. Long heading PI four.
+5. Long heading PI five.
+`);
+
+    expect(result.performanceIndicators).toEqual([
+      'Long heading PI one.',
+      'Long heading PI two.',
+      'Long heading PI three.',
+      'Long heading PI four.',
+      'Long heading PI five.',
+    ]);
+  });
+
+  it('accepts lowercase performance indicator headings', () => {
+    const result = extractDecaRubricFromScenarioText(`
+performance indicators
+1. Lowercase PI one.
+2. Lowercase PI two.
+3. Lowercase PI three.
+4. Lowercase PI four.
+5. Lowercase PI five.
+`);
+
+    expect(result.performanceIndicators).toEqual([
+      'Lowercase PI one.',
+      'Lowercase PI two.',
+      'Lowercase PI three.',
+      'Lowercase PI four.',
+      'Lowercase PI five.',
+    ]);
+  });
+
+  it('accepts performance indicator headings with trailing punctuation', () => {
+    const result = extractDecaRubricFromScenarioText(`
+Performance Indicators.
+1. Punctuated heading PI one.
+2. Punctuated heading PI two.
+3. Punctuated heading PI three.
+4. Punctuated heading PI four.
+5. Punctuated heading PI five.
+`);
+
+    expect(result.performanceIndicators).toEqual([
+      'Punctuated heading PI one.',
+      'Punctuated heading PI two.',
+      'Punctuated heading PI three.',
+      'Punctuated heading PI four.',
+      'Punctuated heading PI five.',
+    ]);
+  });
 });
