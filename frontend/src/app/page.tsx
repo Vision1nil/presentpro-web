@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { LandingFaq, landingFaqItems } from "@/components/landing/LandingFaq";
 import { Footer } from "@/components/site/Footer";
 import { JsonLd } from "@/components/site/JsonLd";
@@ -12,12 +13,19 @@ import { LandingPersonas } from "@/components/landing/LandingPersonas";
 import { LandingPrivacyInfinity } from "@/components/landing/LandingPrivacyInfinity";
 import { LandingSignupCta } from "@/components/landing/LandingSignupCta";
 
-export const metadata = createPageMetadata({
+const homepageMetadata = createPageMetadata({
   title: "AI Presentation Coach for Interviews, Presentations, and Demos",
   description:
     "PresentPro helps you practice interviews, presentations, and demos with AI coaching, 200+ drills, custom practice, and follow-up improvement guidance.",
   path: "/",
 });
+
+export const metadata: Metadata = {
+  ...homepageMetadata,
+  title: {
+    absolute: "PresentPro",
+  },
+};
 
 export default function LandingPage() {
   return (

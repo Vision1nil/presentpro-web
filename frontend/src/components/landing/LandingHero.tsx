@@ -12,7 +12,7 @@ export function LandingHero() {
             <h1 className={styles.headline}>
               <span className={styles.line}>your</span>
               <span className={styles.line}>
-                <span className={styles.accent}>real-time</span>
+                <span className={styles.accent}>speaking</span>
               </span>
               <span className={styles.line}>coach.</span>
             </h1>
@@ -50,8 +50,8 @@ export function LandingHero() {
               Feedback
             </div>
             <p className={styles.body}>
-              Improve how you speak and what you say with feedback on delivery,
-              talking points, along with a focused follow-up conversation.
+              Practice with structure, sharpen your talking points, and get
+              feedback that helps you articulate clearly instead of rambling.
             </p>
             <a className={styles.link} href="#features">
               Explore features →
@@ -64,7 +64,9 @@ export function LandingHero() {
             <span className={styles.kickerDot} aria-hidden />
             Presentations • Interviews • Demos
           </div>
-          <div className={styles.kicker}>Structured speaking practice</div>
+          <div className={styles.kicker}>
+            Organize your thoughts. Speak clearly.
+          </div>
         </div>
       </div>
       <div className={styles.bottomLine} aria-hidden />

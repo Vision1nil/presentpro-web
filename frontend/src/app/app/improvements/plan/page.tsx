@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import dynamic from "next/dynamic";
+import { AiRichText } from "@/components/content/AiRichText";
 import { sendImprovementChatMessage } from "@/lib/services/api";
 import type {
   ImprovementMode,
@@ -12,7 +12,6 @@ import type {
 import styles from "./plan.module.css";
 
 const MAX_MESSAGE_CHARS = 3000;
-const ReactMarkdown = dynamic(() => import("react-markdown"));
 
 function PlanChatContent() {
   const router = useRouter();
@@ -244,7 +243,7 @@ function PlanChatContent() {
         {planMessage && (
           <div className={styles.planDocument}>
             <div className={styles.planMarkdown}>
-              <ReactMarkdown>{planMessage.content}</ReactMarkdown>
+              <AiRichText content={planMessage.content} />
             </div>
           </div>
         )}
@@ -265,7 +264,7 @@ function PlanChatContent() {
                 <div className={styles.messageContent}>
                   {message.role === "assistant" ? (
                     <div className={styles.messageMarkdown}>
-                      <ReactMarkdown>{message.content}</ReactMarkdown>
+                      <AiRichText content={message.content} />
                     </div>
                   ) : (
                     message.content.split("\n").map((line, lineIndex) => (
