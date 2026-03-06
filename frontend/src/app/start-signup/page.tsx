@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
+import { AnimatedGridPattern } from '@/components/ui/animated-grid-pattern';
 import { Button } from '@/components/ui/button';
 import { ButtonLink } from '@/components/ui/button-link';
 import { Input, Label } from '@/components/ui/Input';
@@ -134,8 +135,19 @@ export default function StartSignupPage() {
           }
         />
         <main className="pp-container">
-          <div className={styles.wrap}>
-            <section className={styles.panel} aria-label="Signup paused">
+          <div className={`${styles.wrap} ${styles.wrapWithGrid}`}>
+            <div className={styles.gridBackdrop} aria-hidden>
+              <AnimatedGridPattern
+                numSquares={30}
+                maxOpacity={0.08}
+                duration={3}
+                repeatDelay={1}
+                className={styles.gridPattern}
+              />
+              <div className={styles.gridGlow} />
+            </div>
+
+            <section className={`${styles.panel} ${styles.panelLayer}`} aria-label="Signup paused">
               <div className={styles.header}>
                 <h1 className={styles.title}>Signup is paused</h1>
                 <p className={styles.subtitle}>
@@ -164,7 +176,7 @@ export default function StartSignupPage() {
             </section>
           </div>
         </main>
-        <Footer />
+        <Footer className={styles.footerOffset} />
       </div>
     );
   }
@@ -179,8 +191,19 @@ export default function StartSignupPage() {
         }
       />
       <main className="pp-container">
-        <div className={styles.wrap}>
-          <section className={styles.panel} aria-label="Create your account">
+        <div className={`${styles.wrap} ${styles.wrapWithGrid}`}>
+          <div className={styles.gridBackdrop} aria-hidden>
+            <AnimatedGridPattern
+              numSquares={30}
+              maxOpacity={0.08}
+              duration={3}
+              repeatDelay={1}
+              className={styles.gridPattern}
+            />
+            <div className={styles.gridGlow} />
+          </div>
+
+          <section className={`${styles.panel} ${styles.panelLayer}`} aria-label="Create your account">
             <div className={styles.header}>
               <h1 className={styles.title}>Create your account</h1>
               <p className={styles.subtitle}>
@@ -304,7 +327,7 @@ export default function StartSignupPage() {
           </section>
         </div>
       </main>
-      <Footer />
+      <Footer className={styles.footerOffset} />
       
       <TermsModal 
         isVisible={showTermsModal}

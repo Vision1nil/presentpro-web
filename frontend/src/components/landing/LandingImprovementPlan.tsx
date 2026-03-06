@@ -133,11 +133,12 @@ export function LandingImprovementPlan() {
           </div>
 
           <div className={styles.copy}>
-            <h2 className={styles.title}>A plan that makes progress obvious</h2>
+            <h2 className={styles.title}>A plan that shows what to fix next</h2>
             <p className={styles.lede}>
-              We analyze your 5 most recent sessions, extract your 3 biggest
-              weaknesses, and map them to clear next steps you can expand into a
-              focused 7-day plan through conversation.
+              PresentPro looks across recent sessions, finds the patterns that
+              keep weakening your message, and turns them into focused next
+              steps you can expand into a focused 7-day plan through
+              conversation to become a better speaker.
             </p>
 
             <div className={styles.bullets}>

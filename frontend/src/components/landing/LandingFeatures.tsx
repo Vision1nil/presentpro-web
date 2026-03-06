@@ -16,7 +16,7 @@ const stages: Stage[] = [
   {
     id: "while-you-practice",
     phase: "Practice",
-    title: "Build reps with the right scenarios",
+    title: "Practice the exact speaking scenarios you need",
     items: [
       {
         title: "200+ drills",

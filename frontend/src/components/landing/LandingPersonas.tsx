@@ -10,7 +10,7 @@ const timelineData = [
     title: "Interviews",
     date: "High Stakes",
     content:
-      "Behavioral rounds, case interviews, recorded prompts. Cut filler spikes, control pace, project confidence.",
+      "Practice sharper answers for behavioral rounds, case interviews, and recorded prompts so you stop circling and get to the point faster.",
     category: "Career",
     icon: Briefcase,
     relatedIds: [2, 5],
@@ -22,7 +22,7 @@ const timelineData = [
     title: "Pitches",
     date: "Client Facing",
     content:
-      "Client pitches, demo days, investor updates. Deliver with steady posture, intentional pauses, natural gestures.",
+      "Tighten pitches, demo days, and investor updates so your ideas land clearly instead of getting buried in extra words.",
     category: "Business",
     icon: Presentation,
     relatedIds: [1, 3],
@@ -34,7 +34,7 @@ const timelineData = [
     title: "Presentations",
     date: "Academic",
     content:
-      "Thesis defenses, capstones, class presentations. Stay composed through questions, keep stance stable.",
+      "Rehearse presentations until your structure is clearer, your transitions are tighter, and you sound deliberate instead of rambling.",
     category: "Education",
     icon: GraduationCap,
     relatedIds: [2, 4],
@@ -46,7 +46,7 @@ const timelineData = [
     title: "Competitions",
     date: "Performance",
     content:
-      "DECA, debate, Model UN, performance rounds. Build repeatable habits, manage time naturally.",
+      "Train for DECA and judged rounds with cleaner talking points, tighter timing, and answers that stay focused under pressure.",
     category: "Competition",
     icon: Trophy,
     relatedIds: [3, 5],
@@ -58,7 +58,7 @@ const timelineData = [
     title: "Recordings",
     date: "Async",
     content:
-      "Scholarship videos, async interviews, video essays. Get better takes faster by fixing habits you cannot see.",
+      "Fix recorded intros, async interviews, and scholarship videos by hearing where your thoughts drift and where your message needs structure.",
     category: "Media",
     icon: Video,
     relatedIds: [1, 4],
@@ -107,7 +107,7 @@ export function LandingPersonas() {
             you can’t afford to waste
           </h2>
           <p className="mt-4 text-sm sm:text-base text-white/70 max-w-2xl mx-auto">
-            Tap any moment to explore how PresentPro helps you prepare.
+            PresentPro helps you organize your thoughts, articulate the point faster, and stop rambling when the pressure is on.
           </p>
         </div>
       </div>

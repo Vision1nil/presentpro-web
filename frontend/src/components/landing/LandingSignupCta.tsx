@@ -9,9 +9,9 @@ export function LandingSignupCta() {
         <div className={styles.card}>
           <div>
             <div className={styles.kicker}>Start now</div>
-            <h2 className={styles.title}>Build the habit. Keep it private.</h2>
+            <h2 className={styles.title}>Practice until your message is clear.</h2>
             <p className={styles.subtitle}>
-              Join the waitlist for access while private beta is active.
+              Join the waitlist for early access to structured speaking practice for presentations, interviews, demos, and more.
             </p>
           </div>
           <div className={styles.actions}>

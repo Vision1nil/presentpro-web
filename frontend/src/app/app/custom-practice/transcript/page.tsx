@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import ReactMarkdown from "react-markdown";
+import { AiRichText } from "@/components/content/AiRichText";
 import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats, SpeechLocationEvent, WPMBucket } from "@/lib/types/practice";
 import type { QuestionTiming } from "@/lib/types/drills";
 import { getCompletedSession, clearCompletedSession } from "@/lib/storage/draftStorage";
@@ -958,7 +958,7 @@ export default function TranscriptPage() {
                 <div className={styles.comingSoon} style={{ marginTop: 16 }}>
                   <h3 className={styles.comingSoonTitle}>Saved coach notes</h3>
                   <div className={styles.coachNotes} style={{ marginTop: 12 }}>
-                    <ReactMarkdown>{savedCoachNote.notes}</ReactMarkdown>
+                    <AiRichText content={savedCoachNote.notes} />
                   </div>
                   {coachSaveState.status === "error" && (
                     <p className={styles.cloudNote} style={{ color: "#f44336", marginTop: 12 }}>
@@ -996,7 +996,7 @@ export default function TranscriptPage() {
               {!isCloudSession && (
                 <div className={styles.cardBody}>
                   <div className={styles.coachNotes}>
-                    <p>{coachNotesState.response.feedback}</p>
+                    <AiRichText content={coachNotesState.response.feedback} />
                     <p className={styles.cloudNote} style={{ marginTop: 16 }}>
                       Sign in to continue the conversation with your AI coach.
                     </p>

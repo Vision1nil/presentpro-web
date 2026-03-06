@@ -88,6 +88,11 @@
   margin: 0 0 8px 0;
 }
 
+.sectionBody {
+  display: grid;
+  gap: 12px;
+}
+
 .sectionText {
   font-size: 14px;
   color: #333;
