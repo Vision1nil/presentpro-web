@@ -1,5 +1,5 @@
 .wrap {
-  min-height: calc(100vh - 64px + 96px);
+  min-height: calc(100vh - 64px + 180px);
   display: grid;
   place-items: center;
   padding: 34px 0 132px 0;
@@ -8,17 +8,17 @@
 .wrapWithGrid {
   position: relative;
   width: 100%;
-  min-height: clamp(560px, 72vh, 760px);
+  min-height: clamp(680px, 82vh, 900px);
   display: grid;
   place-items: center;
-  padding: clamp(32px, 5vw, 56px) 0;
-  overflow: visible;
+  padding: clamp(32px, 5vw, 56px) 0 clamp(144px, 14vw, 208px);
+  overflow: hidden;
   isolation: isolate;
 }
 
 .gridBackdrop {
   position: absolute;
-  inset: -4% 0 -18%;
+  inset: -4% 0 0;
   pointer-events: none;
   opacity: 0.88;
 }
@@ -28,8 +28,8 @@
   mask-image: radial-gradient(circle at center, white 0%, rgba(255, 255, 255, 0.92) 20%, rgba(255, 255, 255, 0.62) 44%, transparent 74%);
   -webkit-mask-image: radial-gradient(circle at center, white 0%, rgba(255, 255, 255, 0.92) 20%, rgba(255, 255, 255, 0.62) 44%, transparent 74%);
   inset-inline: 0;
-  top: -32%;
-  height: 220%;
+  top: -28%;
+  height: 205%;
   transform: skewY(12deg);
 }
 
@@ -49,7 +49,7 @@
 .footerOffset {
   position: relative;
   z-index: 1;
-  margin-top: 88px;
+  margin-top: 0;
 }
 
 .panel {
@@ -247,13 +247,13 @@
   }
 
   .gridBackdrop {
-    inset: -2% 0 -12%;
+    inset: -2% 0 0;
     opacity: 0.82;
   }
 
   .gridPattern {
     top: -24%;
-    height: 194%;
+    height: 184%;
     mask-image: radial-gradient(circle at center, white 0%, rgba(255, 255, 255, 0.9) 18%, rgba(255, 255, 255, 0.56) 42%, transparent 76%);
     -webkit-mask-image: radial-gradient(circle at center, white 0%, rgba(255, 255, 255, 0.9) 18%, rgba(255, 255, 255, 0.56) 42%, transparent 76%);
   }
@@ -264,6 +264,6 @@
   }
 
   .footerOffset {
-    margin-top: 56px;
+    margin-top: 0;
   }
 }

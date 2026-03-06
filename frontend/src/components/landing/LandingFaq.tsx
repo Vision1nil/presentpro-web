@@ -18,11 +18,6 @@ export const landingFaqItems: FaqItem[] = [
       "PresentPro helps you spot where your answers drift, where your structure gets loose, and where your point takes too long to land. That makes it easier to articulate ideas clearly and stay focused under pressure.",
   },
   {
-    question: "How does PresentPro handle privacy?",
-    answer:
-      "PresentPro keeps real-time coaching on-device, with cloud and AI features handled as opt-in, post-session workflows.",
-  },
-  {
     question: "Is PresentPro available now?",
     answer:
       "PresentPro is currently in private beta. You can join the waitlist for access while the product continues to expand.",
