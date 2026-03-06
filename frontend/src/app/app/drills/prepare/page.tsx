@@ -261,7 +261,7 @@ export default function PreparePage() {
   if (error) {
     return (
       <div className={styles.container}>
-        <Link href="/app/drills" className={styles.backLink}>
+        <Link href="/app/drills" prefetch={false} className={styles.backLink}>
           <ArrowLeft size={16} />
           Back to Drills
         </Link>
@@ -269,7 +269,7 @@ export default function PreparePage() {
           <AlertCircle size={48} className={styles.errorIcon} />
           <h1 className={styles.errorTitle}>Unable to Load Drill</h1>
           <p className={styles.errorMessage}>{error}</p>
-          <Link href="/app/drills" className={styles.errorLink}>
+          <Link href="/app/drills" prefetch={false} className={styles.errorLink}>
             Return to Drills
           </Link>
         </div>

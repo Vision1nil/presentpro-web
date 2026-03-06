@@ -752,6 +752,7 @@ export async function getCoachConversation(sessionId: string): Promise<FullConve
   const authHeaders = await getAuthHeaders();
 
   const response = await fetchWithTimeout(`${API_BASE_URL}/v1/coach-history/${sessionId}`, {
+    cache: 'no-store',
     headers: authHeaders,
   });
 

@@ -188,7 +188,7 @@ export default async function DashboardPage() {
       <section className={styles.section}>
         <div className={styles.sectionHeader}>
           <h2 className={styles.sectionTitle}>Recent Sessions</h2>
-          <Link href="/app/history" className={styles.viewAll}>
+          <Link href="/app/history" prefetch={false} className={styles.viewAll}>
             View all
           </Link>
         </div>
@@ -197,7 +197,7 @@ export default async function DashboardPage() {
           <div className={styles.empty}>
             <p className={styles.emptyTitle}>No sessions yet</p>
             <p className={styles.emptyText}>Your first practice session is waiting. Start with Custom Practice or try a Drill.</p>
-            <ButtonLink href="/app/custom-practice" className={styles.emptyCta}>
+            <ButtonLink href="/app/custom-practice" prefetch={false} className={styles.emptyCta}>
               Start Custom Practice
             </ButtonLink>
           </div>

@@ -46,6 +46,7 @@ export default function AppError({
           </button>
           <Link
             href="/app"
+            prefetch={false}
             style={{
               padding: '0.5rem 1.25rem',
               background: 'transparent',

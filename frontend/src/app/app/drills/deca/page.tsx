@@ -98,7 +98,7 @@ export default function DecaSelectionPage() {
 
   return (
     <div className={styles.container}>
-      <Link href="/app/drills" className={styles.backLink}>
+      <Link href="/app/drills" prefetch={false} className={styles.backLink}>
         <ArrowLeft size={16} />
         Back to Drills
       </Link>
@@ -223,7 +223,6 @@ export default function DecaSelectionPage() {
                         onClick={() => handleEventSelect(event)}
                         onMouseEnter={() => {
                           setHoveredEventIndex(idx);
-                          router.prefetch(`/app/drills/deca/${event.code.toLowerCase()}`);
                         }}
                         onMouseLeave={() => setHoveredEventIndex(null)}
                         className="relative z-20 left-0 block h-full p-5 bg-[rgba(255,255,255,0.95)] backdrop-blur-[10px] shadow-lg text-[var(--pp-text)] transition-all duration-500 cursor-pointer group-hover:left-[-6px] group-hover:p-6 border border-[var(--pp-border)] hover:border-[rgba(21,89,21,0.3)]"

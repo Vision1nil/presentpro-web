@@ -159,7 +159,6 @@ export default function DrillsPage() {
                   onMouseEnter={() => {
                     if (!option.disabled) {
                       setHoveredIndex(index);
-                      router.prefetch(option.href);
                     }
                   }}
                   onMouseLeave={() => setHoveredIndex(null)}

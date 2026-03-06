@@ -1,17 +1,19 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { WaitlistOpenButton } from '@/components/waitlist/WaitlistOpenButton';
 import { validateSupabaseClientEnv } from '@/lib/supabase/config';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { isNextRedirectError } from '@/lib/utils/isNextRedirectError';
 import styles from '../auth.module.css';
 import { login } from './actions';
 
 export function LoginForm() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -24,6 +26,35 @@ export function LoginForm() {
   const loggedOutQuery = searchParams.get('logged_out') === '1';
   const planRequired = searchParams.get('planRequired') === '1';
   const next = searchParams.get('next') || '/app';
+
+  useEffect(() => {
+    if (loggedOutQuery) return;
+
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    let active = true;
+
+    const redirectIfAuthenticated = async () => {
+      const { data } = await supabase.auth.getSession();
+      if (!active || !data.session?.access_token) return;
+      router.replace(next.startsWith('/app') ? next : '/app');
+    };
+
+    void redirectIfAuthenticated();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active || !session?.access_token) return;
+      router.replace(next.startsWith('/app') ? next : '/app');
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [loggedOutQuery, next, router]);
 
   useEffect(() => {
     if (errorQuery) setError(errorQuery);

@@ -79,7 +79,7 @@ export default async function AppLayout({
       <header className={styles.top}>
         <div className="pp-container">
           <div className={styles.topInner}>
-            <Link href="/app" className={styles.brand} aria-label="Dashboard">
+            <Link href="/app" prefetch={false} className={styles.brand} aria-label="Dashboard">
               <div className={styles.logoWrapper}>
                 <Image
                   src="/logo.webp"
@@ -95,13 +95,13 @@ export default async function AppLayout({
 
             <nav className={styles.nav} aria-label="App">
               {navLinks.map((link) => (
-                <Link key={link.href} className={styles.navLink} href={link.href}>
+                <Link key={link.href} prefetch={false} className={styles.navLink} href={link.href}>
                   {link.label}
                 </Link>
               ))}
             </nav>
 
-            <Link href="/app/profile" className={styles.userLink}>
+            <Link href="/app/profile" prefetch={false} className={styles.userLink}>
               <UserCircle size={20} />
               <span>{firstName || "Profile"}</span>
             </Link>
@@ -113,13 +113,13 @@ export default async function AppLayout({
               <div className={styles.mobilePanel} role="menu">
                 <div className={styles.mobileLinks}>
                   {navLinks.map((link) => (
-                    <Link key={link.href} className={styles.navLink} href={link.href}>
+                    <Link key={link.href} prefetch={false} className={styles.navLink} href={link.href}>
                       {link.label}
                     </Link>
                   ))}
                 </div>
                 <div className={styles.mobileUser}>
-                  <Link href="/app/profile" className={styles.navLink}>
+                  <Link href="/app/profile" prefetch={false} className={styles.navLink}>
                     Profile{firstName ? ` (${firstName})` : ""}
                   </Link>
                   <form action={signOut} style={{ marginTop: 8 }}>

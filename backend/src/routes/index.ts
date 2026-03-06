@@ -16,24 +16,25 @@ import { adminRouter } from './admin.js';
 import { waitlistRouter } from './waitlist.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { requireActivePaidAccess } from '../middleware/billingAccess.js';
+import { privateNoStore } from '../middleware/privateNoStore.js';
 
 export const v1Router = Router();
 
-v1Router.use('/sessions', authMiddleware, requireActivePaidAccess, sessionsRouter);
-v1Router.use('/transcribe', authMiddleware, requireActivePaidAccess, transcribeRouter);
-v1Router.use('/extract-pdf', authMiddleware, requireActivePaidAccess, pdfRouter);
-v1Router.use('/ocr-extract', authMiddleware, requireActivePaidAccess, ocrRouter);
-v1Router.use('/coach-notes', authMiddleware, requireActivePaidAccess, coachRouter);
-v1Router.use('/generate-session-label', authMiddleware, requireActivePaidAccess, sessionLabelRouter);
-v1Router.use('/insights', authMiddleware, requireActivePaidAccess, insightsRouter);
-v1Router.use('/profile', authMiddleware, profileRouter);
-v1Router.use('/coach-chat', authMiddleware, requireActivePaidAccess, coachChatRouter);
-v1Router.use('/coach-history', authMiddleware, requireActivePaidAccess, coachHistoryRouter);
+v1Router.use('/sessions', authMiddleware, requireActivePaidAccess, privateNoStore, sessionsRouter);
+v1Router.use('/transcribe', authMiddleware, requireActivePaidAccess, privateNoStore, transcribeRouter);
+v1Router.use('/extract-pdf', authMiddleware, requireActivePaidAccess, privateNoStore, pdfRouter);
+v1Router.use('/ocr-extract', authMiddleware, requireActivePaidAccess, privateNoStore, ocrRouter);
+v1Router.use('/coach-notes', authMiddleware, requireActivePaidAccess, privateNoStore, coachRouter);
+v1Router.use('/generate-session-label', authMiddleware, requireActivePaidAccess, privateNoStore, sessionLabelRouter);
+v1Router.use('/insights', authMiddleware, requireActivePaidAccess, privateNoStore, insightsRouter);
+v1Router.use('/profile', authMiddleware, privateNoStore, profileRouter);
+v1Router.use('/coach-chat', authMiddleware, requireActivePaidAccess, privateNoStore, coachChatRouter);
+v1Router.use('/coach-history', authMiddleware, requireActivePaidAccess, privateNoStore, coachHistoryRouter);
 // Legacy alias - frontend may use either path
-v1Router.use('/coach-conversation', authMiddleware, requireActivePaidAccess, coachHistoryRouter);
-v1Router.use('/interview-questions', authMiddleware, requireActivePaidAccess, interviewQuestionsRouter);
-v1Router.use('/improvements', authMiddleware, requireActivePaidAccess, improvementsRouter);
-v1Router.use('/billing', billingRouter);
+v1Router.use('/coach-conversation', authMiddleware, requireActivePaidAccess, privateNoStore, coachHistoryRouter);
+v1Router.use('/interview-questions', authMiddleware, requireActivePaidAccess, privateNoStore, interviewQuestionsRouter);
+v1Router.use('/improvements', authMiddleware, requireActivePaidAccess, privateNoStore, improvementsRouter);
+v1Router.use('/billing', privateNoStore, billingRouter);
 v1Router.use('/waitlist', waitlistRouter);
 v1Router.use('/admin', adminRouter);
 

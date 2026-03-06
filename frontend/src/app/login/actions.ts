@@ -1,6 +1,5 @@
 "use server";
 
-import { LOGOUT_MARKER_COOKIE } from "@/lib/auth/logoutState";
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasActiveEntitlement } from "@/lib/billing/entitlement";
@@ -136,9 +135,6 @@ export async function login(formData: FormData): Promise<LoginActionResult | voi
       console.warn("[PostHog] Failed to track login:", e);
     }
   }
-
-  const cookieStore = await cookies();
-  cookieStore.set(LOGOUT_MARKER_COOKIE, "", { path: "/", maxAge: 0 });
 
   redirect(nextPath);
 }

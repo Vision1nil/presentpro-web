@@ -75,7 +75,10 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
           mode,
           deca_cluster,
           interview_cluster,
-          duration_seconds
+          duration_seconds,
+          video_upload_status,
+          video_upload_error,
+          video_uploaded_at
         )
       `)
       .eq('user_id', userId)
@@ -210,65 +213,116 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
           mode,
           deca_cluster,
           interview_cluster,
-          duration_seconds
+          duration_seconds,
+          video_upload_status,
+          video_upload_error,
+          video_uploaded_at
         )
       `)
       .eq('session_id', sessionId)
       .eq('user_id', userId)
-      .single();
+      .maybeSingle();
 
-    if (error || !note) {
-      res.status(404).json({ error: 'Conversation not found' });
+    if (error) {
+      console.error('[CoachHistory] Error fetching conversation:', error);
+      res.status(500).json({ error: 'Failed to fetch conversation' });
       return;
     }
 
     // Check if expired
-    if (new Date(note.expires_at) < new Date()) {
+    if (note && new Date(note.expires_at) < new Date()) {
       res.status(410).json({ error: 'This conversation has expired' });
       return;
     }
 
-    const session = note.practice_sessions as {
+    type ConversationSession = {
       title?: string;
       subject?: string;
       mode?: string;
       deca_cluster?: string;
       interview_cluster?: string;
       duration_seconds?: number;
-    } | null;
+      created_at?: string;
+      video_upload_status?: string | null;
+      video_upload_error?: string | null;
+      video_uploaded_at?: string | null;
+    };
 
-    const messages = (note.messages as Array<{ role: string; content: string; created_at: string }>) || [];
-    const expandableSentences = (note.expandable_sentences as Array<{ text: string; topic: string }>) || [];
-    const suggestedQuestions = (note.suggested_questions as string[]) || [];
+    let session = (note?.practice_sessions as ConversationSession | null) ?? null;
+
+    if (!session) {
+      const { data: practiceSession, error: sessionError } = await supabase
+        .from('practice_sessions')
+        .select(`
+          title,
+          subject,
+          mode,
+          deca_cluster,
+          interview_cluster,
+          duration_seconds,
+          created_at,
+          video_upload_status,
+          video_upload_error,
+          video_uploaded_at
+        `)
+        .eq('id', sessionId)
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (sessionError) {
+        console.error('[CoachHistory] Error fetching session metadata:', sessionError);
+        res.status(500).json({ error: 'Failed to fetch session metadata' });
+        return;
+      }
+
+      if (!practiceSession) {
+        res.status(404).json({ error: 'Conversation not found' });
+        return;
+      }
+
+      session = practiceSession as ConversationSession;
+    }
+
+    const messages = (note?.messages as Array<{ role: string; content: string; created_at: string }>) || [];
+    const expandableSentences = (note?.expandable_sentences as Array<{ text: string; topic: string }>) || [];
+    const suggestedQuestions = (note?.suggested_questions as string[]) || [];
 
     // Generate signed URL for video if it exists
+    const videoUploadStatus = session?.video_upload_status ?? 'none';
+    const videoUploadError = session?.video_upload_error ?? null;
+    const videoUploadedAt = session?.video_uploaded_at ?? null;
+
     let videoUrl: string | null = null;
-    const filePath = `${userId}/${sessionId}.webm`;
+    if (videoUploadStatus === 'complete' || videoUploadStatus === 'none') {
+      const filePath = `${userId}/${sessionId}.webm`;
+      const { data: signedUrlData } = await supabase.storage
+        .from('practice-videos')
+        .createSignedUrl(filePath, 14400); // 4 hours
 
-    const { data: signedUrlData } = await supabase.storage
-      .from('practice-videos')
-      .createSignedUrl(filePath, 14400); // 4 hours
-
-    if (signedUrlData?.signedUrl) {
-      videoUrl = signedUrlData.signedUrl;
+      if (signedUrlData?.signedUrl) {
+        videoUrl = signedUrlData.signedUrl;
+      }
     }
 
     res.json({
-      noteId: note.id,
-      sessionId: note.session_id,
+      noteId: note?.id ?? null,
+      sessionId,
       title: session?.title || session?.subject || 'Practice Session',
       mode: session?.mode || 'jobInterviewPrep',
       cluster: session?.deca_cluster || session?.interview_cluster || null,
-      date: note.created_at,
+      date: note?.created_at ?? session?.created_at ?? new Date().toISOString(),
       durationSeconds: session?.duration_seconds || 0,
-      notes: note.notes,
+      notes: note?.notes ?? '',
       expandableSentences,
       suggestedQuestions,
       messages,
       messageCount: messages.length,
       messageLimit: perSessionMessageLimit,
-      limitReached: messages.length >= perSessionMessageLimit,
-      expiresAt: note.expires_at,
+      limitReached: !!note && messages.length >= perSessionMessageLimit,
+      expiresAt: note?.expires_at ?? null,
+      videoUploadStatus,
+      videoUploadError,
+      videoUploadedAt,
       videoUrl,
     });
   } catch (error) {

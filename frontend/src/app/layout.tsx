@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import localFont from "next/font/local";
+import { AuthBoundarySync } from "@/components/auth/AuthBoundarySync";
 import { ThemeProvider } from "@/components/theme-provider";
 import { InstantPage } from "@/components/InstantPage";
 import { WaitlistProvider } from "@/components/waitlist/WaitlistProvider";
@@ -37,12 +38,13 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={`${inter.variable} ${satoshi.variable}`}>
       <body>
-          <ThemeProvider>
-            <WaitlistProvider>{children}</WaitlistProvider>
-          </ThemeProvider>
-          <InstantPage />
-          <SpeedInsights />
-        </body>
+        <ThemeProvider>
+          <WaitlistProvider>{children}</WaitlistProvider>
+        </ThemeProvider>
+        <AuthBoundarySync />
+        <InstantPage />
+        <SpeedInsights />
+      </body>
     </html>
   );
 }

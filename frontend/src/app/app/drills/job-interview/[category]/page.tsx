@@ -139,7 +139,7 @@ export default function InterviewScenarioListPage() {
   if (!categoryInfo) {
     return (
       <div className={styles.container}>
-        <Link href="/app/drills/job-interview" className={styles.backLink}>
+        <Link href="/app/drills/job-interview" prefetch={false} className={styles.backLink}>
           <ArrowLeft size={16} />
           Back to Categories
         </Link>
@@ -158,7 +158,7 @@ export default function InterviewScenarioListPage() {
 
   return (
     <div className={styles.container}>
-      <Link href="/app/drills/job-interview" className={styles.backLink}>
+      <Link href="/app/drills/job-interview" prefetch={false} className={styles.backLink}>
         <ArrowLeft size={16} />
         Back to Categories
       </Link>
