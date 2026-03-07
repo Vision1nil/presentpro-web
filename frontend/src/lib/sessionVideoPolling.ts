@@ -8,6 +8,14 @@ export const COMPLETE_VIDEO_LINK_RECOVERY_ERROR =
 export const PENDING_VIDEO_STATUS_REFRESH_ERROR =
   "Video processing status could not be refreshed automatically. Refresh the page to try again.";
 
+export function shouldUseSessionSplitLayout(params: {
+  videoStatus: SessionVideoStatus;
+  videoUrl: string | null;
+}): boolean {
+  const { videoUrl } = params;
+  return Boolean(videoUrl);
+}
+
 export function shouldContinueVideoPolling(params: {
   videoStatus: SessionVideoStatus;
   videoUrl: string | null;

@@ -7,15 +7,12 @@ import { getCoachConversation } from "@/lib/services/api";
 import { ChatInterface } from "@/components/coach/ChatInterface";
 import { VideoPlayer } from "@/components/video/VideoPlayer";
 import {
-  COMPLETE_VIDEO_LINK_RECOVERY_ERROR,
-  MAX_COMPLETE_VIDEO_LINK_RECOVERY_ATTEMPTS,
-  MAX_PENDING_VIDEO_STATUS_REFRESH_FAILURE_ATTEMPTS,
-  PENDING_VIDEO_STATUS_REFRESH_ERROR,
   resolveNextCompleteVideoMissingUrlAttemptsAfterRefreshFailure,
   resolveNextCompleteVideoMissingUrlAttempts,
   resolveNextPendingVideoRefreshFailureAttemptsAfterRefreshFailure,
   shouldStartVideoPollingRequest,
   shouldContinueVideoPolling,
+  shouldUseSessionSplitLayout,
   type SessionVideoStatus,
   VIDEO_POLL_INTERVAL_MS,
 } from "@/lib/sessionVideoPolling";
@@ -209,7 +206,7 @@ export default function SessionDetailPage() {
   if (error || !conversation) {
     return (
       <div className={styles.container}>
-        <div className={styles.error}>
+        <div className={styles.pageError}>
           <p>{error || "Session not found"}</p>
           <button onClick={() => router.push("/app/history")} className={styles.backBtn}>
             Back to History
@@ -219,11 +216,12 @@ export default function SessionDetailPage() {
     );
   }
 
-  const hasVideo = !!videoUrl && (videoStatus === "complete" || videoStatus === "none");
+  const hasVideo = Boolean(videoUrl);
+  const shouldUseSplitLayout = shouldUseSessionSplitLayout({
+    videoStatus,
+    videoUrl,
+  });
   const hasSavedCoachConversation = !!conversation.noteId;
-  const hasPendingVideoRefreshError =
-    videoStatus === "pending" &&
-    pendingRefreshFailureAttempts >= MAX_PENDING_VIDEO_STATUS_REFRESH_FAILURE_ATTEMPTS;
 
   return (
     <div className={styles.container}>
@@ -243,37 +241,8 @@ export default function SessionDetailPage() {
         </div>
       </header>
 
-      <div className={`${styles.content} ${hasVideo ? styles.withVideo : styles.chatOnly}`}>
-        {videoStatus === "pending" && (
-          <div className={styles.videoSection}>
-            <div className={styles.error}>
-              <p>
-                {hasPendingVideoRefreshError
-                  ? PENDING_VIDEO_STATUS_REFRESH_ERROR
-                  : "Video still processing. This page will keep checking automatically."}
-              </p>
-            </div>
-          </div>
-        )}
-        {videoStatus === "failed" && (
-          <div className={styles.videoSection}>
-            <div className={styles.error}>
-              <p>{videoError || "Video processing failed for this session."}</p>
-            </div>
-          </div>
-        )}
-        {videoStatus === "complete" && !videoUrl && (
-          <div className={styles.videoSection}>
-            <div className={styles.error}>
-              <p>
-                {completeMissingUrlAttempts >= MAX_COMPLETE_VIDEO_LINK_RECOVERY_ATTEMPTS
-                  ? COMPLETE_VIDEO_LINK_RECOVERY_ERROR
-                  : "Video is ready, but the playback link could not be loaded yet. Retrying automatically."}
-              </p>
-            </div>
-          </div>
-        )}
-        {hasVideo && (
+      <div className={`${styles.content} ${shouldUseSplitLayout ? styles.withVideo : styles.chatOnly}`}>
+        {videoUrl && (
           <div className={styles.videoSection}>
             <VideoPlayer src={videoUrl} onRecover={refreshVideo} />
           </div>
@@ -290,10 +259,14 @@ export default function SessionDetailPage() {
               expiresAt={conversation.expiresAt ?? undefined}
               suggestedQuestions={conversation.suggestedQuestions}
               expandableSentences={conversation.expandableSentences}
+              embedded={shouldUseSplitLayout}
             />
           ) : (
-            <div className={styles.error}>
-              <p>Coach notes are not available for this session yet, but the recording can still be viewed here.</p>
+            <div className={styles.emptyState}>
+              <p>
+                Coach notes are not available for this session yet.
+                {videoError ? ` ${videoError}` : ""}
+              </p>
             </div>
           )}
         </div>

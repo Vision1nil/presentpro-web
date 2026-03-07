@@ -211,7 +211,7 @@ describe('Coach History Routes', () => {
     expect(res.body.limitReached).toBe(true);
   });
 
-  it('returns pending video state without generating a signed URL', async () => {
+  it('returns a playable video URL even when the upload status is still pending', async () => {
     practiceSession.video_upload_status = 'pending';
     practiceSession.video_uploaded_at = null;
 
@@ -223,8 +223,8 @@ describe('Coach History Routes', () => {
     expect(res.body.videoUploadStatus).toBe('pending');
     expect(res.body.videoUploadError).toBeNull();
     expect(res.body.videoUploadedAt).toBeNull();
-    expect(res.body.videoUrl).toBeNull();
-    expect(mockCreateSignedUrl).not.toHaveBeenCalled();
+    expect(res.body.videoUrl).toBe('https://example.com/video');
+    expect(mockCreateSignedUrl).toHaveBeenCalledTimes(1);
   });
 
   it('preserves legacy video playback when upload status is none', async () => {

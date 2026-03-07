@@ -293,15 +293,13 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
     const videoUploadedAt = session?.video_uploaded_at ?? null;
 
     let videoUrl: string | null = null;
-    if (videoUploadStatus === 'complete' || videoUploadStatus === 'none') {
-      const filePath = `${userId}/${sessionId}.webm`;
-      const { data: signedUrlData } = await supabase.storage
-        .from('practice-videos')
-        .createSignedUrl(filePath, 14400); // 4 hours
+    const filePath = `${userId}/${sessionId}.webm`;
+    const { data: signedUrlData } = await supabase.storage
+      .from('practice-videos')
+      .createSignedUrl(filePath, 14400); // 4 hours
 
-      if (signedUrlData?.signedUrl) {
-        videoUrl = signedUrlData.signedUrl;
-      }
+    if (signedUrlData?.signedUrl) {
+      videoUrl = signedUrlData.signedUrl;
     }
 
     res.json({

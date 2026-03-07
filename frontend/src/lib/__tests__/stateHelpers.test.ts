@@ -15,6 +15,7 @@ import {
   resolveNextCompleteVideoMissingUrlAttemptsAfterRefreshFailure,
   resolveNextCompleteVideoMissingUrlAttempts,
   resolveNextPendingVideoRefreshFailureAttemptsAfterRefreshFailure,
+  shouldUseSessionSplitLayout,
   shouldStartVideoPollingRequest,
   shouldContinueVideoPolling,
 } from "../sessionVideoPolling.js";
@@ -129,6 +130,40 @@ test("shouldStartVideoPollingRequest blocks overlapping poll requests", () => {
   assert.equal(
     shouldStartVideoPollingRequest({
       requestInFlight: true,
+    }),
+    false
+  );
+});
+
+test("shouldUseSessionSplitLayout only enables the split layout when a playable video URL exists", () => {
+  assert.equal(
+    shouldUseSessionSplitLayout({
+      videoStatus: "pending",
+      videoUrl: null,
+    }),
+    false
+  );
+
+  assert.equal(
+    shouldUseSessionSplitLayout({
+      videoStatus: "complete",
+      videoUrl: null,
+    }),
+    false
+  );
+
+  assert.equal(
+    shouldUseSessionSplitLayout({
+      videoStatus: "none",
+      videoUrl: "https://example.com/video.webm",
+    }),
+    true
+  );
+
+  assert.equal(
+    shouldUseSessionSplitLayout({
+      videoStatus: "none",
+      videoUrl: null,
     }),
     false
   );
