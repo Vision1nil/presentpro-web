@@ -41,7 +41,7 @@ export interface ConversationListItem {
 }
 
 export interface FullConversation {
-  noteId?: string;
+  noteId?: string | null;
   sessionId: string;
   title: string;
   mode: string;
@@ -55,8 +55,11 @@ export interface FullConversation {
   messageCount: number;
   messageLimit?: number;
   limitReached: boolean;
-  expiresAt: string;
+  expiresAt?: string | null;
   videoUrl?: string | null;
+  videoUploadStatus?: 'none' | 'pending' | 'complete' | 'failed';
+  videoUploadError?: string | null;
+  videoUploadedAt?: string | null;
 }
 
 export interface ChatResponse {

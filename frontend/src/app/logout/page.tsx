@@ -1,5 +1,6 @@
 "use client";
 
+import { clearClientUserState } from "@/lib/auth/clearClientUserState";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useEffect } from "react";
 
@@ -9,6 +10,7 @@ export default function LogoutPage() {
 
     async function clearLocalSession() {
       try {
+        await clearClientUserState();
         const supabase = getSupabaseBrowserClient();
         if (supabase) {
           await supabase.auth.signOut({ scope: "local" });

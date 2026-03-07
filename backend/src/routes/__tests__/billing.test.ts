@@ -21,6 +21,7 @@ type MockFn = jest.Mock<(...args: any[]) => any>;
 const TEST_USER_ID = '550e8400-e29b-41d4-a716-446655440000';
 const TEST_EMAIL = 'test@example.com';
 const TEST_CUSTOMER_ID = 'cus_test123';
+const emptyRouter = () => express.Router();
 
 jest.unstable_mockModule('../../middleware/auth.js', () => ({
   authMiddleware: jest.fn((req: Request, _res: Response, next: NextFunction) => {
@@ -28,6 +29,25 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
     next();
   }),
 }));
+
+jest.unstable_mockModule('../../middleware/billingAccess.js', () => ({
+  requireActivePaidAccess: jest.fn((_req: Request, _res: Response, next: NextFunction) => next()),
+}));
+
+jest.unstable_mockModule('../health.js', () => ({ healthRouter: emptyRouter() }));
+jest.unstable_mockModule('../sessions.js', () => ({ sessionsRouter: emptyRouter() }));
+jest.unstable_mockModule('../transcribe.js', () => ({ transcribeRouter: emptyRouter() }));
+jest.unstable_mockModule('../pdf.js', () => ({ pdfRouter: emptyRouter(), ocrRouter: emptyRouter() }));
+jest.unstable_mockModule('../coach.js', () => ({ coachRouter: emptyRouter() }));
+jest.unstable_mockModule('../sessionLabel.js', () => ({ sessionLabelRouter: emptyRouter() }));
+jest.unstable_mockModule('../insights.js', () => ({ insightsRouter: emptyRouter() }));
+jest.unstable_mockModule('../coachChat.js', () => ({ coachChatRouter: emptyRouter() }));
+jest.unstable_mockModule('../coachHistory.js', () => ({ coachHistoryRouter: emptyRouter() }));
+jest.unstable_mockModule('../interviewQuestions.js', () => ({ interviewQuestionsRouter: emptyRouter() }));
+jest.unstable_mockModule('../improvements.js', () => ({ improvementsRouter: emptyRouter() }));
+jest.unstable_mockModule('../profile.js', () => ({ profileRouter: emptyRouter() }));
+jest.unstable_mockModule('../admin.js', () => ({ adminRouter: emptyRouter() }));
+jest.unstable_mockModule('../waitlist.js', () => ({ waitlistRouter: emptyRouter() }));
 
 const mockFrom = jest.fn() as MockFn;
 const mockSelect = jest.fn() as MockFn;
@@ -95,7 +115,7 @@ jest.unstable_mockModule('../../services/signupCrypto.js', () => ({
   verifySignupToken: mockVerifySignupToken,
 }));
 
-const { billingRouter } = await import('../billing.js');
+const { v1Router } = await import('../index.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 const { createSupabaseAdminClient } = await import('../../supabase.js');
 
@@ -108,7 +128,7 @@ describe('billing routes', () => {
   beforeAll(() => {
     app = express();
     app.use(express.json());
-    app.use('/v1/billing', billingRouter);
+    app.use('/v1', v1Router);
     app.use(errorHandler);
   });
 
@@ -860,6 +880,7 @@ describe('billing routes', () => {
         .get('/v1/billing/status')
         .set('Authorization', 'Bearer valid-token');
       expect(res.status).toBe(200);
+      expect(res.headers['cache-control']).toBe('private, no-store, max-age=0, must-revalidate');
       expect(res.body.entitlement.planCode).toBe('premium_monthly');
       expect(res.body.usage.minutesUsed).toBeGreaterThanOrEqual(0);
       expect(res.body.limits).toBeDefined();

@@ -6,14 +6,17 @@ import styles from "./VideoPlayer.module.css";
 interface VideoPlayerProps {
   src: string;
   poster?: string;
+  onRecover?: () => Promise<void>;
 }
 
 const PLAYBACK_SPEEDS = [0.5, 1, 1.5, 2];
 
-export function VideoPlayer({ src, poster }: VideoPlayerProps) {
+export function VideoPlayer({ src, poster, onRecover }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hasRetried, setHasRetried] = useState(false);
+  const [isRecovering, setIsRecovering] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Sync fullscreen state with browser (handles Escape key exit)
@@ -24,6 +27,22 @@ export function VideoPlayer({ src, poster }: VideoPlayerProps) {
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, []);
+
+  useEffect(() => {
+    setError(null);
+    setHasRetried(false);
+    setIsRecovering(false);
+
+    if (videoRef.current) {
+      videoRef.current.load();
+    }
+  }, [src]);
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed]);
 
   const handleSpeedChange = (speed: number) => {
     setPlaybackSpeed(speed);
@@ -45,8 +64,36 @@ export function VideoPlayer({ src, poster }: VideoPlayerProps) {
   };
 
   const handleVideoError = () => {
+    if (!hasRetried && onRecover) {
+      setHasRetried(true);
+      setIsRecovering(true);
+      setError(null);
+
+      void onRecover()
+        .then(() => {
+          setIsRecovering(false);
+          videoRef.current?.load();
+        })
+        .catch(() => {
+          setIsRecovering(false);
+          setError('Video unavailable. The link may have expired or the video was deleted.');
+        });
+      return;
+    }
+
+    setIsRecovering(false);
     setError('Video unavailable. The link may have expired or the video was deleted.');
   };
+
+  if (isRecovering) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.errorState}>
+          <p>Refreshing video playback...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (error) {
     return (
@@ -62,6 +109,7 @@ export function VideoPlayer({ src, poster }: VideoPlayerProps) {
   return (
     <div className={styles.container}>
       <video
+        key={src}
         ref={videoRef}
         src={src}
         poster={poster}

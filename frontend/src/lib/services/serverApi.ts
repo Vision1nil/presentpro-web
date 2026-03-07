@@ -41,13 +41,18 @@ async function fetchWithTimeout(
 
 async function getServerAuthHeaders(): Promise<Record<string, string>> {
   const supabase = await createSupabaseServerClient();
-  let {
-    data: { session },
-  } = await supabase.auth.getSession();
+  let session = (await supabase.auth.getSession()).data.session;
+  const isMissingOrExpired =
+    !session?.access_token ||
+    !session.expires_at ||
+    session.expires_at <= Math.floor(Date.now() / 1000);
+
+  if (isMissingOrExpired) {
+    session = (await supabase.auth.refreshSession()).data.session ?? session;
+  }
 
   if (!session?.access_token) {
-    const refreshed = await supabase.auth.refreshSession();
-    session = refreshed.data.session;
+    session = (await supabase.auth.refreshSession()).data.session ?? session;
   }
 
   if (!session?.access_token) {

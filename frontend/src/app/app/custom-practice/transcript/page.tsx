@@ -22,6 +22,10 @@ import {
   deleteCoachNoteById,
   getLatestTranscriptCheckpoint,
 } from "@/lib/services/api";
+import {
+  COACH_NOTE_SAVE_VERIFICATION_ERROR,
+  resolveCoachSaveResult,
+} from "@/lib/coachNotePersistence";
 import { isUuid } from "@/lib/utils/isUuid";
 import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
 import { ChatInterface } from "@/components/coach/ChatInterface";
@@ -410,6 +414,9 @@ export default function TranscriptPage() {
       if (!isUuid(session.sessionId)) return;
       try {
         const conversation = await getCoachConversation(session.sessionId);
+        if (!conversation.noteId) {
+          return;
+        }
         setSavedCoachNote({
           id: String(conversation.noteId ?? conversation.sessionId),
           notes: String(conversation.notes),
@@ -522,15 +529,22 @@ export default function TranscriptPage() {
       if (isUuid(session.sessionId)) {
         try {
           const conversation = await getCoachConversation(session.sessionId);
-          setSavedCoachNote({
-            id: String(conversation.noteId ?? conversation.sessionId),
-            notes: String(conversation.notes),
-            createdAt: conversation.date ?? null,
-          });
+          const saveResult = resolveCoachSaveResult(conversation);
+          if (saveResult.status === "error") {
+            setCoachSaveState({
+              status: "error",
+              message: saveResult.message,
+            });
+            return;
+          }
+          setSavedCoachNote(saveResult.savedCoachNote);
           setLoadedConversation(conversation);
           setCoachSaveState({ status: "saved" });
         } catch {
-          setCoachSaveState({ status: "saved" });
+          setCoachSaveState({
+            status: "error",
+            message: COACH_NOTE_SAVE_VERIFICATION_ERROR,
+          });
         }
       } else {
         setCoachSaveState({ status: "idle" });
@@ -986,7 +1000,7 @@ export default function TranscriptPage() {
                   initialMessageCount={loadedConversation?.messageCount ?? 0}
                   initialMessageLimit={loadedConversation?.messageLimit ?? coachNotesState.response.messageLimit}
                   initialLimitReached={loadedConversation?.limitReached ?? false}
-                  expiresAt={loadedConversation?.expiresAt}
+                  expiresAt={loadedConversation?.expiresAt ?? undefined}
                   suggestedQuestions={coachNotesState.response.suggestedQuestions}
                   expandableSentences={coachNotesState.response.expandableSentences}
                   transcriptContextPending={!!coachNotesState.response.transcriptContextPending}
@@ -1100,7 +1114,7 @@ export default function TranscriptPage() {
         <button className={styles.primaryBtn} onClick={handleNewSession}>
           Practice Again
         </button>
-        <Link href="/app" className={styles.secondaryBtn}>
+        <Link href="/app" prefetch={false} className={styles.secondaryBtn}>
           Back to Dashboard
         </Link>
       </div>
