@@ -36,6 +36,24 @@
   color: var(--pp-text-muted);
 }
 
+.loadingCopy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.loadingCopy p {
+  margin: 0;
+}
+
+.loadingCopy span {
+  max-width: 420px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
 .spinner {
   width: 32px;
   height: 32px;
@@ -149,6 +167,10 @@
 }
 
 .refreshButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   padding: 6px 12px;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -169,6 +191,31 @@
 .refreshButton:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.refreshButtonSpinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(116, 192, 68, 0.24);
+  border-top-color: var(--pp-accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+.refreshWarning {
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  border: 1px solid rgba(180, 35, 24, 0.18);
+  border-radius: var(--pp-radius);
+  background: rgba(180, 35, 24, 0.06);
+}
+
+.refreshWarning p {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--pp-danger);
 }
 
 /* Issues Section */

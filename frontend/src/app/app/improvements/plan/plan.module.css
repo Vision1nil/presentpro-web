@@ -16,9 +16,12 @@
   padding: 20px 0;
   border-bottom: 1px solid var(--pp-border);
   position: sticky;
-  top: 64px;
-  z-index: 1;
-  background: var(--pp-bg);
+  top: 60px;
+  z-index: 20;
+  isolation: isolate;
+  background: color-mix(in srgb, var(--pp-bg) 94%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 24px -24px rgba(15, 23, 42, 0.45);
 }
 
 .backButton {
@@ -63,6 +66,10 @@
 }
 
 .newPlanButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   flex-shrink: 0;
   padding: 8px 16px;
   font-size: 0.8125rem;
@@ -81,18 +88,139 @@
   transform: translateY(-1px);
 }
 
+.newPlanButton:disabled {
+  opacity: 0.68;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.buttonSpinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+.topLoadingState {
+  position: sticky;
+  top: 126px;
+  z-index: 19;
+  margin-top: 10px;
+  border: 1px solid rgba(116, 192, 68, 0.22);
+  border-radius: var(--pp-radius);
+  background: color-mix(in srgb, var(--pp-surface) 92%, transparent);
+  backdrop-filter: blur(12px);
+  overflow: hidden;
+}
+
+.topLoadingBar {
+  height: 3px;
+  width: 100%;
+  background:
+    linear-gradient(90deg, rgba(116, 192, 68, 0.25) 0%, var(--pp-accent) 35%, rgba(116, 192, 68, 0.25) 70%);
+  background-size: 200% 100%;
+  animation: loadingBarShift 1.2s linear infinite;
+}
+
+.topLoadingContent {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+}
+
+.topLoadingLabel {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--pp-text);
+}
+
+.topLoadingText {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--pp-text-muted);
+}
+
 /* Main content area */
 .content {
   flex: 1;
-  padding: 32px 0;
+  position: relative;
+  padding: 32px 0 48px;
 }
 
 /* Plan document - full width, article-style */
 .planDocument {
+  position: relative;
   background: var(--pp-surface);
   border: 1px solid var(--pp-border);
   border-radius: var(--pp-radius);
   padding: 40px 48px;
+  overflow: hidden;
+}
+
+.planDocumentGenerating .planMarkdown {
+  opacity: 0.42;
+  filter: saturate(0.88);
+}
+
+.planGenerationStatus {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 26px;
+  padding: 16px 18px;
+  border-radius: calc(var(--pp-radius) - 2px);
+  border: 1px solid rgba(116, 192, 68, 0.25);
+  background:
+    linear-gradient(135deg, rgba(116, 192, 68, 0.16), rgba(116, 192, 68, 0.05)),
+    var(--pp-surface);
+}
+
+.planGenerationAvatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: rgba(116, 192, 68, 0.14);
+  color: var(--pp-accent);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  flex-shrink: 0;
+}
+
+.planGenerationCopy {
+  flex: 1;
+  min-width: 0;
+}
+
+.planGenerationTitle {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--pp-text);
+}
+
+.planGenerationSubtitle {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--pp-text-muted);
+}
+
+.planGenerationPlaceholder {
+  min-height: 260px;
+}
+
+.inlineStatusCard {
+  margin-top: 18px;
 }
 
 .planMarkdown :global(p) {
@@ -284,6 +412,24 @@
   font-weight: 700;
 }
 
+.statusMessage {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.statusLabel {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pp-text-muted);
+}
+
+.statusText {
+  color: var(--pp-text);
+}
+
 /* Typing indicator */
 .typingIndicator {
   display: flex;
@@ -365,11 +511,14 @@
 
 /* Input area - sticky bottom */
 .inputArea {
-  padding: 12px 0 24px;
+  padding: 16px 0 24px;
   border-top: 1px solid var(--pp-border);
-  background: var(--pp-bg);
+  background: color-mix(in srgb, var(--pp-bg) 92%, transparent);
+  backdrop-filter: blur(14px);
   position: sticky;
   bottom: 0;
+  z-index: 18;
+  box-shadow: 0 -16px 28px -28px rgba(15, 23, 42, 0.45);
 }
 
 .inputWrapper {
@@ -473,6 +622,15 @@
   }
 }
 
+@keyframes loadingBarShift {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
 .errorState {
   display: flex;
   flex-direction: column;
@@ -513,6 +671,16 @@
     padding: 16px 0;
   }
 
+  .topLoadingState {
+    top: 118px;
+  }
+
+  .topLoadingContent {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
   .title {
     font-size: 1.125rem;
   }
@@ -524,6 +692,10 @@
 
   .planDocument {
     padding: 24px 20px;
+  }
+
+  .planGenerationStatus {
+    align-items: flex-start;
   }
 
   .planMarkdown :global(h1) {

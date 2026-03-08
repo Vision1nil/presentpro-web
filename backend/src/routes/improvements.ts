@@ -71,6 +71,12 @@ function getPlanUsageFeatureKey(mode: ImprovementMode): FeatureUsageKey {
     : 'improvement_plan_create_interview';
 }
 
+function getAnalysisRefreshFeatureKey(mode: ImprovementMode): FeatureUsageKey {
+  return mode === 'deca'
+    ? 'improvement_analysis_refresh_deca'
+    : 'improvement_analysis_refresh_interview';
+}
+
 function getDefaultPlanSuggestions(mode: ImprovementMode): string[] {
   return mode === 'deca'
     ? [
@@ -81,6 +87,19 @@ function getDefaultPlanSuggestions(mode: ImprovementMode): string[] {
         'What should I practice first before my next interview?',
         'Turn this plan into a 7-day interview practice schedule.',
       ];
+}
+
+function getOpeningAssistantMessage(messages: ChatMessage[] | null | undefined): string | null {
+  if (!Array.isArray(messages)) {
+    return null;
+  }
+
+  const openingMessage = messages.find(message => message.role === 'assistant')?.content?.trim();
+  if (!openingMessage) {
+    return null;
+  }
+
+  return openingMessage.slice(0, 1600);
 }
 
 function extractSuggestionJson(raw: string): string[] | null {
@@ -294,6 +313,7 @@ improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res
       },
       minimumSessionsRequired: IMPROVEMENT_LIMITS.MIN_SESSIONS,
     };
+    const analysisFailures: ImprovementMode[] = [];
 
     const [decaCount, interviewCount] = await Promise.all([
       getSessionCount(userId, 'deca'),
@@ -408,14 +428,14 @@ improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res
           };
         } catch (analysisError) {
           console.error(`[Improvements] Analysis failed for ${mode}:`, analysisError);
-          response[mode] = {
-            topIssues: [],
-            generatedAt: now.toISOString(),
-            hasNewSessions: false,
-            sessionCount,
-          };
+          analysisFailures.push(mode);
         }
       }
+    }
+
+    if (analysisFailures.length > 0 && !response.deca && !response.interview) {
+      res.status(500).json({ error: 'Failed to generate improvement analysis' });
+      return;
     }
 
     res.json(response);
@@ -431,6 +451,7 @@ improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res
 improvementsRouter.post('/analysis/refresh', authMiddleware, coachLimiter, async (req, res, next) => {
   let releaseRefreshUsage = false;
   let refreshUsagePeriodStart: string | null = null;
+  let refreshUsageFeatureKey: FeatureUsageKey | null = null;
   try {
     const parsed = RefreshAnalysisSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -459,18 +480,19 @@ improvementsRouter.post('/analysis/refresh', authMiddleware, coachLimiter, async
       return;
     }
 
+    const refreshFeatureKey = getAnalysisRefreshFeatureKey(mode);
+    refreshUsageFeatureKey = refreshFeatureKey;
     const usageConsumption = await consumeFeatureUsageWithinLimit(
       userId,
-      'improvement_analysis_refresh',
+      refreshFeatureKey,
       'day',
       refreshLimit,
       1
     );
     if (!usageConsumption.consumed) {
+      const modeLabel = mode === 'deca' ? 'DECA' : 'Interview';
       res.status(429).json({
-        error: 'Daily analysis refresh limit reached for your plan',
-        upgradeRequired: true,
-        redirectTo: '/app/profile',
+        error: `Daily ${modeLabel} analysis refresh limit reached`,
       });
       return;
     }
@@ -482,17 +504,19 @@ improvementsRouter.post('/analysis/refresh', authMiddleware, coachLimiter, async
       mode,
       IMPROVEMENT_LIMITS
     );
-    releaseRefreshUsage = false;
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + IMPROVEMENT_LIMITS.ANALYSIS_EXPIRY_HOURS * 60 * 60 * 1000);
 
-    await supabase
+    const { error: deleteError } = await supabase
       .from('improvements')
       .delete()
       .eq('user_id', userId)
       .eq('mode', mode)
       .eq('type', 'analysis');
+    if (deleteError) {
+      throw new Error('Failed to replace refreshed analysis');
+    }
 
     // Insert both analysis and history records in a single batch
     const { error: insertError } = await supabase.from('improvements').insert([
@@ -515,8 +539,9 @@ improvementsRouter.post('/analysis/refresh', authMiddleware, coachLimiter, async
     ]);
 
     if (insertError) {
-      console.error('[Improvements] Failed to save refreshed analysis:', insertError);
+      throw new Error('Failed to save refreshed analysis');
     }
+    releaseRefreshUsage = false;
 
     res.json({
       topIssues,
@@ -530,7 +555,7 @@ improvementsRouter.post('/analysis/refresh', authMiddleware, coachLimiter, async
       try {
         await releaseFeatureUsageConsumption(
           userId,
-          'improvement_analysis_refresh',
+          refreshUsageFeatureKey ?? 'improvement_analysis_refresh_deca',
           'day',
           1,
           refreshUsagePeriodStart ?? undefined
@@ -639,6 +664,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
 
     // Find existing chat
     let existingChat: ImprovementRow | null = null;
+    let previousPlanOpeningMessage: string | null = null;
     if (!createNew) {
       if (chatType === 'plan') {
         const { data } = await supabase
@@ -667,6 +693,17 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
           .maybeSingle();
         existingChat = (data as ImprovementRow | null) || null;
       }
+    } else if (chatType === 'plan') {
+      const { data } = await supabase
+        .from('improvements')
+        .select('messages')
+        .eq('user_id', userId)
+        .eq('mode', mode)
+        .eq('type', 'plan_chat')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      previousPlanOpeningMessage = getOpeningAssistantMessage((data as Pick<ImprovementRow, 'messages'> | null)?.messages);
     }
 
     let chatRow: ImprovementRow;
@@ -755,6 +792,17 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
           context: context as PlanChatContext,
           isFirstMessage: true,
         });
+
+        if (createNew && previousPlanOpeningMessage) {
+          systemPrompt = `${systemPrompt}
+
+You are regenerating this plan because the user explicitly asked for a new version.
+Generate a meaningfully different plan structure, wording, and ordering than the previous opening below while staying grounded in the same session evidence.
+Do not repeat phrases or section flow from the previous opening unless a detail is essential.
+
+Previous opening plan to avoid repeating:
+${previousPlanOpeningMessage}`;
+        }
       }
 
       if (isPlanChat) {

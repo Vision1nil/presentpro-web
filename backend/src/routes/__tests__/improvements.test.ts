@@ -64,6 +64,7 @@ const { errorHandler } = await import('../../middleware/errorHandler.js');
 function createQueryBuilder() {
   const query: any = {};
   query.select = jest.fn().mockReturnValue(query);
+  query.delete = jest.fn().mockReturnValue(query);
   query.eq = jest.fn().mockReturnValue(query);
   query.in = jest.fn().mockReturnValue(query);
   query.gt = jest.fn().mockReturnValue(query);
@@ -124,6 +125,166 @@ describe('Improvements Routes', () => {
     mockGenerateImprovementAnalysis.mockResolvedValue({
       topIssues: [],
       sessionsUsed: [],
+    });
+  });
+
+  describe('GET /v1/improvements/analysis', () => {
+    it('returns generated analysis when no cached analysis exists', async () => {
+      mockGetSessionCount
+        .mockResolvedValueOnce(3)
+        .mockResolvedValueOnce(0);
+      mockGetLatestSessionTimestamp.mockResolvedValue('2026-02-03T00:00:00.000Z');
+      mockGenerateImprovementAnalysis.mockResolvedValueOnce({
+        topIssues: [
+          {
+            id: 'issue-1',
+            title: 'Weak openings',
+            description: 'Openings are too generic.',
+            evidence: ['Session 1 started with filler.'],
+            score: 83,
+          },
+        ],
+        sessionsUsed: ['s1', 's2', 's3'],
+      });
+
+      const decaPlanQuery = createQueryBuilder();
+      decaPlanQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+      const interviewPlanQuery = createQueryBuilder();
+      interviewPlanQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+      const analysisQuery = createQueryBuilder();
+      analysisQuery.single.mockResolvedValueOnce({ data: null, error: { code: 'PGRST116' } });
+      analysisQuery.insert.mockReturnValue(analysisQuery);
+
+      let improvementSelectCount = 0;
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        if (String(table) !== 'improvements') {
+          return {};
+        }
+
+        improvementSelectCount += 1;
+        if (improvementSelectCount === 1) return decaPlanQuery;
+        if (improvementSelectCount === 2) return interviewPlanQuery;
+        return analysisQuery;
+      });
+
+      const res = await request(app).get('/v1/improvements/analysis');
+
+      expect(res.status).toBe(200);
+      expect(res.body.deca).toEqual(
+        expect.objectContaining({
+          sessionCount: 3,
+          hasNewSessions: false,
+          topIssues: [
+            expect.objectContaining({
+              id: 'issue-1',
+              title: 'Weak openings',
+            }),
+          ],
+        })
+      );
+      expect(res.body.interview).toBeNull();
+      expect(mockGenerateImprovementAnalysis).toHaveBeenCalledWith(
+        'test-user-id',
+        'deca',
+        expect.any(Object)
+      );
+    });
+
+    it('returns an error instead of masking analysis generation failures as empty insights', async () => {
+      mockGetSessionCount
+        .mockResolvedValueOnce(3)
+        .mockResolvedValueOnce(0);
+      mockGenerateImprovementAnalysis.mockRejectedValueOnce(new Error('analysis exploded'));
+
+      const decaPlanQuery = createQueryBuilder();
+      decaPlanQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+      const interviewPlanQuery = createQueryBuilder();
+      interviewPlanQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+      const analysisQuery = createQueryBuilder();
+      analysisQuery.single.mockResolvedValueOnce({ data: null, error: { code: 'PGRST116' } });
+
+      let improvementSelectCount = 0;
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        if (String(table) !== 'improvements') {
+          return {};
+        }
+
+        improvementSelectCount += 1;
+        if (improvementSelectCount === 1) return decaPlanQuery;
+        if (improvementSelectCount === 2) return interviewPlanQuery;
+        return analysisQuery;
+      });
+
+      const res = await request(app).get('/v1/improvements/analysis');
+
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual(expect.objectContaining({
+        error: expect.any(String),
+      }));
+    });
+  });
+
+  describe('POST /v1/improvements/analysis/refresh', () => {
+    it('enforces refresh usage per mode and returns an inline limit error without redirect metadata', async () => {
+      mockGetSessionCount.mockResolvedValueOnce(3);
+      mockConsumeFeatureUsageWithinLimit.mockResolvedValueOnce({
+        consumed: false,
+        periodStart: '2026-02-01',
+      });
+
+      const res = await request(app)
+        .post('/v1/improvements/analysis/refresh')
+        .send({ mode: 'deca' });
+
+      expect(res.status).toBe(429);
+      expect(mockConsumeFeatureUsageWithinLimit).toHaveBeenCalledWith(
+        'test-user-id',
+        'improvement_analysis_refresh_deca',
+        'day',
+        1,
+        1
+      );
+      expect(res.body).toEqual({
+        error: 'Daily DECA analysis refresh limit reached',
+      });
+    });
+
+    it('releases refresh usage when persisting the refreshed analysis fails', async () => {
+      mockGetSessionCount.mockResolvedValueOnce(3);
+      mockGenerateImprovementAnalysis.mockResolvedValueOnce({
+        topIssues: [
+          {
+            id: 'issue-1',
+            title: 'Weak openings',
+            description: 'Openings are too generic.',
+            evidence: ['Session 1 started with filler.'],
+            score: 83,
+          },
+        ],
+        sessionsUsed: ['s1', 's2', 's3'],
+      });
+
+      const improvementsQuery = createQueryBuilder();
+      improvementsQuery.insert.mockResolvedValueOnce({ error: new Error('persist failed') });
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        if (String(table) === 'improvements') {
+          return improvementsQuery;
+        }
+        return {};
+      });
+
+      const res = await request(app)
+        .post('/v1/improvements/analysis/refresh')
+        .send({ mode: 'deca' });
+
+      expect(res.status).toBe(500);
+      expect(mockReleaseFeatureUsageConsumption).toHaveBeenCalledWith(
+        'test-user-id',
+        'improvement_analysis_refresh_deca',
+        'day',
+        1,
+        '2026-02-01'
+      );
     });
   });
 
@@ -203,6 +364,177 @@ describe('Improvements Routes', () => {
           userId: 'test-user-id',
           source: 'gemini_improvements_chat_opening',
         })
+      );
+    });
+
+    it('adds previous-plan avoidance guidance when creating a fresh plan', async () => {
+      const improvementsQuery = createQueryBuilder();
+      const previousPlanChat = {
+        id: 'plan-chat-previous',
+        user_id: 'test-user-id',
+        mode: 'deca',
+        type: 'plan_chat',
+        top_issues: null,
+        sessions_used: null,
+        topic_id: null,
+        messages: [
+          {
+            role: 'assistant',
+            content: 'Old DECA plan opening that should not be repeated verbatim.',
+            created_at: '2026-02-01T00:00:00.000Z',
+          },
+        ],
+        message_summary: null,
+        context: null,
+        created_at: '2026-02-01T00:00:00.000Z',
+        expires_at: null,
+        update_version: 0,
+      };
+      const analysisRow = {
+        id: 'analysis-1',
+        user_id: 'test-user-id',
+        mode: 'deca',
+        type: 'analysis',
+        top_issues: [
+          {
+            id: 'issue-1',
+            title: 'Weak openings',
+            description: 'Your introductions are too generic.',
+            evidence: ['Several runs started with filler before the key point.'],
+            score: 85,
+          },
+        ],
+        sessions_used: ['s1', 's2', 's3'],
+        topic_id: null,
+        messages: null,
+        message_summary: null,
+        context: null,
+        created_at: '2026-02-02T00:00:00.000Z',
+        expires_at: null,
+        update_version: 0,
+      };
+      const insertedChat = {
+        id: 'plan-chat-new',
+        user_id: 'test-user-id',
+        mode: 'deca',
+        type: 'plan_chat',
+        top_issues: null,
+        sessions_used: null,
+        topic_id: null,
+        messages: [
+          { role: 'assistant', content: 'A different DECA plan opening.', created_at: '2026-02-03T00:00:00.000Z' },
+        ],
+        message_summary: null,
+        context: {
+          topIssues: analysisRow.top_issues,
+          mode: 'deca',
+          sessionCount: 3,
+          hasBothModes: false,
+        },
+        created_at: '2026-02-03T00:00:00.000Z',
+        expires_at: null,
+        update_version: 0,
+      };
+
+      improvementsQuery.maybeSingle.mockResolvedValueOnce({ data: previousPlanChat, error: null });
+      improvementsQuery.single
+        .mockResolvedValueOnce({ data: analysisRow, error: null })
+        .mockResolvedValueOnce({ data: insertedChat, error: null });
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        if (String(table) === 'improvements') {
+          return improvementsQuery;
+        }
+        return {};
+      });
+
+      mockGenerateContent
+        .mockResolvedValueOnce({
+          text: 'A different DECA plan opening.',
+          usageMetadata: { promptTokenCount: 140, candidatesTokenCount: 55 },
+        })
+        .mockResolvedValueOnce({
+          text: '{"suggestions":["What should I practice first?"]}',
+          usageMetadata: { promptTokenCount: 70, candidatesTokenCount: 20 },
+        });
+
+      const res = await request(app)
+        .post('/v1/improvements/chat')
+        .send({
+          mode: 'deca',
+          chatType: 'plan',
+          createNew: true,
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockGenerateContent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contents: expect.stringContaining('Old DECA plan opening that should not be repeated verbatim.'),
+        })
+      );
+      expect(mockGenerateContent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contents: expect.stringContaining('Generate a meaningfully different plan'),
+        })
+      );
+    });
+
+    it('releases plan creation usage when the new plan chat cannot be saved', async () => {
+      const improvementsQuery = createQueryBuilder();
+      const analysisRow = {
+        id: 'analysis-1',
+        user_id: 'test-user-id',
+        mode: 'deca',
+        type: 'analysis',
+        top_issues: [
+          {
+            id: 'issue-1',
+            title: 'Weak openings',
+            description: 'Your introductions are too generic.',
+            evidence: ['Several runs started with filler before the key point.'],
+            score: 85,
+          },
+        ],
+        sessions_used: ['s1', 's2', 's3'],
+        topic_id: null,
+        messages: null,
+        message_summary: null,
+        context: null,
+        created_at: '2026-02-02T00:00:00.000Z',
+        expires_at: null,
+        update_version: 0,
+      };
+
+      improvementsQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+      improvementsQuery.single
+        .mockResolvedValueOnce({ data: analysisRow, error: null })
+        .mockResolvedValueOnce({ data: null, error: new Error('insert failed') });
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        if (String(table) === 'improvements') {
+          return improvementsQuery;
+        }
+        return {};
+      });
+
+      mockGenerateContent.mockResolvedValueOnce({
+        text: 'A different DECA plan opening.',
+        usageMetadata: { promptTokenCount: 140, candidatesTokenCount: 55 },
+      });
+
+      const res = await request(app)
+        .post('/v1/improvements/chat')
+        .send({
+          mode: 'deca',
+          chatType: 'plan',
+          createNew: true,
+        });
+
+      expect(res.status).toBe(500);
+      expect(mockReleaseFeatureUsageConsumption).toHaveBeenCalledWith(
+        'test-user-id',
+        'improvement_plan_create_deca',
+        'week',
+        1,
+        '2026-02-01'
       );
     });
 

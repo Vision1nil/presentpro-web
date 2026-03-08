@@ -75,9 +75,12 @@ describe('generateImprovementAnalysis usage-cost instrumentation', () => {
     });
   });
 
-  it('records summary and aggregation Gemini usage events', async () => {
+  it('uses a one-pass analysis call across sessions and records analysis usage', async () => {
     const sessionsQuery = buildPracticeSessionsQuery({ data: sessions, error: null });
-    const coachNotesQuery = buildCoachNotesQuery({ data: [], error: null });
+    const coachNotesQuery = buildCoachNotesQuery({
+      data: [{ session_id: 'session-a', notes: 'Coach noted that the answer stayed generic.' }],
+      error: null,
+    });
     mockFrom.mockImplementation((table: string) => {
       if (table === 'practice_sessions') return sessionsQuery;
       if (table === 'llm_coach_notes') return coachNotesQuery;
@@ -85,12 +88,16 @@ describe('generateImprovementAnalysis usage-cost instrumentation', () => {
     });
 
     mockGenerateContent
-      .mockResolvedValueOnce({ text: 'summary-a', usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } })
-      .mockResolvedValueOnce({ text: 'summary-b', usageMetadata: { promptTokenCount: 11, candidatesTokenCount: 6 } })
       .mockResolvedValueOnce({
         text: JSON.stringify({
           topIssues: [
-            { id: 'issue-1', title: 'Issue', description: 'Desc', evidence: ['E1'], score: 80 },
+            {
+              id: 'issue-1',
+              title: 'Issue',
+              description: 'Detailed issue description.',
+              evidence: ['Session 2: The answer stayed generic instead of addressing the prompt.'],
+              score: 80,
+            },
           ],
         }),
         usageMetadata: { promptTokenCount: 20, candidatesTokenCount: 10 },
@@ -99,14 +106,14 @@ describe('generateImprovementAnalysis usage-cost instrumentation', () => {
     const result = await generateImprovementAnalysis('user-1', 'deca', {
       MAX_SESSIONS: 10,
       MIN_SESSIONS: 2,
+      TRANSCRIPT_SUMMARY_LIMIT: 30000,
     } as any);
 
     expect(result.topIssues).toHaveLength(1);
-    expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+    expect(mockGenerateContent).toHaveBeenCalledWith(
       expect.objectContaining({
-        userId: 'user-1',
-        source: 'gemini_improvement_analysis_summary',
-        model: 'gemini-2.5-flash-lite',
+        contents: expect.stringContaining('Coach noted that the answer stayed generic.'),
       })
     );
     expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
@@ -128,13 +135,17 @@ describe('generateImprovementAnalysis usage-cost instrumentation', () => {
     });
 
     mockGenerateContent
-      .mockResolvedValueOnce({ text: 'summary-a', usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } })
-      .mockResolvedValueOnce({ text: 'summary-b', usageMetadata: { promptTokenCount: 11, candidatesTokenCount: 6 } })
       .mockResolvedValueOnce({ text: 'not valid json', usageMetadata: { promptTokenCount: 20, candidatesTokenCount: 10 } })
       .mockResolvedValueOnce({
         text: JSON.stringify({
           topIssues: [
-            { id: 'issue-2', title: 'Issue 2', description: 'Desc', evidence: ['E2'], score: 82 },
+            {
+              id: 'issue-2',
+              title: 'Issue 2',
+              description: 'Detailed issue description.',
+              evidence: ['Session 1: Response drifted before reaching a clear conclusion.'],
+              score: 82,
+            },
           ],
         }),
         usageMetadata: { promptTokenCount: 21, candidatesTokenCount: 11 },
@@ -143,6 +154,7 @@ describe('generateImprovementAnalysis usage-cost instrumentation', () => {
     const result = await generateImprovementAnalysis('user-2', 'deca', {
       MAX_SESSIONS: 10,
       MIN_SESSIONS: 2,
+      TRANSCRIPT_SUMMARY_LIMIT: 30000,
     } as any);
 
     expect(result.topIssues).toHaveLength(1);
@@ -153,5 +165,65 @@ describe('generateImprovementAnalysis usage-cost instrumentation', () => {
         model: 'gemini-2.5-flash-lite',
       })
     );
+  });
+
+  it('filters vague issue titles and boilerplate or truncated evidence fragments', async () => {
+    const sessionsQuery = buildPracticeSessionsQuery({ data: sessions, error: null });
+    const coachNotesQuery = buildCoachNotesQuery({ data: [], error: null });
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'practice_sessions') return sessionsQuery;
+      if (table === 'llm_coach_notes') return coachNotesQuery;
+      return {};
+    });
+
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          topIssues: [
+            {
+              id: 'lack-of-engagement',
+              title: 'Lack of Engagement',
+              description: 'The candidate often misses the actual question and stays too generic.',
+              evidence: [
+                'Repeatedly answered in generic terms instead of addressing the interviewer prompt.',
+                'Avoided the direct follow-up about trade-offs and stayed abstract.',
+              ],
+              score: 72,
+            },
+            {
+              id: 'unspecified-weakness',
+              title: 'Unspecified Weakness',
+              description: 'Some sessions indicated weaknesses but did not provide enough detail.',
+              evidence: ['The primary weakness demonstrated was the inability to engage with the'],
+              score: 40,
+            },
+            {
+              id: 'excessive-responses',
+              title: 'Excessive Responses',
+              description: 'Responses are too long.',
+              evidence: ['The primary weaknesses identified are a lack'],
+              score: 48,
+            },
+          ],
+        }),
+        usageMetadata: { promptTokenCount: 30, candidatesTokenCount: 15 },
+      });
+
+    const result = await generateImprovementAnalysis('user-3', 'deca', {
+      MAX_SESSIONS: 10,
+      MIN_SESSIONS: 2,
+      TRANSCRIPT_SUMMARY_LIMIT: 30000,
+    } as any);
+
+    expect(result.topIssues).toEqual([
+      expect.objectContaining({
+        id: 'lack-of-engagement',
+        title: 'Lack of Engagement',
+        evidence: [
+          'Repeatedly answered in generic terms instead of addressing the interviewer prompt.',
+          'Avoided the direct follow-up about trade-offs and stayed abstract.',
+        ],
+      }),
+    ]);
   });
 });
