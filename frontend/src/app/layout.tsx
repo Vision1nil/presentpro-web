@@ -6,6 +6,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { InstantPage } from "@/components/InstantPage";
 import { WaitlistProvider } from "@/components/waitlist/WaitlistProvider";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { Analytics } from "@vercel/analytics/next";
 import { rootMetadata } from "@/lib/seo/metadata";
 import "./globals.css";
 
@@ -44,6 +45,7 @@ export default function RootLayout({
         <AuthBoundarySync />
         <InstantPage />
         <SpeedInsights />
+        <Analytics />
       </body>
     </html>
   );
