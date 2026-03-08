@@ -7,8 +7,6 @@ import { useRouter } from "next/navigation";
 import { INTERVIEW_CATEGORIES, InterviewCategoryInfo } from "@/lib/types/drills";
 import styles from "./jobInterview.module.css";
 
-const bgColors = ["#0d3d0d", "#155915", "#1a6b1a", "#1f7a1f"];
-
 const containerVariants = {
   hidden: { opacity: 0 },
   visible: {
@@ -58,25 +56,27 @@ export default function JobInterviewCategoryPage() {
         animate="visible"
         className={styles.categoryGrid}
       >
-        {INTERVIEW_CATEGORIES.map((category, idx) => {
-          const bgColor = bgColors[idx % bgColors.length];
-
+        {INTERVIEW_CATEGORIES.map((category) => {
           return (
             <motion.div
               key={category.id}
               variants={itemVariants}
               className="group relative transition-all duration-500"
             >
-              {/* Skewed background panel */}
-              <span
-                className="absolute top-0 left-[40px] w-[calc(50%-20px)] h-full transform skew-x-[15deg] transition-all duration-500 group-hover:skew-x-0 group-hover:left-[4px] group-hover:w-[calc(100%-8px)] group-hover:h-[calc(100%+6px)]"
-                style={{ backgroundColor: bgColor }}
-              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-none"
+              >
+                <span
+                  className="absolute top-0 left-[40px] h-full w-[calc(50%-20px)] transform skew-x-[15deg] transition-all duration-500 group-hover:left-0 group-hover:w-full group-hover:skew-x-0"
+                  style={{ backgroundColor: "var(--pp-primary)" }}
+                />
+              </div>
 
               {/* Card content */}
               <div
                 onClick={() => handleCategorySelect(category)}
-                className="relative z-20 left-0 block h-full p-6 bg-[rgba(255,255,255,0.95)] backdrop-blur-[10px] shadow-lg text-[var(--pp-text)] transition-all duration-500 cursor-pointer group-hover:left-[-8px] group-hover:p-7 border border-[var(--pp-border)] hover:border-[rgba(21,89,21,0.3)]"
+                className="relative z-20 block h-full rounded-none border border-[var(--pp-border)] bg-[rgba(255,255,255,0.95)] p-6 text-[var(--pp-text)] shadow-lg backdrop-blur-[10px] transition-all duration-500 transform-gpu cursor-pointer hover:border-[rgba(21,89,21,0.3)] group-hover:-translate-x-[8px] group-hover:-translate-y-[8px] group-hover:p-7"
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {

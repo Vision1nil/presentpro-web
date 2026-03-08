@@ -30,6 +30,7 @@ import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 const REQUEST_TIMEOUT_MS = 30_000;
+const IMPROVEMENTS_ANALYSIS_REQUEST_TIMEOUT_MS = 120_000;
 const TRANSCRIBE_REQUEST_TIMEOUT_MS = 180_000;
 const VIDEO_UPLOAD_REQUEST_TIMEOUT_MS = 600_000;
 const IDLE_TAB_REFRESH_MESSAGE = 'Connection changed while this tab was idle. Please refresh this tab and try again.';
@@ -843,7 +844,7 @@ export async function getImprovementAnalysis(): Promise<AnalysisResponse> {
 
   const response = await fetchWithTimeout(`${API_BASE_URL}/v1/improvements/analysis`, {
     headers: authHeaders,
-  });
+  }, IMPROVEMENTS_ANALYSIS_REQUEST_TIMEOUT_MS);
 
   if (!response.ok) {
     throw new Error('Failed to fetch improvement analysis');
@@ -870,7 +871,7 @@ export async function refreshImprovementAnalysis(mode: ImprovementMode): Promise
       ...authHeaders,
     },
     body: JSON.stringify({ mode }),
-  });
+  }, IMPROVEMENTS_ANALYSIS_REQUEST_TIMEOUT_MS);
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Refresh failed' }));

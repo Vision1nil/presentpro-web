@@ -45,6 +45,8 @@ export const DEFAULT_CHAT_MESSAGES_PER_SESSION = 30;
 
 export type FeatureUsageKey =
   | 'improvement_analysis_refresh'
+  | 'improvement_analysis_refresh_deca'
+  | 'improvement_analysis_refresh_interview'
   | 'improvement_plan_create'
   | 'improvement_plan_create_deca'
   | 'improvement_plan_create_interview';
