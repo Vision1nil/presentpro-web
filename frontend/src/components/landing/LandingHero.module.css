@@ -229,41 +229,6 @@
   color: var(--pp-text);
 }
 
-.insightUnderline {
-  text-decoration: underline;
-  text-decoration-color: var(--pp-accent);
-  text-decoration-thickness: 3px;
-  text-underline-offset: 4px;
-  transition: text-decoration-color 0.2s;
-}
-
-.insightUnderline:hover {
-  text-decoration-color: var(--pp-accent);
-  text-decoration-thickness: 3px;
-}
-
-.nextStep {
-  margin-top: 12px;
-  display: grid;
-  gap: 4px;
-  border-left: 2px solid rgba(21, 89, 21, 0.18);
-  padding-left: 14px;
-}
-
-.nextStepLabel {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--pp-text-muted);
-}
-
-.nextStepText {
-  font-size: 14px;
-  line-height: 1.45;
-  color: var(--pp-text);
-}
-
 .bottomLine {
   position: absolute;
   left: 0;

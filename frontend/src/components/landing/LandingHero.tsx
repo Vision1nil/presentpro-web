@@ -71,22 +71,10 @@ export function LandingHero() {
               <div className={styles.insightCard}>
                 <div className={styles.insightLabel}>Top issue</div>
                 <p className={styles.insightText}>
-                  Your opening is strong, especially your mention of a
-                  personalized pamphlet for customers. But the{" "}
-                  <span className={styles.insightUnderline}>example lacks depth.</span>{" "}
-                  A stronger answer would explain what the pamphlet includes,{" "}
-                  <span className={styles.insightUnderline}>
-                    how it helps the customer
-                  </span>
-                  , and why it would lead to better engagement or sales.
+                  Strong opening, but your pamphlet example is too
+                  surface-level. Explain what it includes, how it helps the
+                  customer, and why it would improve results.
                 </p>
-              </div>
-
-              <div className={styles.nextStep}>
-                <div className={styles.nextStepLabel}>Fix next</div>
-                <div className={styles.nextStepText}>
-                  For each idea, explain the execution, the customer benefit, and the business impact
-                </div>
               </div>
             </div>
           </div>

@@ -49,21 +49,10 @@ test("landing hero card uses the simplified two-score layout and updated issue g
   assert.doesNotMatch(landingHeroSource, /Focus/);
   assert.match(
     landingHeroSource,
-    /Your opening is strong, especially your mention of a\s+personalized pamphlet for customers\./
+    /Strong opening, but your pamphlet example is too\s+surface-level\.\s*Explain what it includes,\s*how it helps the\s+customer,\s*and why it would improve results\./
   );
-  assert.match(landingHeroSource, /className=\{styles\.insightUnderline\}/);
-  assert.match(
-    landingHeroSource,
-    /how it helps the customer, and why it would lead to better\s+engagement or sales\./
-  );
-  assert.doesNotMatch(
-    landingHeroSource,
-    /<span className=\{styles\.insightUnderline\}>\s*what the pamphlet includes/s
-  );
-  assert.match(
-    landingHeroSource,
-    /Add execution,\s*customer benefit,\s*and business impact\./
-  );
+  assert.doesNotMatch(landingHeroSource, /insightUnderline/);
+  assert.doesNotMatch(landingHeroSource, /Fix next/);
 });
 
 test("landing hero styles keep the panel flatter with sharper corners and a green primary CTA", () => {
@@ -94,8 +83,5 @@ test("landing hero styles keep the panel flatter with sharper corners and a gree
     landingHeroStylesSource,
     /\.metricFill\s*\{[\s\S]*background:\s*linear-gradient\(90deg,\s*var\(--pp-navy\)\s*0%,\s*var\(--pp-primary\)\s*100%\);/s
   );
-  assert.match(
-    landingHeroStylesSource,
-    /\.insightUnderline\s*\{[\s\S]*text-decoration:\s*underline;[\s\S]*text-decoration-color:\s*var\(--pp-accent\);[\s\S]*text-decoration-thickness:\s*3px;[\s\S]*text-underline-offset:\s*4px;/s
-  );
+  assert.doesNotMatch(landingHeroStylesSource, /\.insightUnderline\s*\{/);
 });
