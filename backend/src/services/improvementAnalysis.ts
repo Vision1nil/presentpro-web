@@ -3,12 +3,12 @@
  * Handles one-pass session analysis and issue normalization
  */
 
-import type { GoogleGenAI } from '@google/genai';
-import { getGeminiClient } from '../gemini.js';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { buildOnePassAnalysisPrompt } from '../prompts/improvementSummary.js';
 import type { ImprovementMode, TopIssue, IMPROVEMENT_LIMITS } from '../types/improvements.js';
+import { generateText, hasTextGenerationProvider } from './aiProvider.js';
 import { recordGeminiUsageCost } from './geminiUsageCost.js';
+import { recordOpenAIUsageCost } from './openaiUsageCost.js';
 
 interface SessionData {
   id: string;
@@ -52,8 +52,15 @@ function cleanJsonResponse(raw: string): string {
   return raw.replace(/```json\s*|\s*```/g, '').trim();
 }
 
+function getUsageSource(source: string, provider: 'gemini' | 'openai'): string {
+  if (provider === 'gemini') {
+    return source;
+  }
+
+  return source.replace(/^gemini_/, 'openai_').concat('_fallback');
+}
+
 async function generateModelText(
-  genAI: GoogleGenAI,
   params: {
     model: string;
     prompt: string;
@@ -67,37 +74,42 @@ async function generateModelText(
     };
   }
 ): Promise<string> {
-  const result = await genAI.models.generateContent({
-    model: params.model,
+  const result = await generateText({
+    task: 'improvement-analysis',
+    geminiModel: params.model,
     contents: params.prompt,
     config: {
       maxOutputTokens: params.maxOutputTokens,
       ...(params.responseMimeType ? { responseMimeType: params.responseMimeType } : {}),
-      ...(params.thinkingBudget !== undefined
-        ? {
-            thinkingConfig: {
-              thinkingBudget: params.thinkingBudget,
-            },
-          }
-        : {}),
+      ...(params.thinkingBudget !== undefined ? { thinkingBudget: params.thinkingBudget } : {}),
     },
   });
 
   if (params.usageContext) {
     try {
-      await recordGeminiUsageCost({
-        userId: params.usageContext.userId,
-        source: params.usageContext.source,
-        model: params.model,
-        usageMetadata: result.usageMetadata,
-        meta: params.usageContext.meta,
-      });
+      if (result.provider === 'gemini') {
+        await recordGeminiUsageCost({
+          userId: params.usageContext.userId,
+          source: params.usageContext.source,
+          model: result.model,
+          usageMetadata: result.usageMetadata,
+          meta: params.usageContext.meta,
+        });
+      } else {
+        await recordOpenAIUsageCost({
+          userId: params.usageContext.userId,
+          source: getUsageSource(params.usageContext.source, result.provider),
+          model: result.model,
+          usageMetadata: result.usageMetadata,
+          meta: params.usageContext.meta,
+        });
+      }
     } catch (err) {
-      console.error('[ImprovementAnalysis] Failed to record Gemini usage cost event:', err);
+      console.error('[ImprovementAnalysis] Failed to record usage cost event:', err);
     }
   }
 
-  return (result.text || '').trim();
+  return result.text.trim();
 }
 
 function extractBalancedJson(raw: string): string | null {
@@ -233,9 +245,8 @@ export async function generateImprovementAnalysis(
   mode: ImprovementMode,
   limits: typeof IMPROVEMENT_LIMITS
 ): Promise<{ topIssues: TopIssue[]; sessionsUsed: string[] }> {
-  const genAI = getGeminiClient();
-  if (!genAI) {
-    throw new Error('Gemini client not configured');
+  if (!hasTextGenerationProvider()) {
+    throw new Error('AI client not configured');
   }
 
   const supabase = createSupabaseAdminClient();
@@ -301,7 +312,7 @@ export async function generateImprovementAnalysis(
     })),
   });
 
-  const aggregationText = await generateModelText(genAI, {
+  const aggregationText = await generateModelText({
     model: IMPROVEMENT_ANALYSIS_MODEL,
     prompt: analysisPrompt,
     maxOutputTokens: ANALYSIS_MAX_OUTPUT_TOKENS,
@@ -327,7 +338,7 @@ If an issue is vague, placeholder, or supported only by truncated evidence, omit
 Input:
 ${aggregationText}`;
 
-    repairedAggregationText = await generateModelText(genAI, {
+    repairedAggregationText = await generateModelText({
       model: IMPROVEMENT_ANALYSIS_MODEL,
       prompt: repairPrompt,
       maxOutputTokens: ANALYSIS_MAX_OUTPUT_TOKENS,

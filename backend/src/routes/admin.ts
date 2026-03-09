@@ -290,6 +290,7 @@ adminRouter.get('/usage-summary', authMiddleware, requirePlatformAdmin, async (r
             total_session_minutes: 0,
             assemblyai_estimated_usd: 0,
             gemini_estimated_usd: 0,
+            openai_estimated_usd: 0,
             storage_charge_usd: 0,
             total_estimated_usd: 0,
           },
@@ -343,6 +344,7 @@ adminRouter.get('/usage-summary', authMiddleware, requirePlatformAdmin, async (r
 
     let assemblyaiCost = 0;
     let geminiCost = 0;
+    let openaiCost = 0;
 
     if (costEvents) {
       for (const event of costEvents) {
@@ -350,27 +352,31 @@ adminRouter.get('/usage-summary', authMiddleware, requirePlatformAdmin, async (r
           assemblyaiCost += Number(event.estimated_cost_usd);
         } else if (event.source.startsWith('gemini')) {
           geminiCost += Number(event.estimated_cost_usd);
+        } else if (event.source.startsWith('openai')) {
+          openaiCost += Number(event.estimated_cost_usd);
         }
       }
     }
 
     const storageCharge = (totalSessionMinutes / 500) * 0.40;
-    const totalCost = assemblyaiCost + geminiCost + storageCharge;
+    const totalCost = assemblyaiCost + geminiCost + openaiCost + storageCharge;
 
-    const userMap = new Map<string, { userId: string; minutes: number; assemblyai: number; gemini: number }>();
+    const userMap = new Map<string, { userId: string; minutes: number; assemblyai: number; gemini: number; openai: number }>();
     
     for (const session of sessions) {
-      const existing = userMap.get(session.user_id) || { userId: session.user_id, minutes: 0, assemblyai: 0, gemini: 0 };
+      const existing = userMap.get(session.user_id) || { userId: session.user_id, minutes: 0, assemblyai: 0, gemini: 0, openai: 0 };
       existing.minutes += (session.duration_seconds || 0) / 60;
       userMap.set(session.user_id, existing);
     }
 
     for (const event of costEvents) {
-      const existing = userMap.get(event.user_id) || { userId: event.user_id, minutes: 0, assemblyai: 0, gemini: 0 };
+      const existing = userMap.get(event.user_id) || { userId: event.user_id, minutes: 0, assemblyai: 0, gemini: 0, openai: 0 };
       if (event.source.startsWith('assemblyai')) {
         existing.assemblyai += Number(event.estimated_cost_usd);
       } else if (event.source.startsWith('gemini')) {
         existing.gemini += Number(event.estimated_cost_usd);
+      } else if (event.source.startsWith('openai')) {
+        existing.openai += Number(event.estimated_cost_usd);
       }
       userMap.set(event.user_id, existing);
     }
@@ -383,6 +389,7 @@ adminRouter.get('/usage-summary', authMiddleware, requirePlatformAdmin, async (r
         total_session_minutes: Math.round(totalSessionMinutes * 100) / 100,
         assemblyai_estimated_usd: Math.round(assemblyaiCost * 1000000) / 1000000,
         gemini_estimated_usd: Math.round(geminiCost * 1000000) / 1000000,
+        openai_estimated_usd: Math.round(openaiCost * 1000000) / 1000000,
         storage_charge_usd: Math.round(storageCharge * 1000000) / 1000000,
         total_estimated_usd: Math.round(totalCost * 1000000) / 1000000,
       },

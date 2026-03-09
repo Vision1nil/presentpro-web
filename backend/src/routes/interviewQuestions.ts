@@ -2,9 +2,10 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
-import { getGeminiClient } from '../gemini.js';
 import type { AuthenticatedRequest } from '../types/api.js';
+import { generateText, hasTextGenerationProvider } from '../services/aiProvider.js';
 import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
+import { recordOpenAIUsageCost } from '../services/openaiUsageCost.js';
 
 export const interviewQuestionsRouter = Router();
 
@@ -80,9 +81,7 @@ interviewQuestionsRouter.post('/tweak', authMiddleware, coachLimiter, async (req
       return;
     }
 
-    const genAI = getGeminiClient();
-    if (!genAI) {
-      // Fallback: return original questions if Gemini not configured
+    if (!hasTextGenerationProvider()) {
       res.json({ questions });
       return;
     }
@@ -114,24 +113,43 @@ Instructions:
 Return JSON array:
 [{"text": "tweaked question text", "type": "original type"}]`;
 
-    const result = await genAI.models.generateContent({
-      model: 'gemini-2.0-flash',
+    const result = await generateText({
+      task: 'interview-question-tweak',
+      geminiModel: 'gemini-2.0-flash',
       contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseJsonShape: 'array',
+      },
     });
     try {
-      await recordGeminiUsageCost({
-        userId,
-        source: 'gemini_interview_questions_tweak',
-        model: 'gemini-2.0-flash',
-        usageMetadata: result.usageMetadata,
-        meta: {
-          questionCount: questions.length,
-          hasInterviewerRole: Boolean(interviewerRole),
-          hasInterviewingFor: Boolean(interviewingFor),
-        },
-      });
+      if (result.provider === 'gemini') {
+        await recordGeminiUsageCost({
+          userId,
+          source: 'gemini_interview_questions_tweak',
+          model: result.model,
+          usageMetadata: result.usageMetadata,
+          meta: {
+            questionCount: questions.length,
+            hasInterviewerRole: Boolean(interviewerRole),
+            hasInterviewingFor: Boolean(interviewingFor),
+          },
+        });
+      } else {
+        await recordOpenAIUsageCost({
+          userId,
+          source: 'openai_interview_questions_fallback',
+          model: result.model,
+          usageMetadata: result.usageMetadata,
+          meta: {
+            questionCount: questions.length,
+            hasInterviewerRole: Boolean(interviewerRole),
+            hasInterviewingFor: Boolean(interviewingFor),
+          },
+        });
+      }
     } catch (err) {
-      console.error('[InterviewQuestions] Failed to record Gemini usage cost event:', err);
+      console.error('[InterviewQuestions] Failed to record usage cost event:', err);
     }
     const responseText = result.text || '';
 

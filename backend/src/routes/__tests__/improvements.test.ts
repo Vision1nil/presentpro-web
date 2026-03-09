@@ -4,6 +4,11 @@ import express from 'express';
 
 type MockFn = jest.Mock<(...args: any[]) => any>;
 
+const mockEnv = jest.fn(() => ({})) as MockFn;
+jest.unstable_mockModule('../../env.js', () => ({
+  env: mockEnv,
+}));
+
 jest.unstable_mockModule('../../middleware/auth.js', () => ({
   authMiddleware: jest.fn((req: any, _res: any, next: any) => {
     req.user = { id: 'test-user-id' };
@@ -24,8 +29,13 @@ jest.unstable_mockModule('../../supabase.js', () => ({
 
 const mockGenerateContent = jest.fn() as MockFn;
 const mockGetGeminiClient = jest.fn() as MockFn;
+const mockOpenAIChatCreate = jest.fn() as MockFn;
+const mockGetOpenAIClient = jest.fn() as MockFn;
 jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
+}));
+jest.unstable_mockModule('../../openai.js', () => ({
+  getOpenAIClient: mockGetOpenAIClient,
 }));
 
 const mockGenerateImprovementAnalysis = jest.fn() as MockFn;
@@ -56,6 +66,11 @@ jest.unstable_mockModule('../../prompts/improvementChat.js', () => ({
 const mockRecordGeminiUsageCost = jest.fn() as MockFn;
 jest.unstable_mockModule('../../services/geminiUsageCost.js', () => ({
   recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
+const mockRecordOpenAIUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/openaiUsageCost.js', () => ({
+  recordOpenAIUsageCost: mockRecordOpenAIUsageCost,
 }));
 
 const { improvementsRouter } = await import('../improvements.js');
@@ -90,10 +105,18 @@ describe('Improvements Routes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockEnv.mockReturnValue({});
     mockCreateSupabaseAdminClient.mockReturnValue({ from: mockSupabaseFrom });
     mockGetGeminiClient.mockReturnValue({
       models: {
         generateContent: mockGenerateContent,
+      },
+    });
+    mockGetOpenAIClient.mockReturnValue({
+      chat: {
+        completions: {
+          create: mockOpenAIChatCreate,
+        },
       },
     });
     mockGetBillingStatus.mockResolvedValue({
@@ -359,6 +382,169 @@ describe('Improvements Routes', () => {
         });
 
       expect(res.status).toBe(200);
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_improvements_chat_opening',
+        })
+      );
+    });
+
+    it('falls back to OpenAI for topic chat opening when Gemini is unavailable', async () => {
+      mockGetGeminiClient.mockReturnValue(null);
+      const improvementsQuery = createQueryBuilder();
+      const analysisRow = {
+        id: 'analysis-1',
+        user_id: 'test-user-id',
+        mode: 'deca',
+        type: 'analysis',
+        top_issues: [
+          {
+            id: 'topic-1',
+            title: 'Issue 1',
+            description: 'Description',
+            evidence: ['Evidence'],
+            score: 82,
+          },
+        ],
+        sessions_used: ['s1', 's2', 's3'],
+        topic_id: null,
+        messages: null,
+        message_summary: null,
+        context: null,
+        created_at: '2026-02-01T00:00:00.000Z',
+        expires_at: null,
+        update_version: 0,
+      };
+      const insertedChat = {
+        id: 'chat-1',
+        user_id: 'test-user-id',
+        mode: 'deca',
+        type: 'topic_chat',
+        top_issues: null,
+        sessions_used: null,
+        topic_id: 'topic-1',
+        messages: [{ role: 'assistant', content: 'OpenAI opening message', created_at: '2026-02-01T00:00:00.000Z' }],
+        message_summary: null,
+        context: {
+          topic: analysisRow.top_issues[0],
+          evidence: analysisRow.top_issues[0].evidence,
+          profile: { mode: 'deca', otherIssues: [], sessionCount: 3 },
+        },
+        created_at: '2026-02-01T00:00:00.000Z',
+        expires_at: '2026-02-02T00:00:00.000Z',
+        update_version: 0,
+      };
+
+      improvementsQuery.single
+        .mockResolvedValueOnce({ data: analysisRow, error: null })
+        .mockResolvedValueOnce({ data: insertedChat, error: null });
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        if (String(table) === 'improvements') {
+          return improvementsQuery;
+        }
+        return {};
+      });
+      mockOpenAIChatCreate.mockResolvedValueOnce({
+        usage: { prompt_tokens: 120, completion_tokens: 40 },
+        choices: [{ message: { content: 'OpenAI opening message' } }],
+      });
+
+      const res = await request(app)
+        .post('/v1/improvements/chat')
+        .send({
+          mode: 'deca',
+          chatType: 'topic',
+          topicId: 'topic-1',
+          createNew: true,
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockRecordOpenAIUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'openai_improvements_chat_opening_fallback',
+          model: 'gpt-5-mini',
+        })
+      );
+    });
+
+    it('retries Gemini without thinking before using OpenAI for topic chat opening', async () => {
+      const improvementsQuery = createQueryBuilder();
+      const analysisRow = {
+        id: 'analysis-1',
+        user_id: 'test-user-id',
+        mode: 'deca',
+        type: 'analysis',
+        top_issues: [
+          {
+            id: 'topic-1',
+            title: 'Issue 1',
+            description: 'Description',
+            evidence: ['Evidence'],
+            score: 82,
+          },
+        ],
+        sessions_used: ['s1', 's2', 's3'],
+        topic_id: null,
+        messages: null,
+        message_summary: null,
+        context: null,
+        created_at: '2026-02-01T00:00:00.000Z',
+        expires_at: null,
+        update_version: 0,
+      };
+      const insertedChat = {
+        id: 'chat-1',
+        user_id: 'test-user-id',
+        mode: 'deca',
+        type: 'topic_chat',
+        top_issues: null,
+        sessions_used: null,
+        topic_id: 'topic-1',
+        messages: [{ role: 'assistant', content: 'Gemini opening message', created_at: '2026-02-01T00:00:00.000Z' }],
+        message_summary: null,
+        context: {
+          topic: analysisRow.top_issues[0],
+          evidence: analysisRow.top_issues[0].evidence,
+          profile: { mode: 'deca', otherIssues: [], sessionCount: 3 },
+        },
+        created_at: '2026-02-01T00:00:00.000Z',
+        expires_at: '2026-02-02T00:00:00.000Z',
+        update_version: 0,
+      };
+
+      improvementsQuery.single
+        .mockResolvedValueOnce({ data: analysisRow, error: null })
+        .mockResolvedValueOnce({ data: insertedChat, error: null });
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        if (String(table) === 'improvements') {
+          return improvementsQuery;
+        }
+        return {};
+      });
+      mockGenerateContent
+        .mockRejectedValueOnce(new Error('Thinking is not supported by this model'))
+        .mockResolvedValueOnce({
+          text: 'Gemini opening message',
+          usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 40 },
+        });
+
+      const res = await request(app)
+        .post('/v1/improvements/chat')
+        .send({
+          mode: 'deca',
+          chatType: 'topic',
+          topicId: 'topic-1',
+          createNew: true,
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+      expect(mockGenerateContent.mock.calls[1][0].config).toEqual({
+        maxOutputTokens: 1800,
+      });
+      expect(mockOpenAIChatCreate).not.toHaveBeenCalled();
       expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: 'test-user-id',

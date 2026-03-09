@@ -2,14 +2,14 @@ import { Router } from 'express';
 import multer from 'multer';
 import { PDFParse } from 'pdf-parse';
 import { z } from 'zod';
-import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { pdfLimiter } from '../middleware/rateLimit.js';
-import { getGeminiClient } from '../gemini.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import { isPdfBuffer } from '../security/fileSignatures.js';
 import { validateUrlForSSRF } from '../security/ssrf.js';
+import { generateText, hasTextGenerationProvider } from '../services/aiProvider.js';
 import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
+import { recordOpenAIUsageCost } from '../services/openaiUsageCost.js';
 
 export const pdfRouter = Router();
 export const ocrRouter = Router();
@@ -19,6 +19,34 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 },
 });
 
+async function recordFallbackUsage(params: {
+  provider: 'gemini' | 'openai';
+  userId: string;
+  source: 'pdf-extract' | 'ocr-extract';
+  model: string;
+  usageMetadata?: unknown;
+  meta: Record<string, unknown>;
+}): Promise<void> {
+  if (params.provider === 'gemini') {
+    await recordGeminiUsageCost({
+      userId: params.userId,
+      source: params.source === 'pdf-extract' ? 'gemini_pdf_extract_fallback' : 'gemini_ocr_extract_fallback',
+      model: params.model,
+      usageMetadata: params.usageMetadata,
+      meta: params.meta,
+    });
+    return;
+  }
+
+  await recordOpenAIUsageCost({
+    userId: params.userId,
+    source: params.source === 'pdf-extract' ? 'openai_pdf_extract_fallback' : 'openai_ocr_extract_fallback',
+    model: params.model,
+    usageMetadata: params.usageMetadata,
+    meta: params.meta,
+  });
+}
+
 pdfRouter.post(
   '/',
   authMiddleware,
@@ -26,7 +54,6 @@ pdfRouter.post(
   upload.single('file'),
   async (req, res, next) => {
     try {
-      const e = env();
       const userId = (req as AuthenticatedRequest).user.id;
 
       if (!req.file) {
@@ -69,11 +96,10 @@ pdfRouter.post(
           throw new Error('Insufficient text extracted, falling back to Gemini');
         }
       } catch (pdfError) {
-        console.log('[ExtractPDF] pdf-parse failed or insufficient text, using Gemini fallback:', pdfError);
+        console.log('[ExtractPDF] pdf-parse failed or insufficient text, using AI fallback:', pdfError);
         usedFallback = true;
 
-        const genAI = getGeminiClient();
-        if (!genAI) {
+        if (!hasTextGenerationProvider()) {
           res.status(422).json({
             error: 'Could not extract text from PDF. The file may contain mostly images. Please enter text manually.',
           });
@@ -82,8 +108,9 @@ pdfRouter.post(
 
         const base64Pdf = buffer.toString('base64');
 
-        const result = await genAI.models.generateContent({
-          model: 'gemini-2.0-flash',
+        const result = await generateText({
+          task: 'pdf-text-extract',
+          geminiModel: 'gemini-2.0-flash',
           contents: [
             {
               inlineData: {
@@ -97,10 +124,11 @@ pdfRouter.post(
           ],
         });
         try {
-          await recordGeminiUsageCost({
+          await recordFallbackUsage({
+            provider: result.provider,
             userId,
-            source: 'gemini_pdf_extract_fallback',
-            model: 'gemini-2.0-flash',
+            source: 'pdf-extract',
+            model: result.model,
             usageMetadata: result.usageMetadata,
             meta: {
               route: 'extract-pdf',
@@ -108,7 +136,7 @@ pdfRouter.post(
             },
           });
         } catch (err) {
-          console.error('[ExtractPDF] Failed to record Gemini usage cost event:', err);
+          console.error('[ExtractPDF] Failed to record usage cost event:', err);
         }
 
         extractedText = (result.text || '').trim();
@@ -138,7 +166,7 @@ const OcrExtractSchema = z.object({
 });
 
 /**
- * Extract text from a PDF URL using Gemini
+ * Extract text from a PDF URL using an AI fallback when direct parsing is insufficient
  */
 ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
   try {
@@ -234,11 +262,8 @@ ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
         throw new Error('Insufficient text extracted');
       }
     } catch (pdfError) {
-      console.log('[OcrExtract] pdf-parse failed, using Gemini:', pdfError);
-      source = 'gemini';
-
-      const genAI = getGeminiClient();
-      if (!genAI) {
+      console.log('[OcrExtract] pdf-parse failed, using AI fallback:', pdfError);
+      if (!hasTextGenerationProvider()) {
         res.status(422).json({
           error: 'Could not extract text from PDF. Please try again later.',
         });
@@ -247,8 +272,9 @@ ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
 
       const base64Pdf = buffer.toString('base64');
 
-      const result = await genAI.models.generateContent({
-        model: 'gemini-2.0-flash',
+      const result = await generateText({
+        task: 'pdf-ocr-extract',
+        geminiModel: 'gemini-2.0-flash',
         contents: [
           {
             inlineData: {
@@ -261,11 +287,13 @@ ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
           },
         ],
       });
+      source = result.provider;
       try {
-        await recordGeminiUsageCost({
+        await recordFallbackUsage({
+          provider: result.provider,
           userId,
-          source: 'gemini_ocr_extract_fallback',
-          model: 'gemini-2.0-flash',
+          source: 'ocr-extract',
+          model: result.model,
           usageMetadata: result.usageMetadata,
           meta: {
             route: 'ocr-extract',
@@ -274,7 +302,7 @@ ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
           },
         });
       } catch (err) {
-        console.error('[OcrExtract] Failed to record Gemini usage cost event:', err);
+        console.error('[OcrExtract] Failed to record usage cost event:', err);
       }
 
       extractedText = (result.text || '').trim();

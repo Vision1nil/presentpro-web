@@ -5,12 +5,13 @@ import { coachLimiter } from '../middleware/rateLimit.js';
 import { buildCoachPrompt, buildCoachUserDataPrompt, type PracticeMode, type DecaCluster, type InterviewCluster } from '../prompts/index.js';
 import { buildTranscriptContextPrompt } from '../prompts/transcriptContext.js';
 import { createSupabaseAdminClient } from '../supabase.js';
-import { getGeminiClient } from '../gemini.js';
 import { env } from '../env.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 import type { TranscriptContext } from '../types/coach.js';
 import { NON_DISCLOSURE_SYSTEM_RULE, guardOutputAgainstPromptLeak, sanitizeUntrustedUserText } from '../security/promptSafety.js';
+import { generateText, hasTextGenerationProvider } from '../services/aiProvider.js';
 import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
+import { recordOpenAIUsageCost } from '../services/openaiUsageCost.js';
 import { extractDecaRubricFromScenarioText, DEFAULT_DECA_21ST_CENTURY_SKILLS } from '../services/decaRubricExtraction.js';
 import { getChatMessagesPerSessionLimit } from '../services/billingUsage.js';
 
@@ -296,10 +297,9 @@ function getCoachNotesValidationMessage(error: z.ZodError<CoachNotesRequest>): s
  */
 coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
-    const genAI = getGeminiClient();
-    if (!genAI) {
+    if (!hasTextGenerationProvider()) {
       res.status(501).json({
-        error: 'Coach notes not configured. Set GEMINI_API_KEY environment variable.',
+        error: 'Coach notes not configured.',
       });
       return;
     }
@@ -438,31 +438,40 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       transcript: redactedTranscript,
     });
 
-    const coachResult = await genAI.models.generateContent({
-      model: userVisibleModelName,
+    const coachResult = await generateText({
+      task: 'coach-feedback',
+      geminiModel: userVisibleModelName,
       contents: userDataPrompt,
       config: {
         systemInstruction: systemPrompt,
         maxOutputTokens: budgetProfile.feedbackMaxOutputTokens,
         responseMimeType: 'application/json',
-        thinkingConfig: {
-          thinkingBudget: budgetProfile.feedbackThinkingBudget,
-        },
+        thinkingBudget: budgetProfile.feedbackThinkingBudget,
       },
     });
 
     const notesResult = coachResult.text || '';
-    logGenerationDiagnostics('[Coach] Feedback generation', coachResult);
+    logGenerationDiagnostics('[Coach] Feedback generation', { usageMetadata: coachResult.usageMetadata });
     try {
-      await recordGeminiUsageCost({
-        userId,
-        source: 'gemini_coach',
-        model: userVisibleModelName,
-        usageMetadata: coachResult.usageMetadata,
-        meta: { sessionId },
-      });
+      if (coachResult.provider === 'gemini') {
+        await recordGeminiUsageCost({
+          userId,
+          source: 'gemini_coach',
+          model: coachResult.model,
+          usageMetadata: coachResult.usageMetadata,
+          meta: { sessionId },
+        });
+      } else {
+        await recordOpenAIUsageCost({
+          userId,
+          source: 'openai_coach_fallback',
+          model: coachResult.model,
+          usageMetadata: coachResult.usageMetadata,
+          meta: { sessionId },
+        });
+      }
     } catch (err) {
-      console.error('[Coach] Failed to record Gemini coach cost event:', err);
+      console.error('[Coach] Failed to record coach cost event:', err);
     }
 
     // Parse the structured response from the LLM
@@ -533,31 +542,40 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
             targetDurationSeconds,
           });
 
-          const contextResult = await genAI.models.generateContent({
-            model: internalModelName,
+          const contextResult = await generateText({
+            task: 'coach-transcript-context',
+            geminiModel: internalModelName,
             contents: contextPrompt,
             config: {
               systemInstruction: NON_DISCLOSURE_SYSTEM_RULE,
               maxOutputTokens: budgetProfile.contextMaxOutputTokens,
               responseMimeType: 'application/json',
-              thinkingConfig: {
-                thinkingBudget: budgetProfile.contextThinkingBudget,
-              },
+              thinkingBudget: budgetProfile.contextThinkingBudget,
             },
           });
           const contextText = contextResult.text || '';
           const parsedContext = parseTranscriptContextFromRaw(contextText);
           const contextToStore = parsedContext ?? buildFallbackTranscriptContext(transcript, subject);
 
-          logGenerationDiagnostics('[CoachNotes] Transcript context', contextResult);
+          logGenerationDiagnostics('[CoachNotes] Transcript context', { usageMetadata: contextResult.usageMetadata });
           try {
-            await recordGeminiUsageCost({
-              userId,
-              source: 'gemini_coach_transcript_context',
-              model: internalModelName,
-              usageMetadata: contextResult.usageMetadata,
-              meta: { sessionId },
-            });
+            if (contextResult.provider === 'gemini') {
+              await recordGeminiUsageCost({
+                userId,
+                source: 'gemini_coach_transcript_context',
+                model: contextResult.model,
+                usageMetadata: contextResult.usageMetadata,
+                meta: { sessionId },
+              });
+            } else {
+              await recordOpenAIUsageCost({
+                userId,
+                source: 'openai_coach_transcript_context_fallback',
+                model: contextResult.model,
+                usageMetadata: contextResult.usageMetadata,
+                meta: { sessionId },
+              });
+            }
           } catch (err) {
             console.error('[CoachNotes] Failed to record transcript context cost event:', err);
           }

@@ -37,14 +37,25 @@ jest.unstable_mockModule('../../prompts/index.js', () => ({
 // Mock Gemini client
 const mockGenerateContent = jest.fn() as MockFn;
 const mockGetGeminiClient = jest.fn() as MockFn;
+const mockOpenAIChatCreate = jest.fn() as MockFn;
+const mockGetOpenAIClient = jest.fn() as MockFn;
 
 jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
 }));
 
+jest.unstable_mockModule('../../openai.js', () => ({
+  getOpenAIClient: mockGetOpenAIClient,
+}));
+
 const mockRecordGeminiUsageCost = jest.fn() as MockFn;
 jest.unstable_mockModule('../../services/geminiUsageCost.js', () => ({
   recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
+const mockRecordOpenAIUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/openaiUsageCost.js', () => ({
+  recordOpenAIUsageCost: mockRecordOpenAIUsageCost,
 }));
 
 const mockCreateSupabaseAdminClient = jest.fn() as MockFn;
@@ -81,6 +92,19 @@ describe('Coach Routes', () => {
         generateContent: mockGenerateContent,
       },
     });
+    mockGetOpenAIClient.mockReturnValue({
+      chat: {
+        completions: {
+          create: mockOpenAIChatCreate,
+        },
+      },
+    });
+    mockOpenAIChatCreate.mockResolvedValue({
+      choices: [{ message: { content: '{"feedback":"Fallback OpenAI feedback","expandableSentences":[],"suggestedQuestions":[]}' } }],
+      usage: { prompt_tokens: 10, completion_tokens: 5 },
+    });
+    mockRecordGeminiUsageCost.mockResolvedValue(undefined);
+    mockRecordOpenAIUsageCost.mockResolvedValue(undefined);
     mockCreateSupabaseAdminClient.mockReturnValue(null);
     mockGetChatMessagesPerSessionLimit.mockResolvedValue(12);
     mockBuildCoachPrompt.mockReturnValue('mock system prompt');
@@ -99,7 +123,8 @@ describe('Coach Routes', () => {
   describe('POST /v1/coach-notes', () => {
     it('returns 501 when GEMINI_API_KEY is not configured', async () => {
       mockEnv.mockReturnValue({});
-      mockGetGeminiClient.mockReturnValueOnce(null);
+      mockGetGeminiClient.mockReturnValue(null);
+      mockGetOpenAIClient.mockReturnValue(null);
 
       const res = await request(app)
         .post('/v1/coach-notes')
@@ -162,6 +187,60 @@ describe('Coach Routes', () => {
         expect.objectContaining({
           userId: 'test-user-id',
           source: 'gemini_coach',
+        })
+      );
+    });
+
+    it('uses OpenAI only as a backup when Gemini feedback generation fails', async () => {
+      mockGenerateContent.mockRejectedValueOnce(new Error('gemini unavailable'));
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send(validRequest);
+
+      expect(res.status).toBe(200);
+      expect(res.body.feedback).toBe('Fallback OpenAI feedback');
+      expect(mockOpenAIChatCreate).toHaveBeenCalledTimes(1);
+      expect(mockRecordOpenAIUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'openai_coach_fallback',
+          model: 'gpt-5-mini',
+        })
+      );
+    });
+
+    it('falls back to OpenAI when Gemini is unavailable', async () => {
+      mockEnv.mockReturnValue({
+        OPENAI_API_KEY: 'openai-test-key',
+      });
+      mockGetGeminiClient.mockReturnValue(null);
+      mockOpenAIChatCreate.mockResolvedValue({
+        usage: { prompt_tokens: 100, completion_tokens: 40 },
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                feedback: 'OpenAI backup feedback',
+                expandableSentences: [],
+                suggestedQuestions: [],
+              }),
+            },
+          },
+        ],
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send(validRequest);
+
+      expect(res.status).toBe(200);
+      expect(res.body.feedback).toContain('OpenAI backup feedback');
+      expect(mockRecordOpenAIUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'openai_coach_fallback',
+          model: 'gpt-5-mini',
         })
       );
     });
@@ -435,8 +514,9 @@ PERFORMANCE INDICATORS
       expect(res.body.error).toBe('Invalid request body');
     });
 
-    it('handles Gemini API error', async () => {
+    it('returns 500 when Gemini fails and no OpenAI backup is configured', async () => {
       mockGenerateContent.mockRejectedValue(new Error('API Error'));
+      mockGetOpenAIClient.mockReturnValue(null);
 
       const res = await request(app)
         .post('/v1/coach-notes')

@@ -21,6 +21,7 @@ const schema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_TRANSCRIBE_MODEL: z.string().optional(),
   GEMINI_COACH_MODEL: z.string().optional(),
+  OPENAI_API_KEY: z.string().optional(),
   ASSEMBLY_AI_API_KEY: z.string().optional(),
   ASSEMBLY_AI_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2500),
   ASSEMBLY_AI_POLL_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),

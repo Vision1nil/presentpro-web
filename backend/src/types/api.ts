@@ -14,6 +14,7 @@ export interface HealthResponse {
   services: {
     database: 'up' | 'down' | 'unconfigured';
     gemini: 'up' | 'down' | 'unconfigured';
+    openai: 'up' | 'down' | 'unconfigured';
     assemblyai: 'up' | 'down' | 'unconfigured';
   };
 }

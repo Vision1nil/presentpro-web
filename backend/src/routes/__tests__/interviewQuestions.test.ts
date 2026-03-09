@@ -16,16 +16,22 @@ jest.unstable_mockModule('../../middleware/rateLimit.js', () => ({
   coachLimiter: jest.fn((_req: any, _res: any, next: any) => next()),
 }));
 
-const mockGenerateContent = jest.fn() as MockFn;
-const mockGetGeminiClient = jest.fn() as MockFn;
+const mockGenerateText = jest.fn() as MockFn;
+const mockHasTextGenerationProvider = jest.fn() as MockFn;
 
-jest.unstable_mockModule('../../gemini.js', () => ({
-  getGeminiClient: mockGetGeminiClient,
+jest.unstable_mockModule('../../services/aiProvider.js', () => ({
+  generateText: mockGenerateText,
+  hasTextGenerationProvider: mockHasTextGenerationProvider,
 }));
 
 const mockRecordGeminiUsageCost = jest.fn() as MockFn;
 jest.unstable_mockModule('../../services/geminiUsageCost.js', () => ({
   recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
+const mockRecordOpenAIUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/openaiUsageCost.js', () => ({
+  recordOpenAIUsageCost: mockRecordOpenAIUsageCost,
 }));
 
 const { interviewQuestionsRouter } = await import('../interviewQuestions.js');
@@ -48,10 +54,12 @@ describe('Interview Questions Routes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetGeminiClient.mockReturnValue({
-      models: {
-        generateContent: mockGenerateContent,
-      },
+    mockHasTextGenerationProvider.mockReturnValue(true);
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-2.0-flash',
+      text: JSON.stringify(baseQuestions),
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
     });
   });
 
@@ -63,11 +71,15 @@ describe('Interview Questions Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.questions).toEqual(baseQuestions);
-      expect(mockGenerateContent).not.toHaveBeenCalled();
+      expect(mockGenerateText).not.toHaveBeenCalled();
     });
 
     it('falls back to original questions when model output is invalid JSON', async () => {
-      mockGenerateContent.mockResolvedValue({ text: 'not valid json' });
+      mockGenerateText.mockResolvedValue({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
+        text: 'not valid json',
+      });
 
       const res = await request(app)
         .post('/v1/interview-questions/tweak')
@@ -89,7 +101,9 @@ describe('Interview Questions Routes', () => {
 
     it('normalizes invalid question types and clamps long question text', async () => {
       const longQuestion = 'x'.repeat(700);
-      mockGenerateContent.mockResolvedValue({
+      mockGenerateText.mockResolvedValue({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
         text: JSON.stringify([
           { text: `   ${longQuestion}   `, type: 'culture fit' },
           { text: 'How would you approach this migration?', type: 'technical deep dive' },
@@ -109,6 +123,55 @@ describe('Interview Questions Routes', () => {
       expect(res.body.questions[0].type).toBe('behavioral');
       expect(res.body.questions[0].text.length).toBeLessThanOrEqual(500);
       expect(res.body.questions[1].type).toBe('technical');
+    });
+
+    it('uses OpenAI as backup when Gemini fails', async () => {
+      mockGenerateText.mockResolvedValue({
+        provider: 'openai',
+        model: 'gpt-5-mini',
+        text: JSON.stringify(baseQuestions),
+        usageMetadata: { prompt_tokens: 10, completion_tokens: 5 },
+      });
+
+      const res = await request(app)
+        .post('/v1/interview-questions/tweak')
+        .send({
+          questions: baseQuestions,
+          interviewerRole: 'Engineering Manager',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.questions).toEqual(baseQuestions);
+      expect(mockGenerateText).toHaveBeenCalledWith(
+        expect.objectContaining({
+          task: 'interview-question-tweak',
+          config: expect.objectContaining({
+            responseMimeType: 'application/json',
+            responseJsonShape: 'array',
+          }),
+        })
+      );
+      expect(mockRecordOpenAIUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'openai_interview_questions_fallback',
+          model: 'gpt-5-mini',
+        })
+      );
+    });
+
+    it('returns original questions when no text provider is configured', async () => {
+      mockHasTextGenerationProvider.mockReturnValue(false);
+
+      const res = await request(app)
+        .post('/v1/interview-questions/tweak')
+        .send({
+          questions: baseQuestions,
+          interviewerRole: 'Engineering Manager',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.questions).toEqual(baseQuestions);
     });
   });
 });

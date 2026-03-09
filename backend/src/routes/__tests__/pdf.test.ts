@@ -36,17 +36,22 @@ jest.unstable_mockModule('pdf-parse', () => ({
   })),
 }));
 
-// Mock Gemini singleton
-const mockGenerateContent = jest.fn<() => Promise<{ text?: string }>>();
-const mockGetGeminiClient = jest.fn<() => { models: { generateContent: typeof mockGenerateContent } } | null>();
+const mockGenerateText = jest.fn() as any;
+const mockHasTextGenerationProvider = jest.fn() as any;
 
-jest.unstable_mockModule('../../gemini.js', () => ({
-  getGeminiClient: mockGetGeminiClient,
+jest.unstable_mockModule('../../services/aiProvider.js', () => ({
+  generateText: mockGenerateText,
+  hasTextGenerationProvider: mockHasTextGenerationProvider,
 }));
 
 const mockRecordGeminiUsageCost = jest.fn() as any;
 jest.unstable_mockModule('../../services/geminiUsageCost.js', () => ({
   recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
+const mockRecordOpenAIUsageCost = jest.fn() as any;
+jest.unstable_mockModule('../../services/openaiUsageCost.js', () => ({
+  recordOpenAIUsageCost: mockRecordOpenAIUsageCost,
 }));
 
 const { pdfRouter, ocrRouter } = await import('../pdf.js');
@@ -69,11 +74,12 @@ describe('PDF Routes', () => {
     jest.clearAllMocks();
     mockEnv.mockReturnValue({ GEMINI_API_KEY: 'test-api-key' });
     mockDestroy.mockResolvedValue(undefined);
-    // Default: Gemini client available
-    mockGetGeminiClient.mockReturnValue({
-      models: {
-        generateContent: mockGenerateContent,
-      },
+    mockHasTextGenerationProvider.mockReturnValue(true);
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-2.0-flash',
+      text: 'Extracted via Gemini with sufficient content for the test to pass properly',
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
     });
 
     (global as typeof globalThis & { fetch: typeof fetch }).fetch = mockFetch as unknown as typeof fetch;
@@ -120,9 +126,6 @@ describe('PDF Routes', () => {
 
     it('falls back to Gemini when pdf-parse returns insufficient text', async () => {
       mockGetText.mockResolvedValue({ text: 'short' });
-      mockGenerateContent.mockResolvedValue({
-        text: 'Extracted via Gemini with sufficient content for the test to pass properly',
-      });
 
       const res = await request(app)
         .post('/v1/extract-pdf')
@@ -133,6 +136,19 @@ describe('PDF Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.usedFallback).toBe(true);
+      expect(mockGenerateText).toHaveBeenCalledWith(expect.objectContaining({
+        contents: [
+          {
+            inlineData: {
+              mimeType: 'application/pdf',
+              data: validPdfBuffer.toString('base64'),
+            },
+          },
+          {
+            text: expect.any(String),
+          },
+        ],
+      }));
       expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: 'test-user-id',
@@ -144,7 +160,7 @@ describe('PDF Routes', () => {
 
     it('returns 422 when both pdf-parse and Gemini fail', async () => {
       mockGetText.mockResolvedValue({ text: 'short' });
-      mockGetGeminiClient.mockReturnValue(null); // Simulate no Gemini client
+      mockHasTextGenerationProvider.mockReturnValue(false);
 
       const res = await request(app)
         .post('/v1/extract-pdf')
@@ -159,7 +175,9 @@ describe('PDF Routes', () => {
 
     it('returns 422 when Gemini returns empty text', async () => {
       mockGetText.mockResolvedValue({ text: 'short' });
-      mockGenerateContent.mockResolvedValue({
+      mockGenerateText.mockResolvedValue({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
         text: '',
       });
 
@@ -171,6 +189,33 @@ describe('PDF Routes', () => {
         });
 
       expect(res.status).toBe(422);
+    });
+
+    it('uses OpenAI as backup when Gemini fallback fails', async () => {
+      mockGetText.mockResolvedValue({ text: 'short' });
+      mockGenerateText.mockResolvedValue({
+        provider: 'openai',
+        model: 'gpt-5-mini',
+        text: 'Extracted via OpenAI with sufficient content for the test to pass properly',
+        usageMetadata: { prompt_tokens: 10, completion_tokens: 5 },
+      });
+
+      const res = await request(app)
+        .post('/v1/extract-pdf')
+        .attach('file', validPdfBuffer, {
+          filename: 'test.pdf',
+          contentType: 'application/pdf',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.usedFallback).toBe(true);
+      expect(mockRecordOpenAIUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'openai_pdf_extract_fallback',
+          model: 'gpt-5-mini',
+        })
+      );
     });
 
     it('returns 400 when MIME type is PDF but file signature is invalid', async () => {
@@ -212,6 +257,52 @@ describe('PDF Routes', () => {
 
       expect(res.status).toBe(400);
       expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('uses OpenAI as OCR backup when pdf-parse fails on fetched PDF', async () => {
+      mockGetText.mockResolvedValue({ text: 'short' });
+      mockGenerateText.mockResolvedValue({
+        provider: 'openai',
+        model: 'gpt-5-mini',
+        text: 'Fetched PDF extracted by OpenAI with enough words to satisfy validation',
+        usageMetadata: { prompt_tokens: 20, completion_tokens: 5 },
+      });
+      mockFetch.mockResolvedValue(
+        new Response(validPdfBuffer, {
+          status: 200,
+          headers: {
+            'content-type': 'application/pdf',
+            'content-length': String(validPdfBuffer.length),
+          },
+        })
+      );
+
+      const res = await request(app)
+        .post('/v1/ocr-extract')
+        .send({ pdfUrl: 'https://example.com/test.pdf' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.source).toBe('openai');
+      expect(mockGenerateText).toHaveBeenCalledWith(expect.objectContaining({
+        contents: [
+          {
+            inlineData: {
+              mimeType: 'application/pdf',
+              data: validPdfBuffer.toString('base64'),
+            },
+          },
+          {
+            text: expect.any(String),
+          },
+        ],
+      }));
+      expect(mockRecordOpenAIUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'openai_ocr_extract_fallback',
+          model: 'gpt-5-mini',
+        })
+      );
     });
   });
 });

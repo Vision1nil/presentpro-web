@@ -1,9 +1,19 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
+const mockEnv = jest.fn(() => ({})) as any;
+jest.unstable_mockModule('../../env.js', () => ({
+  env: mockEnv,
+}));
+
 const mockGenerateContent = jest.fn() as any;
 const mockGetGeminiClient = jest.fn() as any;
+const mockOpenAIChatCreate = jest.fn() as any;
+const mockGetOpenAIClient = jest.fn() as any;
 jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
+}));
+jest.unstable_mockModule('../../openai.js', () => ({
+  getOpenAIClient: mockGetOpenAIClient,
 }));
 
 const mockFrom = jest.fn() as any;
@@ -16,6 +26,11 @@ jest.unstable_mockModule('../../supabase.js', () => ({
 const mockRecordGeminiUsageCost = jest.fn() as any;
 jest.unstable_mockModule('../geminiUsageCost.js', () => ({
   recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
+const mockRecordOpenAIUsageCost = jest.fn() as any;
+jest.unstable_mockModule('../openaiUsageCost.js', () => ({
+  recordOpenAIUsageCost: mockRecordOpenAIUsageCost,
 }));
 
 const { generateImprovementAnalysis } = await import('../improvementAnalysis.js');
@@ -68,9 +83,17 @@ describe('generateImprovementAnalysis usage-cost instrumentation', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockEnv.mockReturnValue({});
     mockGetGeminiClient.mockReturnValue({
       models: {
         generateContent: mockGenerateContent,
+      },
+    });
+    mockGetOpenAIClient.mockReturnValue({
+      chat: {
+        completions: {
+          create: mockOpenAIChatCreate,
+        },
       },
     });
   });
@@ -163,6 +186,53 @@ describe('generateImprovementAnalysis usage-cost instrumentation', () => {
         userId: 'user-2',
         source: 'gemini_improvement_analysis_repair',
         model: 'gemini-2.5-flash-lite',
+      })
+    );
+  });
+
+  it('falls back to OpenAI when Gemini is unavailable', async () => {
+    const sessionsQuery = buildPracticeSessionsQuery({ data: sessions, error: null });
+    const coachNotesQuery = buildCoachNotesQuery({ data: [], error: null });
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'practice_sessions') return sessionsQuery;
+      if (table === 'llm_coach_notes') return coachNotesQuery;
+      return {};
+    });
+
+    mockGetGeminiClient.mockReturnValue(null);
+    mockOpenAIChatCreate.mockResolvedValueOnce({
+      usage: { prompt_tokens: 200, completion_tokens: 50 },
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              topIssues: [
+                {
+                  id: 'issue-openai',
+                  title: 'OpenAI Issue',
+                  description: 'Detailed issue description.',
+                  evidence: ['Session 1: OpenAI fallback preserved a valid analysis result.'],
+                  score: 78,
+                },
+              ],
+            }),
+          },
+        },
+      ],
+    });
+
+    const result = await generateImprovementAnalysis('user-openai', 'deca', {
+      MAX_SESSIONS: 10,
+      MIN_SESSIONS: 2,
+      TRANSCRIPT_SUMMARY_LIMIT: 30000,
+    } as any);
+
+    expect(result.topIssues).toHaveLength(1);
+    expect(mockRecordOpenAIUsageCost).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-openai',
+        source: 'openai_improvement_analysis_aggregation_fallback',
+        model: 'gpt-5-mini',
       })
     );
   });

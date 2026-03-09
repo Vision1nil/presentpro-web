@@ -9,7 +9,7 @@ Privacy-first presentation practice app. Real-time coaching stays on-device; clo
 | **Frontend** | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion |
 | **Backend** | Express + TypeScript (ES Modules) |
 | **Auth/Database** | Supabase (email/password auth, Postgres with RLS) |
-| **AI/LLM** | Google Gemini API (coach notes, fallback transcription) |
+| **AI/LLM** | Google Gemini API (primary) + OpenAI API (non-audio backup) |
 | **Transcription** | AssemblyAI (primary), Gemini fallback |
 | **Billing** | Stripe subscriptions + entitlement/usage enforcement |
 
@@ -52,7 +52,8 @@ scripts/                        # Development helpers (setup/dev/test/start)
 
 - Node.js 20+
 - Supabase project with email/password auth enabled
-- Google Gemini API key (for AI features)
+- Google Gemini API key (primary AI features)
+- OpenAI API key (non-audio AI backup)
 - AssemblyAI API key (for transcription)
 - Stripe account (optional, for billing)
 
@@ -96,6 +97,7 @@ SUPABASE_SERVICE_ROLE_KEY=your-legacy-service-role-jwt
 GEMINI_API_KEY=enter_here
 GEMINI_COACH_MODEL=gemini-3-flash-preview
 GEMINI_TRANSCRIBE_MODEL=gemini-2.5-flash-lite
+OPENAI_API_KEY=enter_here
 
 # Transcription
 ASSEMBLY_AI_API_KEY=api_key_here
@@ -176,7 +178,7 @@ Migrations located in `backend/supabase/migrations/`.
 - Profile (`/app/profile`) — account preferences
 
 **Backend API:**
-- AI coaching and feedback generation
+- AI coaching and feedback generation (Gemini primary, OpenAI non-audio backup)
 - Speech transcription (AssemblyAI primary, Gemini fallback)
 - PDF parsing for practice materials
 - Session management and analytics

@@ -327,7 +327,10 @@ describe('admin usage-summary', () => {
     ]);
     const costsQuery = createDateRangePagedQuery([
       {
-        data: [{ user_id: 'user-1', source: 'gemini_coach', estimated_cost_usd: 0.123456 }],
+        data: [
+          { user_id: 'user-1', source: 'gemini_coach', estimated_cost_usd: 0.123456 },
+          { user_id: 'user-1', source: 'openai_session_label_fallback', estimated_cost_usd: 0.010001 },
+        ],
         error: null,
       },
     ]);
@@ -363,7 +366,9 @@ describe('admin usage-summary', () => {
         totals: expect.objectContaining({
           total_session_minutes: 1,
           gemini_estimated_usd: 0.123456,
+          openai_estimated_usd: 0.010001,
         }),
+        users: [expect.objectContaining({ openai: 0.010001 })],
       })
     );
   });
@@ -391,6 +396,7 @@ describe('admin usage-summary', () => {
     const secondCostsPage = [
       { user_id: 'user-1000', source: 'assemblyai_streaming', estimated_cost_usd: 0.25 },
       { user_id: 'user-1001', source: 'assemblyai_prerecorded', estimated_cost_usd: 0.25 },
+      { user_id: 'user-1001', source: 'openai_pdf_extract_fallback', estimated_cost_usd: 0.02 },
     ];
     const costsQuery = createDateRangePagedQuery([
       { data: firstCostsPage, error: null },
@@ -425,8 +431,9 @@ describe('admin usage-summary', () => {
           total_session_minutes: 1004,
           assemblyai_estimated_usd: 0.5,
           gemini_estimated_usd: 0.1,
+          openai_estimated_usd: 0.02,
           storage_charge_usd: 0.8032,
-          total_estimated_usd: 1.4032,
+          total_estimated_usd: 1.4232,
         }),
       })
     );
@@ -460,7 +467,10 @@ describe('admin usage-summary', () => {
 
     const costsQuery = createDateRangePagedQuery([
       {
-        data: [{ user_id: 'user-0', source: 'gemini_coach', estimated_cost_usd: 0.1 }],
+        data: [
+          { user_id: 'user-0', source: 'gemini_coach', estimated_cost_usd: 0.1 },
+          { user_id: 'user-0', source: 'openai_session_label_fallback', estimated_cost_usd: 0.05 },
+        ],
         error: null,
       },
       {
@@ -507,8 +517,9 @@ describe('admin usage-summary', () => {
           total_session_minutes: 6,
           assemblyai_estimated_usd: 0.2,
           gemini_estimated_usd: 0.4,
+          openai_estimated_usd: 0.05,
           storage_charge_usd: 0.0048,
-          total_estimated_usd: 0.6048,
+          total_estimated_usd: 0.6548,
         }),
       })
     );
