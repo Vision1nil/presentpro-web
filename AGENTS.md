@@ -34,7 +34,7 @@ PresentPro Web is a privacy-first presentation practice application. Real-time c
 | Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion |
 | Backend | Express + TypeScript (ES Modules) |
 | Auth/Database | Supabase (email/password auth, Postgres with RLS) |
-| AI/LLM | Google Gemini API (coach notes, fallback transcription) |
+| AI/LLM | Google Gemini API (primary) + OpenAI API (non-audio backup) |
 | Transcription | AssemblyAI (primary), Gemini fallback |
 | Billing | Stripe subscriptions + entitlement/usage enforcement |
 
@@ -130,6 +130,7 @@ SUPABASE_SERVICE_ROLE_KEY=your-legacy-service-role-jwt
 GEMINI_API_KEY=enter_here
 GEMINI_COACH_MODEL=gemini-3-flash-preview
 GEMINI_TRANSCRIBE_MODEL=gemini-2.5-flash-lite
+OPENAI_API_KEY=enter_here
 
 # Transcription
 ASSEMBLY_AI_API_KEY=api_key_here
@@ -385,7 +386,7 @@ Frontend automated tests are currently minimal. Rely on strict TypeScript, ESLin
 1. User starts session and creates/updates `practice_sessions`.
 2. Real-time coaching signals run client-side.
 3. Media is recorded client-side and uploaded after completion.
-4. Backend transcribes audio (AssemblyAI first, Gemini fallback), then generates notes/insights.
+4. Backend transcribes audio (AssemblyAI first, Gemini fallback), then generates notes/insights with Gemini primary and OpenAI as non-audio backup.
 5. Results are persisted and surfaced in history/improvements.
 
 ### Billing Flow

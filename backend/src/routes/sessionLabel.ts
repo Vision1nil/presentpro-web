@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { readLimiter } from '../middleware/rateLimit.js';
-import { getGeminiClient } from '../gemini.js';
 import type { AuthenticatedRequest } from '../types/api.js';
+import { generateText, hasTextGenerationProvider } from '../services/aiProvider.js';
 import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
+import { recordOpenAIUsageCost } from '../services/openaiUsageCost.js';
 
 export const sessionLabelRouter = Router();
 
@@ -18,30 +19,42 @@ sessionLabelRouter.post('/', authMiddleware, readLimiter, async (req, res, next)
       return;
     }
 
-    const genAI = getGeminiClient();
-    if (!genAI) {
+    if (!hasTextGenerationProvider()) {
       res.json({ label: 'Practice Session' });
       return;
     }
 
-    const result = await genAI.models.generateContent({
-      model: 'gemini-2.0-flash',
+    const result = await generateText({
+      task: 'session-label',
+      geminiModel: 'gemini-2.0-flash',
       contents: `Create a brief, descriptive title (maximum 20 words) for a presentation practice session based on this topic description. Return only the title, no quotes or extra formatting.
 
 Topic: ${prompt.slice(0, 2000)}`
     });
     try {
-      await recordGeminiUsageCost({
-        userId,
-        source: 'gemini_session_label',
-        model: 'gemini-2.0-flash',
-        usageMetadata: result.usageMetadata,
-        meta: {
-          promptLength: prompt.length,
-        },
-      });
+      if (result.provider === 'gemini') {
+        await recordGeminiUsageCost({
+          userId,
+          source: 'gemini_session_label',
+          model: result.model,
+          usageMetadata: result.usageMetadata,
+          meta: {
+            promptLength: prompt.length,
+          },
+        });
+      } else {
+        await recordOpenAIUsageCost({
+          userId,
+          source: 'openai_session_label_fallback',
+          model: result.model,
+          usageMetadata: result.usageMetadata,
+          meta: {
+            promptLength: prompt.length,
+          },
+        });
+      }
     } catch (err) {
-      console.error('[GenerateSessionLabel] Failed to record Gemini usage cost event:', err);
+      console.error('[GenerateSessionLabel] Failed to record usage cost event:', err);
     }
 
     let label = (result.text || '').trim() || 'Practice Session';

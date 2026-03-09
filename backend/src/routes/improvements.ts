@@ -8,12 +8,10 @@
  */
 
 import { Router } from 'express';
-import type { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth.js';
 import { coachLimiter, readLimiter } from '../middleware/rateLimit.js';
 import { createSupabaseAdminClient } from '../supabase.js';
-import { getGeminiClient } from '../gemini.js';
 import {
   generateImprovementAnalysis,
   getLatestSessionTimestamp,
@@ -41,7 +39,9 @@ import {
 } from '../services/billingUsage.js';
 import type { FeatureUsageKey } from '../services/billingUsage.js';
 import { buildAnalysisModeProgress } from './improvementsProgress.js';
+import { generateText, hasTextGenerationProvider } from '../services/aiProvider.js';
 import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
+import { recordOpenAIUsageCost } from '../services/openaiUsageCost.js';
 
 export const improvementsRouter = Router();
 
@@ -122,8 +122,15 @@ function extractSuggestionJson(raw: string): string[] | null {
   }
 }
 
+function getUsageSource(source: string, provider: 'gemini' | 'openai'): string {
+  if (provider === 'gemini') {
+    return source;
+  }
+
+  return source.replace(/^gemini_/, 'openai_').concat('_fallback');
+}
+
 async function generatePlanSuggestions(
-  genAI: GoogleGenAI,
   params: {
     userId: string;
     mode: ImprovementMode;
@@ -160,7 +167,7 @@ Return ONLY valid JSON in this exact format:
 {"suggestions":["...","..."]}`;
 
   try {
-    const responseText = await generateModelText(genAI, {
+    const responseText = await generateModelText({
       model: SUGGESTION_MODEL,
       prompt,
       maxOutputTokens: SUGGESTION_MAX_OUTPUT_TOKENS,
@@ -179,7 +186,6 @@ Return ONLY valid JSON in this exact format:
 }
 
 async function generateModelText(
-  genAI: GoogleGenAI,
   params: {
     model: string;
     prompt: string;
@@ -192,56 +198,42 @@ async function generateModelText(
     };
   }
 ): Promise<string> {
-  const buildConfig = (includeThinking: boolean) => ({
-    maxOutputTokens: params.maxOutputTokens,
-    ...(includeThinking && params.thinkingBudget !== undefined
-      ? {
-          thinkingConfig: {
-            thinkingBudget: params.thinkingBudget,
-          },
-        }
-      : {}),
+  const result = await generateText({
+    task: 'improvements-chat',
+    geminiModel: params.model,
+    contents: params.prompt,
+    config: {
+      maxOutputTokens: params.maxOutputTokens,
+      ...(params.thinkingBudget !== undefined ? { thinkingBudget: params.thinkingBudget } : {}),
+      retryWithoutThinkingOnUnsupported: true,
+    },
   });
-
-  let result;
-  try {
-    result = await genAI.models.generateContent({
-      model: params.model,
-      contents: params.prompt,
-      config: buildConfig(true),
-    });
-  } catch (error) {
-    const message =
-      (error as { message?: string })?.message ||
-      (error as { error?: { message?: string } })?.error?.message ||
-      '';
-    const unsupportedThinking = message.toLowerCase().includes('thinking is not supported');
-    if (!unsupportedThinking) {
-      throw error;
-    }
-
-    result = await genAI.models.generateContent({
-      model: params.model,
-      contents: params.prompt,
-      config: buildConfig(false),
-    });
-  }
 
   if (params.usageContext) {
     try {
-      await recordGeminiUsageCost({
-        userId: params.usageContext.userId,
-        source: params.usageContext.source,
-        model: params.model,
-        usageMetadata: result.usageMetadata,
-        meta: params.usageContext.meta,
-      });
+      if (result.provider === 'gemini') {
+        await recordGeminiUsageCost({
+          userId: params.usageContext.userId,
+          source: params.usageContext.source,
+          model: result.model,
+          usageMetadata: result.usageMetadata,
+          meta: params.usageContext.meta,
+        });
+      } else {
+        await recordOpenAIUsageCost({
+          userId: params.usageContext.userId,
+          source: getUsageSource(params.usageContext.source, result.provider),
+          model: result.model,
+          usageMetadata: result.usageMetadata,
+          meta: params.usageContext.meta,
+        });
+      }
     } catch (err) {
-      console.error('[Improvements] Failed to record Gemini usage cost event:', err);
+      console.error('[Improvements] Failed to record usage cost event:', err);
     }
   }
 
-  return (result.text || '').trim();
+  return result.text.trim();
 }
 
 /**
@@ -256,9 +248,8 @@ async function generateRollingSummary(
     meta?: Record<string, unknown>;
   }
 ): Promise<string> {
-  const genAI = getGeminiClient();
-  if (!genAI) {
-    throw new Error('Gemini client not configured');
+  if (!hasTextGenerationProvider()) {
+    throw new Error('AI client not configured');
   }
 
   const conversationText = messages
@@ -269,7 +260,7 @@ async function generateRollingSummary(
     ? `Existing summary:\n${existingSummary}\n\nNew messages:\n${conversationText}\n\nCreate a consolidated summary (3-4 sentences) that merges old and new information.`
     : `Summarize this coaching conversation in 3-4 sentences:\n${conversationText}`;
 
-  return generateModelText(genAI, {
+  return generateModelText({
     model: 'gemini-2.5-flash-lite',
     prompt,
     maxOutputTokens: 150,
@@ -634,8 +625,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
   let planUsagePeriodStart: string | null = null;
   let planUsageFeatureKey: FeatureUsageKey | null = null;
   try {
-    const genAI = getGeminiClient();
-    if (!genAI) {
+    if (!hasTextGenerationProvider()) {
       res.status(501).json({ error: 'Chat not configured' });
       return;
     }
@@ -712,7 +702,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
     if (existingChat && !message) {
       chatRow = existingChat;
       const suggestions = chatType === 'plan'
-        ? await generatePlanSuggestions(genAI, {
+        ? await generatePlanSuggestions({
             userId,
             mode,
             messages: chatRow.messages || [],
@@ -828,7 +818,7 @@ ${previousPlanOpeningMessage}`;
         planUsageFeatureKey = planFeatureKey;
       }
 
-      const openingMessage = await generateModelText(genAI, {
+      const openingMessage = await generateModelText({
         model: chatType === 'plan' ? PLAN_CHAT_MODEL : TOPIC_CHAT_MODEL,
         prompt: `${systemPrompt}\n\nGenerate your opening message now.`,
         maxOutputTokens: 1800,
@@ -886,7 +876,7 @@ ${previousPlanOpeningMessage}`;
 
       if (!message) {
         const suggestions = chatType === 'plan'
-          ? await generatePlanSuggestions(genAI, {
+          ? await generatePlanSuggestions({
               userId,
               mode,
               messages: chatRow.messages || [],
@@ -981,7 +971,7 @@ user: ${message}
 
 Write the assistant response only.`;
 
-      const responseText = await generateModelText(genAI, {
+      const responseText = await generateModelText({
         model: chatRow.type === 'plan_chat' ? PLAN_CHAT_MODEL : TOPIC_CHAT_MODEL,
         prompt: responsePrompt,
         maxOutputTokens: 1800,
@@ -999,7 +989,7 @@ Write the assistant response only.`;
 
       const updatedMessages = [...existingMessages, newUserMessage, newAssistantMessage];
       const suggestions = chatRow.type === 'plan_chat'
-        ? await generatePlanSuggestions(genAI, {
+        ? await generatePlanSuggestions({
             userId,
             mode,
             messages: updatedMessages,

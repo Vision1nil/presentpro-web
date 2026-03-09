@@ -21,17 +21,22 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
   }),
 }));
 
-// Mock Gemini client
-const mockGenerateContent = jest.fn() as MockFn;
-const mockGetGeminiClient = jest.fn() as MockFn;
+const mockGenerateText = jest.fn() as MockFn;
+const mockHasTextGenerationProvider = jest.fn() as MockFn;
 
-jest.unstable_mockModule('../../gemini.js', () => ({
-  getGeminiClient: mockGetGeminiClient,
+jest.unstable_mockModule('../../services/aiProvider.js', () => ({
+  generateText: mockGenerateText,
+  hasTextGenerationProvider: mockHasTextGenerationProvider,
 }));
 
 const mockRecordGeminiUsageCost = jest.fn() as MockFn;
 jest.unstable_mockModule('../../services/geminiUsageCost.js', () => ({
   recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
+const mockRecordOpenAIUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/openaiUsageCost.js', () => ({
+  recordOpenAIUsageCost: mockRecordOpenAIUsageCost,
 }));
 
 const { sessionLabelRouter } = await import('../sessionLabel.js');
@@ -50,10 +55,12 @@ describe('Session Label Routes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockEnv.mockReturnValue({ GEMINI_API_KEY: 'test-api-key' });
-    mockGetGeminiClient.mockReturnValue({
-      models: {
-        generateContent: mockGenerateContent,
-      },
+    mockHasTextGenerationProvider.mockReturnValue(true);
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-2.0-flash',
+      text: 'Marketing Strategy Overview',
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
     });
   });
 
@@ -96,7 +103,7 @@ describe('Session Label Routes', () => {
 
     it('returns default label when GEMINI_API_KEY is not configured', async () => {
       mockEnv.mockReturnValue({});
-      mockGetGeminiClient.mockReturnValueOnce(null);
+      mockHasTextGenerationProvider.mockReturnValueOnce(false);
 
       const res = await request(app)
         .post('/v1/generate-session-label')
@@ -107,10 +114,6 @@ describe('Session Label Routes', () => {
     });
 
     it('generates session label from prompt', async () => {
-      mockGenerateContent.mockResolvedValue({
-        text: 'Marketing Strategy Overview',
-      });
-
       const res = await request(app)
         .post('/v1/generate-session-label')
         .send({ prompt: 'A presentation about marketing strategies for Q1' });
@@ -128,7 +131,9 @@ describe('Session Label Routes', () => {
 
     it('truncates label to 20 words', async () => {
       const longLabel = Array(25).fill('word').join(' ');
-      mockGenerateContent.mockResolvedValue({
+      mockGenerateText.mockResolvedValue({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
         text: longLabel,
       });
 
@@ -141,7 +146,9 @@ describe('Session Label Routes', () => {
     });
 
     it('strips leading quotes from label', async () => {
-      mockGenerateContent.mockResolvedValue({
+      mockGenerateText.mockResolvedValue({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
         text: '"Quoted Label"',
       });
 
@@ -154,7 +161,9 @@ describe('Session Label Routes', () => {
     });
 
     it('strips single quotes from label', async () => {
-      mockGenerateContent.mockResolvedValue({
+      mockGenerateText.mockResolvedValue({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
         text: "'Single Quoted'",
       });
 
@@ -167,7 +176,9 @@ describe('Session Label Routes', () => {
     });
 
     it('trims whitespace from label', async () => {
-      mockGenerateContent.mockResolvedValue({
+      mockGenerateText.mockResolvedValue({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
         text: '  Whitespace Padded Label  ',
       });
 
@@ -180,7 +191,7 @@ describe('Session Label Routes', () => {
     });
 
     it('returns default label on API error', async () => {
-      mockGenerateContent.mockRejectedValue(new Error('API Error'));
+      mockGenerateText.mockRejectedValue(new Error('API Error'));
 
       const res = await request(app)
         .post('/v1/generate-session-label')
@@ -191,7 +202,9 @@ describe('Session Label Routes', () => {
     });
 
     it('returns default label when Gemini returns empty string', async () => {
-      mockGenerateContent.mockResolvedValue({
+      mockGenerateText.mockResolvedValue({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
         text: '',
       });
 
@@ -204,7 +217,9 @@ describe('Session Label Routes', () => {
     });
 
     it('returns default label when Gemini returns whitespace only', async () => {
-      mockGenerateContent.mockResolvedValue({
+      mockGenerateText.mockResolvedValue({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
         text: '   ',
       });
 
@@ -218,7 +233,9 @@ describe('Session Label Routes', () => {
 
     it('handles long prompts by truncating to 2000 characters', async () => {
       const longPrompt = 'a'.repeat(3000);
-      mockGenerateContent.mockResolvedValue({
+      mockGenerateText.mockResolvedValue({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
         text: 'Generated Label',
       });
 
@@ -228,14 +245,13 @@ describe('Session Label Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.label).toBe('Generated Label');
-      // Verify the prompt was truncated (by checking the mock was called)
-      expect(mockGenerateContent).toHaveBeenCalled();
+      expect(mockGenerateText).toHaveBeenCalled();
     });
 
     it('handles network timeout errors gracefully', async () => {
       const timeoutError = new Error('network timeout');
       (timeoutError as any).code = 'ETIMEDOUT';
-      mockGenerateContent.mockRejectedValue(timeoutError);
+      mockGenerateText.mockRejectedValue(timeoutError);
 
       const res = await request(app)
         .post('/v1/generate-session-label')
@@ -248,7 +264,7 @@ describe('Session Label Routes', () => {
     it('handles rate limit errors gracefully', async () => {
       const rateLimitError = new Error('Rate limit exceeded');
       (rateLimitError as any).status = 429;
-      mockGenerateContent.mockRejectedValue(rateLimitError);
+      mockGenerateText.mockRejectedValue(rateLimitError);
 
       const res = await request(app)
         .post('/v1/generate-session-label')
@@ -259,7 +275,9 @@ describe('Session Label Routes', () => {
     });
 
     it('handles special characters in prompt', async () => {
-      mockGenerateContent.mockResolvedValue({
+      mockGenerateText.mockResolvedValue({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
         text: 'Special Characters Label',
       });
 
@@ -272,7 +290,9 @@ describe('Session Label Routes', () => {
     });
 
     it('handles unicode characters in prompt', async () => {
-      mockGenerateContent.mockResolvedValue({
+      mockGenerateText.mockResolvedValue({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
         text: 'Unicode Label',
       });
 
@@ -285,7 +305,9 @@ describe('Session Label Routes', () => {
     });
 
     it('handles unicode characters in generated label', async () => {
-      mockGenerateContent.mockResolvedValue({
+      mockGenerateText.mockResolvedValue({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
         text: 'Caf\u00e9 Culture Overview',
       });
 
@@ -295,6 +317,29 @@ describe('Session Label Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.label).toBe('Caf\u00e9 Culture Overview');
+    });
+
+    it('uses OpenAI as backup when Gemini is unavailable', async () => {
+      mockGenerateText.mockResolvedValue({
+        provider: 'openai',
+        model: 'gpt-5-mini',
+        text: 'OpenAI Backup Label',
+        usageMetadata: { prompt_tokens: 10, completion_tokens: 5 },
+      });
+
+      const res = await request(app)
+        .post('/v1/generate-session-label')
+        .send({ prompt: 'topic' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.label).toBe('OpenAI Backup Label');
+      expect(mockRecordOpenAIUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'openai_session_label_fallback',
+          model: 'gpt-5-mini',
+        })
+      );
     });
   });
 });

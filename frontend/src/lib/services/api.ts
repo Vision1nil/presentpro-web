@@ -1239,6 +1239,7 @@ export interface UsageSummaryUser {
   minutes: number;
   assemblyai: number;
   gemini: number;
+  openai: number;
 }
 
 export interface UsageSummaryResponse {
@@ -1249,6 +1250,7 @@ export interface UsageSummaryResponse {
     total_session_minutes: number;
     assemblyai_estimated_usd: number;
     gemini_estimated_usd: number;
+    openai_estimated_usd: number;
     storage_charge_usd: number;
     total_estimated_usd: number;
   };

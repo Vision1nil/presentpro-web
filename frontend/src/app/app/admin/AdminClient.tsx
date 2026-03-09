@@ -453,6 +453,10 @@ export default function AdminClient() {
                   <span className={styles.statValue}>${usageData.totals.gemini_estimated_usd.toFixed(6)}</span>
                 </div>
                 <div className={styles.statCard}>
+                  <span className={styles.statLabel}>OpenAI Cost</span>
+                  <span className={styles.statValue}>${usageData.totals.openai_estimated_usd.toFixed(6)}</span>
+                </div>
+                <div className={styles.statCard}>
                   <span className={styles.statLabel}>Storage Cost</span>
                   <span className={styles.statValue}>${usageData.totals.storage_charge_usd.toFixed(6)}</span>
                 </div>
@@ -472,6 +476,7 @@ export default function AdminClient() {
                         <th>Minutes</th>
                         <th>AssemblyAI</th>
                         <th>Gemini</th>
+                        <th>OpenAI</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -481,6 +486,7 @@ export default function AdminClient() {
                           <td>{user.minutes.toFixed(2)}</td>
                           <td>${user.assemblyai.toFixed(6)}</td>
                           <td>${user.gemini.toFixed(6)}</td>
+                          <td>${user.openai.toFixed(6)}</td>
                         </tr>
                       ))}
                     </tbody>
