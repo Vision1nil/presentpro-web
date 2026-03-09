@@ -13,6 +13,7 @@ export default function LoginPage() {
         links={[
           { href: "/terms", label: "Terms" },
           { href: "/pricing", label: "Pricing" },
+          { href: "/contact", label: "Contact" },
         ]}
         right={
           <WaitlistButtonLink size="sm" source="login_topbar">

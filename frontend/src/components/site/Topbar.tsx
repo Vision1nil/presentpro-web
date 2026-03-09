@@ -9,7 +9,8 @@ type NavItem = {
 
 const defaultLinks: NavItem[] = [
   { href: "/terms", label: "Terms" },
-  { href: "/pricing", label: "Pricing" }
+  { href: "/pricing", label: "Pricing" },
+  { href: "/contact", label: "Contact" },
 ];
 
 function NavLinkItem({ href, label }: NavItem) {

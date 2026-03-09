@@ -26,6 +26,7 @@ import type {
   CheckoutResultResponse,
 } from '../types/billing.js';
 import type { WaitlistSubmissionRequest, WaitlistSubmissionResponse } from '../types/waitlist.js';
+import type { PublicContactSubmissionRequest, PublicContactSubmissionResponse } from '../types/contact.js';
 import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -1048,6 +1049,26 @@ export async function submitWaitlistEntry(
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Waitlist submission failed' }));
     throw new Error(error.error || 'Waitlist submission failed');
+  }
+
+  return response.json();
+}
+
+/**
+ * Capture public contact submission from the website contact page.
+ */
+export async function submitPublicContact(
+  payload: PublicContactSubmissionRequest
+): Promise<PublicContactSubmissionResponse> {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/contact`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Contact submission failed' }));
+    throw new Error(error.error || 'Contact submission failed');
   }
 
   return response.json();
