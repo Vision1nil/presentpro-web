@@ -35,6 +35,9 @@ export function Footer({ className }: FooterProps) {
             <Link className={styles.link} href="/pricing">
               Pricing
             </Link>
+            <Link className={styles.link} href="/contact">
+              Contact
+            </Link>
             <Link className={styles.link} href="/login" prefetch={false}>
               Sign in
             </Link>

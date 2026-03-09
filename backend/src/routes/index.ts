@@ -14,6 +14,7 @@ import { profileRouter } from './profile.js';
 import { billingRouter } from './billing.js';
 import { adminRouter } from './admin.js';
 import { waitlistRouter } from './waitlist.js';
+import { contactRouter } from './contact.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { requireActivePaidAccess } from '../middleware/billingAccess.js';
 import { privateNoStore } from '../middleware/privateNoStore.js';
@@ -36,6 +37,7 @@ v1Router.use('/interview-questions', authMiddleware, requireActivePaidAccess, pr
 v1Router.use('/improvements', authMiddleware, requireActivePaidAccess, privateNoStore, improvementsRouter);
 v1Router.use('/billing', privateNoStore, billingRouter);
 v1Router.use('/waitlist', waitlistRouter);
+v1Router.use('/contact', contactRouter);
 v1Router.use('/admin', adminRouter);
 
 v1Router.get('/version', (_req, res) => {
