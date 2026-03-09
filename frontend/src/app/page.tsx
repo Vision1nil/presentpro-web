@@ -8,10 +8,9 @@ import { createPageMetadata } from "@/lib/seo/metadata";
 import { createFaqSchema, createOrganizationSchema, createWebsiteSchema } from "@/lib/seo/schema";
 import { LandingFeatures } from "@/components/landing/LandingFeatures";
 import { LandingHero } from "@/components/landing/LandingHero";
-import { LandingImprovementPlan } from "@/components/landing/LandingImprovementPlan";
-import { LandingPersonas } from "@/components/landing/LandingPersonas";
 import { LandingPrivacyInfinity } from "@/components/landing/LandingPrivacyInfinity";
 import { LandingSignupCta } from "@/components/landing/LandingSignupCta";
+import { LandingWhyPresentPro } from "@/components/landing/LandingWhyPresentPro";
 
 const homepageMetadata = createPageMetadata({
   title: "AI Presentation Coach for Interviews, Presentations, and Demos",
@@ -45,8 +44,7 @@ export default function LandingPage() {
       <main>
         <LandingHero />
         <LandingFeatures />
-        <LandingImprovementPlan />
-        <LandingPersonas />
+        <LandingWhyPresentPro />
         <LandingPrivacyInfinity />
         <LandingFaq />
         <LandingSignupCta />

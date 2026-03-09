@@ -9,7 +9,7 @@ function readSource(path: string) {
 
 const landingHeroSource = readSource("src/components/landing/LandingHero.tsx");
 const landingHeroStylesSource = readSource("src/components/landing/LandingHero.module.css");
-const improvementPlanSource = readSource("src/components/landing/LandingImprovementPlan.tsx");
+const whyPresentProSource = readSource("src/components/landing/LandingWhyPresentPro.tsx");
 
 test("landing hero uses the redesigned messaging and CTA labels", () => {
   assert.match(
@@ -30,7 +30,7 @@ test("landing hero uses the redesigned messaging and CTA labels", () => {
 
 test("landing hero points the primary CTA at the sample feedback section and removes the old hero copy", () => {
   assert.match(landingHeroSource, /href="#improvement-plan"/);
-  assert.match(improvementPlanSource, /<section[\s\S]*id="improvement-plan"/);
+  assert.match(whyPresentProSource, /<section[\s\S]*id="improvement-plan"/);
   assert.doesNotMatch(
     landingHeroSource,
     /<span className=\{styles\.line\}>your<\/span>/
