@@ -41,6 +41,10 @@ test("landing hero points the primary CTA at the sample feedback section and rem
 });
 
 test("landing hero card uses the simplified two-score layout and updated issue guidance", () => {
+  assert.match(landingHeroSource, /score:\s*82/);
+  assert.match(landingHeroSource, /score:\s*71/);
+  assert.doesNotMatch(landingHeroSource, /score:\s*62/);
+  assert.doesNotMatch(landingHeroSource, /score:\s*48/);
   assert.match(landingHeroSource, /Clear start, weak middle/);
   assert.match(landingHeroSource, /Needs stronger examples/);
   assert.doesNotMatch(landingHeroSource, /Mostly clear/);

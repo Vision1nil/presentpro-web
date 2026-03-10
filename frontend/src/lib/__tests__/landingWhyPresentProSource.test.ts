@@ -55,3 +55,26 @@ test("why presentpro styles overlay the benefit cards across the dashboard edge"
   assert.doesNotMatch(whyPresentProStylesSource, /\.iconWrap\s*\{/);
   assert.match(whyPresentProStylesSource, /mask-image:/);
 });
+
+test("why presentpro dashboard keeps only the bottom fade and removes top shading", () => {
+  assert.match(
+    whyPresentProStylesSource,
+    /\.visualTilt::after\s*\{[\s\S]*linear-gradient\(180deg,\s*rgba\(242,\s*242,\s*240,\s*0\)\s*0%,\s*rgba\(242,\s*242,\s*240,\s*0\)\s*70%,\s*rgba\(242,\s*242,\s*240,\s*1\)\s*100%\)/s
+  );
+  assert.match(
+    whyPresentProStylesSource,
+    /mask-image:\s*linear-gradient\(180deg,\s*black\s*0%,\s*black\s*78%,\s*transparent\s*100%\);/s
+  );
+  assert.doesNotMatch(
+    whyPresentProStylesSource,
+    /linear-gradient\(180deg,\s*rgba\(242,\s*242,\s*240,\s*0\.18\)\s*0%/s
+  );
+  assert.doesNotMatch(
+    whyPresentProStylesSource,
+    /linear-gradient\(90deg,\s*rgba\(242,\s*242,\s*240,\s*0\.92\)\s*0%/s
+  );
+  assert.doesNotMatch(
+    whyPresentProStylesSource,
+    /linear-gradient\(90deg,\s*transparent\s*0%,\s*black\s*10%,\s*black\s*90%,\s*transparent\s*100%\)/s
+  );
+});

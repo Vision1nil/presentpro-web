@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { motion } from "framer-motion";
 
 import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
@@ -61,13 +60,7 @@ function TestimonialCard({ testimonial, kind }: TestimonialCardProps) {
   const isQuoteType = testimonial.type === "quote";
 
   return (
-    <motion.div
-      variants={{
-        hidden: { opacity: 0, y: 20 },
-        visible: { opacity: 1, y: 0 }
-      }}
-      className={cn(isQuoteType ? "h-full" : "self-center")}
-    >
+    <div className={cn(isQuoteType ? "h-full" : "self-center")}>
       <Card className={cn(cardVariants({ kind }), isQuoteType && "h-full rounded-[4px]")}>
         <CardContent
           className={cn(
@@ -105,7 +98,7 @@ function TestimonialCard({ testimonial, kind }: TestimonialCardProps) {
           )}
         </CardContent>
       </Card>
-    </motion.div>
+    </div>
   );
 }
 
@@ -136,16 +129,6 @@ const testimonials: Testimonial[] = [
 export const LandingTestimonials = React.forwardRef<HTMLElement, Partial<TestimonialSectionProps>>(
   ({ title, subheader, testimonials: overrideTestimonials, className, ...props }, ref) => {
     const items = overrideTestimonials ?? testimonials;
-    const containerVariants = {
-      hidden: { opacity: 0 },
-      visible: {
-        opacity: 1,
-        transition: {
-          staggerChildren: 0.18,
-          delayChildren: 0.08
-        }
-      }
-    };
 
     return (
       <section
@@ -155,6 +138,7 @@ export const LandingTestimonials = React.forwardRef<HTMLElement, Partial<Testimo
         {...props}
       >
         <div className="absolute left-0 right-0 top-0 h-px bg-[var(--pp-border)]" aria-hidden />
+        <div className="absolute bottom-0 left-0 right-0 h-px bg-[var(--pp-border)]" aria-hidden />
         <div className="pp-container">
           <div className="mx-auto mb-12 flex max-w-3xl flex-col items-center gap-4 text-center">
             <h2 className="text-3xl font-black tracking-[-0.05em] text-[var(--pp-text)] md:text-5xl">
@@ -165,13 +149,7 @@ export const LandingTestimonials = React.forwardRef<HTMLElement, Partial<Testimo
             </p>
           </div>
 
-          <motion.div
-            className="grid grid-cols-1 gap-8 lg:grid-cols-3"
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, amount: 0.25 }}
-            variants={containerVariants}
-          >
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
             {items.map((testimonial, index) => (
               <div
                 key={`${testimonial.name ?? "quote"}-${index}`}
@@ -188,7 +166,7 @@ export const LandingTestimonials = React.forwardRef<HTMLElement, Partial<Testimo
                 />
               </div>
             ))}
-          </motion.div>
+          </div>
         </div>
       </section>
     );

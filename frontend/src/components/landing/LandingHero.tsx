@@ -3,8 +3,8 @@ import { WaitlistButtonLink } from "@/components/waitlist/WaitlistButtonLink";
 import styles from "./LandingHero.module.css";
 
 const focusAreas = [
-  { label: "Structure", score: 62, note: "Clear start, weak middle" },
-  { label: "Detail", score: 48, note: "Needs stronger examples" }
+  { label: "Structure", score: 82, note: "Clear start, weak middle" },
+  { label: "Detail", score: 71, note: "Needs stronger examples" }
 ];
 
 export function LandingHero() {

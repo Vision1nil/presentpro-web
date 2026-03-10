@@ -35,6 +35,10 @@ test("landing testimonials use the requested header, subheader, and the three-ca
   assert.match(testimonialsSource, /QuoteIcon/);
   assert.match(testimonialsSource, /cva\(/);
   assert.match(testimonialsSource, /CardContent/);
+  assert.match(
+    testimonialsSource,
+    /absolute bottom-0 left-0 right-0 h-px bg-\[var\(--pp-border\)\]/
+  );
 });
 
 test("landing testimonials keep the centered eastlake quote without in-text quotation marks", () => {
@@ -83,4 +87,12 @@ test("landing testimonial side cards center against the middle quote and render 
     testimonialsSource,
     /className=\{cn\(isQuoteType \? "h-full" : "self-center"\)\}/
   );
+});
+
+test("landing testimonials render without scroll fade animations", () => {
+  assert.doesNotMatch(testimonialsSource, /whileInView=/);
+  assert.doesNotMatch(testimonialsSource, /initial="hidden"/);
+  assert.doesNotMatch(testimonialsSource, /staggerChildren:/);
+  assert.doesNotMatch(testimonialsSource, /opacity:\s*0,\s*y:\s*20/);
+  assert.doesNotMatch(testimonialsSource, /from "framer-motion"/);
 });

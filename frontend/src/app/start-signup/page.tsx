@@ -128,6 +128,11 @@ export default function StartSignupPage() {
     return (
       <div className="pp-grid-bg">
         <Topbar
+          links={[
+            { href: '/terms', label: 'Terms' },
+            { href: '/pricing', label: 'Pricing' },
+            { href: '/contact', label: 'Contact' },
+          ]}
           right={
             <ButtonLink href="/login" size="sm" prefetch={false}>
               Sign in
@@ -184,6 +189,11 @@ export default function StartSignupPage() {
   return (
     <div className="pp-grid-bg">
       <Topbar
+        links={[
+          { href: '/terms', label: 'Terms' },
+          { href: '/pricing', label: 'Pricing' },
+          { href: '/contact', label: 'Contact' },
+        ]}
         right={
           <ButtonLink href="/login" size="sm" prefetch={false}>
             Sign in
