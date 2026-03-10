@@ -1,0 +1,217 @@
+.section {
+  position: relative;
+  padding: 88px 0 96px;
+  overflow: hidden;
+}
+
+.section::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 18% 18%, rgba(21, 89, 21, 0.08), transparent 28%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0));
+}
+
+.section::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: var(--pp-border);
+}
+
+.header {
+  position: relative;
+  z-index: 1;
+  max-width: 1180px;
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--pp-accent);
+}
+
+.title {
+  margin: 14px 0 0 0;
+  max-width: 18ch;
+  font-size: clamp(34px, 4.8vw, 54px);
+  line-height: 0.98;
+  letter-spacing: -0.05em;
+  font-weight: 900;
+  color: var(--pp-text);
+}
+
+.lede {
+  margin: 18px 0 0 0;
+  max-width: 980px;
+  font-size: clamp(17px, 1.6vw, 19px);
+  line-height: 1.5;
+  color: var(--pp-text-muted);
+}
+
+.composition {
+  position: relative;
+  z-index: 1;
+  margin-top: 38px;
+  padding-bottom: 88px;
+}
+
+.visualSection {
+  position: relative;
+}
+
+.visualFrame {
+  position: relative;
+  overflow: visible;
+  padding: 8px 0 0;
+}
+
+.visualBackdrop {
+  position: absolute;
+  inset: -6% -10% 6%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(21, 89, 21, 0.12), transparent 32%),
+    radial-gradient(circle at 72% 52%, rgba(6, 17, 35, 0.08), transparent 26%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(242, 242, 240, 0.82) 82%);
+  filter: blur(18px);
+}
+
+.visualTilt {
+  position: relative;
+  transform-origin: center top;
+  width: min(1080px, 94vw);
+  margin: 0 auto;
+  overflow: hidden;
+}
+
+.visualTilt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(242, 242, 240, 0) 0%, rgba(242, 242, 240, 0) 70%, rgba(242, 242, 240, 1) 100%);
+}
+
+.visualImage {
+  display: block;
+  width: 100%;
+  height: auto;
+  opacity: 0.98;
+  -webkit-mask-image: linear-gradient(180deg, black 0%, black 78%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(180deg, black 0%, black 78%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.benefits {
+  position: relative;
+  z-index: 2;
+  margin: -24px auto 0;
+  width: min(980px, calc(100% - 64px));
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.benefitCard {
+  min-height: 100%;
+  position: relative;
+  border: 1px solid rgba(13, 61, 13, 0.72);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 18px 34px rgba(6, 17, 35, 0.08);
+  padding: 18px 18px 17px;
+}
+
+.benefitTitle {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  font-weight: 900;
+}
+
+.benefitBody {
+  margin: 9px 0 0 0;
+  color: var(--pp-text-muted);
+  line-height: 1.52;
+  font-size: 13px;
+}
+
+.benefitCard::before {
+  content: "";
+  position: absolute;
+  left: 18px;
+  top: 0;
+  width: 56px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--pp-primary), rgba(21, 89, 21, 0.12));
+}
+
+.benefitCard:nth-child(2) {
+  background: rgba(244, 248, 241, 0.9);
+}
+
+@media (max-width: 900px) {
+  .section {
+    padding: 78px 0 86px;
+  }
+
+  .title {
+    max-width: none;
+  }
+
+  .composition {
+    padding-bottom: 0;
+  }
+
+  .visualFrame {
+    padding: 6px 0 18px;
+  }
+
+  .visualTilt {
+    width: min(100%, calc(100vw - 40px));
+  }
+
+  .benefits {
+    width: min(100%, calc(100vw - 40px));
+    margin: 10px auto 0;
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+}
+
+@media (max-width: 640px) {
+  .section {
+    padding: 68px 0 76px;
+  }
+
+  .lede {
+    font-size: 16px;
+  }
+
+  .visualSection {
+    margin-top: 28px;
+  }
+
+  .visualTilt {
+  }
+
+  .benefitCard {
+    padding: 16px;
+  }
+
+  .benefitTitle {
+    font-size: 16px;
+  }
+}

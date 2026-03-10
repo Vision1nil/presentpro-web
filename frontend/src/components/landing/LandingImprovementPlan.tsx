@@ -92,7 +92,12 @@ export function LandingImprovementPlan() {
   }, [entered]);
 
   return (
-    <section ref={ref} className={styles.section} aria-label="Improvement plan">
+    <section
+      id="improvement-plan"
+      ref={ref}
+      className={styles.section}
+      aria-label="Improvement plan"
+    >
       <div className="pp-container">
         <div className={styles.grid}>
           <div className={styles.cardWrap}>

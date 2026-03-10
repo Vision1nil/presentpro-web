@@ -11,7 +11,6 @@ export default function LoginPage() {
     <div className="pp-grid-bg">
       <Topbar
         links={[
-          { href: "/terms", label: "Terms" },
           { href: "/pricing", label: "Pricing" },
           { href: "/contact", label: "Contact" },
         ]}

@@ -1,71 +1,82 @@
 import { ButtonLink } from "@/components/ui/button-link";
 import { WaitlistButtonLink } from "@/components/waitlist/WaitlistButtonLink";
-import { DashboardMock } from "./DashboardMock";
 import styles from "./LandingHero.module.css";
+
+const focusAreas = [
+  { label: "Structure", score: 82, note: "Clear start, weak middle" },
+  { label: "Detail", score: 71, note: "Needs stronger examples" }
+];
 
 export function LandingHero() {
   return (
     <section className={styles.hero} aria-label="PresentPro landing hero">
       <div className="pp-container">
         <div className={styles.grid}>
-          <div className={styles.left}>
+          <div className={styles.copy}>
+            <div className={styles.eyebrow}>Presentation feedback that shows what to fix</div>
             <h1 className={styles.headline}>
-              <span className={styles.line}>your</span>
-              <span className={styles.line}>
-                <span className={styles.accent}>speaking</span>
-              </span>
-              <span className={styles.line}>coach.</span>
+              Find out exactly what&apos;s weakening your presentation
             </h1>
+            <p className={styles.body}>
+              PresentPro analyzes your practice runs for structure, clarity,
+              detail, and focus, then shows you what to fix next so you can
+              improve without relying on others to give you feedback.
+            </p>
+
             <div className={styles.ctaRow}>
-              <WaitlistButtonLink size="lg" className={styles.ctaPrimary} source="landing_hero">
-                Waitlist
+              <WaitlistButtonLink
+                size="lg"
+                className={styles.ctaPrimary}
+                source="landing_hero_beta"
+              >
+                Try PresentPro
               </WaitlistButtonLink>
               <ButtonLink
-                href="/login"
-                prefetch={false}
-                variant="secondary"
+                href="#improvement-plan"
                 size="lg"
                 className={styles.ctaSecondary}
               >
-                Sign in
+                See how feedback works
               </ButtonLink>
             </div>
-
           </div>
 
-          <div className={styles.center} aria-hidden>
-            <div className={styles.orbit}>
-              <div className={styles.ringOuter} />
-              <div className={styles.ringInner} />
-              <div className={styles.glow} />
+          <div className={styles.visualWrap}>
+            <div className={styles.visualPanel}>
+              <div className={styles.panelHeader}>
+                <div>
+                  <div className={styles.panelKicker}>Sample feedback</div>
+                  <div className={styles.panelTitle}>Session diagnostic</div>
+                </div>
+              </div>
+
+              <div className={styles.metrics}>
+                {focusAreas.map((area) => (
+                  <div key={area.label} className={styles.metricCard}>
+                    <div className={styles.metricHeader}>
+                      <div className={styles.metricLabel}>{area.label}</div>
+                      <div className={styles.metricScore}>{area.score}/100</div>
+                    </div>
+                    <div className={styles.metricTrack} aria-hidden>
+                      <span
+                        className={styles.metricFill}
+                        style={{ width: `${area.score}%` }}
+                      />
+                    </div>
+                    <div className={styles.metricNote}>{area.note}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className={styles.insightCard}>
+                <div className={styles.insightLabel}>Top issue</div>
+                <p className={styles.insightText}>
+                  Strong opening, but your pamphlet example is too
+                  surface-level. Explain what it includes, how it helps the
+                  customer, and why it would improve results.
+                </p>
+              </div>
             </div>
-            <div className={styles.mock}>
-              <DashboardMock />
-            </div>
-          </div>
-
-          <div className={styles.right}>
-            <div className={styles.badge}>
-              <span className={styles.pulse} aria-hidden />
-              Feedback
-            </div>
-            <p className={styles.body}>
-              Practice with structure, sharpen your talking points, and get
-              feedback that helps you articulate clearly instead of rambling.
-            </p>
-            <a className={styles.link} href="#features">
-              Explore features →
-            </a>
-          </div>
-        </div>
-
-        <div className={styles.footer}>
-          <div className={styles.kicker}>
-            <span className={styles.kickerDot} aria-hidden />
-            Presentations • Interviews • Demos
-          </div>
-          <div className={styles.kicker}>
-            Organize your thoughts. Speak clearly.
           </div>
         </div>
       </div>

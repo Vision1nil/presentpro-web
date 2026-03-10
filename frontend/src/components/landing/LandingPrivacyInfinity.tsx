@@ -32,8 +32,9 @@ export function LandingPrivacyInfinity() {
           pathLengthFourth,
           pathLengthFifth
         ]}
-        title="Speak better, faster."
-        description="Use 200+ drills, custom practice, and coach conversation to improve what you say and how you say it."
+        title="Start practicing with feedback that shows what to do next"
+        description="Use PresentPro to practice independently, get specific feedback, and improve with more direction each round."
+        ctaLabel="Get early access"
       />
     </section>
   );
