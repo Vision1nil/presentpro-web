@@ -14,12 +14,14 @@ export function GoogleGeminiEffect({
   title,
   description,
   kicker,
+  ctaLabel,
   className
 }: {
   pathLengths: MotionValue<number>[];
   title?: string;
   description?: string;
   kicker?: string;
+  ctaLabel?: string;
   className?: string;
 }) {
   return (
@@ -44,7 +46,7 @@ export function GoogleGeminiEffect({
           size="lg"
           className="pointer-events-auto md:mt-24 mt-8 z-30"
         >
-          Waitlist
+          {ctaLabel ?? "Waitlist"}
         </WaitlistButtonLink>
       </div>
 

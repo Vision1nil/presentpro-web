@@ -34,33 +34,34 @@ export function LandingWhyPresentPro() {
           <p className={styles.eyebrow}>Why PresentPro</p>
           <h2 className={styles.title}>Practice smarter than just recording yourself</h2>
           <p className={styles.lede}>
-            PresentPro does more than track sessions. It shows what is weak in your
-            response, helps you improve without needing another person, and keeps your
-            prep in one place.
+            PresentPro shows what is weak in your response, helps you improve without
+            needing another person, and keeps your prep in one place.
           </p>
         </div>
 
-        <div className={styles.visualSection}>
-          <div className={styles.visualFrame}>
-            <div className={styles.visualBackdrop} aria-hidden />
-            <div className={styles.visualTilt}>
-              <Image
-                src={whyPresentProMock}
-                alt="PresentPro feedback workspace shown in a tilted interface preview"
-                className={styles.visualImage}
-                sizes="(max-width: 900px) calc(100vw - 40px), 1100px"
-              />
+        <div className={styles.composition}>
+          <div className={styles.visualSection}>
+            <div className={styles.visualFrame}>
+              <div className={styles.visualBackdrop} aria-hidden />
+              <div className={styles.visualTilt}>
+                <Image
+                  src={whyPresentProMock}
+                  alt="PresentPro feedback workspace shown in a tilted interface preview"
+                  className={styles.visualImage}
+                  sizes="(max-width: 900px) calc(100vw - 40px), 1100px"
+                />
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className={styles.benefits}>
-          {benefits.map((benefit) => (
-            <article key={benefit.title} className={styles.benefitCard}>
-              <h3 className={styles.benefitTitle}>{benefit.title}</h3>
-              <p className={styles.benefitBody}>{benefit.description}</p>
-            </article>
-          ))}
+          <div className={styles.benefits}>
+            {benefits.map((benefit) => (
+              <article key={benefit.title} className={styles.benefitCard}>
+                <h3 className={styles.benefitTitle}>{benefit.title}</h3>
+                <p className={styles.benefitBody}>{benefit.description}</p>
+              </article>
+            ))}
+          </div>
         </div>
       </div>
     </section>

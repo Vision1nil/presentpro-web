@@ -23,7 +23,7 @@ test("why presentpro section uses the requested messaging and benefit points", (
   assert.match(whyPresentProSource, /Practice smarter than just recording yourself/);
   assert.match(
     whyPresentProSource,
-    /PresentPro does more than track sessions\.\s+It shows what is weak in your\s+response,\s+helps you improve without needing another person,\s+and keeps your\s+prep in one place\./
+    /PresentPro shows what is weak in your response,\s+helps you improve without\s+needing another person,\s+and keeps your prep in one place\./
   );
   assert.match(whyPresentProSource, /Practice without needing a partner/);
   assert.match(whyPresentProSource, /Feedback beyond delivery/);
@@ -31,24 +31,27 @@ test("why presentpro section uses the requested messaging and benefit points", (
   assert.match(whyPresentProSource, /id="improvement-plan"/);
 });
 
-test("why presentpro styles keep the tilted image treatment and three-card layout", () => {
+test("why presentpro styles overlay the benefit cards across the dashboard edge", () => {
   assert.match(
     whyPresentProSource,
     /Screenshot 2026-03-09 at 2\.53\.26 PM\.png/
   );
   assert.doesNotMatch(whyPresentProSource, /lucide-react/);
+  assert.doesNotMatch(whyPresentProStylesSource, /perspective\(/);
   assert.match(
     whyPresentProStylesSource,
-    /\.visualTilt\s*\{[\s\S]*transform:\s*perspective\(1500px\)\s*rotateX\(7deg\)\s*rotateY\(10deg\)\s*rotateZ\(-2deg\);/s
+    /\.composition\s*\{[\s\S]*padding-bottom:\s*88px;/s
   );
   assert.match(
     whyPresentProStylesSource,
-    /\.benefits\s*\{[\s\S]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/s
+    /\.benefits\s*\{[\s\S]*margin:\s*-24px auto 0;[\s\S]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/s
   );
   assert.match(
     whyPresentProStylesSource,
-    /\.title\s*\{[\s\S]*font-size:\s*clamp\(34px,\s*4\.8vw,\s*54px\);/s
+    /\.benefitCard\s*\{[\s\S]*border:\s*1px solid rgba\(13,\s*61,\s*13,\s*0\.72\);/s
   );
+  assert.doesNotMatch(whyPresentProStylesSource, /\.benefitCard:nth-child\(1\)\s*\{[\s\S]*transform:/s);
+  assert.doesNotMatch(whyPresentProStylesSource, /\.benefitCard:nth-child\(3\)\s*\{[\s\S]*transform:/s);
   assert.doesNotMatch(whyPresentProStylesSource, /\.iconWrap\s*\{/);
   assert.match(whyPresentProStylesSource, /mask-image:/);
 });

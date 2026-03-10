@@ -10,6 +10,7 @@ import { LandingFeatures } from "@/components/landing/LandingFeatures";
 import { LandingHero } from "@/components/landing/LandingHero";
 import { LandingPrivacyInfinity } from "@/components/landing/LandingPrivacyInfinity";
 import { LandingSignupCta } from "@/components/landing/LandingSignupCta";
+import { LandingTestimonials } from "@/components/landing/LandingTestimonials";
 import { LandingWhyPresentPro } from "@/components/landing/LandingWhyPresentPro";
 
 const homepageMetadata = createPageMetadata({
@@ -45,6 +46,7 @@ export default function LandingPage() {
         <LandingHero />
         <LandingFeatures />
         <LandingWhyPresentPro />
+        <LandingTestimonials />
         <LandingPrivacyInfinity />
         <LandingFaq />
         <LandingSignupCta />

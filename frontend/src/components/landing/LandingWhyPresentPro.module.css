@@ -27,7 +27,7 @@
 .header {
   position: relative;
   z-index: 1;
-  max-width: 700px;
+  max-width: 1180px;
 }
 
 .eyebrow {
@@ -41,7 +41,7 @@
 
 .title {
   margin: 14px 0 0 0;
-  max-width: 14ch;
+  max-width: 18ch;
   font-size: clamp(34px, 4.8vw, 54px);
   line-height: 0.98;
   letter-spacing: -0.05em;
@@ -51,22 +51,27 @@
 
 .lede {
   margin: 18px 0 0 0;
-  max-width: 660px;
-  font-size: clamp(17px, 1.7vw, 20px);
+  max-width: 980px;
+  font-size: clamp(17px, 1.6vw, 19px);
   line-height: 1.5;
   color: var(--pp-text-muted);
 }
 
-.visualSection {
+.composition {
   position: relative;
   z-index: 1;
-  margin-top: 34px;
+  margin-top: 38px;
+  padding-bottom: 88px;
+}
+
+.visualSection {
+  position: relative;
 }
 
 .visualFrame {
   position: relative;
   overflow: visible;
-  padding: 10px 0 24px;
+  padding: 8px 0 0;
 }
 
 .visualBackdrop {
@@ -85,7 +90,6 @@
   transform-origin: center top;
   width: min(1080px, 94vw);
   margin: 0 auto;
-  transform: perspective(1500px) rotateX(7deg) rotateY(10deg) rotateZ(-2deg);
   overflow: hidden;
 }
 
@@ -117,34 +121,51 @@
 
 .benefits {
   position: relative;
-  z-index: 1;
-  margin-top: 22px;
+  z-index: 2;
+  margin: -24px auto 0;
+  width: min(980px, calc(100% - 64px));
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .benefitCard {
   min-height: 100%;
-  border: 1px solid var(--pp-border);
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow: var(--pp-shadow-soft);
-  padding: 18px;
+  position: relative;
+  border: 1px solid rgba(13, 61, 13, 0.72);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 18px 34px rgba(6, 17, 35, 0.08);
+  padding: 18px 18px 17px;
 }
 
 .benefitTitle {
   margin: 0;
-  font-size: 18px;
+  font-size: 17px;
   line-height: 1.08;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.035em;
   font-weight: 900;
 }
 
 .benefitBody {
-  margin: 8px 0 0 0;
+  margin: 9px 0 0 0;
   color: var(--pp-text-muted);
-  line-height: 1.56;
-  font-size: 14px;
+  line-height: 1.52;
+  font-size: 13px;
+}
+
+.benefitCard::before {
+  content: "";
+  position: absolute;
+  left: 18px;
+  top: 0;
+  width: 56px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--pp-primary), rgba(21, 89, 21, 0.12));
+}
+
+.benefitCard:nth-child(2) {
+  background: rgba(244, 248, 241, 0.9);
 }
 
 @media (max-width: 900px) {
@@ -156,18 +177,25 @@
     max-width: none;
   }
 
+  .composition {
+    padding-bottom: 0;
+  }
+
   .visualFrame {
     padding: 6px 0 18px;
   }
 
   .visualTilt {
     width: min(100%, calc(100vw - 40px));
-    transform: perspective(1100px) rotateX(5deg) rotateY(7deg) rotateZ(-1.5deg);
   }
 
   .benefits {
+    width: min(100%, calc(100vw - 40px));
+    margin: 10px auto 0;
     grid-template-columns: 1fr;
+    gap: 12px;
   }
+
 }
 
 @media (max-width: 640px) {
@@ -184,7 +212,6 @@
   }
 
   .visualTilt {
-    transform: perspective(900px) rotateX(3deg) rotateY(4deg) rotateZ(-0.75deg);
   }
 
   .benefitCard {
@@ -192,6 +219,6 @@
   }
 
   .benefitTitle {
-    font-size: 17px;
+    font-size: 16px;
   }
 }
