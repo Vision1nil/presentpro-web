@@ -267,6 +267,14 @@
     padding-bottom: 72px;
   }
 
+  .copy {
+    order: 0;
+  }
+
+  .visualWrap {
+    order: 1;
+  }
+
   .body {
     font-size: 16px;
   }
