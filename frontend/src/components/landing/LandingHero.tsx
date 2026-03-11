@@ -15,7 +15,7 @@ export function LandingHero() {
           <div className={styles.copy}>
             <div className={styles.eyebrow}> Feedback that shows what to fix</div>
             <h1 className={styles.headline}>
-              Learn to level up your communication
+              Learn how to level up your communication
             </h1>
             <p className={styles.body}>
               PresentPro analyzes your practice runs for structure, clarity,

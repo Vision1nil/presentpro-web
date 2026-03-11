@@ -229,6 +229,77 @@ describe('Improvements Routes', () => {
       );
     });
 
+    it('returns the latest saved analysis without regenerating when an older cached row exists', async () => {
+      mockGetSessionCount
+        .mockResolvedValueOnce(3)
+        .mockResolvedValueOnce(0);
+      mockGetLatestSessionTimestamp.mockResolvedValue('2026-02-03T00:00:00.000Z');
+
+      const decaPlanQuery = createQueryBuilder();
+      decaPlanQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+      const interviewPlanQuery = createQueryBuilder();
+      interviewPlanQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+      const analysisQuery = createQueryBuilder();
+      analysisQuery.single.mockResolvedValueOnce({
+        data: null,
+        error: { code: 'PGRST116' },
+      });
+      analysisQuery.single.mockResolvedValueOnce({
+        data: {
+          id: 'analysis-1',
+          user_id: 'test-user-id',
+          mode: 'deca',
+          type: 'analysis',
+          top_issues: [
+            {
+              id: 'issue-1',
+              title: 'Weak openings',
+              description: 'Openings are too generic.',
+              evidence: ['Session 1 started with filler.'],
+              score: 83,
+            },
+          ],
+          sessions_used: ['s1', 's2', 's3'],
+          topic_id: null,
+          messages: null,
+          message_summary: null,
+          context: null,
+          created_at: '2026-02-02T00:00:00.000Z',
+          expires_at: '2026-02-03T00:00:00.000Z',
+          update_version: 0,
+        },
+        error: null,
+      });
+
+      let improvementSelectCount = 0;
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        if (String(table) !== 'improvements') {
+          return {};
+        }
+
+        improvementSelectCount += 1;
+        if (improvementSelectCount === 1) return decaPlanQuery;
+        if (improvementSelectCount === 2) return interviewPlanQuery;
+        return analysisQuery;
+      });
+
+      const res = await request(app).get('/v1/improvements/analysis');
+
+      expect(res.status).toBe(200);
+      expect(res.body.deca).toEqual(
+        expect.objectContaining({
+          generatedAt: '2026-02-02T00:00:00.000Z',
+          hasNewSessions: true,
+          topIssues: [
+            expect.objectContaining({
+              id: 'issue-1',
+            }),
+          ],
+        })
+      );
+      expect(mockGenerateImprovementAnalysis).not.toHaveBeenCalled();
+    });
+
     it('returns an error instead of masking analysis generation failures as empty insights', async () => {
       mockGetSessionCount
         .mockResolvedValueOnce(3)
