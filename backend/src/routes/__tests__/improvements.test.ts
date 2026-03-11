@@ -105,6 +105,22 @@ describe('Improvements Routes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCreateSupabaseAdminClient.mockReset();
+    mockSupabaseFrom.mockReset();
+    mockGenerateContent.mockReset();
+    mockGetGeminiClient.mockReset();
+    mockOpenAIChatCreate.mockReset();
+    mockGetOpenAIClient.mockReset();
+    mockGenerateImprovementAnalysis.mockReset();
+    mockGetLatestSessionTimestamp.mockReset();
+    mockGetSessionCount.mockReset();
+    mockGetBillingStatus.mockReset();
+    mockConsumeFeatureUsageWithinLimit.mockReset();
+    mockReleaseFeatureUsageConsumption.mockReset();
+    mockBuildTopicChatSystemPrompt.mockReset();
+    mockBuildPlanChatSystemPrompt.mockReset();
+    mockRecordGeminiUsageCost.mockReset();
+    mockRecordOpenAIUsageCost.mockReset();
     mockEnv.mockReturnValue({});
     mockCreateSupabaseAdminClient.mockReturnValue({ from: mockSupabaseFrom });
     mockGetGeminiClient.mockReturnValue({
@@ -245,6 +261,7 @@ describe('Improvements Routes', () => {
         error: expect.any(String),
       }));
     });
+
   });
 
   describe('POST /v1/improvements/analysis/refresh', () => {
@@ -637,10 +654,6 @@ describe('Improvements Routes', () => {
         .mockResolvedValueOnce({
           text: 'A different DECA plan opening.',
           usageMetadata: { promptTokenCount: 140, candidatesTokenCount: 55 },
-        })
-        .mockResolvedValueOnce({
-          text: '{"suggestions":["What should I practice first?"]}',
-          usageMetadata: { promptTokenCount: 70, candidatesTokenCount: 20 },
         });
 
       const res = await request(app)
@@ -662,6 +675,69 @@ describe('Improvements Routes', () => {
           contents: expect.stringContaining('Generate a meaningfully different plan'),
         })
       );
+    });
+
+    it('reuses the saved plan when createNew is not requested', async () => {
+      const improvementsQuery = createQueryBuilder();
+      improvementsQuery.maybeSingle.mockResolvedValueOnce({
+        data: {
+          id: 'plan-chat-existing',
+          user_id: 'test-user-id',
+          mode: 'deca',
+          type: 'plan_chat',
+          top_issues: null,
+          sessions_used: null,
+          topic_id: null,
+          messages: [
+            {
+              role: 'assistant',
+              content: 'Existing saved plan.',
+              created_at: '2026-02-01T00:00:00.000Z',
+            },
+          ],
+          message_summary: null,
+          context: {
+            topIssues: [
+              {
+                id: 'issue-1',
+                title: 'Weak openings',
+                description: 'Introductions stay too generic.',
+                evidence: ['Evidence'],
+                score: 88,
+              },
+            ],
+            mode: 'deca',
+            sessionCount: 3,
+            hasBothModes: false,
+          },
+          created_at: '2026-02-01T00:00:00.000Z',
+          expires_at: null,
+          update_version: 0,
+        },
+        error: null,
+      });
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        if (String(table) === 'improvements') {
+          return improvementsQuery;
+        }
+        return {};
+      });
+
+      const res = await request(app)
+        .post('/v1/improvements/chat')
+        .send({
+          mode: 'deca',
+          chatType: 'plan',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.isNewChat).toBe(false);
+      expect(res.body.messages).toEqual([
+        expect.objectContaining({
+          content: 'Existing saved plan.',
+        }),
+      ]);
+      expect(mockGenerateContent).not.toHaveBeenCalled();
     });
 
     it('releases plan creation usage when the new plan chat cannot be saved', async () => {

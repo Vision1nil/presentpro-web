@@ -1,8 +1,6 @@
 "use client";
 
-import Image from "next/image";
 import styles from "./LandingWhyPresentPro.module.css";
-import whyPresentProMock from "../../../assets/Screenshot 2026-03-09 at 2.53.26 PM.png";
 
 const benefits = [
   {
@@ -44,12 +42,17 @@ export function LandingWhyPresentPro() {
             <div className={styles.visualFrame}>
               <div className={styles.visualBackdrop} aria-hidden />
               <div className={styles.visualTilt}>
-                <Image
-                  src={whyPresentProMock}
-                  alt="PresentPro feedback workspace shown in a tilted interface preview"
-                  className={styles.visualImage}
-                  sizes="(max-width: 900px) calc(100vw - 40px), 1100px"
-                />
+                <div className={styles.embedShell}>
+                  <iframe
+                    src="https://demo.arcade.software/Qsz9W3wIRcbLEV5iBIro?embed&embed_mobile=tab&embed_desktop=inline&show_copy_link=true"
+                    title="Practice and Analyze Job Interview Answers With AI Feedback"
+                    className={styles.embedFrame}
+                    loading="lazy"
+                    frameBorder="0"
+                    allow="clipboard-write"
+                    allowFullScreen
+                  />
+                </div>
               </div>
             </div>
           </div>

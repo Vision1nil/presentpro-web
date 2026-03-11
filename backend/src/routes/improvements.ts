@@ -311,7 +311,7 @@ improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res
       getSessionCount(userId, 'interview'),
     ]);
 
-    const [{ data: decaPlan }, { data: interviewPlan }] = await Promise.all([
+    const [decaPlanResult, interviewPlanResult] = await Promise.all([
       supabase
         .from('improvements')
         .select('id')
@@ -331,6 +331,8 @@ improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res
         .limit(1)
         .maybeSingle(),
     ]);
+    const decaPlan = (decaPlanResult as { data?: { id: string } | null } | undefined)?.data ?? null;
+    const interviewPlan = (interviewPlanResult as { data?: { id: string } | null } | undefined)?.data ?? null;
 
     response.planStatus = {
       deca: { hasPlan: !!decaPlan },

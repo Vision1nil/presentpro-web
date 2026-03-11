@@ -13,9 +13,9 @@ export function LandingHero() {
       <div className="pp-container">
         <div className={styles.grid}>
           <div className={styles.copy}>
-            <div className={styles.eyebrow}>Presentation feedback that shows what to fix</div>
+            <div className={styles.eyebrow}> Feedback that shows what to fix</div>
             <h1 className={styles.headline}>
-              Find out exactly what&apos;s weakening your presentation
+              Learn to level up your communication
             </h1>
             <p className={styles.body}>
               PresentPro analyzes your practice runs for structure, clarity,
