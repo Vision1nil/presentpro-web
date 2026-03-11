@@ -93,29 +93,28 @@
   overflow: hidden;
 }
 
-.visualTilt::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(242, 242, 240, 0) 0%, rgba(242, 242, 240, 0) 70%, rgba(242, 242, 240, 1) 100%);
+.embedShell {
+  position: relative;
+  width: 100%;
+  padding-bottom: calc(56.8707% + 41px);
+  height: 0;
 }
 
-.visualImage {
+.embedFrame {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  height: auto;
-  opacity: 0.98;
-  -webkit-mask-image: linear-gradient(180deg, black 0%, black 78%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(180deg, black 0%, black 78%, transparent 100%);
-  mask-composite: intersect;
+  height: 100%;
+  border: 0;
+  color-scheme: light;
+  background: transparent;
 }
 
 .benefits {
   position: relative;
   z-index: 2;
-  margin: -24px auto 0;
+  margin: -8px auto 0;
   width: min(980px, calc(100% - 64px));
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -34,8 +34,11 @@ test("why presentpro section uses the requested messaging and benefit points", (
 test("why presentpro styles overlay the benefit cards across the dashboard edge", () => {
   assert.match(
     whyPresentProSource,
-    /Screenshot 2026-03-09 at 2\.53\.26 PM\.png/
+    /https:\/\/demo\.arcade\.software\/Qsz9W3wIRcbLEV5iBIro\?embed&embed_mobile=tab&embed_desktop=inline&show_copy_link=true/
   );
+  assert.match(whyPresentProSource, /<iframe/);
+  assert.doesNotMatch(whyPresentProSource, /next\/image/);
+  assert.doesNotMatch(whyPresentProSource, /Screenshot 2026-03-09 at 2\.53\.26 PM\.png/);
   assert.doesNotMatch(whyPresentProSource, /lucide-react/);
   assert.doesNotMatch(whyPresentProStylesSource, /perspective\(/);
   assert.match(
@@ -44,7 +47,7 @@ test("why presentpro styles overlay the benefit cards across the dashboard edge"
   );
   assert.match(
     whyPresentProStylesSource,
-    /\.benefits\s*\{[\s\S]*margin:\s*-24px auto 0;[\s\S]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/s
+    /\.benefits\s*\{[\s\S]*margin:\s*-8px auto 0;[\s\S]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/s
   );
   assert.match(
     whyPresentProStylesSource,
@@ -53,28 +56,19 @@ test("why presentpro styles overlay the benefit cards across the dashboard edge"
   assert.doesNotMatch(whyPresentProStylesSource, /\.benefitCard:nth-child\(1\)\s*\{[\s\S]*transform:/s);
   assert.doesNotMatch(whyPresentProStylesSource, /\.benefitCard:nth-child\(3\)\s*\{[\s\S]*transform:/s);
   assert.doesNotMatch(whyPresentProStylesSource, /\.iconWrap\s*\{/);
-  assert.match(whyPresentProStylesSource, /mask-image:/);
 });
 
-test("why presentpro dashboard keeps only the bottom fade and removes top shading", () => {
-  assert.match(
+test("why presentpro dashboard has no top or bottom fade over the embed", () => {
+  assert.doesNotMatch(
     whyPresentProStylesSource,
-    /\.visualTilt::after\s*\{[\s\S]*linear-gradient\(180deg,\s*rgba\(242,\s*242,\s*240,\s*0\)\s*0%,\s*rgba\(242,\s*242,\s*240,\s*0\)\s*70%,\s*rgba\(242,\s*242,\s*240,\s*1\)\s*100%\)/s
+    /\.visualTilt::after\s*\{/s
   );
-  assert.match(
+  assert.doesNotMatch(
     whyPresentProStylesSource,
-    /mask-image:\s*linear-gradient\(180deg,\s*black\s*0%,\s*black\s*78%,\s*transparent\s*100%\);/s
+    /mask-image:/s
   );
   assert.doesNotMatch(
     whyPresentProStylesSource,
     /linear-gradient\(180deg,\s*rgba\(242,\s*242,\s*240,\s*0\.18\)\s*0%/s
-  );
-  assert.doesNotMatch(
-    whyPresentProStylesSource,
-    /linear-gradient\(90deg,\s*rgba\(242,\s*242,\s*240,\s*0\.92\)\s*0%/s
-  );
-  assert.doesNotMatch(
-    whyPresentProStylesSource,
-    /linear-gradient\(90deg,\s*transparent\s*0%,\s*black\s*10%,\s*black\s*90%,\s*transparent\s*100%\)/s
   );
 });

@@ -14,7 +14,7 @@ const whyPresentProSource = readSource("src/components/landing/LandingWhyPresent
 test("landing hero uses the redesigned messaging and CTA labels", () => {
   assert.match(
     landingHeroSource,
-    /Find out exactly what(?:'|&apos;)s weakening your presentation/
+    /Learn to level up your communication/
   );
   assert.match(
     landingHeroSource,

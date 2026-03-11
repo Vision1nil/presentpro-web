@@ -311,7 +311,7 @@ improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res
       getSessionCount(userId, 'interview'),
     ]);
 
-    const [{ data: decaPlan }, { data: interviewPlan }] = await Promise.all([
+    const [decaPlanResult, interviewPlanResult] = await Promise.all([
       supabase
         .from('improvements')
         .select('id')
@@ -331,6 +331,8 @@ improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res
         .limit(1)
         .maybeSingle(),
     ]);
+    const decaPlan = (decaPlanResult as { data?: { id: string } | null } | undefined)?.data ?? null;
+    const interviewPlan = (interviewPlanResult as { data?: { id: string } | null } | undefined)?.data ?? null;
 
     response.planStatus = {
       deca: { hasPlan: !!decaPlan },
@@ -364,8 +366,24 @@ improvementsRouter.get('/analysis', authMiddleware, readLimiter, async (req, res
         .limit(1)
         .single();
 
-      if (cached) {
-        const row = cached as ImprovementRow;
+      let analysisRow = cached as ImprovementRow | null;
+
+      if (!analysisRow) {
+        const latestSavedResult = await supabase
+          .from('improvements')
+          .select('*')
+          .eq('user_id', userId)
+          .eq('mode', mode)
+          .eq('type', 'analysis')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .single();
+
+        analysisRow = ((latestSavedResult as { data?: ImprovementRow | null } | undefined)?.data) || null;
+      }
+
+      if (analysisRow) {
+        const row = analysisRow;
         const latestSession = await getLatestSessionTimestamp(userId, mode);
         const hasNewSessions = latestSession
           ? new Date(latestSession) > new Date(row.created_at)

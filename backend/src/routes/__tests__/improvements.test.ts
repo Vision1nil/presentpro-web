@@ -105,6 +105,22 @@ describe('Improvements Routes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCreateSupabaseAdminClient.mockReset();
+    mockSupabaseFrom.mockReset();
+    mockGenerateContent.mockReset();
+    mockGetGeminiClient.mockReset();
+    mockOpenAIChatCreate.mockReset();
+    mockGetOpenAIClient.mockReset();
+    mockGenerateImprovementAnalysis.mockReset();
+    mockGetLatestSessionTimestamp.mockReset();
+    mockGetSessionCount.mockReset();
+    mockGetBillingStatus.mockReset();
+    mockConsumeFeatureUsageWithinLimit.mockReset();
+    mockReleaseFeatureUsageConsumption.mockReset();
+    mockBuildTopicChatSystemPrompt.mockReset();
+    mockBuildPlanChatSystemPrompt.mockReset();
+    mockRecordGeminiUsageCost.mockReset();
+    mockRecordOpenAIUsageCost.mockReset();
     mockEnv.mockReturnValue({});
     mockCreateSupabaseAdminClient.mockReturnValue({ from: mockSupabaseFrom });
     mockGetGeminiClient.mockReturnValue({
@@ -213,6 +229,77 @@ describe('Improvements Routes', () => {
       );
     });
 
+    it('returns the latest saved analysis without regenerating when an older cached row exists', async () => {
+      mockGetSessionCount
+        .mockResolvedValueOnce(3)
+        .mockResolvedValueOnce(0);
+      mockGetLatestSessionTimestamp.mockResolvedValue('2026-02-03T00:00:00.000Z');
+
+      const decaPlanQuery = createQueryBuilder();
+      decaPlanQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+      const interviewPlanQuery = createQueryBuilder();
+      interviewPlanQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+      const analysisQuery = createQueryBuilder();
+      analysisQuery.single.mockResolvedValueOnce({
+        data: null,
+        error: { code: 'PGRST116' },
+      });
+      analysisQuery.single.mockResolvedValueOnce({
+        data: {
+          id: 'analysis-1',
+          user_id: 'test-user-id',
+          mode: 'deca',
+          type: 'analysis',
+          top_issues: [
+            {
+              id: 'issue-1',
+              title: 'Weak openings',
+              description: 'Openings are too generic.',
+              evidence: ['Session 1 started with filler.'],
+              score: 83,
+            },
+          ],
+          sessions_used: ['s1', 's2', 's3'],
+          topic_id: null,
+          messages: null,
+          message_summary: null,
+          context: null,
+          created_at: '2026-02-02T00:00:00.000Z',
+          expires_at: '2026-02-03T00:00:00.000Z',
+          update_version: 0,
+        },
+        error: null,
+      });
+
+      let improvementSelectCount = 0;
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        if (String(table) !== 'improvements') {
+          return {};
+        }
+
+        improvementSelectCount += 1;
+        if (improvementSelectCount === 1) return decaPlanQuery;
+        if (improvementSelectCount === 2) return interviewPlanQuery;
+        return analysisQuery;
+      });
+
+      const res = await request(app).get('/v1/improvements/analysis');
+
+      expect(res.status).toBe(200);
+      expect(res.body.deca).toEqual(
+        expect.objectContaining({
+          generatedAt: '2026-02-02T00:00:00.000Z',
+          hasNewSessions: true,
+          topIssues: [
+            expect.objectContaining({
+              id: 'issue-1',
+            }),
+          ],
+        })
+      );
+      expect(mockGenerateImprovementAnalysis).not.toHaveBeenCalled();
+    });
+
     it('returns an error instead of masking analysis generation failures as empty insights', async () => {
       mockGetSessionCount
         .mockResolvedValueOnce(3)
@@ -245,6 +332,7 @@ describe('Improvements Routes', () => {
         error: expect.any(String),
       }));
     });
+
   });
 
   describe('POST /v1/improvements/analysis/refresh', () => {
@@ -637,10 +725,6 @@ describe('Improvements Routes', () => {
         .mockResolvedValueOnce({
           text: 'A different DECA plan opening.',
           usageMetadata: { promptTokenCount: 140, candidatesTokenCount: 55 },
-        })
-        .mockResolvedValueOnce({
-          text: '{"suggestions":["What should I practice first?"]}',
-          usageMetadata: { promptTokenCount: 70, candidatesTokenCount: 20 },
         });
 
       const res = await request(app)
@@ -662,6 +746,69 @@ describe('Improvements Routes', () => {
           contents: expect.stringContaining('Generate a meaningfully different plan'),
         })
       );
+    });
+
+    it('reuses the saved plan when createNew is not requested', async () => {
+      const improvementsQuery = createQueryBuilder();
+      improvementsQuery.maybeSingle.mockResolvedValueOnce({
+        data: {
+          id: 'plan-chat-existing',
+          user_id: 'test-user-id',
+          mode: 'deca',
+          type: 'plan_chat',
+          top_issues: null,
+          sessions_used: null,
+          topic_id: null,
+          messages: [
+            {
+              role: 'assistant',
+              content: 'Existing saved plan.',
+              created_at: '2026-02-01T00:00:00.000Z',
+            },
+          ],
+          message_summary: null,
+          context: {
+            topIssues: [
+              {
+                id: 'issue-1',
+                title: 'Weak openings',
+                description: 'Introductions stay too generic.',
+                evidence: ['Evidence'],
+                score: 88,
+              },
+            ],
+            mode: 'deca',
+            sessionCount: 3,
+            hasBothModes: false,
+          },
+          created_at: '2026-02-01T00:00:00.000Z',
+          expires_at: null,
+          update_version: 0,
+        },
+        error: null,
+      });
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        if (String(table) === 'improvements') {
+          return improvementsQuery;
+        }
+        return {};
+      });
+
+      const res = await request(app)
+        .post('/v1/improvements/chat')
+        .send({
+          mode: 'deca',
+          chatType: 'plan',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.isNewChat).toBe(false);
+      expect(res.body.messages).toEqual([
+        expect.objectContaining({
+          content: 'Existing saved plan.',
+        }),
+      ]);
+      expect(mockGenerateContent).not.toHaveBeenCalled();
     });
 
     it('releases plan creation usage when the new plan chat cannot be saved', async () => {
