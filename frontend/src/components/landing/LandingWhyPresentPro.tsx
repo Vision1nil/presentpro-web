@@ -2,24 +2,6 @@
 
 import styles from "./LandingWhyPresentPro.module.css";
 
-const benefits = [
-  {
-    title: "Practice without needing a partner",
-    description:
-      "Get useful feedback anytime, even when no coach, advisor, or teammate is available."
-  },
-  {
-    title: "Feedback beyond delivery",
-    description:
-      "Improve structure, supporting detail, and clarity, not just pacing and filler words."
-  },
-  {
-    title: "Built for real speaking scenarios",
-    description:
-      "Practice DECA roleplays, interviews, presentations, and custom drills in one place."
-  }
-];
-
 export function LandingWhyPresentPro() {
   return (
     <section
@@ -55,15 +37,6 @@ export function LandingWhyPresentPro() {
                 </div>
               </div>
             </div>
-          </div>
-
-          <div className={styles.benefits}>
-            {benefits.map((benefit) => (
-              <article key={benefit.title} className={styles.benefitCard}>
-                <h3 className={styles.benefitTitle}>{benefit.title}</h3>
-                <p className={styles.benefitBody}>{benefit.description}</p>
-              </article>
-            ))}
           </div>
         </div>
       </div>
