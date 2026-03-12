@@ -12,6 +12,24 @@ function escapeUntrustedPromptText(value: string): string {
     .trim();
 }
 
+function sanitizeUntrustedJsonValue(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return escapeUntrustedPromptText(value);
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeUntrustedJsonValue(item));
+  }
+
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, nestedValue]) => [key, sanitizeUntrustedJsonValue(nestedValue)])
+    );
+  }
+
+  return value;
+}
+
 export function formatUntrustedTextBlock(blockName: string, value: string): string {
   return [
     `<${blockName}_START>`,
@@ -26,6 +44,14 @@ export function formatUntrustedStringListBlock(blockName: string, values: string
     JSON.stringify({
       [itemLabel]: values.map((value) => escapeUntrustedPromptText(value)),
     }, null, 2),
+    `<${blockName}_END>`,
+  ].join('\n');
+}
+
+export function formatUntrustedJsonBlock(blockName: string, value: unknown): string {
+  return [
+    `<${blockName}_START>`,
+    JSON.stringify(sanitizeUntrustedJsonValue(value), null, 2),
     `<${blockName}_END>`,
   ].join('\n');
 }

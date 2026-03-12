@@ -121,7 +121,10 @@ describe('Generated Drills Routes', () => {
           role: 'Chief HR officer',
           motivation: 'You want a practical retraining plan that protects guest experience.',
           openingLine: 'Thanks for meeting with me. Walk me through your plan.',
-          followUpQuestions: ['How would you make the training stick?'],
+          followUpQuestions: [
+            'How would you make the training stick?',
+            'How would you measure early adoption?',
+          ],
           closingLine: 'Thank you for your work today.',
         },
       },

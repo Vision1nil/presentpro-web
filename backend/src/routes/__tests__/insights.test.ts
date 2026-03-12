@@ -47,6 +47,7 @@ const mockSupabaseClient = { from: mockFrom };
 
 jest.unstable_mockModule('../../supabase.js', () => ({
   createSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
+  getSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
 }));
 
 const { v1Router } = await import('../index.js');

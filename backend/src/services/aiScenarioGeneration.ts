@@ -141,7 +141,7 @@ export const DecaScenarioOutputSchema = z.object({
     role: z.string().min(1).max(120),
     motivation: z.string().min(1).max(280),
     openingLine: z.string().min(1).max(280),
-    followUpQuestions: z.array(z.string().min(1).max(180)).min(1).max(MAX_DECA_FOLLOW_UP_QUESTIONS),
+    followUpQuestions: z.array(z.string().min(1).max(180)).length(MAX_DECA_FOLLOW_UP_QUESTIONS),
     closingLine: z.string().min(1).max(180),
   }),
 });

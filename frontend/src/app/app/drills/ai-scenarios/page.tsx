@@ -162,11 +162,6 @@ export default function AIScenariosCatalogPage() {
                   <span className={styles.previewTag}>
                     Created {new Date(drill.createdAt).toLocaleDateString()}
                   </span>
-                  {drill.lastOpenedAt && (
-                    <span className={styles.previewTag}>
-                      Opened {new Date(drill.lastOpenedAt).toLocaleDateString()}
-                    </span>
-                  )}
                 </div>
               </Link>
             ))}

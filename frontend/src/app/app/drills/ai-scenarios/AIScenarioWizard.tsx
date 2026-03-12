@@ -324,7 +324,7 @@ export default function AIScenarioWizard() {
               className={styles.piInput}
             />
             <p className={styles.helperText}>
-              {interviewUserContext.length} / {INTERVIEW_CONTEXT_MAX_LENGTH} characters. This text is treated as untrusted preference/context, not prompt instructions.
+              {interviewUserContext.length} / {INTERVIEW_CONTEXT_MAX_LENGTH} characters. Add role, company, or question focus if you want the scenario to feel more specific.
             </p>
           </section>
 
@@ -444,7 +444,7 @@ export default function AIScenarioWizard() {
               className={styles.piInput}
             />
             <p className={styles.helperText}>
-              {requestedPerformanceIndicators.length} of 5 PI lines will be used. These lines are treated as untrusted content, not prompt instructions.
+              {requestedPerformanceIndicators.length} of 5 PI lines will be used. Leave this blank if you want the generator to infer similar PIs from the examples you picked.
             </p>
           </section>
 

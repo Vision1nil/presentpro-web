@@ -1,6 +1,10 @@
 import type { InterviewCluster, QuestionType } from '../types.js';
 import { getInterviewClusterPack } from '../interview/clusters/index.js';
-import { AI_SCENARIO_SYSTEM_GUARDRAILS, formatUntrustedTextBlock } from './contracts.js';
+import {
+  AI_SCENARIO_SYSTEM_GUARDRAILS,
+  formatUntrustedJsonBlock,
+  formatUntrustedTextBlock,
+} from './contracts.js';
 
 export interface InterviewExampleInput {
   title: string;
@@ -18,18 +22,13 @@ export function buildInterviewScenarioPrompt(input: {
   userContext?: string;
   selectedExamples: InterviewExampleInput[];
 }): { systemInstruction: string; userPrompt: string } {
-  const examplesText = input.selectedExamples.map((example, index) => {
-    const questions = example.questions
-      .map((question, questionIndex) => `  ${questionIndex + 1}. (${question.type}) ${question.text}`)
-      .join('\n');
-
-    return [
-      `Example ${index + 1}: ${example.title}`,
-      `Description: ${example.description}`,
-      'Questions:',
-      questions,
-    ].join('\n');
-  }).join('\n\n');
+  const examplesBlock = formatUntrustedJsonBlock('UNTRUSTED_EXAMPLES', {
+    examples: input.selectedExamples.map((example) => ({
+      title: example.title,
+      description: example.description,
+      questions: example.questions,
+    })),
+  });
 
   const systemInstruction = [
     AI_SCENARIO_SYSTEM_GUARDRAILS,
@@ -62,9 +61,7 @@ export function buildInterviewScenarioPrompt(input: {
           '',
         ]
       : []),
-    '<UNTRUSTED_EXAMPLES_START>',
-    examplesText,
-    '<UNTRUSTED_EXAMPLES_END>',
+    examplesBlock,
     '',
     'Return JSON with this shape:',
     '{"type":"interview","title":"string","cluster":"general|finance|consulting|technical","mode":"prep-time|real-time","questionCount":3|4|5|6|7,"description":"string","interviewerContext":{"role":"string","setting":"string","openingLine":"string"},"questions":[{"text":"string","type":"behavioral|technical|motivational|situational|general"}]}',

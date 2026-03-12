@@ -21,6 +21,7 @@ jest.unstable_mockModule('../../middleware/billingAccess.js', () => ({
 }));
 
 jest.unstable_mockModule('../../middleware/rateLimit.js', () => ({
+  coachLimiter: jest.fn((_req: Request, _res: Response, next: NextFunction) => next()),
   defaultLimiter: jest.fn((_req: Request, _res: Response, next: NextFunction) => next()),
   readLimiter: jest.fn((_req: Request, _res: Response, next: NextFunction) => next()),
 }));
@@ -34,11 +35,14 @@ jest.unstable_mockModule('../sessionLabel.js', () => ({ sessionLabelRouter: empt
 jest.unstable_mockModule('../insights.js', () => ({ insightsRouter: emptyRouter() }));
 jest.unstable_mockModule('../coachChat.js', () => ({ coachChatRouter: emptyRouter() }));
 jest.unstable_mockModule('../interviewQuestions.js', () => ({ interviewQuestionsRouter: emptyRouter() }));
+jest.unstable_mockModule('../aiScenarios.js', () => ({ aiScenariosRouter: emptyRouter() }));
+jest.unstable_mockModule('../generatedDrills.js', () => ({ generatedDrillsRouter: emptyRouter() }));
 jest.unstable_mockModule('../improvements.js', () => ({ improvementsRouter: emptyRouter() }));
 jest.unstable_mockModule('../profile.js', () => ({ profileRouter: emptyRouter() }));
 jest.unstable_mockModule('../billing.js', () => ({ billingRouter: emptyRouter() }));
 jest.unstable_mockModule('../admin.js', () => ({ adminRouter: emptyRouter() }));
 jest.unstable_mockModule('../waitlist.js', () => ({ waitlistRouter: emptyRouter() }));
+jest.unstable_mockModule('../contact.js', () => ({ contactRouter: emptyRouter() }));
 
 const mockCreateSignedUrl = jest.fn() as MockFn;
 const mockFrom = jest.fn() as MockFn;

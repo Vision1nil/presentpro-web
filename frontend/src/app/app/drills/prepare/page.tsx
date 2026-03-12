@@ -446,11 +446,11 @@ export default function PreparePage() {
               <p className={styles.generatedText}>{generatedDraft.generatedDrill.judgeRolePlay.motivation}</p>
               <p className={styles.generatedText}>{generatedDraft.generatedDrill.judgeRolePlay.openingLine}</p>
               <span className={styles.generatedSubLabel}>Judge Questions</span>
-              <ol className={styles.generatedList}>
+              <div className={styles.generatedQuestionList}>
                 {generatedDraft.generatedDrill.judgeRolePlay.followUpQuestions.map((question, index) => (
-                  <li key={index}>{question}</li>
+                  <p key={index} className={styles.generatedText}>{index + 1}. {question}</p>
                 ))}
-              </ol>
+              </div>
               <p className={styles.generatedText}>{generatedDraft.generatedDrill.judgeRolePlay.closingLine}</p>
             </div>
           </div>
