@@ -56,6 +56,27 @@ describe('extractDecaRubricFromScenarioText', () => {
     expect(combined).not.toContain('event situation');
   });
 
+  it('does not extract turn-in instructions as a performance indicator', () => {
+    const result = extractDecaRubricFromScenarioText(`
+PERFORMANCE INDICATORS
+1. Identify customer touchpoints in the automotive service industry.
+2. Explain the nature of marketing communications in a service business.
+3. Describe the impact of customer loyalty programs on retention.
+4. Develop a marketing-mix plan for a service business.
+Turn in all of your notes and event materials when you have completed the event.
+
+EVENT SITUATION
+You are to assume the role of the marketing consultant.
+`);
+
+    expect(result.performanceIndicators).toEqual([
+      'Identify customer touchpoints in the automotive service industry.',
+      'Explain the nature of marketing communications in a service business.',
+      'Describe the impact of customer loyalty programs on retention.',
+      'Develop a marketing-mix plan for a service business.',
+    ]);
+  });
+
   it('falls back to the default 5 skills when 21st century section is missing', () => {
     const result = extractDecaRubricFromScenarioText(`
 PERFORMANCE INDICATORS

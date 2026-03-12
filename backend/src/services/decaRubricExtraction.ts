@@ -27,6 +27,9 @@ const IGNORE_ITEM_PATTERNS: RegExp[] = [
   /\bevent\s+situation\b/i,
   /\bjudge(?:'s)?\s+role-?play\b/i,
   /\bjudge\s+evaluation\b/i,
+  /\bturn\s+in\s+all\s+of\s+your\s+notes\s+and\s+event\s+materials\b/i,
+  /\byou\s+will\s+have\s+up\s+to\b/i,
+  /\byou\s+will\s+be\s+evaluated\b/i,
 ];
 
 const DEFAULT_OVERALL_IMPRESSION =
@@ -191,6 +194,9 @@ function extractSectionItems(
       }
 
       if (items.length > 0) {
+        if (shouldIgnoreCandidate(line)) {
+          continue;
+        }
         const previous = items[items.length - 1];
         items[items.length - 1] = normalizeExtractedItem(`${previous} ${line}`);
       }

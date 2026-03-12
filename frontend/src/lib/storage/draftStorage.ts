@@ -40,6 +40,7 @@ export function saveDraft(params: {
   interviewQuestions?: SelfPracticeDraft["interviewQuestions"];
   autoEndEnabled?: boolean;
   origin?: SelfPracticeDraft["origin"];
+  generatedDrill?: SelfPracticeDraft["generatedDrill"];
 }): SelfPracticeDraft {
   const now = Date.now();
   const draft: SelfPracticeDraft = {
@@ -58,6 +59,7 @@ export function saveDraft(params: {
     interviewQuestions: params.interviewQuestions,
     autoEndEnabled: params.autoEndEnabled,
     origin: params.origin,
+    generatedDrill: params.generatedDrill,
   };
 
   if (typeof window !== 'undefined') {

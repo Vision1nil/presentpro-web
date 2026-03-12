@@ -4,7 +4,14 @@
  */
 
 import type { TranscriptResult, PracticeSpeechStats, PracticeSubject, TranscriptToken } from '../types/practice';
-import type { QuestionType, QuestionTiming } from '../types/drills';
+import type {
+  GenerateAIScenarioRequest,
+  GenerateAIScenarioResponse,
+  GeneratedDrillRecord,
+  GeneratedDrillSummary,
+  QuestionType,
+  QuestionTiming,
+} from '../types/drills';
 import type {
   ChatResponse,
   ConversationListItem,
@@ -678,6 +685,81 @@ export async function extractPdfFromUrl(pdfUrl: string): Promise<OcrExtractRespo
   }
 
   return response.json();
+}
+
+/**
+ * Generate an AI-backed interview or DECA scenario
+ */
+export async function generateAIScenario(payload: GenerateAIScenarioRequest): Promise<GenerateAIScenarioResponse> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/ai-scenarios/generate`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to generate scenario' }));
+    throw new Error(error.error || 'Failed to generate scenario');
+  }
+
+  return response.json();
+}
+
+/**
+ * List persisted generated drills
+ */
+export async function listGeneratedDrills(limit = 20, offset = 0): Promise<{
+  drills: GeneratedDrillSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+}> {
+  const response = await fetchWithAuthRecovery(
+    `${API_BASE_URL}/v1/generated-drills?limit=${limit}&offset=${offset}`,
+    { method: 'GET' }
+  );
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to load generated drills' }));
+    throw new Error(error.error || 'Failed to load generated drills');
+  }
+
+  return response.json();
+}
+
+/**
+ * Fetch a persisted generated drill by id
+ */
+export async function getGeneratedDrill(generatedDrillId: string): Promise<GeneratedDrillRecord> {
+  const response = await fetchWithAuthRecovery(`${API_BASE_URL}/v1/generated-drills/${generatedDrillId}`, {
+    method: 'GET',
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to load generated drill' }));
+    throw new Error(error.error || 'Failed to load generated drill');
+  }
+
+  return response.json();
+}
+
+/**
+ * Track that a persisted generated drill was opened
+ */
+export async function markGeneratedDrillOpened(generatedDrillId: string): Promise<void> {
+  const response = await fetchWithAuthRecovery(`${API_BASE_URL}/v1/generated-drills/${generatedDrillId}/last-opened`, {
+    method: 'PATCH',
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to update generated drill' }));
+    throw new Error(error.error || 'Failed to update generated drill');
+  }
 }
 
 /**

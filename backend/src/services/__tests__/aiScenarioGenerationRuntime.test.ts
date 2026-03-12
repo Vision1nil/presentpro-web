@@ -1,0 +1,458 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import {
+  DEFAULT_DECA_21ST_CENTURY_SKILLS,
+  DEFAULT_DECA_PARTICIPANT_INSTRUCTIONS,
+} from '../../prompts/aiScenarios/contracts.js';
+
+type MockFn = jest.Mock<(...args: any[]) => any>;
+
+const mockGenerateText = jest.fn() as MockFn;
+jest.unstable_mockModule('../aiProvider.js', () => ({
+  generateText: mockGenerateText,
+}));
+
+const mockRecordGeminiUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../geminiUsageCost.js', () => ({
+  recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
+const mockRecordOpenAIUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../openaiUsageCost.js', () => ({
+  recordOpenAIUsageCost: mockRecordOpenAIUsageCost,
+}));
+
+const mockValidateUrlForSSRF = jest.fn() as MockFn;
+jest.unstable_mockModule('../../security/ssrf.js', () => ({
+  validateUrlForSSRF: mockValidateUrlForSSRF,
+}));
+
+const { generateAIScenario } = await import('../aiScenarioGeneration.js');
+
+describe('generateAIScenario runtime normalization', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockValidateUrlForSSRF.mockResolvedValue({ valid: false });
+  });
+
+  it('overrides interview metadata fields with the validated request values', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify({
+        type: 'interview',
+        title: 'Operating Model Tensions',
+        cluster: 'finance',
+        mode: 'prep-time',
+        questionCount: 5,
+        description: 'A consulting interview focused on prioritization under pressure.',
+        interviewerContext: {
+          role: 'Principal',
+          setting: 'Final-round case interview',
+          openingLine: 'Let us get into your recommendation style.',
+        },
+        questions: [
+          { text: 'Tell me about a time you changed direction with limited time.', type: 'behavioral' },
+          { text: 'How would you structure a growth and margin trade-off?', type: 'technical' },
+          { text: 'A client sponsor is skeptical. What do you do?', type: 'situational' },
+          { text: 'How would you keep a team aligned during a recommendation shift?', type: 'motivational' },
+          { text: 'What would you do if the final data pull contradicted your initial hypothesis?', type: 'general' },
+        ],
+      }),
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+    });
+
+    const scenario = await generateAIScenario({
+      userId: 'user-1',
+      request: {
+        type: 'interview',
+        cluster: 'consulting',
+        mode: 'real-time',
+        questionCount: 4,
+        selectedExamples: [
+          {
+            title: 'Case - Market Entry',
+            description: 'Analyze a market entry recommendation.',
+            questions: [{ text: 'How would you enter a new market?', type: 'technical' }],
+          },
+        ],
+      },
+    });
+
+    expect(scenario).toMatchObject({
+      type: 'interview',
+      cluster: 'consulting',
+      mode: 'real-time',
+      questionCount: 4,
+    });
+    expect(scenario.type).toBe('interview');
+    if (scenario.type !== 'interview') {
+      throw new Error('Expected interview scenario');
+    }
+    expect(scenario.questions).toHaveLength(4);
+  });
+
+  it('overrides DECA metadata with fixed request-controlled values and defaults', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify({
+        type: 'deca',
+        title: 'Service Recovery Reset',
+        eventCode: 'BTDM',
+        eventName: 'Business-to-Business Marketing',
+        cluster: 'marketing',
+        participantInstructions: ['Model-specific participant instruction.'],
+        twentyFirstCenturySkills: [
+          'Model-specific skill one.',
+          'Model-specific skill two.',
+          'Model-specific skill three.',
+          'Model-specific skill four.',
+        ],
+        performanceIndicators: ['Model PI'],
+        eventSituation: {
+          role: 'Store manager',
+          organization: 'Summit Hospitality Group',
+          context: ['Guest satisfaction has declined after a service change.'],
+          task: 'Prepare a recovery plan for frontline teams.',
+          presentationSetup: 'Present your recommendations to the regional director.',
+        },
+        judgeRolePlay: {
+          role: 'Regional director',
+          motivation: 'You need a role-play response that is practical and specific.',
+          openingLine: 'Walk me through your recovery plan.',
+          followUpQuestions: ['How would you reinforce the change with staff?'],
+          closingLine: 'Thank you for your work today.',
+        },
+      }),
+      usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 6 },
+    });
+
+    const scenario = await generateAIScenario({
+      userId: 'user-2',
+      request: {
+        type: 'deca',
+        cluster: 'businessManagementAdmin',
+        eventCode: 'HRM',
+        eventName: 'Human Resources Management',
+        requestedPerformanceIndicators: ['Requested PI'],
+        selectedExamples: [
+          {
+            title: 'Hotel Clancy Post-Pandemic Training',
+            topic: 'Organizational Development',
+            description: 'Organizational development and customer relations focused scenario.',
+            pdfUrl: 'https://example.com/hrm.pdf',
+          },
+        ],
+      },
+    });
+
+    expect(scenario).toMatchObject({
+      type: 'deca',
+      eventCode: 'HRM',
+      eventName: 'Human Resources Management',
+      cluster: 'businessManagementAdmin',
+      participantInstructions: DEFAULT_DECA_PARTICIPANT_INSTRUCTIONS,
+      twentyFirstCenturySkills: DEFAULT_DECA_21ST_CENTURY_SKILLS,
+      performanceIndicators: ['Requested PI', 'Model PI'],
+    });
+  });
+
+  it('does not require the model to return DECA fixed sections that the server already owns', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify({
+        title: 'Hotel Training Reset',
+        performanceIndicators: ['Assess company learning needs.'],
+        eventSituation: {
+          role: 'Human resources director',
+          organization: 'Harbor Point Hotels',
+          context: ['The company is bringing staff back after a long disruption.'],
+          task: 'Prepare a retraining outline for frontline employees.',
+          presentationSetup: 'Present your recommendations to the chief HR officer.',
+        },
+        judgeRolePlay: {
+          role: 'Chief HR officer',
+          motivation: 'You want a practical retraining plan that protects guest experience.',
+          openingLine: 'Thanks for meeting with me. Walk me through your plan.',
+          followUpQuestions: ['How would you make the training stick?'],
+          closingLine: 'Thank you for your work today.',
+        },
+      }),
+      usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 4 },
+    });
+
+    const scenario = await generateAIScenario({
+      userId: 'user-3',
+      request: {
+        type: 'deca',
+        cluster: 'businessManagementAdmin',
+        eventCode: 'HRM',
+        eventName: 'Human Resources Management',
+        requestedPerformanceIndicators: ['Assess company learning needs.'],
+        selectedExamples: [
+          {
+            title: 'Hotel Clancy Post-Pandemic Training',
+            topic: 'Organizational Development',
+            description: 'Organizational development and customer relations focused scenario.',
+            pdfUrl: 'https://example.com/hrm.pdf',
+          },
+        ],
+      },
+    });
+
+    expect(scenario).toMatchObject({
+      type: 'deca',
+      eventCode: 'HRM',
+      eventName: 'Human Resources Management',
+      cluster: 'businessManagementAdmin',
+      participantInstructions: DEFAULT_DECA_PARTICIPANT_INSTRUCTIONS,
+      twentyFirstCenturySkills: DEFAULT_DECA_21ST_CENTURY_SKILLS,
+      performanceIndicators: ['Assess company learning needs.'],
+    });
+  });
+
+  it('normalizes verbose DECA model output instead of failing validation', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify({
+        title: 'Warehouse Retraining Reset',
+        performanceIndicators: [
+          'Assess company learning needs.',
+          'Determine learning objectives.',
+          'Choose learning methods.',
+          'Choose and use appropriate channel for workplace communication.',
+          'Explain the role of training and development.',
+          'Evaluate retraining effectiveness.',
+        ],
+        eventSituation: {
+          role: 'Human resources director',
+          organization: 'Harbor Point Hotels',
+          context: [
+            'Paragraph 1',
+            'Paragraph 2',
+            'Paragraph 3',
+            'Paragraph 4',
+            'Paragraph 5',
+            'Paragraph 6',
+            'Paragraph 7',
+          ],
+          task: 'Prepare a retraining outline for frontline employees.',
+          presentationSetup: 'Present your recommendations to the chief HR officer.',
+        },
+        judgeRolePlay: {
+          role: 'Chief HR officer',
+          motivation: 'You want a practical retraining plan that protects guest experience.',
+          openingLine: 'Thanks for meeting with me. Walk me through your plan.',
+          followUpQuestions: [
+            'Question 1?',
+            'Question 2?',
+            'Question 3?',
+            'Question 4?',
+            'Question 5?',
+          ],
+          closingLine: 'Thank you for your work today.',
+        },
+      }),
+      usageMetadata: { promptTokenCount: 14, candidatesTokenCount: 7 },
+    });
+
+    const scenario = await generateAIScenario({
+      userId: 'user-4',
+      request: {
+        type: 'deca',
+        cluster: 'businessManagementAdmin',
+        eventCode: 'HRM',
+        eventName: 'Human Resources Management',
+        requestedPerformanceIndicators: ['Assess company learning needs.'],
+        selectedExamples: [
+          {
+            title: 'Hotel Clancy Post-Pandemic Training',
+            topic: 'Organizational Development',
+            description: 'Organizational development and customer relations focused scenario.',
+            pdfUrl: 'https://example.com/hrm.pdf',
+          },
+        ],
+      },
+    });
+
+    expect(scenario.type).toBe('deca');
+    if (scenario.type !== 'deca') {
+      throw new Error('Expected DECA scenario');
+    }
+    expect(scenario.performanceIndicators).toHaveLength(5);
+    expect(scenario.eventSituation.context).toHaveLength(7);
+    expect(scenario.judgeRolePlay.followUpQuestions).toHaveLength(2);
+  });
+
+  it('accepts a DECA response wrapped in a single-item array', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify([
+        {
+          title: 'Wrapped Roleplay',
+          performanceIndicators: ['Assess company learning needs.'],
+          eventSituation: {
+            role: 'Human resources director',
+            organization: 'Harbor Point Hotels',
+            context: ['The company is bringing staff back after a long disruption.'],
+            task: 'Prepare a retraining outline for frontline employees.',
+            presentationSetup: 'Present your recommendations to the chief HR officer.',
+          },
+          judgeRolePlay: {
+            role: 'Chief HR officer',
+            motivation: 'You want a practical retraining plan that protects guest experience.',
+            openingLine: 'Thanks for meeting with me. Walk me through your plan.',
+            followUpQuestions: ['How would you make the training stick?'],
+            closingLine: 'Thank you for your work today.',
+          },
+        },
+      ]),
+      usageMetadata: { promptTokenCount: 8, candidatesTokenCount: 4 },
+    });
+
+    const scenario = await generateAIScenario({
+      userId: 'user-5',
+      request: {
+        type: 'deca',
+        cluster: 'businessManagementAdmin',
+        eventCode: 'HRM',
+        eventName: 'Human Resources Management',
+        requestedPerformanceIndicators: ['Assess company learning needs.'],
+        selectedExamples: [
+          {
+            title: 'Hotel Clancy Post-Pandemic Training',
+            topic: 'Organizational Development',
+            description: 'Organizational development and customer relations focused scenario.',
+            pdfUrl: 'https://example.com/hrm.pdf',
+          },
+        ],
+      },
+    });
+
+    expect(scenario.type).toBe('deca');
+    if (scenario.type !== 'deca') {
+      throw new Error('Expected DECA scenario');
+    }
+    expect(scenario.title).toBe('Wrapped Roleplay');
+  });
+
+  it('normalizes overlong DECA raw strings instead of rejecting them', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify({
+        title: 'A'.repeat(220),
+        performanceIndicators: ['Assess company learning needs.'],
+        eventSituation: {
+          role: 'R'.repeat(180),
+          organization: 'O'.repeat(220),
+          context: ['C'.repeat(320)],
+          task: 'T'.repeat(520),
+          presentationSetup: 'P'.repeat(320),
+        },
+        judgeRolePlay: {
+          role: 'J'.repeat(180),
+          motivation: 'M'.repeat(320),
+          openingLine: 'L'.repeat(280),
+          followUpQuestions: ['Q'.repeat(220)],
+          closingLine: 'Z'.repeat(260),
+        },
+      }),
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+    });
+
+    const scenario = await generateAIScenario({
+      userId: 'user-6',
+      request: {
+        type: 'deca',
+        cluster: 'businessManagementAdmin',
+        eventCode: 'HRM',
+        eventName: 'Human Resources Management',
+        requestedPerformanceIndicators: ['Assess company learning needs.'],
+        selectedExamples: [
+          {
+            title: 'Hotel Clancy Post-Pandemic Training',
+            topic: 'Organizational Development',
+            description: 'Organizational development and customer relations focused scenario.',
+            pdfUrl: 'https://example.com/hrm.pdf',
+          },
+        ],
+      },
+    });
+
+    expect(scenario.type).toBe('deca');
+    if (scenario.type !== 'deca') {
+      throw new Error('Expected DECA scenario');
+    }
+    expect(scenario.title.length).toBeLessThanOrEqual(160);
+    expect(scenario.eventSituation.role.length).toBeLessThanOrEqual(120);
+    expect(scenario.eventSituation.organization.length).toBeLessThanOrEqual(160);
+    expect(scenario.eventSituation.context[0]?.length ?? 0).toBeLessThanOrEqual(320);
+    expect(scenario.eventSituation.task.length).toBeLessThanOrEqual(700);
+    expect(scenario.eventSituation.presentationSetup.length).toBeLessThanOrEqual(320);
+    expect(scenario.judgeRolePlay.role.length).toBeLessThanOrEqual(120);
+    expect(scenario.judgeRolePlay.motivation.length).toBeLessThanOrEqual(280);
+    expect(scenario.judgeRolePlay.openingLine.length).toBeLessThanOrEqual(280);
+    expect(scenario.judgeRolePlay.followUpQuestions[0]?.length ?? 0).toBeLessThanOrEqual(180);
+    expect(scenario.judgeRolePlay.closingLine.length).toBeLessThanOrEqual(180);
+  });
+
+  it('trims long DECA narrative fields at readable boundaries', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify({
+        title: 'Retention Strategy',
+        performanceIndicators: ['Develop a marketing-mix plan for a service business.'],
+        eventSituation: {
+          role: 'Marketing consultant',
+          organization: 'Apex Auto Care',
+          context: [
+            'Apex Auto Care has relied on one-time emergency repair visits for years. The owner now wants to convert those customers into recurring preventive-maintenance clients. Local competitors are winning repeat business with scheduled reminders, loyalty rewards, and bundled service offers. The company needs a plan that improves retention without blowing through its acquisition budget. This final sentence should be trimmed cleanly before the unfinished fragment begins and should not end mid word because that looks broken in the packet preview.',
+          ],
+          task: 'Develop a comprehensive retention strategy that improves repeat visits, introduces a loyalty offer, and defines how the business should measure customer response over time. The generated packet should preserve complete thoughts instead of cutting the paragraph in the middle of a sentence or in the middle of a word because that makes the event situation look unfinished to the user.',
+          presentationSetup: 'You will present your ideas to the owner in the office. The role-play should still read cleanly even when the raw model output is too long and needs to be shortened for storage or display purposes.',
+        },
+        judgeRolePlay: {
+          role: 'Owner',
+          motivation: 'You want practical ideas that increase repeat visits without wasting budget.',
+          openingLine: 'Walk me through the retention strategy you would recommend for our current customer base.',
+          followUpQuestions: ['How would you segment the current customer database?'],
+          closingLine: 'Thank you for your work today.',
+        },
+      }),
+      usageMetadata: { promptTokenCount: 11, candidatesTokenCount: 5 },
+    });
+
+    const scenario = await generateAIScenario({
+      userId: 'user-7',
+      request: {
+        type: 'deca',
+        cluster: 'marketing',
+        eventCode: 'ASM',
+        eventName: 'Automotive Services Marketing',
+        requestedPerformanceIndicators: [],
+        selectedExamples: [
+          {
+            title: 'Automotive retention example',
+            topic: 'Customer retention',
+            description: 'Automotive service customer retention focused scenario.',
+            pdfUrl: 'https://example.com/asm.pdf',
+          },
+        ],
+      },
+    });
+
+    expect(scenario.type).toBe('deca');
+    if (scenario.type !== 'deca') {
+      throw new Error('Expected DECA scenario');
+    }
+    const contextLine = scenario.eventSituation.context[0] ?? '';
+    expect(contextLine.endsWith('.')).toBe(true);
+    expect(contextLine.endsWith('mid word')).toBe(false);
+    expect(scenario.eventSituation.task.endsWith('.')).toBe(true);
+  });
+});

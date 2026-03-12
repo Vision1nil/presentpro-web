@@ -26,6 +26,10 @@ const SECONDS_PER_QUESTION_DEFAULT = 180; // 3 minutes per question for real-tim
 function getSessionDisplayLabel(draft: SelfPracticeDraft | null): string | null {
   if (!draft) return null;
 
+  if (draft.generatedDrill?.title) {
+    return draft.generatedDrill.title;
+  }
+
   const modeLabels: Record<string, string> = {
     deca: "DECA",
     jobInterviewPrep: "Job Interview",
@@ -187,7 +191,7 @@ export default function SessionPage() {
       return;
     }
 
-    setIsRealTimeMode(false);
+    setIsRealTimeMode(loadedDraft.interviewScenarioMode === "real-time");
     setDraft(loadedDraft);
     setInterviewQuestions(loadedDraft.interviewQuestions ?? []);
     setPhase({ type: "initializing" });
@@ -569,12 +573,18 @@ export default function SessionPage() {
   const isError = phase.type === "error";
   const showSession = !isLoading && !isError && !isFinalizing;
   const sessionDisplayLabel = getSessionDisplayLabel(draft);
+  const generatedInterviewContext = draft?.generatedDrill?.type === "interview"
+    ? draft.generatedDrill.interviewerContext
+    : null;
 
   return (
     <SessionView
       phase={phase}
       videoRef={videoRef}
       sessionDisplayLabel={sessionDisplayLabel}
+      interviewOverlayEyebrow={generatedInterviewContext?.role}
+      interviewOverlayContext={generatedInterviewContext?.setting}
+      interviewOpeningLine={generatedInterviewContext?.openingLine}
       isLoading={isLoading}
       isFinalizing={isFinalizing}
       isError={isError}
