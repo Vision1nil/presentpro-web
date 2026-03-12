@@ -20,6 +20,9 @@ jest.unstable_mockModule('../../middleware/rateLimit.js', () => ({
 const mockHasTextGenerationProvider = jest.fn() as MockFn;
 const mockGenerateAIScenario = jest.fn() as MockFn;
 const mockCreateGeneratedDrill = jest.fn() as MockFn;
+const mockGetBillingStatus = jest.fn() as MockFn;
+const mockConsumeFeatureUsageWithinLimit = jest.fn() as MockFn;
+const mockReleaseFeatureUsageConsumption = jest.fn() as MockFn;
 const mockGenerateAIScenarioRequestSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('interview'),
@@ -64,6 +67,12 @@ jest.unstable_mockModule('../../services/generatedDrills.js', () => ({
   createGeneratedDrill: mockCreateGeneratedDrill,
 }));
 
+jest.unstable_mockModule('../../services/billingUsage.js', () => ({
+  getBillingStatus: mockGetBillingStatus,
+  consumeFeatureUsageWithinLimit: mockConsumeFeatureUsageWithinLimit,
+  releaseFeatureUsageConsumption: mockReleaseFeatureUsageConsumption,
+}));
+
 const { aiScenariosRouter } = await import('../aiScenarios.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 
@@ -80,6 +89,14 @@ describe('AI Scenarios Routes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockHasTextGenerationProvider.mockReturnValue(true);
+    mockGetBillingStatus.mockResolvedValue({
+      entitlement: { accessLevel: 'premium', isActive: true },
+      limits: { aiScenarioUnitsPerWeek: 100 },
+    });
+    mockConsumeFeatureUsageWithinLimit.mockResolvedValue({
+      consumed: true,
+      periodStart: '2026-03-09',
+    });
     mockGenerateAIScenario.mockResolvedValue({
       type: 'interview',
       title: 'Growth Strategy Pressure Test',
@@ -182,6 +199,13 @@ describe('AI Scenarios Routes', () => {
         cluster: 'consulting',
       }),
     });
+    expect(mockConsumeFeatureUsageWithinLimit).toHaveBeenCalledWith(
+      'test-user-id',
+      'ai_scenario_generate',
+      'week',
+      100,
+      1
+    );
   });
 
   it('returns 400 when interview context exceeds 1000 characters', async () => {
@@ -257,5 +281,72 @@ describe('AI Scenarios Routes', () => {
     expect(res.body.scenario.type).toBe('deca');
     expect(res.body.scenario.eventCode).toBe('HRM');
     expect(res.body.scenario.performanceIndicators).toContain('Assess company learning needs.');
+    expect(mockConsumeFeatureUsageWithinLimit).toHaveBeenCalledWith(
+      'test-user-id',
+      'ai_scenario_generate',
+      'week',
+      100,
+      2
+    );
+  });
+
+  it('returns 429 when the weekly AI scenario unit limit is exhausted', async () => {
+    mockConsumeFeatureUsageWithinLimit.mockResolvedValue({
+      consumed: false,
+      periodStart: '2026-03-09',
+    });
+
+    const res = await request(app)
+      .post('/v1/ai-scenarios/generate')
+      .send({
+        type: 'interview',
+        cluster: 'consulting',
+        mode: 'real-time',
+        questionCount: 4,
+        selectedExamples: [
+          {
+            title: 'Case - Market Entry',
+            description: 'Analyze market entry decisions.',
+            questions: [
+              { text: 'How would you enter a new market?', type: 'technical' },
+            ],
+          },
+        ],
+      });
+
+    expect(res.status).toBe(429);
+    expect(res.body.error).toContain('Weekly AI scenario limit reached');
+    expect(mockGenerateAIScenario).not.toHaveBeenCalled();
+    expect(mockCreateGeneratedDrill).not.toHaveBeenCalled();
+  });
+
+  it('releases reserved units when saving the generated drill fails', async () => {
+    mockCreateGeneratedDrill.mockRejectedValue(new Error('Failed to save generated drill'));
+
+    const res = await request(app)
+      .post('/v1/ai-scenarios/generate')
+      .send({
+        type: 'deca',
+        cluster: 'businessManagementAdmin',
+        eventCode: 'HRM',
+        eventName: 'Human Resources Management',
+        selectedExamples: [
+          {
+            title: 'Hotel Clancy Post-Pandemic Training',
+            topic: 'Organizational Development',
+            description: 'Organizational development and customer relations focused scenario',
+            pdfUrl: 'https://example.com/hrm.pdf',
+          },
+        ],
+      });
+
+    expect(res.status).toBe(500);
+    expect(mockReleaseFeatureUsageConsumption).toHaveBeenCalledWith(
+      'test-user-id',
+      'ai_scenario_generate',
+      'week',
+      2,
+      '2026-03-09'
+    );
   });
 });

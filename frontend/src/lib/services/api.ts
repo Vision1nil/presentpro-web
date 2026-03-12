@@ -691,13 +691,10 @@ export async function extractPdfFromUrl(pdfUrl: string): Promise<OcrExtractRespo
  * Generate an AI-backed interview or DECA scenario
  */
 export async function generateAIScenario(payload: GenerateAIScenarioRequest): Promise<GenerateAIScenarioResponse> {
-  const authHeaders = await getAuthHeaders();
-
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/ai-scenarios/generate`, {
+  const response = await fetchWithAuthRecovery(`${API_BASE_URL}/v1/ai-scenarios/generate`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...authHeaders,
     },
     body: JSON.stringify(payload),
   });

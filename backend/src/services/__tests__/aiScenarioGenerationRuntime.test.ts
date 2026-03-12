@@ -455,4 +455,132 @@ describe('generateAIScenario runtime normalization', () => {
     expect(contextLine.endsWith('mid word')).toBe(false);
     expect(scenario.eventSituation.task.endsWith('.')).toBe(true);
   });
+
+  it('does not record interview usage when the model output fails validation', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify({
+        title: 'Broken Interview Output',
+        description: 'Missing questions should fail validation.',
+        interviewerContext: {
+          role: 'Hiring manager',
+          setting: 'Panel interview',
+          openingLine: 'Tell me about yourself.',
+        },
+      }),
+      usageMetadata: { promptTokenCount: 11, candidatesTokenCount: 4 },
+    });
+
+    await expect(generateAIScenario({
+      userId: 'user-8',
+      request: {
+        type: 'interview',
+        cluster: 'general',
+        mode: 'prep-time',
+        questionCount: 3,
+        selectedExamples: [
+          {
+            title: 'General interview example',
+            description: 'A baseline interview scenario.',
+            questions: [{ text: 'Tell me about yourself.', type: 'general' }],
+          },
+        ],
+      },
+    })).rejects.toThrow('Generated scenario failed validation');
+
+    expect(mockRecordGeminiUsageCost).not.toHaveBeenCalled();
+    expect(mockRecordOpenAIUsageCost).not.toHaveBeenCalled();
+  });
+
+  it('does not record DECA usage when the model output fails validation', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'openai',
+      model: 'gpt-5-mini',
+      text: JSON.stringify({
+        title: 'Broken DECA Output',
+        performanceIndicators: ['Assess company learning needs.'],
+        judgeRolePlay: {
+          role: 'Chief HR officer',
+          motivation: 'You want a practical retraining plan that protects guest experience.',
+          openingLine: 'Thanks for meeting with me. Walk me through your plan.',
+          followUpQuestions: ['How would you make the training stick?'],
+          closingLine: 'Thank you for your work today.',
+        },
+      }),
+      usageMetadata: { prompt_tokens: 25, completion_tokens: 9 },
+    });
+
+    await expect(generateAIScenario({
+      userId: 'user-9',
+      request: {
+        type: 'deca',
+        cluster: 'businessManagementAdmin',
+        eventCode: 'HRM',
+        eventName: 'Human Resources Management',
+        selectedExamples: [
+          {
+            title: 'Hotel Clancy Post-Pandemic Training',
+            topic: 'Organizational Development',
+            description: 'Organizational development and customer relations focused scenario.',
+            pdfUrl: 'https://example.com/hrm.pdf',
+          },
+        ],
+      },
+    })).rejects.toThrow('Generated scenario failed validation');
+
+    expect(mockRecordGeminiUsageCost).not.toHaveBeenCalled();
+    expect(mockRecordOpenAIUsageCost).not.toHaveBeenCalled();
+  });
+
+  it('falls back to a default DECA performance indicator when none are available', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify({
+        title: 'Hospitality Training Reset',
+        eventSituation: {
+          role: 'Human resources director',
+          organization: 'Harbor Point Hotels',
+          context: ['The company is bringing staff back after a long disruption.'],
+          task: 'Prepare a retraining outline for frontline employees.',
+          presentationSetup: 'Present your recommendations to the chief HR officer.',
+        },
+        judgeRolePlay: {
+          role: 'Chief HR officer',
+          motivation: 'You want a practical retraining plan that protects guest experience.',
+          openingLine: 'Thanks for meeting with me. Walk me through your plan.',
+          followUpQuestions: ['How would you make the training stick?'],
+          closingLine: 'Thank you for your work today.',
+        },
+      }),
+      usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 4 },
+    });
+
+    const scenario = await generateAIScenario({
+      userId: 'user-10',
+      request: {
+        type: 'deca',
+        cluster: 'businessManagementAdmin',
+        eventCode: 'HRM',
+        eventName: 'Human Resources Management',
+        requestedPerformanceIndicators: [],
+        selectedExamples: [
+          {
+            title: 'Hotel Clancy Post-Pandemic Training',
+            topic: 'Organizational Development',
+            description: 'Organizational development and customer relations focused scenario.',
+            pdfUrl: 'https://example.com/hrm.pdf',
+          },
+        ],
+      },
+    });
+
+    expect(scenario.type).toBe('deca');
+    if (scenario.type !== 'deca') {
+      throw new Error('Expected DECA scenario');
+    }
+    expect(scenario.performanceIndicators).toHaveLength(1);
+    expect(scenario.performanceIndicators[0]).toBeTruthy();
+  });
 });

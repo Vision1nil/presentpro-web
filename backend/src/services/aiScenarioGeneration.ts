@@ -20,6 +20,7 @@ const GENERATED_INTERVIEW_QUESTION_COUNTS = [3, 4, 5, 6, 7] as const;
 const MAX_FETCH_BYTES = 10 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_DECA_FOLLOW_UP_QUESTIONS = 2;
+const DEFAULT_DECA_FALLBACK_PERFORMANCE_INDICATOR = 'Analyze the business situation and present a practical recommendation.';
 const NON_PI_PATTERNS: RegExp[] = [
   /\bturn\s+in\s+all\s+of\s+your\s+notes\s+and\s+event\s+materials\b/i,
   /\byou\s+will\s+have\s+up\s+to\b/i,
@@ -258,6 +259,12 @@ export function composeDecaPerformanceIndicators(params: {
   return mergeRequestedAndHintedPerformanceIndicators(model, hinted);
 }
 
+function ensureDecaPerformanceIndicators(values: string[]): string[] {
+  return values.length > 0
+    ? values
+    : [DEFAULT_DECA_FALLBACK_PERFORMANCE_INDICATOR];
+}
+
 function extractDecaEventSituationExcerpt(subjectText: string): string[] {
   const normalized = subjectText.replace(/\r\n?/g, '\n');
   const match = normalized.match(
@@ -456,6 +463,21 @@ export async function generateAIScenario(params: {
       },
     });
 
+    const parsed = InterviewScenarioModelOutputSchema.safeParse(normalizeJson(result.text || '{}'));
+    if (!parsed.success) {
+      console.error('[AIScenarios] Interview generation validation failed:', parsed.error.flatten());
+      throw new Error('Generated scenario failed validation');
+    }
+
+    const scenario = InterviewScenarioOutputSchema.parse({
+      type: 'interview',
+      ...parsed.data,
+      cluster: request.cluster,
+      mode: request.mode,
+      questionCount: request.questionCount,
+      questions: parsed.data.questions.slice(0, request.questionCount),
+    });
+
     await recordUsage({
       userId: params.userId,
       request,
@@ -464,20 +486,7 @@ export async function generateAIScenario(params: {
       usageMetadata: result.usageMetadata,
     });
 
-    const parsed = InterviewScenarioModelOutputSchema.safeParse(normalizeJson(result.text || '{}'));
-    if (!parsed.success) {
-      console.error('[AIScenarios] Interview generation validation failed:', parsed.error.flatten());
-      throw new Error('Generated scenario failed validation');
-    }
-
-    return InterviewScenarioOutputSchema.parse({
-      type: 'interview',
-      ...parsed.data,
-      cluster: request.cluster,
-      mode: request.mode,
-      questionCount: request.questionCount,
-      questions: parsed.data.questions.slice(0, request.questionCount),
-    });
+    return scenario;
   }
 
   const exampleSignals = await resolveDecaExampleSignals(request.selectedExamples);
@@ -506,14 +515,6 @@ export async function generateAIScenario(params: {
     },
   });
 
-  await recordUsage({
-    userId: params.userId,
-    request,
-    provider: result.provider,
-    model: result.model,
-    usageMetadata: result.usageMetadata,
-  });
-
   const parsed = DecaScenarioModelOutputSchema.safeParse(normalizeJson(result.text || '{}'));
   if (!parsed.success) {
     console.error('[AIScenarios] DECA generation validation failed:', parsed.error.flatten());
@@ -533,7 +534,13 @@ export async function generateAIScenario(params: {
     maxItemLength: 180,
   });
 
-  return DecaScenarioOutputSchema.parse({
+  const performanceIndicators = ensureDecaPerformanceIndicators(composeDecaPerformanceIndicators({
+    requested: request.requestedPerformanceIndicators ?? [],
+    model: normalizedPerformanceIndicators,
+    hinted: hintedPerformanceIndicators,
+  }));
+
+  const scenario = DecaScenarioOutputSchema.parse({
     type: 'deca',
     title: normalizeString(parsed.data.title, 160),
     eventCode: request.eventCode,
@@ -541,11 +548,7 @@ export async function generateAIScenario(params: {
     cluster: request.cluster,
     participantInstructions: DEFAULT_DECA_PARTICIPANT_INSTRUCTIONS,
     twentyFirstCenturySkills: DEFAULT_DECA_21ST_CENTURY_SKILLS,
-    performanceIndicators: composeDecaPerformanceIndicators({
-      requested: request.requestedPerformanceIndicators ?? [],
-      model: normalizedPerformanceIndicators,
-      hinted: hintedPerformanceIndicators,
-    }),
+    performanceIndicators,
     eventSituation: {
       role: normalizeString(parsed.data.eventSituation.role, 120),
       organization: normalizeString(parsed.data.eventSituation.organization, 160),
@@ -561,4 +564,14 @@ export async function generateAIScenario(params: {
       closingLine: normalizeNarrativeText(parsed.data.judgeRolePlay.closingLine, 180),
     },
   });
+
+  await recordUsage({
+    userId: params.userId,
+    request,
+    provider: result.provider,
+    model: result.model,
+    usageMetadata: result.usageMetadata,
+  });
+
+  return scenario;
 }

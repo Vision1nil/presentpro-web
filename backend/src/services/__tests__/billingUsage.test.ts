@@ -10,23 +10,19 @@ const mockRpc = jest.fn() as MockFn;
 
 // Create a mock supabase client builder
 function createMockSupabaseClient() {
+  const createEqChain = () => {
+    const chain: Record<string, MockFn> = {
+      eq: jest.fn(() => chain),
+      single: mockSingle,
+    };
+    return chain;
+  };
+
   return {
     rpc: mockRpc,
     from: jest.fn(() => ({
       select: jest.fn((cols?: string) => {
-        const selectChain: Record<string, MockFn> = {
-          eq: jest.fn((col: string, val: unknown) => {
-            // Return an object that can chain another eq or call single
-            const eqChain = {
-              eq: jest.fn((col2: string, val2: unknown) => ({
-                single: mockSingle,
-              })),
-              single: mockSingle,
-            };
-            return eqChain;
-          }),
-          single: mockSingle,
-        };
+        const selectChain: Record<string, MockFn> = createEqChain();
         return selectChain;
       }),
       insert: mockInsert,
@@ -47,6 +43,7 @@ jest.unstable_mockModule('../../supabase.js', () => ({
 
 const {
   getBillingStatus,
+  getAIScenarioWeeklyUsage,
   getChatMessagesPerSessionLimit,
   recordUsage,
   reserveMonthlyUsageWithinLimits,
@@ -238,6 +235,21 @@ describe('billingUsage', () => {
 
       const limit = await getChatMessagesPerSessionLimit(TEST_USER_ID, 30);
       expect(limit).toBe(30);
+    });
+  });
+
+  describe('getAIScenarioWeeklyUsage', () => {
+    it('returns the weekly AI scenario unit usage count', async () => {
+      mockSingle.mockResolvedValue({
+        data: {
+          usage_count: 12,
+        },
+        error: null,
+      });
+
+      const usage = await getAIScenarioWeeklyUsage(TEST_USER_ID);
+      expect(usage.used).toBe(12);
+      expect(usage.periodStart).toEqual(expect.any(String));
     });
   });
 
