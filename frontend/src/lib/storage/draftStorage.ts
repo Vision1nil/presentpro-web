@@ -38,6 +38,7 @@ export function saveDraft(params: {
   interviewScenarioId?: SelfPracticeDraft["interviewScenarioId"];
   interviewScenarioMode?: SelfPracticeDraft["interviewScenarioMode"];
   interviewQuestions?: SelfPracticeDraft["interviewQuestions"];
+  drillSourceUrl?: SelfPracticeDraft["drillSourceUrl"];
   autoEndEnabled?: boolean;
   origin?: SelfPracticeDraft["origin"];
 }): SelfPracticeDraft {
@@ -56,6 +57,7 @@ export function saveDraft(params: {
     interviewScenarioId: params.interviewScenarioId,
     interviewScenarioMode: params.interviewScenarioMode,
     interviewQuestions: params.interviewQuestions,
+    drillSourceUrl: params.drillSourceUrl,
     autoEndEnabled: params.autoEndEnabled,
     origin: params.origin,
   };
@@ -117,6 +119,7 @@ export function saveCompletedSession(params: {
   postureStats?: CompletedSessionContext["postureStats"];
   interviewerRole?: string;
   interviewingFor?: string;
+  drillSourceUrl?: CompletedSessionContext["drillSourceUrl"];
   questionTimings?: CompletedSessionContext["questionTimings"];
   origin?: CompletedSessionContext["origin"];
   streaming?: CompletedSessionContext["streaming"];
@@ -135,6 +138,7 @@ export function saveCompletedSession(params: {
     postureStats: params.postureStats,
     interviewerRole: params.interviewerRole,
     interviewingFor: params.interviewingFor,
+    drillSourceUrl: params.drillSourceUrl,
     questionTimings: params.questionTimings,
     origin: params.origin,
     streaming: params.streaming,

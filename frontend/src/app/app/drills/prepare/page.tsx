@@ -183,6 +183,7 @@ export default function PreparePage() {
           subject: eventPrefix + result.text,
           targetDurationSeconds: 10 * 60,
           decaCluster: roleplay.cluster,
+          drillSourceUrl: roleplay.pdfUrl,
           origin: 'drills',
         });
 

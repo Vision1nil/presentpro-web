@@ -26,6 +26,7 @@ import {
   COACH_NOTE_SAVE_VERIFICATION_ERROR,
   resolveCoachSaveResult,
 } from "@/lib/coachNotePersistence";
+import { getDrillReviewContent } from "@/lib/drillReview";
 import { isUuid } from "@/lib/utils/isUuid";
 import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
 import { ChatInterface } from "@/components/coach/ChatInterface";
@@ -260,6 +261,7 @@ export default function TranscriptPage() {
   const [savedCoachNote, setSavedCoachNote] = useState<SavedCoachNote | null>(null);
   const [coachSaveState, setCoachSaveState] = useState<CoachSaveState>({ status: "idle" });
   const [coachReviewOpen, setCoachReviewOpen] = useState(false);
+  const [drillReviewOpen, setDrillReviewOpen] = useState(false);
   const [questionTimings, setQuestionTimings] = useState<QuestionTiming[] | null>(null);
   const [hoveredTimingIndex, setHoveredTimingIndex] = useState<number | null>(null);
   const [expandedTimingIndex, setExpandedTimingIndex] = useState<number | null>(null);
@@ -659,6 +661,7 @@ export default function TranscriptPage() {
     ? questionTimings.reduce((sum, timing) => sum + timing.durationSeconds, 0)
     : 0;
   const wordCount = stats?.wordCount ?? null;
+  const drillReview = getDrillReviewContent(session);
 
   return (
     <div className={styles.container}>
@@ -708,6 +711,32 @@ export default function TranscriptPage() {
           <div className={styles.statLabel}>Filler Words</div>
         </div>
       </div>
+
+      {drillReview && (
+        <div className={styles.card}>
+          <div className={styles.cardHeader}>
+            <h2 className={styles.cardTitle}>
+              <svg className={styles.cardTitleIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+              </svg>
+              {drillReview.modalTitle}
+            </h2>
+          </div>
+          <div className={styles.cardBody}>
+            <div className={styles.drillReviewCard}>
+              <p className={styles.drillReviewIntro}>{drillReview.intro}</p>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => setDrillReviewOpen(true)}
+              >
+                {drillReview.buttonLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Question Breakdown */}
       {questionTimings && questionTimings.length > 0 && (
@@ -780,7 +809,7 @@ export default function TranscriptPage() {
       )}
 
       {/* Transcript Card */}
-      <div className={styles.card}>
+      <div className={styles.card} style={drillReview ? { marginTop: 24 } : undefined}>
         <div className={styles.cardHeader}>
           <h2 className={styles.cardTitle}>
             <svg className={styles.cardTitleIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1067,6 +1096,63 @@ export default function TranscriptPage() {
               </button>
               <button className={styles.primaryBtn} onClick={handleGenerateCoachNotes}>
                 Send to AI & Generate
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {drillReviewOpen && drillReview && (
+        <div
+          className={styles.modalOverlay}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="drill-review-title"
+          onClick={() => setDrillReviewOpen(false)}
+        >
+          <div className={`${styles.modal} ${styles.drillReviewModal}`} onClick={(event) => event.stopPropagation()}>
+            <div className={styles.modalHeader}>
+              <h3 id="drill-review-title" className={styles.modalTitle}>
+                {drillReview.modalTitle}
+              </h3>
+              <button
+                className={styles.modalClose}
+                onClick={() => setDrillReviewOpen(false)}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            <div className={styles.modalBody}>
+              <p className={styles.modalText}>{drillReview.intro}</p>
+              <div className={styles.payloadBlock}>
+                <div className={styles.payloadLabel}>{drillReview.contentLabel}</div>
+                {drillReview.sourceUrl ? (
+                  <div className={styles.drillReviewViewer}>
+                    <iframe
+                      src={`${drillReview.sourceUrl}#toolbar=0`}
+                      title={drillReview.modalTitle}
+                      className={styles.drillReviewFrame}
+                    />
+                  </div>
+                ) : (
+                  <pre className={styles.drillReviewPre}>{drillReview.content}</pre>
+                )}
+              </div>
+              {drillReview.sourceUrl && (
+                <a
+                  href={drillReview.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={styles.drillReviewLink}
+                >
+                  Open PDF in new tab
+                </a>
+              )}
+            </div>
+            <div className={styles.modalActions}>
+              <button className={styles.secondaryBtn} onClick={() => setDrillReviewOpen(false)}>
+                Close
               </button>
             </div>
           </div>
