@@ -163,6 +163,7 @@ export function useSessionFinalization({
         },
         interviewerRole: draft.interviewerRole,
         interviewingFor: draft.interviewingFor,
+        drillSourceUrl: draft.drillSourceUrl,
         questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
         origin: draft.origin,
         streaming: streamingMetadata,

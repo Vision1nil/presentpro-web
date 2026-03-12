@@ -7,7 +7,7 @@ import styles from "../drills.module.css";
 export default function AIScenariosDrillPage() {
   return (
     <div className={styles.container}>
-      <Link href="/app/drills" className={styles.backLink}>
+      <Link href="/app/drills" prefetch={false} className={styles.backLink}>
         <ArrowLeft size={16} />
         Back to Drills
       </Link>

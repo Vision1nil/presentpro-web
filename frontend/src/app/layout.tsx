@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import localFont from "next/font/local";
+import { AuthBoundarySync } from "@/components/auth/AuthBoundarySync";
 import { ThemeProvider } from "@/components/theme-provider";
 import { InstantPage } from "@/components/InstantPage";
 import { WaitlistProvider } from "@/components/waitlist/WaitlistProvider";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { rootMetadata } from "@/lib/seo/metadata";
 import "./globals.css";
 
 const inter = Inter({
@@ -26,10 +28,7 @@ const satoshi = localFont({
   variable: "--pp-font-display",
 });
 
-export const metadata: Metadata = {
-  title: "PresentPro",
-  description: "Privacy-first practice for confident presentations."
-};
+export const metadata: Metadata = rootMetadata;
 
 export default function RootLayout({
   children
@@ -39,12 +38,13 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={`${inter.variable} ${satoshi.variable}`}>
       <body>
-          <ThemeProvider>
-            <WaitlistProvider>{children}</WaitlistProvider>
-          </ThemeProvider>
-          <InstantPage />
-          <SpeedInsights />
-        </body>
+        <ThemeProvider>
+          <WaitlistProvider>{children}</WaitlistProvider>
+        </ThemeProvider>
+        <AuthBoundarySync />
+        <InstantPage />
+        <SpeedInsights />
+      </body>
     </html>
   );
 }

@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import dynamic from "next/dynamic";
+import { AiRichText } from "@/components/content/AiRichText";
 import { sendImprovementChatMessage } from "@/lib/services/api";
 import type {
   ImprovementMode,
@@ -12,7 +12,6 @@ import type {
 import styles from "./plan.module.css";
 
 const MAX_MESSAGE_CHARS = 3000;
-const ReactMarkdown = dynamic(() => import("react-markdown"));
 
 function PlanChatContent() {
   const router = useRouter();
@@ -22,7 +21,8 @@ function PlanChatContent() {
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chatId, setChatId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [initializing, setInitializing] = useState(true);
+  const [creatingNewPlan, setCreatingNewPlan] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [suggestionPrompts, setSuggestionPrompts] = useState<string[]>([]);
@@ -51,54 +51,66 @@ function PlanChatContent() {
     scrollToBottom();
   }, [messages, scrollToBottom]);
 
+  const applyChatResponse = useCallback(
+    (response: ChatResponse, currentMode: ImprovementMode) => {
+      setChatId(response.chatId);
+      setSuggestionPrompts(response.suggestions ?? getDefaultSuggestionPrompts(currentMode));
+
+      if (!response.isNewChat && response.messages) {
+        setMessages(response.messages);
+        return;
+      }
+
+      setMessages([
+        {
+          role: "assistant",
+          content: response.reply,
+          created_at: new Date().toISOString(),
+        },
+      ]);
+    },
+    [getDefaultSuggestionPrompts],
+  );
+
   // Initialize chat on mount
   useEffect(() => {
     if (!mode) {
       setError("Invalid mode parameter");
-      setLoading(false);
+      setInitializing(false);
       return;
     }
 
     if (mode !== "deca" && mode !== "interview") {
       setError("Invalid mode. Must be 'deca' or 'interview'.");
-      setLoading(false);
+      setInitializing(false);
       return;
     }
 
     const initChat = async () => {
       try {
+        setInitializing(true);
         setError(null);
+        setLocalError(null);
+        setMessages([]);
+        setChatId(null);
+        setSuggestionPrompts([]);
         const response: ChatResponse = await sendImprovementChatMessage({
           mode,
           chatType: "plan",
         });
-
-        setChatId(response.chatId);
-        setSuggestionPrompts(response.suggestions ?? getDefaultSuggestionPrompts(mode));
-
-        if (!response.isNewChat && response.messages) {
-          setMessages(response.messages);
-        } else {
-          setMessages([
-            {
-              role: "assistant",
-              content: response.reply,
-              created_at: new Date().toISOString(),
-            },
-          ]);
-        }
+        applyChatResponse(response, mode);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to initialize chat");
       } finally {
-        setLoading(false);
+        setInitializing(false);
       }
     };
 
     initChat();
-  }, [getDefaultSuggestionPrompts, mode]);
+  }, [applyChatResponse, mode]);
 
   const handleSendMessage = useCallback(async (userMessage: string) => {
-    if (!mode || sending) return;
+    if (!mode || sending || creatingNewPlan) return;
     const trimmed = userMessage.trim();
     if (!trimmed) return;
     if (trimmed.length > MAX_MESSAGE_CHARS) {
@@ -141,19 +153,17 @@ function PlanChatContent() {
       setSending(false);
       inputRef.current?.focus();
     }
-  }, [getDefaultSuggestionPrompts, mode, sending]);
+  }, [creatingNewPlan, getDefaultSuggestionPrompts, mode, sending]);
 
   const handleBack = useCallback(() => {
     router.push("/app/improvements");
   }, [router]);
 
   const handleCreateNewPlan = useCallback(async () => {
-    if (!mode) return;
-    setLoading(true);
+    if (!mode || creatingNewPlan || sending) return;
+    setCreatingNewPlan(true);
     setError(null);
-    setMessages([]);
-    setChatId(null);
-    setSuggestionPrompts([]);
+    setLocalError(null);
 
     try {
       const response: ChatResponse = await sendImprovementChatMessage({
@@ -161,26 +171,13 @@ function PlanChatContent() {
         chatType: "plan",
         createNew: true,
       });
-
-      setChatId(response.chatId);
-      setSuggestionPrompts(response.suggestions ?? getDefaultSuggestionPrompts(mode));
-      if (!response.isNewChat && response.messages) {
-        setMessages(response.messages);
-      } else {
-        setMessages([
-          {
-            role: "assistant",
-            content: response.reply,
-            created_at: new Date().toISOString(),
-          },
-        ]);
-      }
+      applyChatResponse(response, mode);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create a new plan");
     } finally {
-      setLoading(false);
+      setCreatingNewPlan(false);
     }
-  }, [getDefaultSuggestionPrompts, mode]);
+  }, [applyChatResponse, creatingNewPlan, mode, sending]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -193,12 +190,12 @@ function PlanChatContent() {
   const displayError = localError || error;
   const chatInitialized = chatId !== null;
 
-  if (loading) {
+  if (initializing) {
     return (
       <div className={styles.container}>
         <div className={styles.loadingState}>
           <div className={styles.spinner} />
-          <p>Creating your improvement plan...</p>
+          <p>Loading your improvement plan...</p>
         </div>
       </div>
     );
@@ -234,17 +231,73 @@ function PlanChatContent() {
           <h1 className={styles.title}>{modeLabel} Improvement Plan</h1>
           <span className={styles.subtitle}>Personalized practice strategy based on your sessions</span>
         </div>
-        <button onClick={handleCreateNewPlan} className={styles.newPlanButton}>
-          Create New Plan
+        <button
+          onClick={handleCreateNewPlan}
+          className={styles.newPlanButton}
+          disabled={creatingNewPlan || sending}
+        >
+          {creatingNewPlan && <span className={styles.buttonSpinner} aria-hidden="true" />}
+          <span>{creatingNewPlan ? "Writing New Plan..." : "Create New Plan"}</span>
         </button>
       </div>
 
+      {creatingNewPlan && (
+        <div className={styles.topLoadingState} aria-live="polite">
+          <div className={styles.topLoadingBar} />
+          <div className={styles.topLoadingContent}>
+            <span className={styles.topLoadingLabel}>Generating a new plan</span>
+            <span className={styles.topLoadingText}>
+              Reworking the structure and recommendations now.
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Plan Content */}
       <div className={styles.content}>
-        {planMessage && (
-          <div className={styles.planDocument}>
-            <div className={styles.planMarkdown}>
-              <ReactMarkdown>{planMessage.content}</ReactMarkdown>
+        {(planMessage || creatingNewPlan) && (
+          <div
+            className={`${styles.planDocument} ${
+              creatingNewPlan ? styles.planDocumentGenerating : ""
+            }`}
+          >
+            {creatingNewPlan && (
+              <div className={styles.planGenerationStatus}>
+                <div className={styles.planGenerationAvatar}>AI</div>
+                <div className={styles.planGenerationCopy}>
+                  <p className={styles.planGenerationTitle}>Writing a fresh version of your plan</p>
+                  <span className={styles.planGenerationSubtitle}>
+                    Keeping this page in place while the next draft is generated.
+                  </span>
+                </div>
+                <span className={styles.typingIndicator} aria-hidden="true">
+                  <span className={styles.typingDot} />
+                  <span className={styles.typingDot} />
+                  <span className={styles.typingDot} />
+                </span>
+              </div>
+            )}
+            {planMessage ? (
+              <div className={styles.planMarkdown}>
+                <AiRichText content={planMessage.content} />
+              </div>
+            ) : (
+              <div className={styles.planGenerationPlaceholder} />
+            )}
+          </div>
+        )}
+
+        {creatingNewPlan && (
+          <div className={styles.inlineStatusCard}>
+            <div className={`${styles.message} ${styles.messageAssistant}`}>
+              <div className={styles.messageContent}>
+                <div className={styles.statusMessage}>
+                  <span className={styles.statusLabel}>Assistant</span>
+                  <span className={styles.statusText}>
+                    Drafting a new plan based on the same session insights.
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -265,7 +318,7 @@ function PlanChatContent() {
                 <div className={styles.messageContent}>
                   {message.role === "assistant" ? (
                     <div className={styles.messageMarkdown}>
-                      <ReactMarkdown>{message.content}</ReactMarkdown>
+                      <AiRichText content={message.content} />
                     </div>
                   ) : (
                     message.content.split("\n").map((line, lineIndex) => (
@@ -331,7 +384,7 @@ function PlanChatContent() {
               key={suggestion}
               type="button"
               className={styles.suggestionButton}
-              disabled={sending}
+              disabled={sending || creatingNewPlan}
               onClick={() => {
                 void handleSendMessage(suggestion);
               }}
@@ -352,12 +405,12 @@ function PlanChatContent() {
             placeholder="Ask about your improvement plan..."
             className={styles.input}
             rows={1}
-            disabled={sending}
+            disabled={sending || creatingNewPlan}
             maxLength={MAX_MESSAGE_CHARS}
           />
           <button
             onClick={() => void handleSendMessage(inputValue)}
-            disabled={!inputValue.trim() || sending}
+            disabled={!inputValue.trim() || sending || creatingNewPlan}
             className={styles.sendButton}
             aria-label="Send message"
           >

@@ -17,7 +17,6 @@ export function SuggestedQuestions({
 
   return (
     <div className={styles.container}>
-      <span className={styles.label}>Suggested:</span>
       <div className={styles.questions}>
         {questions.map((question, index) => (
           <button

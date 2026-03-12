@@ -34,11 +34,33 @@ jest.unstable_mockModule('@supabase/supabase-js', () => ({
 }));
 
 const mockGetGeminiClient = jest.fn() as MockFn;
-const mockGenerateContent = jest.fn() as MockFn;
 const mockChatSendMessage = jest.fn() as MockFn;
 const mockChatCreate = jest.fn() as MockFn;
 jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
+}));
+
+const mockGenerateText = jest.fn() as MockFn;
+const mockHasTextGenerationProvider = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/aiProvider.js', () => ({
+  generateText: mockGenerateText,
+  hasTextGenerationProvider: mockHasTextGenerationProvider,
+}));
+
+const mockOpenAIChatCompletionsCreate = jest.fn() as MockFn;
+const mockGetOpenAIClient = jest.fn() as MockFn;
+jest.unstable_mockModule('../../openai.js', () => ({
+  getOpenAIClient: mockGetOpenAIClient,
+}));
+
+const mockRecordGeminiUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/geminiUsageCost.js', () => ({
+  recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
+const mockRecordOpenAIUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/openaiUsageCost.js', () => ({
+  recordOpenAIUsageCost: mockRecordOpenAIUsageCost,
 }));
 
 const mockGetBillingStatus = jest.fn() as MockFn;
@@ -81,8 +103,14 @@ describe('Coach Chat Routes', () => {
       },
     });
     mockRecordUsage.mockResolvedValue(undefined);
-    mockGenerateContent.mockResolvedValue({
+    mockRecordGeminiUsageCost.mockResolvedValue(undefined);
+    mockRecordOpenAIUsageCost.mockResolvedValue(undefined);
+    mockHasTextGenerationProvider.mockReturnValue(true);
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-2.5-flash-lite',
       text: '["How should I sharpen this answer?","What should I improve next?"]',
+      usageMetadata: { promptTokenCount: 8, candidatesTokenCount: 4 },
     });
     mockChatSendMessage.mockResolvedValue({
       text: 'Test coach reply',
@@ -92,11 +120,19 @@ describe('Coach Chat Routes', () => {
       sendMessage: mockChatSendMessage,
     });
     mockGetGeminiClient.mockReturnValue({
-      models: {
-        generateContent: mockGenerateContent,
-      },
       chats: {
         create: mockChatCreate,
+      },
+    });
+    mockOpenAIChatCompletionsCreate.mockResolvedValue({
+      choices: [{ message: { content: 'Fallback OpenAI reply' } }],
+      usage: { prompt_tokens: 11, completion_tokens: 7 },
+    });
+    mockGetOpenAIClient.mockReturnValue({
+      chat: {
+        completions: {
+          create: mockOpenAIChatCompletionsCreate,
+        },
       },
     });
   });
@@ -182,6 +218,12 @@ describe('Coach Chat Routes', () => {
     });
 
     it('returns refreshed suggested questions with each reply', async () => {
+      const mockUpdate = jest.fn(() => ({
+        eq: () => ({
+          eq: async () => ({ error: null }),
+        }),
+      })) as MockFn;
+
       mockSupabaseFrom.mockImplementation((table: unknown) => {
         const tableName = String(table);
 
@@ -195,6 +237,328 @@ describe('Coach Chat Routes', () => {
                       id: 'note-id',
                       notes: 'Initial notes',
                       messages: [],
+                      transcript_context: {
+                        scenario: 'Test presentation',
+                        summary: 'A test presentation summary',
+                        structure: 'Good structure',
+                        deliveryNotes: 'Good delivery',
+                        keyPoints: ['Point 1'],
+                        strengths: ['Strength 1'],
+                        identifiedIssues: [],
+                        notableQuotes: [],
+                        questionsAsked: null,
+                        keyTerminology: null,
+                        rubricGrading: null,
+                      },
+                      scenario_text: null,
+                      performance_indicators: null,
+                      message_summary: null,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+            update: mockUpdate,
+          };
+        }
+
+        if (tableName === 'practice_sessions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      mode: 'jobInterviewPrep',
+                      deca_cluster: null,
+                      interview_cluster: 'general',
+                      duration_seconds: 300,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+
+        return {};
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-chat')
+        .send({
+          sessionId: '123e4567-e89b-12d3-a456-426614174000',
+          message: 'How can I improve?',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.reply).toBe('Test coach reply');
+      expect(Array.isArray(res.body.suggestedQuestions)).toBe(true);
+      expect(res.body.suggestedQuestions.length).toBe(2);
+      expect(res.body.suggestedQuestions).not.toContain('How can I improve?');
+      expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        suggested_questions: [
+          'How should I sharpen this answer?',
+          'What should I improve next?',
+        ],
+      }));
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_coach_chat_reply',
+        })
+      );
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_coach_chat_suggestions',
+        })
+      );
+    });
+
+    it('falls back to OpenAI only when Gemini reply generation fails', async () => {
+      const mockUpdate = jest.fn(() => ({
+        eq: () => ({
+          eq: async () => ({ error: null }),
+        }),
+      })) as MockFn;
+
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        const tableName = String(table);
+
+        if (tableName === 'llm_coach_notes') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      id: 'note-id',
+                      notes: 'Initial notes',
+                      messages: [],
+                      transcript_context: {
+                        scenario: 'Test presentation',
+                        summary: 'A test presentation summary',
+                        structure: 'Good structure',
+                        deliveryNotes: 'Good delivery',
+                        keyPoints: ['Point 1'],
+                        strengths: ['Strength 1'],
+                        identifiedIssues: [],
+                        notableQuotes: [],
+                        questionsAsked: null,
+                        keyTerminology: null,
+                        rubricGrading: null,
+                      },
+                      scenario_text: null,
+                      performance_indicators: null,
+                      message_summary: null,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+            update: mockUpdate,
+          };
+        }
+
+        if (tableName === 'practice_sessions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      mode: 'jobInterviewPrep',
+                      deca_cluster: null,
+                      interview_cluster: 'general',
+                      duration_seconds: 300,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+
+        return {};
+      });
+
+      mockChatSendMessage.mockRejectedValueOnce(new Error('gemini unavailable'));
+
+      const res = await request(app)
+        .post('/v1/coach-chat')
+        .send({
+          sessionId: '123e4567-e89b-12d3-a456-426614174000',
+          message: 'How can I improve?',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.reply).toBe('Fallback OpenAI reply');
+      expect(mockChatCreate).toHaveBeenCalledTimes(1);
+      expect(mockOpenAIChatCompletionsCreate).toHaveBeenCalledTimes(1);
+      expect(mockRecordOpenAIUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'openai_coach_chat_reply_fallback',
+          model: 'gpt-5-mini',
+        })
+      );
+      expect(mockRecordGeminiUsageCost).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          source: 'gemini_coach_chat_reply',
+        })
+      );
+    });
+
+    it('does not 500 when OpenAI returns malformed tool arguments', async () => {
+      const mockUpdate = jest.fn(() => ({
+        eq: () => ({
+          eq: async () => ({ error: null }),
+        }),
+      })) as MockFn;
+
+      mockGetGeminiClient.mockReturnValue(null);
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        const tableName = String(table);
+
+        if (tableName === 'llm_coach_notes') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      id: 'note-id',
+                      notes: 'Initial notes',
+                      messages: [],
+                      transcript_context: {
+                        scenario: 'Test presentation',
+                        summary: 'A test presentation summary',
+                        structure: 'Good structure',
+                        deliveryNotes: 'Good delivery',
+                        keyPoints: ['Point 1'],
+                        strengths: ['Strength 1'],
+                        identifiedIssues: [],
+                        notableQuotes: [],
+                        questionsAsked: null,
+                        keyTerminology: null,
+                        rubricGrading: null,
+                      },
+                      scenario_text: null,
+                      performance_indicators: null,
+                      message_summary: null,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+            update: mockUpdate,
+          };
+        }
+
+        if (tableName === 'practice_sessions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: tableName === 'practice_sessions'
+                      ? {
+                          mode: 'jobInterviewPrep',
+                          deca_cluster: null,
+                          interview_cluster: 'general',
+                          duration_seconds: 300,
+                          transcript: 'First sentence. Second sentence.',
+                        }
+                      : null,
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+
+        return {};
+      });
+
+      mockOpenAIChatCompletionsCreate
+        .mockResolvedValueOnce({
+          choices: [{
+            message: {
+              content: '',
+              tool_calls: [{
+                id: 'tool-1',
+                type: 'function',
+                function: {
+                  name: 'search_transcript',
+                  arguments: '{"query":{}}',
+                },
+              }],
+            },
+          }],
+          usage: { prompt_tokens: 11, completion_tokens: 7 },
+        })
+        .mockResolvedValueOnce({
+          choices: [{ message: { content: 'Recovered reply after tool call' } }],
+          usage: { prompt_tokens: 8, completion_tokens: 6 },
+        });
+
+      const res = await request(app)
+        .post('/v1/coach-chat')
+        .send({
+          sessionId: '123e4567-e89b-12d3-a456-426614174000',
+          message: 'How can I improve?',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.reply).toBe('Recovered reply after tool call');
+      expect(mockOpenAIChatCompletionsCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it('records rolling summary usage cost when summarization is triggered', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'base', isActive: true },
+        limits: {
+          minutes: 500,
+          sessions: 75,
+          chatMessages: 500,
+          chatMessagesPerSession: 20,
+          chatMessagesMonthlyTotal: 500,
+          improvementPlansPerWeek: 1,
+          improvementAnalysisRefreshesPerDay: 1,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      const longHistory = Array.from({ length: 10 }, (_, index) => ({
+        role: index % 2 === 0 ? 'user' : 'assistant',
+        content: `message-${index}`,
+        created_at: new Date().toISOString(),
+      }));
+
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        const tableName = String(table);
+
+        if (tableName === 'llm_coach_notes') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      id: 'note-id',
+                      notes: 'Initial notes',
+                      messages: longHistory,
                       transcript_context: {
                         scenario: 'Test presentation',
                         summary: 'A test presentation summary',
@@ -252,14 +616,244 @@ describe('Coach Chat Routes', () => {
         .post('/v1/coach-chat')
         .send({
           sessionId: '123e4567-e89b-12d3-a456-426614174000',
+          message: 'Summarize and continue',
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_coach_chat_summary',
+        })
+      );
+    });
+
+    it('records OpenAI fallback usage for suggested questions when Gemini fallback resolves via OpenAI', async () => {
+      const mockUpdate = jest.fn(() => ({
+        eq: () => ({
+          eq: async () => ({ error: null }),
+        }),
+      })) as MockFn;
+
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        const tableName = String(table);
+
+        if (tableName === 'llm_coach_notes') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      id: 'note-id',
+                      notes: 'Initial notes',
+                      messages: [],
+                      transcript_context: {
+                        scenario: 'Test presentation',
+                        summary: 'A test presentation summary',
+                        structure: 'Good structure',
+                        deliveryNotes: 'Good delivery',
+                        keyPoints: ['Point 1'],
+                        strengths: ['Strength 1'],
+                        identifiedIssues: [],
+                        notableQuotes: [],
+                        questionsAsked: null,
+                        keyTerminology: null,
+                        rubricGrading: null,
+                      },
+                      scenario_text: null,
+                      performance_indicators: null,
+                      message_summary: null,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+            update: mockUpdate,
+          };
+        }
+
+        if (tableName === 'practice_sessions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      mode: 'jobInterviewPrep',
+                      deca_cluster: null,
+                      interview_cluster: 'general',
+                      duration_seconds: 300,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+
+        return {};
+      });
+
+      mockGenerateText.mockResolvedValueOnce({
+        provider: 'openai',
+        model: 'gpt-5-mini',
+        text: '["What proof point should I add?","Can you tighten my final answer?"]',
+        usageMetadata: { prompt_tokens: 12, completion_tokens: 6 },
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-chat')
+        .send({
+          sessionId: '123e4567-e89b-12d3-a456-426614174000',
           message: 'How can I improve?',
         });
 
       expect(res.status).toBe(200);
-      expect(res.body.reply).toBe('Test coach reply');
-      expect(Array.isArray(res.body.suggestedQuestions)).toBe(true);
-      expect(res.body.suggestedQuestions.length).toBe(2);
-      expect(res.body.suggestedQuestions).not.toContain('How can I improve?');
+      expect(res.body.suggestedQuestions).toEqual([
+        'What proof point should I add?',
+        'Can you tighten my final answer?',
+      ]);
+      expect(mockGenerateText).toHaveBeenCalledWith(
+        expect.objectContaining({
+          task: 'coach-chat-suggestions',
+          config: expect.objectContaining({
+            responseMimeType: 'application/json',
+            responseJsonShape: 'array',
+          }),
+        })
+      );
+      expect(mockRecordOpenAIUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'openai_coach_chat_suggestions_fallback',
+          model: 'gpt-5-mini',
+        })
+      );
+    });
+
+    it('records OpenAI fallback usage for rolling summaries when Gemini is unavailable for summary generation', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'base', isActive: true },
+        limits: {
+          minutes: 500,
+          sessions: 75,
+          chatMessages: 500,
+          chatMessagesPerSession: 20,
+          chatMessagesMonthlyTotal: 500,
+          improvementPlansPerWeek: 1,
+          improvementAnalysisRefreshesPerDay: 1,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      const longHistory = Array.from({ length: 10 }, (_, index) => ({
+        role: index % 2 === 0 ? 'user' : 'assistant',
+        content: `message-${index}`,
+        created_at: new Date().toISOString(),
+      }));
+
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        const tableName = String(table);
+
+        if (tableName === 'llm_coach_notes') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      id: 'note-id',
+                      notes: 'Initial notes',
+                      messages: longHistory,
+                      transcript_context: {
+                        scenario: 'Test presentation',
+                        summary: 'A test presentation summary',
+                        structure: 'Good structure',
+                        deliveryNotes: 'Good delivery',
+                        keyPoints: ['Point 1'],
+                        strengths: ['Strength 1'],
+                        identifiedIssues: [],
+                        notableQuotes: [],
+                        questionsAsked: null,
+                        keyTerminology: null,
+                        rubricGrading: null,
+                      },
+                      scenario_text: null,
+                      performance_indicators: null,
+                      message_summary: null,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+            update: () => ({
+              eq: () => ({
+                eq: async () => ({ error: null }),
+              }),
+            }),
+          };
+        }
+
+        if (tableName === 'practice_sessions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      mode: 'jobInterviewPrep',
+                      deca_cluster: null,
+                      interview_cluster: 'general',
+                      duration_seconds: 300,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+
+        return {};
+      });
+
+      mockGenerateText
+        .mockResolvedValueOnce({
+          provider: 'openai',
+          model: 'gpt-5-mini',
+          text: 'A concise rolling summary.',
+          usageMetadata: { prompt_tokens: 13, completion_tokens: 4 },
+        })
+        .mockResolvedValueOnce({
+          provider: 'gemini',
+          model: 'gemini-2.5-flash-lite',
+          text: '["How should I sharpen this answer?","What should I improve next?"]',
+          usageMetadata: { promptTokenCount: 8, candidatesTokenCount: 4 },
+        });
+
+      const res = await request(app)
+        .post('/v1/coach-chat')
+        .send({
+          sessionId: '123e4567-e89b-12d3-a456-426614174000',
+          message: 'Summarize and continue',
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockRecordOpenAIUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'openai_coach_chat_summary_fallback',
+          model: 'gpt-5-mini',
+        })
+      );
     });
 
     it('returns 403 when monthly chat message quota is exhausted', async () => {

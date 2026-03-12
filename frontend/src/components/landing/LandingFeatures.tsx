@@ -16,15 +16,15 @@ const stages: Stage[] = [
   {
     id: "while-you-practice",
     phase: "Practice",
-    title: "Stay focused while you run it",
+    title: "Practice the exact speaking scenarios you need",
     items: [
       {
-        title: "Session timer",
-        description: "Start a practice run and keep momentum without distractions."
+        title: "200+ drills",
+        description: "Practice DECA and interview scenarios with a deep, ready-to-run library."
       },
       {
-        title: "Self practice mode",
-        description: "A clean entry point for repeatable run-throughs."
+        title: "Custom practice",
+        description: "Fully customize topics for the exact presentation or conversation you need."
       }
     ],
     bg: "transparent"
@@ -32,11 +32,15 @@ const stages: Stage[] = [
   {
     id: "as-you-build",
     phase: "Track",
-    title: "Consistency beats intensity",
+    title: "See progress over time",
     items: [
       {
-        title: "Practice totals",
-        description: "See total sessions and total time at a glance."
+        title: "Video playback",
+        description: "Replay sessions to catch delivery habits you miss in the moment."
+      },
+      {
+        title: "Progress trends",
+        description: "Track sessions, time, and consistency so improvement is measurable."
       }
     ],
     bg: "transparent"
@@ -44,17 +48,15 @@ const stages: Stage[] = [
   {
     id: "after-you-finish",
     phase: "Improve",
-    title: "Opt in later, keep it private",
+    title: "Turn feedback into next actions",
     items: [
       {
-        title: "On-device roadmap",
-        description:
-          "Real-time coaching is designed to run locally in your browser."
+        title: "Refine talking points",
+        description: "Identify what is weakening your message so your ideas land clearly."
       },
       {
-        title: "Explicit opt-in",
-        description:
-          "Any cloud transcription or LLM coaching is optional and post-session."
+        title: "Coach conversation for next actions",
+        description: "Dig deeper with focused follow-up to decide exactly what to improve next."
       }
     ],
     bg: "transparent"

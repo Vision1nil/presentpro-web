@@ -41,7 +41,7 @@ export interface ConversationListItem {
 }
 
 export interface FullConversation {
-  noteId?: string;
+  noteId?: string | null;
   sessionId: string;
   title: string;
   mode: string;
@@ -50,12 +50,16 @@ export interface FullConversation {
   durationSeconds: number;
   notes: string;
   expandableSentences?: ExpandableSentence[];
+  suggestedQuestions?: string[];
   messages: ChatMessage[];
   messageCount: number;
   messageLimit?: number;
   limitReached: boolean;
-  expiresAt: string;
+  expiresAt?: string | null;
   videoUrl?: string | null;
+  videoUploadStatus?: 'none' | 'pending' | 'complete' | 'failed';
+  videoUploadError?: string | null;
+  videoUploadedAt?: string | null;
 }
 
 export interface ChatResponse {
@@ -84,6 +88,7 @@ export interface CoachFeedbackResponse {
   suggestedQuestions: string[];
   transcriptContext: TranscriptContext | null;
   transcriptContextPending?: boolean;
+  messageLimit?: number;
 }
 
 export const CHAT_LIMITS = {

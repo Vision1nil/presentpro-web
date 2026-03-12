@@ -41,8 +41,12 @@ export interface BillingStatus {
   };
 }
 
+export const DEFAULT_CHAT_MESSAGES_PER_SESSION = 30;
+
 export type FeatureUsageKey =
   | 'improvement_analysis_refresh'
+  | 'improvement_analysis_refresh_deca'
+  | 'improvement_analysis_refresh_interview'
   | 'improvement_plan_create'
   | 'improvement_plan_create_deca'
   | 'improvement_plan_create_interview';
@@ -167,6 +171,19 @@ export async function getBillingStatus(userId: string): Promise<BillingStatus> {
       aiGeneratedScenarios: ['premium', 'lifetime'].includes(entitlement?.access_level || ''),
     },
   };
+}
+
+export async function getChatMessagesPerSessionLimit(
+  userId: string,
+  fallback = DEFAULT_CHAT_MESSAGES_PER_SESSION
+): Promise<number> {
+  try {
+    const billing = await getBillingStatus(userId);
+    return billing.limits.chatMessagesPerSession ?? fallback;
+  } catch (error) {
+    console.warn('[BillingUsage] Falling back to default per-session chat limit:', error);
+    return fallback;
+  }
 }
 
 export async function recordUsage(

@@ -158,6 +158,52 @@ describe('admin usage-summary', () => {
   let mockRes: Partial<Response>;
   let mockNext: NextFunction;
 
+  type PageResult<T> = {
+    data: T[] | null;
+    error: any;
+  };
+
+  const getUsageSummaryHandler = async () => {
+    const { adminRouter } = await import('../admin.js');
+    const usageRoute = adminRouter.stack.find(r => r.route?.path === '/usage-summary');
+    return usageRoute?.route?.stack[2]?.handle as
+      | ((req: Request, res: Response, next: NextFunction) => Promise<void>)
+      | undefined;
+  };
+
+  const createProfilesPagedQuery = (pages: Array<PageResult<{ id: string }>>) => {
+    const mockRange = jest.fn() as any;
+    for (const page of pages) {
+      mockRange.mockResolvedValueOnce(page);
+    }
+    const mockOrder = jest.fn().mockReturnValue({ range: mockRange });
+    const mockEq = jest.fn().mockReturnValue({ order: mockOrder });
+    const mockSelectForProfiles = jest.fn().mockReturnValue({ eq: mockEq });
+    return { mockSelectForProfiles, mockEq, mockOrder, mockRange };
+  };
+
+  const createDateRangePagedQuery = <T>(pages: Array<PageResult<T>>) => {
+    const mockRange = jest.fn() as any;
+    for (const page of pages) {
+      mockRange.mockResolvedValueOnce(page);
+    }
+    const mockOrder = jest.fn() as any;
+    const orderedQuery = {
+      order: mockOrder,
+      range: mockRange,
+    };
+    mockOrder.mockReturnValue(orderedQuery);
+
+    const mockIn = jest.fn().mockReturnValue(orderedQuery);
+    const mockLt = jest.fn().mockReturnValue({
+      in: mockIn,
+      order: mockOrder,
+    });
+    const mockGte = jest.fn().mockReturnValue({ lt: mockLt });
+    const mockSelectForTable = jest.fn().mockReturnValue({ gte: mockGte });
+    return { mockSelectForTable, mockGte, mockLt, mockIn, mockOrder, mockRange };
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockReq = {
@@ -175,9 +221,7 @@ describe('admin usage-summary', () => {
 
   it('returns 400 when from/to params missing', async () => {
     mockReq.query = {};
-    const { adminRouter } = await import('../admin.js');
-    const usageRoute = adminRouter.stack.find(r => r.route?.path === '/usage-summary');
-    const handler = usageRoute?.route?.stack[2]?.handle;
+    const handler = await getUsageSummaryHandler();
     if (handler) {
       await handler(mockReq as Request, mockRes as Response, mockNext);
     }
@@ -186,9 +230,7 @@ describe('admin usage-summary', () => {
 
   it('returns 400 for invalid calendar dates in range params', async () => {
     mockReq.query = { from: '2026-02-31', to: '2026-03-01' };
-    const { adminRouter } = await import('../admin.js');
-    const usageRoute = adminRouter.stack.find(r => r.route?.path === '/usage-summary');
-    const handler = usageRoute?.route?.stack[2]?.handle;
+    const handler = await getUsageSummaryHandler();
     if (handler) {
       await handler(mockReq as Request, mockRes as Response, mockNext);
     }
@@ -200,29 +242,18 @@ describe('admin usage-summary', () => {
   it('propagates organization lookup errors instead of returning zero summary', async () => {
     mockReq.query = { from: '2026-01-01', to: '2026-01-31', organization: 'Eastlake DECA' };
 
-    const mockSessionsLt = jest.fn().mockReturnValue({});
-    const mockSessionsGte = jest.fn().mockReturnValue({ lt: mockSessionsLt });
-    const mockSessionsSelect = jest.fn().mockReturnValue({ gte: mockSessionsGte });
-    const mockProfilesEq = jest.fn() as any;
-    mockProfilesEq.mockResolvedValue({
-      data: null,
-      error: { message: 'profiles query failed' },
-    });
-    const mockProfilesSelect = jest.fn().mockReturnValue({ eq: mockProfilesEq });
+    const profilesQuery = createProfilesPagedQuery([
+      { data: null, error: { message: 'profiles query failed' } },
+    ]);
 
     mockFrom.mockImplementation((table: string) => {
-      if (table === 'practice_sessions') {
-        return { select: mockSessionsSelect };
-      }
       if (table === 'profiles') {
-        return { select: mockProfilesSelect };
+        return { select: profilesQuery.mockSelectForProfiles };
       }
       return { select: mockSelect, upsert: mockUpsert };
     });
 
-    const { adminRouter } = await import('../admin.js');
-    const usageRoute = adminRouter.stack.find(r => r.route?.path === '/usage-summary');
-    const handler = usageRoute?.route?.stack[2]?.handle;
+    const handler = await getUsageSummaryHandler();
     if (handler) {
       await handler(mockReq as Request, mockRes as Response, mockNext);
     }
@@ -232,24 +263,18 @@ describe('admin usage-summary', () => {
   });
 
   it('propagates session query errors instead of returning zero summary', async () => {
-    const mockSessionsLt = jest.fn() as any;
-    mockSessionsLt.mockResolvedValue({
-      data: null,
-      error: { message: 'sessions query failed' },
-    });
-    const mockSessionsGte = jest.fn().mockReturnValue({ lt: mockSessionsLt });
-    const mockSessionsSelect = jest.fn().mockReturnValue({ gte: mockSessionsGte });
+    const sessionsQuery = createDateRangePagedQuery([
+      { data: null, error: { message: 'sessions query failed' } },
+    ]);
 
     mockFrom.mockImplementation((table: string) => {
       if (table === 'practice_sessions') {
-        return { select: mockSessionsSelect };
+        return { select: sessionsQuery.mockSelectForTable };
       }
       return { select: mockSelect, upsert: mockUpsert };
     });
 
-    const { adminRouter } = await import('../admin.js');
-    const usageRoute = adminRouter.stack.find(r => r.route?.path === '/usage-summary');
-    const handler = usageRoute?.route?.stack[2]?.handle;
+    const handler = await getUsageSummaryHandler();
     if (handler) {
       await handler(mockReq as Request, mockRes as Response, mockNext);
     }
@@ -259,40 +284,244 @@ describe('admin usage-summary', () => {
   });
 
   it('propagates usage cost query errors instead of returning zero summary', async () => {
-    const mockSessionsLt = jest.fn() as any;
-    mockSessionsLt.mockResolvedValue({
-      data: [{ user_id: 'user-1', duration_seconds: 300, created_at: '2026-01-01T10:00:00.000Z' }],
-      error: null,
-    });
-    const mockSessionsGte = jest.fn().mockReturnValue({ lt: mockSessionsLt });
-    const mockSessionsSelect = jest.fn().mockReturnValue({ gte: mockSessionsGte });
-
-    const mockCostLt = jest.fn() as any;
-    mockCostLt.mockResolvedValue({
-      data: null,
-      error: { message: 'cost query failed' },
-    });
-    const mockCostGte = jest.fn().mockReturnValue({ lt: mockCostLt });
-    const mockCostSelect = jest.fn().mockReturnValue({ gte: mockCostGte });
+    const sessionsQuery = createDateRangePagedQuery([
+      {
+        data: [{ user_id: 'user-1', duration_seconds: 300, created_at: '2026-01-01T10:00:00.000Z' }],
+        error: null,
+      },
+    ]);
+    const costsQuery = createDateRangePagedQuery([
+      { data: null, error: { message: 'cost query failed' } },
+    ]);
 
     mockFrom.mockImplementation((table: string) => {
       if (table === 'practice_sessions') {
-        return { select: mockSessionsSelect };
+        return { select: sessionsQuery.mockSelectForTable };
       }
       if (table === 'usage_cost_events') {
-        return { select: mockCostSelect };
+        return { select: costsQuery.mockSelectForTable };
       }
       return { select: mockSelect, upsert: mockUpsert };
     });
 
-    const { adminRouter } = await import('../admin.js');
-    const usageRoute = adminRouter.stack.find(r => r.route?.path === '/usage-summary');
-    const handler = usageRoute?.route?.stack[2]?.handle;
+    const handler = await getUsageSummaryHandler();
     if (handler) {
       await handler(mockReq as Request, mockRes as Response, mockNext);
     }
 
     expect(mockNext).toHaveBeenCalled();
     expect(mockRes.json).not.toHaveBeenCalled();
+  });
+
+  it('uses current-org membership user_ids for both sessions and costs', async () => {
+    mockReq.query = { from: '2026-01-01', to: '2026-01-31', organization: 'Eastlake DECA' };
+
+    const profilesQuery = createProfilesPagedQuery([
+      { data: [{ id: 'user-1' }], error: null },
+    ]);
+    const sessionsQuery = createDateRangePagedQuery([
+      {
+        data: [{ user_id: 'user-1', duration_seconds: 60, created_at: '2026-01-05T10:00:00.000Z' }],
+        error: null,
+      },
+    ]);
+    const costsQuery = createDateRangePagedQuery([
+      {
+        data: [
+          { user_id: 'user-1', source: 'gemini_coach', estimated_cost_usd: 0.123456 },
+          { user_id: 'user-1', source: 'openai_session_label_fallback', estimated_cost_usd: 0.010001 },
+        ],
+        error: null,
+      },
+    ]);
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'profiles') {
+        return { select: profilesQuery.mockSelectForProfiles };
+      }
+      if (table === 'practice_sessions') {
+        return { select: sessionsQuery.mockSelectForTable };
+      }
+      if (table === 'usage_cost_events') {
+        return { select: costsQuery.mockSelectForTable };
+      }
+      return { select: mockSelect, upsert: mockUpsert };
+    });
+
+    const handler = await getUsageSummaryHandler();
+    if (handler) {
+      await handler(mockReq as Request, mockRes as Response, mockNext);
+    }
+
+    expect(sessionsQuery.mockIn).toHaveBeenCalledWith('user_id', ['user-1']);
+    expect(costsQuery.mockIn).toHaveBeenCalledWith('user_id', ['user-1']);
+    expect(profilesQuery.mockOrder).toHaveBeenCalledWith('id', { ascending: true });
+    expect(sessionsQuery.mockOrder).toHaveBeenCalledWith('created_at', { ascending: true });
+    expect(sessionsQuery.mockOrder).toHaveBeenCalledWith('id', { ascending: true });
+    expect(costsQuery.mockOrder).toHaveBeenCalledWith('occurred_at', { ascending: true });
+    expect(costsQuery.mockOrder).toHaveBeenCalledWith('id', { ascending: true });
+    expect(mockRes.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organization: 'Eastlake DECA',
+        totals: expect.objectContaining({
+          total_session_minutes: 1,
+          gemini_estimated_usd: 0.123456,
+          openai_estimated_usd: 0.010001,
+        }),
+        users: [expect.objectContaining({ openai: 0.010001 })],
+      })
+    );
+  });
+
+  it('aggregates across multiple pages for sessions and costs', async () => {
+    const firstSessionsPage = Array.from({ length: 1000 }, (_, i) => ({
+      user_id: `user-${i}`,
+      duration_seconds: 60,
+      created_at: '2026-01-05T10:00:00.000Z',
+    }));
+    const secondSessionsPage = [
+      { user_id: 'user-1000', duration_seconds: 120, created_at: '2026-01-06T10:00:00.000Z' },
+      { user_id: 'user-1001', duration_seconds: 120, created_at: '2026-01-07T10:00:00.000Z' },
+    ];
+    const sessionsQuery = createDateRangePagedQuery([
+      { data: firstSessionsPage, error: null },
+      { data: secondSessionsPage, error: null },
+    ]);
+
+    const firstCostsPage = Array.from({ length: 1000 }, (_, i) => ({
+      user_id: `user-${i}`,
+      source: 'gemini_coach',
+      estimated_cost_usd: 0.0001,
+    }));
+    const secondCostsPage = [
+      { user_id: 'user-1000', source: 'assemblyai_streaming', estimated_cost_usd: 0.25 },
+      { user_id: 'user-1001', source: 'assemblyai_prerecorded', estimated_cost_usd: 0.25 },
+      { user_id: 'user-1001', source: 'openai_pdf_extract_fallback', estimated_cost_usd: 0.02 },
+    ];
+    const costsQuery = createDateRangePagedQuery([
+      { data: firstCostsPage, error: null },
+      { data: secondCostsPage, error: null },
+    ]);
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'practice_sessions') {
+        return { select: sessionsQuery.mockSelectForTable };
+      }
+      if (table === 'usage_cost_events') {
+        return { select: costsQuery.mockSelectForTable };
+      }
+      return { select: mockSelect, upsert: mockUpsert };
+    });
+
+    const handler = await getUsageSummaryHandler();
+    if (handler) {
+      await handler(mockReq as Request, mockRes as Response, mockNext);
+    }
+
+    expect(sessionsQuery.mockRange).toHaveBeenCalledTimes(2);
+    expect(costsQuery.mockRange).toHaveBeenCalledTimes(2);
+    expect(sessionsQuery.mockOrder).toHaveBeenCalledWith('created_at', { ascending: true });
+    expect(sessionsQuery.mockOrder).toHaveBeenCalledWith('id', { ascending: true });
+    expect(costsQuery.mockOrder).toHaveBeenCalledWith('occurred_at', { ascending: true });
+    expect(costsQuery.mockOrder).toHaveBeenCalledWith('id', { ascending: true });
+    expect(mockRes.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organization: null,
+        totals: expect.objectContaining({
+          total_session_minutes: 1004,
+          assemblyai_estimated_usd: 0.5,
+          gemini_estimated_usd: 0.1,
+          openai_estimated_usd: 0.02,
+          storage_charge_usd: 0.8032,
+          total_estimated_usd: 1.4232,
+        }),
+      })
+    );
+  });
+
+  it('chunks large organization user filters for sessions and costs', async () => {
+    mockReq.query = { from: '2026-01-01', to: '2026-01-31', organization: 'Eastlake DECA' };
+
+    const orgUserIds = Array.from({ length: 401 }, (_, i) => `user-${i}`);
+    const profilesQuery = createProfilesPagedQuery([
+      {
+        data: orgUserIds.map(id => ({ id })),
+        error: null,
+      },
+    ]);
+
+    const sessionsQuery = createDateRangePagedQuery([
+      {
+        data: [{ user_id: 'user-0', duration_seconds: 60, created_at: '2026-01-05T10:00:00.000Z' }],
+        error: null,
+      },
+      {
+        data: [{ user_id: 'user-200', duration_seconds: 120, created_at: '2026-01-06T10:00:00.000Z' }],
+        error: null,
+      },
+      {
+        data: [{ user_id: 'user-400', duration_seconds: 180, created_at: '2026-01-07T10:00:00.000Z' }],
+        error: null,
+      },
+    ]);
+
+    const costsQuery = createDateRangePagedQuery([
+      {
+        data: [
+          { user_id: 'user-0', source: 'gemini_coach', estimated_cost_usd: 0.1 },
+          { user_id: 'user-0', source: 'openai_session_label_fallback', estimated_cost_usd: 0.05 },
+        ],
+        error: null,
+      },
+      {
+        data: [{ user_id: 'user-200', source: 'assemblyai_streaming', estimated_cost_usd: 0.2 }],
+        error: null,
+      },
+      {
+        data: [{ user_id: 'user-400', source: 'gemini_coach', estimated_cost_usd: 0.3 }],
+        error: null,
+      },
+    ]);
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'profiles') {
+        return { select: profilesQuery.mockSelectForProfiles };
+      }
+      if (table === 'practice_sessions') {
+        return { select: sessionsQuery.mockSelectForTable };
+      }
+      if (table === 'usage_cost_events') {
+        return { select: costsQuery.mockSelectForTable };
+      }
+      return { select: mockSelect, upsert: mockUpsert };
+    });
+
+    const handler = await getUsageSummaryHandler();
+    if (handler) {
+      await handler(mockReq as Request, mockRes as Response, mockNext);
+    }
+
+    expect(profilesQuery.mockOrder).toHaveBeenCalledWith('id', { ascending: true });
+    expect(sessionsQuery.mockIn).toHaveBeenNthCalledWith(1, 'user_id', orgUserIds.slice(0, 200));
+    expect(sessionsQuery.mockIn).toHaveBeenNthCalledWith(2, 'user_id', orgUserIds.slice(200, 400));
+    expect(sessionsQuery.mockIn).toHaveBeenNthCalledWith(3, 'user_id', orgUserIds.slice(400, 401));
+    expect(costsQuery.mockIn).toHaveBeenNthCalledWith(1, 'user_id', orgUserIds.slice(0, 200));
+    expect(costsQuery.mockIn).toHaveBeenNthCalledWith(2, 'user_id', orgUserIds.slice(200, 400));
+    expect(costsQuery.mockIn).toHaveBeenNthCalledWith(3, 'user_id', orgUserIds.slice(400, 401));
+    expect(sessionsQuery.mockRange).toHaveBeenCalledTimes(3);
+    expect(costsQuery.mockRange).toHaveBeenCalledTimes(3);
+    expect(mockRes.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organization: 'Eastlake DECA',
+        totals: expect.objectContaining({
+          total_session_minutes: 6,
+          assemblyai_estimated_usd: 0.2,
+          gemini_estimated_usd: 0.4,
+          openai_estimated_usd: 0.05,
+          storage_charge_usd: 0.0048,
+          total_estimated_usd: 0.6548,
+        }),
+      })
+    );
   });
 });

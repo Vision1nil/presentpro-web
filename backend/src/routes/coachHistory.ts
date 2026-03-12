@@ -4,7 +4,7 @@ import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { defaultLimiter, readLimiter } from '../middleware/rateLimit.js';
 import type { AuthenticatedRequest } from '../types/api.js';
-import { getBillingStatus } from '../services/billingUsage.js';
+import { getChatMessagesPerSessionLimit } from '../services/billingUsage.js';
 
 /**
  * Coach History Router
@@ -36,8 +36,7 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
   try {
     // SECURITY: User ID from authenticated token, not from request params
     const userId = (req as AuthenticatedRequest).user.id;
-    const billing = await getBillingStatus(userId);
-    const perSessionMessageLimit = billing.limits.chatMessagesPerSession || 30;
+    const perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId);
 
     const parsed = HistoryQuerySchema.safeParse(req.query);
     if (!parsed.success) {
@@ -76,7 +75,10 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
           mode,
           deca_cluster,
           interview_cluster,
-          duration_seconds
+          duration_seconds,
+          video_upload_status,
+          video_upload_error,
+          video_uploaded_at
         )
       `)
       .eq('user_id', userId)
@@ -177,8 +179,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
   try {
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
-    const billing = await getBillingStatus(userId);
-    const perSessionMessageLimit = billing.limits.chatMessagesPerSession || 30;
+    const perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId);
     const { sessionId } = req.params;
 
     if (!sessionId || !z.string().uuid().safeParse(sessionId).success) {
@@ -201,6 +202,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
         session_id,
         notes,
         expandable_sentences,
+        suggested_questions,
         messages,
         transcript_context,
         expires_at,
@@ -211,40 +213,87 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
           mode,
           deca_cluster,
           interview_cluster,
-          duration_seconds
+          duration_seconds,
+          video_upload_status,
+          video_upload_error,
+          video_uploaded_at
         )
       `)
       .eq('session_id', sessionId)
       .eq('user_id', userId)
-      .single();
+      .maybeSingle();
 
-    if (error || !note) {
-      res.status(404).json({ error: 'Conversation not found' });
+    if (error) {
+      console.error('[CoachHistory] Error fetching conversation:', error);
+      res.status(500).json({ error: 'Failed to fetch conversation' });
       return;
     }
 
     // Check if expired
-    if (new Date(note.expires_at) < new Date()) {
+    if (note && new Date(note.expires_at) < new Date()) {
       res.status(410).json({ error: 'This conversation has expired' });
       return;
     }
 
-    const session = note.practice_sessions as {
+    type ConversationSession = {
       title?: string;
       subject?: string;
       mode?: string;
       deca_cluster?: string;
       interview_cluster?: string;
       duration_seconds?: number;
-    } | null;
+      created_at?: string;
+      video_upload_status?: string | null;
+      video_upload_error?: string | null;
+      video_uploaded_at?: string | null;
+    };
 
-    const messages = (note.messages as Array<{ role: string; content: string; created_at: string }>) || [];
-    const expandableSentences = (note.expandable_sentences as Array<{ text: string; topic: string }>) || [];
+    let session = (note?.practice_sessions as ConversationSession | null) ?? null;
+
+    if (!session) {
+      const { data: practiceSession, error: sessionError } = await supabase
+        .from('practice_sessions')
+        .select(`
+          title,
+          subject,
+          mode,
+          deca_cluster,
+          interview_cluster,
+          duration_seconds,
+          created_at,
+          video_upload_status,
+          video_upload_error,
+          video_uploaded_at
+        `)
+        .eq('id', sessionId)
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (sessionError) {
+        console.error('[CoachHistory] Error fetching session metadata:', sessionError);
+        res.status(500).json({ error: 'Failed to fetch session metadata' });
+        return;
+      }
+
+      if (!practiceSession) {
+        res.status(404).json({ error: 'Conversation not found' });
+        return;
+      }
+
+      session = practiceSession as ConversationSession;
+    }
+
+    const messages = (note?.messages as Array<{ role: string; content: string; created_at: string }>) || [];
+    const expandableSentences = (note?.expandable_sentences as Array<{ text: string; topic: string }>) || [];
+    const suggestedQuestions = (note?.suggested_questions as string[]) || [];
 
     // Generate signed URL for video if it exists
+    const videoUploadStatus = session?.video_upload_status ?? 'none';
+    const videoUploadError = session?.video_upload_error ?? null;
+    const videoUploadedAt = session?.video_uploaded_at ?? null;
+
     let videoUrl: string | null = null;
     const filePath = `${userId}/${sessionId}.webm`;
-
     const { data: signedUrlData } = await supabase.storage
       .from('practice-videos')
       .createSignedUrl(filePath, 14400); // 4 hours
@@ -254,20 +303,24 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
     }
 
     res.json({
-      noteId: note.id,
-      sessionId: note.session_id,
+      noteId: note?.id ?? null,
+      sessionId,
       title: session?.title || session?.subject || 'Practice Session',
       mode: session?.mode || 'jobInterviewPrep',
       cluster: session?.deca_cluster || session?.interview_cluster || null,
-      date: note.created_at,
+      date: note?.created_at ?? session?.created_at ?? new Date().toISOString(),
       durationSeconds: session?.duration_seconds || 0,
-      notes: note.notes,
+      notes: note?.notes ?? '',
       expandableSentences,
+      suggestedQuestions,
       messages,
       messageCount: messages.length,
       messageLimit: perSessionMessageLimit,
-      limitReached: messages.length >= perSessionMessageLimit,
-      expiresAt: note.expires_at,
+      limitReached: !!note && messages.length >= perSessionMessageLimit,
+      expiresAt: note?.expires_at ?? null,
+      videoUploadStatus,
+      videoUploadError,
+      videoUploadedAt,
       videoUrl,
     });
   } catch (error) {

@@ -49,6 +49,7 @@ export interface CoachNoteRow {
   user_id: string;
   notes: string;
   messages: ChatMessage[];
+  suggested_questions?: string[] | null;
   transcript_context: TranscriptContext | null;
   message_summary: MessageSummary | null;
   scenario_text: string | null;
@@ -68,6 +69,7 @@ export interface CoachFeedbackResponse {
   suggestedQuestions: string[];
   transcriptContext: TranscriptContext | null;
   transcriptContextPending?: boolean;
+  messageLimit?: number;
 }
 
 export interface ChatTool {

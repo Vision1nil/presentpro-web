@@ -18,6 +18,14 @@ DECA solo roleplays are judged primarily on how well competitors address the Per
 1. Evaluate how clearly each PI was addressed
 2. Suggest creative, memorable ways to demonstrate each PI
 3. Identify which PIs were weak or missing
+4. Use DECA's 100-point weighting: 5 PIs at 14 points each (70 total) plus 5 criteria at 6 points each (30 total)
+
+## OFFICIAL SCORING REFERENCE
+
+- Total score is out of 100
+- Performance Indicators: 5 criteria, each scored 0-14
+- 21st Century Skills + overall impression: 5 criteria, each scored 0-6
+- When mentioning an estimated score, keep the weighting above consistent
 
 ## WHAT MAKES A WINNING DECA ROLEPLAY
 

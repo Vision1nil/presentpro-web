@@ -41,12 +41,14 @@ export default function ImprovementsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
   const [mode, setMode] = useState<ImprovementMode>("deca");
 
   const fetchAnalysis = useCallback(async () => {
     try {
       setError(null);
+      setRefreshError(null);
       const data = await getImprovementAnalysis();
       setAnalysis(data);
 
@@ -73,6 +75,7 @@ export default function ImprovementsPage() {
     if (!analysis) return;
 
     setRefreshing(true);
+    setRefreshError(null);
     try {
       const refreshed = await refreshImprovementAnalysis(mode);
       setAnalysis((prev) => {
@@ -88,7 +91,7 @@ export default function ImprovementsPage() {
         };
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to refresh");
+      setRefreshError(err instanceof Error ? err.message : "Failed to refresh");
     } finally {
       setRefreshing(false);
     }
@@ -117,7 +120,10 @@ export default function ImprovementsPage() {
       <div className={styles.pageContainer}>
         <div className={styles.loadingState}>
           <div className={styles.spinner} />
-          <p>Analyzing your practice sessions...</p>
+          <div className={styles.loadingCopy}>
+            <p>Loading your improvement insights...</p>
+            <span>If this is your first analysis, it may take a moment to generate.</span>
+          </div>
         </div>
       </div>
     );
@@ -197,13 +203,23 @@ export default function ImprovementsPage() {
             disabled={refreshing}
             className={styles.refreshButton}
           >
-            {refreshing ? "Refreshing..." : "Refresh Analysis"}
+            {refreshing && <span className={styles.refreshButtonSpinner} aria-hidden="true" />}
+            <span>{refreshing ? "Refreshing..." : "Refresh Analysis"}</span>
           </button>
         </div>
       )}
 
-      {currentAnalysis && currentAnalysis.topIssues.length > 0 ? (
-        <>
+      {refreshError && (
+        <div className={styles.refreshWarning} role="status" aria-live="polite">
+          <div>
+            <p>{refreshError}</p>
+          </div>
+        </div>
+      )}
+
+      <div>
+        {currentAnalysis && currentAnalysis.topIssues.length > 0 ? (
+          <>
           <section className={styles.issuesSection}>
             <div className={styles.sectionHeader}>
               <h2 className={styles.sectionTitle}>Top Areas to Improve</h2>
@@ -232,14 +248,15 @@ export default function ImprovementsPage() {
               </button>
             </div>
           </section>
-        </>
-      ) : (
-        <div className={styles.emptyAnalysis}>
-          <p>No improvement areas identified yet. Keep practicing!</p>
-        </div>
-      )}
+          </>
+        ) : (
+          <div className={styles.emptyAnalysis}>
+            <p>No improvement areas identified yet. Keep practicing!</p>
+          </div>
+        )}
 
-      <ResourcesSection mode={mode} />
+        <ResourcesSection mode={mode} />
+      </div>
     </div>
   );
 }

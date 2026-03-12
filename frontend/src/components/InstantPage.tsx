@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 
 /**
  * Adds instant.page script for link preloading on hover.
@@ -10,9 +11,11 @@ import { useEffect } from 'react';
  * Works alongside Next.js Link prefetching for comprehensive coverage.
  */
 export function InstantPage() {
+  const pathname = usePathname();
+
   useEffect(() => {
     // Don't load in development as it can interfere with HMR
-    if (process.env.NODE_ENV === 'development') {
+    if (process.env.NODE_ENV === 'development' || pathname?.startsWith('/app')) {
       return;
     }
 
@@ -29,7 +32,7 @@ export function InstantPage() {
         document.body.removeChild(script);
       }
     };
-  }, []);
+  }, [pathname]);
 
   return null;
 }

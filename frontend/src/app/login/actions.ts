@@ -1,6 +1,5 @@
 "use server";
 
-import { LOGOUT_MARKER_COOKIE } from "@/lib/auth/logoutState";
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasActiveEntitlement } from "@/lib/billing/entitlement";
@@ -9,6 +8,11 @@ import { checkRateLimit, AUTH_RATE_LIMIT } from "@/lib/utils/rateLimit";
 import { getPostHogClient } from "@/lib/posthog-server";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+
+export interface LoginActionResult {
+  error?: string;
+  planRequired?: boolean;
+}
 
 function safeNextPath(value: unknown) {
   const raw = typeof value === "string" ? value : "";
@@ -37,7 +41,7 @@ async function getClientIP(): Promise<string> {
   return "unknown";
 }
 
-export async function login(formData: FormData) {
+export async function login(formData: FormData): Promise<LoginActionResult | void> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const nextPath = safeNextPath(formData.get("next"));
@@ -48,13 +52,14 @@ export async function login(formData: FormData) {
   const rateLimitResult = checkRateLimit(rateLimitKey, AUTH_RATE_LIMIT);
 
   if (!rateLimitResult.allowed) {
-    const message = `Too many login attempts. Please try again in ${rateLimitResult.retryAfterSeconds} seconds.`;
-    redirect(`/login?error=${encodeURIComponent(message)}&next=${encodeURIComponent(nextPath)}`);
+    return {
+      error: `Too many login attempts. Please try again in ${rateLimitResult.retryAfterSeconds} seconds.`,
+    };
   }
 
   const v = validateSupabaseClientEnv();
   if (!v.ok) {
-    redirect(`/login?error=${encodeURIComponent(v.reason)}&next=${encodeURIComponent(nextPath)}`);
+    return { error: v.reason };
   }
 
   let userId: string | undefined;
@@ -67,8 +72,7 @@ export async function login(formData: FormData) {
     if (error) {
       // SECURITY: Use generic error message to prevent account enumeration
       // Don't expose whether email exists or password is wrong
-      const message = encodeURIComponent("Invalid email or password");
-      redirect(`/login?error=${message}&next=${encodeURIComponent(nextPath)}`);
+      return { error: "Invalid email or password" };
     }
 
     userId = data.user?.id;
@@ -83,10 +87,10 @@ export async function login(formData: FormData) {
       const isActive = hasActiveEntitlement(entitlement);
       if (!isActive) {
         await supabase.auth.signOut();
-        const message = encodeURIComponent(
-          "No active plan found for this account. Please choose a plan to continue."
-        );
-        redirect(`/login?error=${message}&next=%2Fapp&planRequired=1`);
+        return {
+          error: "No active plan found for this account. Please choose a plan to continue.",
+          planRequired: true,
+        };
       }
 
       const { data: profile, error: profileError } = await supabase
@@ -103,9 +107,9 @@ export async function login(formData: FormData) {
     }
   } catch (err) {
     if (isNextRedirectError(err)) throw err;
-    const message =
-      err instanceof Error ? err.message : "Unable to reach Supabase. Check your env vars.";
-    redirect(`/login?error=${encodeURIComponent(message)}&next=${encodeURIComponent(nextPath)}`);
+    return {
+      error: err instanceof Error ? err.message : "Unable to reach Supabase. Check your env vars.",
+    };
   }
 
   // Track login event with PostHog (server-side)
@@ -131,9 +135,6 @@ export async function login(formData: FormData) {
       console.warn("[PostHog] Failed to track login:", e);
     }
   }
-
-  const cookieStore = await cookies();
-  cookieStore.set(LOGOUT_MARKER_COOKIE, "", { path: "/", maxAge: 0 });
 
   redirect(nextPath);
 }

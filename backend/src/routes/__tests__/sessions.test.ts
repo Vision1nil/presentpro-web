@@ -21,6 +21,7 @@ const mockStorageFrom = jest.fn() as MockFn;
 const mockUpload = jest.fn() as MockFn;
 const mockCreateSignedUploadUrl = jest.fn() as MockFn;
 const mockList = jest.fn() as MockFn;
+const mockRecordUsageCostEvent = jest.fn() as MockFn;
 
 const mockSupabaseClient = {
   from: mockFrom,
@@ -52,6 +53,10 @@ jest.unstable_mockModule('../../services/billingUsage.js', () => ({
   releaseMonthlyUsageReservation: mockReleaseMonthlyUsageReservation,
 }));
 
+jest.unstable_mockModule('../../services/usageCostEvents.js', () => ({
+  recordUsageCostEvent: mockRecordUsageCostEvent,
+}));
+
 // Dynamic imports after mock setup
 const { sessionsRouter } = await import('../sessions.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
@@ -73,6 +78,26 @@ describe('Sessions Routes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     dateNowSpy = null;
+
+    mockFrom.mockReset();
+    mockSelect.mockReset();
+    mockEq.mockReset();
+    mockOrder.mockReset();
+    mockRange.mockReset();
+    mockGte.mockReset();
+    mockLte.mockReset();
+    mockInsert.mockReset();
+    mockUpdate.mockReset();
+    mockSingle.mockReset();
+    mockStorageFrom.mockReset();
+    mockUpload.mockReset();
+    mockCreateSignedUploadUrl.mockReset();
+    mockList.mockReset();
+    mockGetBillingStatus.mockReset();
+    mockReserveMonthlyUsageWithinLimits.mockReset();
+    mockReleaseMonthlyUsageReservation.mockReset();
+    mockRecordUsageCostEvent.mockReset();
+    mockedCreateSupabaseAdminClient.mockReset();
 
     // Reset to return the mock client by default
     mockedCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient as any);
@@ -104,6 +129,7 @@ describe('Sessions Routes', () => {
       periodStart: '2026-01-01',
     });
     mockReleaseMonthlyUsageReservation.mockResolvedValue(undefined);
+    mockRecordUsageCostEvent.mockResolvedValue(undefined);
   });
 
   afterEach(() => {

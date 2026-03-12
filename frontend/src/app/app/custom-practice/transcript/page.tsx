@@ -2,8 +2,8 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import dynamic from "next/dynamic";
 import Link from "next/link";
+import { AiRichText } from "@/components/content/AiRichText";
 import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats, SpeechLocationEvent, WPMBucket } from "@/lib/types/practice";
 import type { QuestionTiming } from "@/lib/types/drills";
 import { getCompletedSession, clearCompletedSession } from "@/lib/storage/draftStorage";
@@ -22,6 +22,11 @@ import {
   deleteCoachNoteById,
   getLatestTranscriptCheckpoint,
 } from "@/lib/services/api";
+import {
+  COACH_NOTE_SAVE_VERIFICATION_ERROR,
+  resolveCoachSaveResult,
+} from "@/lib/coachNotePersistence";
+import { getDrillReviewContent } from "@/lib/drillReview";
 import { isUuid } from "@/lib/utils/isUuid";
 import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
 import { ChatInterface } from "@/components/coach/ChatInterface";
@@ -58,7 +63,6 @@ type CoachSaveState =
   | { status: "error"; message: string };
 
 const TRANSCRIPT_FETCH_CACHE_TTL_MS = 30_000;
-const ReactMarkdown = dynamic(() => import("react-markdown"));
 const inFlightTranscriptFetchBySession = new Map<
   string,
   Promise<{ transcript: TranscriptResult; source: TranscriptSource }>
@@ -257,6 +261,7 @@ export default function TranscriptPage() {
   const [savedCoachNote, setSavedCoachNote] = useState<SavedCoachNote | null>(null);
   const [coachSaveState, setCoachSaveState] = useState<CoachSaveState>({ status: "idle" });
   const [coachReviewOpen, setCoachReviewOpen] = useState(false);
+  const [drillReviewOpen, setDrillReviewOpen] = useState(false);
   const [questionTimings, setQuestionTimings] = useState<QuestionTiming[] | null>(null);
   const [hoveredTimingIndex, setHoveredTimingIndex] = useState<number | null>(null);
   const [expandedTimingIndex, setExpandedTimingIndex] = useState<number | null>(null);
@@ -411,6 +416,9 @@ export default function TranscriptPage() {
       if (!isUuid(session.sessionId)) return;
       try {
         const conversation = await getCoachConversation(session.sessionId);
+        if (!conversation.noteId) {
+          return;
+        }
         setSavedCoachNote({
           id: String(conversation.noteId ?? conversation.sessionId),
           notes: String(conversation.notes),
@@ -423,9 +431,10 @@ export default function TranscriptPage() {
           response: {
             feedback: conversation.notes,
             expandableSentences: conversation.expandableSentences || [],
-            suggestedQuestions: [],
+            suggestedQuestions: conversation.suggestedQuestions || [],
             transcriptContext: null,
             transcriptContextPending: false,
+            messageLimit: conversation.messageLimit,
           },
         });
       } catch {
@@ -522,15 +531,22 @@ export default function TranscriptPage() {
       if (isUuid(session.sessionId)) {
         try {
           const conversation = await getCoachConversation(session.sessionId);
-          setSavedCoachNote({
-            id: String(conversation.noteId ?? conversation.sessionId),
-            notes: String(conversation.notes),
-            createdAt: conversation.date ?? null,
-          });
+          const saveResult = resolveCoachSaveResult(conversation);
+          if (saveResult.status === "error") {
+            setCoachSaveState({
+              status: "error",
+              message: saveResult.message,
+            });
+            return;
+          }
+          setSavedCoachNote(saveResult.savedCoachNote);
           setLoadedConversation(conversation);
           setCoachSaveState({ status: "saved" });
         } catch {
-          setCoachSaveState({ status: "saved" });
+          setCoachSaveState({
+            status: "error",
+            message: COACH_NOTE_SAVE_VERIFICATION_ERROR,
+          });
         }
       } else {
         setCoachSaveState({ status: "idle" });
@@ -645,6 +661,7 @@ export default function TranscriptPage() {
     ? questionTimings.reduce((sum, timing) => sum + timing.durationSeconds, 0)
     : 0;
   const wordCount = stats?.wordCount ?? null;
+  const drillReview = getDrillReviewContent(session);
 
   return (
     <div className={styles.container}>
@@ -694,6 +711,32 @@ export default function TranscriptPage() {
           <div className={styles.statLabel}>Filler Words</div>
         </div>
       </div>
+
+      {drillReview && (
+        <div className={styles.card}>
+          <div className={styles.cardHeader}>
+            <h2 className={styles.cardTitle}>
+              <svg className={styles.cardTitleIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+              </svg>
+              {drillReview.modalTitle}
+            </h2>
+          </div>
+          <div className={styles.cardBody}>
+            <div className={styles.drillReviewCard}>
+              <p className={styles.drillReviewIntro}>{drillReview.intro}</p>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => setDrillReviewOpen(true)}
+              >
+                {drillReview.buttonLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Question Breakdown */}
       {questionTimings && questionTimings.length > 0 && (
@@ -766,7 +809,7 @@ export default function TranscriptPage() {
       )}
 
       {/* Transcript Card */}
-      <div className={styles.card}>
+      <div className={styles.card} style={drillReview ? { marginTop: 24 } : undefined}>
         <div className={styles.cardHeader}>
           <h2 className={styles.cardTitle}>
             <svg className={styles.cardTitleIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -893,7 +936,26 @@ export default function TranscriptPage() {
           </h2>
           <div className={styles.cardHeaderMeta}>
             {coachNotesState.status === "complete" && coachSaveState.status === "saved" && savedCoachNote && (
-              <p className={styles.savedNotesIndicatorInline}>Notes saved to your account</p>
+              <div className={styles.savedNotesIndicatorInlineWrap}>
+                <p className={styles.savedNotesIndicatorInline}>Notes saved to your account</p>
+                <span className={styles.savedNotesInfo}>
+                  <button
+                    type="button"
+                    className={styles.savedNotesInfoButton}
+                    aria-label="Saved notes info"
+                    aria-describedby="saved-notes-info-tooltip"
+                  >
+                    i
+                  </button>
+                  <span
+                    id="saved-notes-info-tooltip"
+                    className={styles.savedNotesInfoTooltip}
+                    role="tooltip"
+                  >
+                    Saved coach notes stay linked to this session in your account.
+                  </span>
+                </span>
+              </div>
             )}
           </div>
         </div>
@@ -939,7 +1001,7 @@ export default function TranscriptPage() {
                 <div className={styles.comingSoon} style={{ marginTop: 16 }}>
                   <h3 className={styles.comingSoonTitle}>Saved coach notes</h3>
                   <div className={styles.coachNotes} style={{ marginTop: 12 }}>
-                    <ReactMarkdown>{savedCoachNote.notes}</ReactMarkdown>
+                    <AiRichText content={savedCoachNote.notes} />
                   </div>
                   {coachSaveState.status === "error" && (
                     <p className={styles.cloudNote} style={{ color: "#f44336", marginTop: 12 }}>
@@ -965,9 +1027,9 @@ export default function TranscriptPage() {
                   initialNotes={coachNotesState.response.feedback}
                   initialMessages={loadedConversation?.messages ?? []}
                   initialMessageCount={loadedConversation?.messageCount ?? 0}
-                  initialMessageLimit={loadedConversation?.messageLimit}
+                  initialMessageLimit={loadedConversation?.messageLimit ?? coachNotesState.response.messageLimit}
                   initialLimitReached={loadedConversation?.limitReached ?? false}
-                  expiresAt={loadedConversation?.expiresAt}
+                  expiresAt={loadedConversation?.expiresAt ?? undefined}
                   suggestedQuestions={coachNotesState.response.suggestedQuestions}
                   expandableSentences={coachNotesState.response.expandableSentences}
                   transcriptContextPending={!!coachNotesState.response.transcriptContextPending}
@@ -977,7 +1039,7 @@ export default function TranscriptPage() {
               {!isCloudSession && (
                 <div className={styles.cardBody}>
                   <div className={styles.coachNotes}>
-                    <p>{coachNotesState.response.feedback}</p>
+                    <AiRichText content={coachNotesState.response.feedback} />
                     <p className={styles.cloudNote} style={{ marginTop: 16 }}>
                       Sign in to continue the conversation with your AI coach.
                     </p>
@@ -1040,6 +1102,63 @@ export default function TranscriptPage() {
         </div>
       )}
 
+      {drillReviewOpen && drillReview && (
+        <div
+          className={styles.modalOverlay}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="drill-review-title"
+          onClick={() => setDrillReviewOpen(false)}
+        >
+          <div className={`${styles.modal} ${styles.drillReviewModal}`} onClick={(event) => event.stopPropagation()}>
+            <div className={styles.modalHeader}>
+              <h3 id="drill-review-title" className={styles.modalTitle}>
+                {drillReview.modalTitle}
+              </h3>
+              <button
+                className={styles.modalClose}
+                onClick={() => setDrillReviewOpen(false)}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            <div className={styles.modalBody}>
+              <p className={styles.modalText}>{drillReview.intro}</p>
+              <div className={styles.payloadBlock}>
+                <div className={styles.payloadLabel}>{drillReview.contentLabel}</div>
+                {drillReview.sourceUrl ? (
+                  <div className={styles.drillReviewViewer}>
+                    <iframe
+                      src={`${drillReview.sourceUrl}#toolbar=0`}
+                      title={drillReview.modalTitle}
+                      className={styles.drillReviewFrame}
+                    />
+                  </div>
+                ) : (
+                  <pre className={styles.drillReviewPre}>{drillReview.content}</pre>
+                )}
+              </div>
+              {drillReview.sourceUrl && (
+                <a
+                  href={drillReview.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={styles.drillReviewLink}
+                >
+                  Open PDF in new tab
+                </a>
+              )}
+            </div>
+            <div className={styles.modalActions}>
+              <button className={styles.secondaryBtn} onClick={() => setDrillReviewOpen(false)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Session Details Card */}
       <div className={styles.card} style={{ marginTop: 24 }}>
         <div className={styles.cardHeader}>
@@ -1081,7 +1200,7 @@ export default function TranscriptPage() {
         <button className={styles.primaryBtn} onClick={handleNewSession}>
           Practice Again
         </button>
-        <Link href="/app" className={styles.secondaryBtn}>
+        <Link href="/app" prefetch={false} className={styles.secondaryBtn}>
           Back to Dashboard
         </Link>
       </div>

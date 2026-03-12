@@ -208,6 +208,8 @@ export interface SelfPracticeDraft {
     text: string;
     type: QuestionType;
   }>;
+  // Drill source material URL, used to reopen the original packet after completion
+  drillSourceUrl?: string;
   // Controls whether the recording auto-ends when targetDurationSeconds is reached
   autoEndEnabled?: boolean;
   // Where the session was started from
@@ -229,6 +231,8 @@ export interface CompletedSessionContext {
   // Interview context for personalized coaching
   interviewerRole?: string;
   interviewingFor?: string;
+  // Drill source material URL, used to reopen the original packet after completion
+  drillSourceUrl?: string;
   // Real-time interview drill timing data
   questionTimings?: QuestionTiming[];
   // Where the session was started from

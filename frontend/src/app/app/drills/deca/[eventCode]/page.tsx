@@ -74,7 +74,7 @@ export default function DecaRoleplayListPage() {
   if (!eventInfo) {
     return (
       <div className={styles.container}>
-        <Link href="/app/drills/deca" className={styles.backLink}>
+        <Link href="/app/drills/deca" prefetch={false} className={styles.backLink}>
           <ArrowLeft size={16} />
           Back to DECA Events
         </Link>
@@ -90,7 +90,7 @@ export default function DecaRoleplayListPage() {
 
   return (
     <div className={styles.container}>
-      <Link href="/app/drills/deca" className={styles.backLink}>
+      <Link href="/app/drills/deca" prefetch={false} className={styles.backLink}>
         <ArrowLeft size={16} />
         Back to DECA Events
       </Link>

@@ -1,8 +1,6 @@
 "use server";
 
 import {
-  LOGOUT_MARKER_COOKIE,
-  LOGOUT_MARKER_MAX_AGE_SECONDS,
   isSupabaseAuthCookie,
 } from "@/lib/auth/logoutState";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -42,14 +40,6 @@ export async function signOut() {
       cookieStore.set(cookie.name, "", { path: "/", maxAge: 0 });
     }
   }
-  cookieStore.set(LOGOUT_MARKER_COOKIE, "1", {
-    path: "/",
-    maxAge: LOGOUT_MARKER_MAX_AGE_SECONDS,
-    sameSite: "lax",
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-  });
-
   // Track sign out event with PostHog (server-side)
   if (userId && posthogAnalyticsEnabled) {
     try {

@@ -30,21 +30,21 @@ export function DashboardMock() {
           <div className={styles.row}>
             <div className={styles.rowLeft}>
               <span className={styles.bullet} />
-              Self Practice
+              Custom Practice/Drill
             </div>
             <div className={styles.rowRight}>11m</div>
           </div>
           <div className={styles.row}>
             <div className={styles.rowLeft}>
               <span className={styles.bullet} />
-              Self Practice
+              Custom Practice/Drill
             </div>
             <div className={styles.rowRight}>8m</div>
           </div>
           <div className={styles.row}>
             <div className={styles.rowLeft}>
               <span className={styles.bullet} />
-              Self Practice
+              Custom Practice/Drill
             </div>
             <div className={styles.rowRight}>14m</div>
           </div>
@@ -53,4 +53,3 @@ export function DashboardMock() {
     </div>
   );
 }
-

@@ -54,6 +54,13 @@ export interface LiveTranscriptServiceOptions {
   onClose?: (event: CloseEvent) => void;
 }
 
+export class LiveTranscriptCancelledError extends Error {
+  constructor(message = 'Live transcription start was cancelled') {
+    super(message);
+    this.name = 'LiveTranscriptCancelledError';
+  }
+}
+
 interface AssemblyAITurnWord {
   start: number;
   end: number;
@@ -108,6 +115,7 @@ export class LiveTranscriptService {
   private readonly maxReconnectAttempts = 3;
   private isManuallyStopped = false;
   private reconnectTimeoutId: ReturnType<typeof setTimeout> | null = null;
+  private lifecycleVersion = 0;
 
   constructor(options: LiveTranscriptServiceOptions) {
     this.options = options;
@@ -124,12 +132,16 @@ export class LiveTranscriptService {
 
     this.isManuallyStopped = false;
     this.reconnectAttempts = 0;
+    const lifecycleVersion = ++this.lifecycleVersion;
 
     try {
-      await this.connect();
+      await this.connect(lifecycleVersion);
     } catch (error) {
       const startError =
         error instanceof Error ? error : new Error('Failed to start live transcription');
+      if (startError instanceof LiveTranscriptCancelledError) {
+        throw startError;
+      }
       this.options.onError(startError);
       throw startError;
     }
@@ -140,6 +152,7 @@ export class LiveTranscriptService {
    */
   stop(): void {
     this.isManuallyStopped = true;
+    this.lifecycleVersion++;
 
     if (this.reconnectTimeoutId) {
       clearTimeout(this.reconnectTimeoutId);
@@ -187,7 +200,7 @@ export class LiveTranscriptService {
   /**
    * Connect to AssemblyAI Universal Streaming WebSocket and wait for Begin event
    */
-  private async connect(): Promise<void> {
+  private async connect(expectedLifecycleVersion: number): Promise<void> {
     const { token, stream } = this.options;
     this.resetTurnTracking();
     const wsUrl =
@@ -196,22 +209,46 @@ export class LiveTranscriptService {
 
     return new Promise((resolve, reject) => {
       let settled = false;
+      const cancelConnectIfNeeded = (): boolean => {
+        const cancelled = this.isManuallyStopped || expectedLifecycleVersion !== this.lifecycleVersion;
+        if (!cancelled) {
+          return false;
+        }
+
+        if (!settled) {
+          settled = true;
+          reject(new LiveTranscriptCancelledError());
+        }
+
+        return true;
+      };
 
       try {
         this.ws = new WebSocket(wsUrl);
         this.ws.binaryType = 'arraybuffer';
 
         this.ws.onopen = () => {
+          if (cancelConnectIfNeeded()) {
+            return;
+          }
           console.log('[LiveTranscriptService] WebSocket connected');
         };
 
         this.ws.onmessage = (event) => {
+          if (cancelConnectIfNeeded()) {
+            return;
+          }
+
           this.handleMessage(event, {
             onBegin: () => {
               if (!settled) {
                 settled = true;
                 this.setupAudioPipeline(stream)
                   .then(() => {
+                    if (this.isManuallyStopped || expectedLifecycleVersion !== this.lifecycleVersion) {
+                      reject(new LiveTranscriptCancelledError());
+                      return;
+                    }
                     this.reconnectAttempts = 0;
                     resolve();
                   })
@@ -235,6 +272,9 @@ export class LiveTranscriptService {
         };
 
         this.ws.onerror = () => {
+          if (cancelConnectIfNeeded()) {
+            return;
+          }
           if (!settled) {
             settled = true;
             reject(new Error('WebSocket connection error'));
@@ -245,6 +285,10 @@ export class LiveTranscriptService {
           console.log('[LiveTranscriptService] WebSocket closed:', event.code, event.reason);
           this.teardownAudioPipeline();
           this.options.onClose?.(event);
+
+          if (cancelConnectIfNeeded()) {
+            return;
+          }
 
           if (!this.isManuallyStopped && !event.wasClean) {
             this.reconnect();
@@ -519,7 +563,11 @@ export class LiveTranscriptService {
     );
 
     this.reconnectTimeoutId = setTimeout(() => {
-      this.connect().catch((error) => {
+      const lifecycleVersion = this.lifecycleVersion;
+      this.connect(lifecycleVersion).catch((error) => {
+        if (error instanceof LiveTranscriptCancelledError) {
+          return;
+        }
         console.error('[LiveTranscriptService] Reconnection failed:', error);
       });
     }, delay);

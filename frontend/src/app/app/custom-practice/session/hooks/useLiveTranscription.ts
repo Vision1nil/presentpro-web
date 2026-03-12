@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TranscriptToken } from "@/lib/types/practice";
-import { LiveTranscriptService } from "@/lib/services/LiveTranscriptService";
+import { LiveTranscriptCancelledError, LiveTranscriptService } from "@/lib/services/LiveTranscriptService";
 import { isUuid } from "@/lib/utils/isUuid";
 import {
   createStreamingToken,
@@ -85,6 +85,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
   const isActiveRef = useRef(isActive);
   const currentSessionIdRef = useRef(sessionId);
   const streamStartedAtMsRef = useRef<number | null>(null);
+  const startAttemptRef = useRef(0);
 
   // Update sessionId ref when it changes
   useEffect(() => {
@@ -283,6 +284,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
         return;
       }
 
+      const startAttempt = ++startAttemptRef.current;
       isInitializedRef.current = true;
       isStoppingRef.current = false;
 
@@ -380,6 +382,15 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
 
         // Start the service
         await liveService.start();
+        if (
+          startAttempt !== startAttemptRef.current
+          || isStoppingRef.current
+          || liveServiceRef.current !== liveService
+        ) {
+          liveService.stop();
+          isInitializedRef.current = false;
+          return;
+        }
         streamStartedAtMsRef.current = Date.now();
         setIsStreaming(true);
         setStreamError(null);
@@ -398,6 +409,13 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
         document.addEventListener("visibilitychange", handleVisibilityChange);
       } catch (error) {
         isInitializedRef.current = false;
+        if (
+          error instanceof LiveTranscriptCancelledError
+          || startAttempt !== startAttemptRef.current
+          || isStoppingRef.current
+        ) {
+          return;
+        }
         setShouldFallback(true);
         const startError = error instanceof Error ? error : new Error("Failed to start streaming");
         setStreamError(startError);
@@ -425,6 +443,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
     }
 
     isStoppingRef.current = true;
+    startAttemptRef.current += 1;
 
     // Clean up intervals
     if (localCheckpointIntervalRef.current) {

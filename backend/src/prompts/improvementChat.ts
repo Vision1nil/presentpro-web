@@ -89,6 +89,9 @@ Top improvement areas identified:
 ${issuesList}
 ${summarySection}
 Guidelines:
+- Base every recommendation on the issues listed below from the most recent analysis only
+- Do NOT introduce new weaknesses, priorities, or diagnoses that are not explicitly listed
+- If the user asks about something outside these analyzed issues, say it was not identified in the most recent analysis and keep the response scoped to the listed issues
 - Create actionable, specific improvement strategies
 - Provide concrete exercises and techniques
 - Reference their actual weaknesses, not generic advice

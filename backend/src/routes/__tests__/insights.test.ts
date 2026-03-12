@@ -5,6 +5,7 @@ import type { Application, Request, Response, NextFunction } from 'express';
 
 // Type definitions for mocks
 type MockFn = jest.Mock<(...args: any[]) => any>;
+const emptyRouter = () => express.Router();
 
 // Mock auth middleware to inject authenticated user
 const TEST_USER_ID = '550e8400-e29b-41d4-a716-446655440000';
@@ -15,9 +16,30 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
   }),
 }));
 
+jest.unstable_mockModule('../../middleware/billingAccess.js', () => ({
+  requireActivePaidAccess: jest.fn((_req: Request, _res: Response, next: NextFunction) => next()),
+}));
+
+jest.unstable_mockModule('../health.js', () => ({ healthRouter: emptyRouter() }));
+jest.unstable_mockModule('../sessions.js', () => ({ sessionsRouter: emptyRouter() }));
+jest.unstable_mockModule('../transcribe.js', () => ({ transcribeRouter: emptyRouter() }));
+jest.unstable_mockModule('../pdf.js', () => ({ pdfRouter: emptyRouter(), ocrRouter: emptyRouter() }));
+jest.unstable_mockModule('../coach.js', () => ({ coachRouter: emptyRouter() }));
+jest.unstable_mockModule('../sessionLabel.js', () => ({ sessionLabelRouter: emptyRouter() }));
+jest.unstable_mockModule('../coachChat.js', () => ({ coachChatRouter: emptyRouter() }));
+jest.unstable_mockModule('../coachHistory.js', () => ({ coachHistoryRouter: emptyRouter() }));
+jest.unstable_mockModule('../interviewQuestions.js', () => ({ interviewQuestionsRouter: emptyRouter() }));
+jest.unstable_mockModule('../improvements.js', () => ({ improvementsRouter: emptyRouter() }));
+jest.unstable_mockModule('../profile.js', () => ({ profileRouter: emptyRouter() }));
+jest.unstable_mockModule('../billing.js', () => ({ billingRouter: emptyRouter() }));
+jest.unstable_mockModule('../admin.js', () => ({ adminRouter: emptyRouter() }));
+jest.unstable_mockModule('../waitlist.js', () => ({ waitlistRouter: emptyRouter() }));
+
 // Mock supabase
 const mockSelect = jest.fn() as MockFn;
 const mockEq = jest.fn() as MockFn;
+const mockOrder = jest.fn() as MockFn;
+const mockRange = jest.fn() as MockFn;
 const mockGte = jest.fn() as MockFn;
 const mockLt = jest.fn() as MockFn;
 const mockFrom = jest.fn() as MockFn;
@@ -27,7 +49,7 @@ jest.unstable_mockModule('../../supabase.js', () => ({
   createSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
 }));
 
-const { insightsRouter } = await import('../insights.js');
+const { v1Router } = await import('../index.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 const { createSupabaseAdminClient } = await import('../../supabase.js');
 
@@ -42,7 +64,7 @@ describe('Insights Routes', () => {
 
     app = express();
     app.use(express.json());
-    app.use('/v1/insights', insightsRouter);
+    app.use('/v1', v1Router);
     app.use(errorHandler);
   });
 
@@ -55,6 +77,8 @@ describe('Insights Routes', () => {
     mockedCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient as any);
     mockFrom.mockReturnValue({ select: mockSelect });
     mockSelect.mockReturnValue({ eq: mockEq });
+    mockEq.mockReturnValue({ order: mockOrder });
+    mockOrder.mockReturnValue({ range: mockRange });
   });
 
   describe('GET /v1/insights', () => {
@@ -76,10 +100,10 @@ describe('Insights Routes', () => {
     });
 
     it('returns aggregated insights for authenticated user', async () => {
-      mockEq.mockResolvedValue({
+      mockRange.mockResolvedValue({
         data: [
-          { duration_seconds: 300, word_count: 450, filler_word_count: 9, created_at: '2026-01-30T10:00:00Z' },
           { duration_seconds: 600, word_count: 600, filler_word_count: 12, created_at: '2026-01-31T10:00:00Z' },
+          { duration_seconds: 300, word_count: 450, filler_word_count: 9, created_at: '2026-01-30T10:00:00Z' },
         ],
         error: null,
       });
@@ -89,6 +113,7 @@ describe('Insights Routes', () => {
         .set('Authorization', 'Bearer test-token');
 
       expect(res.status).toBe(200);
+      expect(res.headers['cache-control']).toBe('private, no-store, max-age=0, must-revalidate');
       expect(res.body.totalSessions).toBe(2);
       expect(res.body.totalSeconds).toBe(900);
       expect(res.body.totalWords).toBe(1050);
@@ -100,7 +125,7 @@ describe('Insights Routes', () => {
     });
 
     it('returns zeros when user has no sessions', async () => {
-      mockEq.mockResolvedValue({
+      mockRange.mockResolvedValue({
         data: [],
         error: null,
       });
@@ -116,7 +141,7 @@ describe('Insights Routes', () => {
     });
 
     it('handles null data from Supabase', async () => {
-      mockEq.mockResolvedValue({
+      mockRange.mockResolvedValue({
         data: null,
         error: null,
       });
@@ -132,7 +157,7 @@ describe('Insights Routes', () => {
     });
 
     it('returns 500 on database error', async () => {
-      mockEq.mockResolvedValue({
+      mockRange.mockResolvedValue({
         data: null,
         error: { message: 'Database error' },
       });
@@ -146,7 +171,7 @@ describe('Insights Routes', () => {
     });
 
     it('handles sessions with null duration_seconds', async () => {
-      mockEq.mockResolvedValue({
+      mockRange.mockResolvedValue({
         data: [
           { duration_seconds: null, word_count: null, filler_word_count: null, created_at: '2026-01-30T10:00:00Z' },
           { duration_seconds: 300, word_count: 250, filler_word_count: 5, created_at: '2026-01-31T10:00:00Z' },
@@ -165,7 +190,7 @@ describe('Insights Routes', () => {
     });
 
     it('uses authenticated user ID for all queries', async () => {
-      mockEq.mockResolvedValue({
+      mockRange.mockResolvedValue({
         data: [],
         error: null,
       });

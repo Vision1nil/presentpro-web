@@ -2,8 +2,6 @@
 
 import { cn } from "@/lib/utils";
 
-const bgColors = ["#0d3d0d", "#155915", "#1a6b1a", "#1f7a1f"];
-
 export interface HoverEffectItem {
   id: string;
   title: string;
@@ -26,23 +24,26 @@ export function HoverEffect({
         className
       )}
     >
-      {items.map((item, idx) => {
-        const bgColor = bgColors[idx % bgColors.length];
-
+      {items.map((item) => {
         return (
           <div
             key={item.id}
             className="group relative transition-all duration-500 cursor-pointer"
             onClick={item.onClick}
           >
-            {/* Skewed background panel */}
-            <span
-              className="absolute top-0 left-[24px] w-[calc(50%-12px)] h-full transform skew-x-[15deg] transition-all duration-500 group-hover:skew-x-0 group-hover:left-[4px] group-hover:w-[calc(100%-8px)] group-hover:h-[calc(100%+6px)]"
-              style={{ backgroundColor: bgColor }}
-            />
+            {/* Clip the backing layer so the hover reveal never bleeds above the card edges. */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 overflow-hidden rounded-none"
+            >
+              <span
+                className="absolute top-0 left-[24px] h-full w-[calc(50%-12px)] transform skew-x-[15deg] transition-all duration-500 group-hover:left-0 group-hover:w-full group-hover:skew-x-0"
+                style={{ backgroundColor: "var(--pp-primary)" }}
+              />
+            </div>
 
             {/* Card content */}
-            <div className="relative z-20 left-0 block h-full p-5 bg-[rgba(255,255,255,0.95)] backdrop-blur-[10px] shadow-lg text-[var(--pp-text)] transition-all duration-500 group-hover:left-[-6px] group-hover:p-6 border border-[var(--pp-border)] hover:border-[rgba(21,89,21,0.3)]">
+            <div className="relative z-20 block h-full rounded-none border border-[var(--pp-border)] bg-[rgba(255,255,255,0.95)] p-5 text-[var(--pp-text)] shadow-lg backdrop-blur-[10px] transition-all duration-500 transform-gpu hover:border-[rgba(21,89,21,0.3)] group-hover:-translate-x-[6px] group-hover:-translate-y-[6px] group-hover:p-6">
               {item.badges && item.badges.length > 0 && (
                 <div className="flex flex-wrap gap-2 mb-3">
                   {item.badges.map((badge, badgeIdx) => (

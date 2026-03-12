@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { ArrowRight, Link, Zap } from "lucide-react";
+import { ArrowRight, Link } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,65 +27,45 @@ export default function RadialOrbitalTimeline({
   const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>(
     {}
   );
-  const [viewMode, setViewMode] = useState<"orbital">("orbital");
   const [rotationAngle, setRotationAngle] = useState<number>(0);
   const [autoRotate, setAutoRotate] = useState<boolean>(true);
-  const [pulseEffect, setPulseEffect] = useState<Record<number, boolean>>({});
-  const [centerOffset, setCenterOffset] = useState<{ x: number; y: number }>({
-    x: 0,
-    y: 0,
-  });
   const [activeNodeId, setActiveNodeId] = useState<number | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const orbitRef = useRef<HTMLDivElement>(null);
-  const nodeRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const nodeRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+
+  const clearSelection = () => {
+    setExpandedItems({});
+    setActiveNodeId(null);
+    setAutoRotate(true);
+  };
+
+  const selectItem = (id: number) => {
+    setExpandedItems({ [id]: true });
+    setActiveNodeId(id);
+    setAutoRotate(false);
+    centerViewOnNode(id);
+  };
 
   const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target === containerRef.current || e.target === orbitRef.current) {
-      setExpandedItems({});
-      setActiveNodeId(null);
-      setPulseEffect({});
-      setAutoRotate(true);
+      clearSelection();
     }
   };
 
   const toggleItem = (id: number) => {
-    setExpandedItems((prev) => {
-      const newState = { ...prev };
-      Object.keys(newState).forEach((key) => {
-        if (parseInt(key) !== id) {
-          newState[parseInt(key)] = false;
-        }
-      });
+    if (expandedItems[id]) {
+      clearSelection();
+      return;
+    }
 
-      newState[id] = !prev[id];
-
-      if (!prev[id]) {
-        setActiveNodeId(id);
-        setAutoRotate(false);
-
-        const relatedItems = getRelatedItems(id);
-        const newPulseEffect: Record<number, boolean> = {};
-        relatedItems.forEach((relId) => {
-          newPulseEffect[relId] = true;
-        });
-        setPulseEffect(newPulseEffect);
-
-        centerViewOnNode(id);
-      } else {
-        setActiveNodeId(null);
-        setAutoRotate(true);
-        setPulseEffect({});
-      }
-
-      return newState;
-    });
+    selectItem(id);
   };
 
   useEffect(() => {
     let rotationTimer: NodeJS.Timeout;
 
-    if (autoRotate && viewMode === "orbital") {
+    if (autoRotate) {
       rotationTimer = setInterval(() => {
         setRotationAngle((prev) => {
           const newAngle = (prev + 0.3) % 360;
@@ -99,10 +79,10 @@ export default function RadialOrbitalTimeline({
         clearInterval(rotationTimer);
       }
     };
-  }, [autoRotate, viewMode]);
+  }, [autoRotate]);
 
   const centerViewOnNode = (nodeId: number) => {
-    if (viewMode !== "orbital" || !nodeRefs.current[nodeId]) return;
+    if (!nodeRefs.current[nodeId]) return;
 
     const nodeIndex = timelineData.findIndex((item) => item.id === nodeId);
     const totalNodes = timelineData.length;
@@ -111,19 +91,30 @@ export default function RadialOrbitalTimeline({
     setRotationAngle(270 - targetAngle);
   };
 
+  const selectRelativeItem = (currentId: number, direction: 1 | -1) => {
+    const currentIndex = timelineData.findIndex((item) => item.id === currentId);
+    const fallbackIndex = activeNodeId
+      ? timelineData.findIndex((item) => item.id === activeNodeId)
+      : 0;
+    const baseIndex = currentIndex >= 0 ? currentIndex : Math.max(fallbackIndex, 0);
+    const nextIndex = (baseIndex + direction + timelineData.length) % timelineData.length;
+    const nextItem = timelineData[nextIndex];
+    if (!nextItem) return;
+
+    selectItem(nextItem.id);
+    nodeRefs.current[nextItem.id]?.focus();
+  };
+
   const calculateNodePosition = (index: number, total: number) => {
     const angle = ((index / total) * 360 + rotationAngle) % 360;
     const radius = 200;
     const radian = (angle * Math.PI) / 180;
 
-    const x = radius * Math.cos(radian) + centerOffset.x;
-    const y = radius * Math.sin(radian) + centerOffset.y;
+    const x = radius * Math.cos(radian);
+    const y = radius * Math.sin(radian);
 
     const zIndex = Math.round(100 + 50 * Math.cos(radian));
-    const opacity = Math.max(
-      0.4,
-      Math.min(1, 0.4 + 0.6 * ((1 + Math.sin(radian)) / 2))
-    );
+    const opacity = 1;
 
     return { x, y, angle, zIndex, opacity };
   };
@@ -157,6 +148,7 @@ export default function RadialOrbitalTimeline({
       className="relative w-full h-[70vh] min-h-[500px] flex flex-col items-center justify-center bg-black overflow-hidden"
       ref={containerRef}
       onClick={handleContainerClick}
+      tabIndex={-1}
     >
       <div
         className="absolute inset-0 pointer-events-none"
@@ -177,18 +169,14 @@ export default function RadialOrbitalTimeline({
           ref={orbitRef}
           style={{
             perspective: "1000px",
-            transform: `translate(${centerOffset.x}px, ${centerOffset.y}px)`,
           }}
         >
           <div className="absolute w-[620px] h-[620px] rounded-full bg-[#74C044]/10 blur-3xl" />
 
-          <div className="absolute w-16 h-16 rounded-full bg-gradient-to-br from-[#74C044] via-[#548C31] to-[#9ECA83] animate-pulse flex items-center justify-center z-10">
-            <div className="absolute w-20 h-20 rounded-full border border-[#9ECA83]/25 animate-ping opacity-70"></div>
-            <div
-              className="absolute w-24 h-24 rounded-full border border-[#9ECA83]/15 animate-ping opacity-50"
-              style={{ animationDelay: "0.5s" }}
-            ></div>
-            <div className="w-8 h-8 rounded-full bg-white/80 backdrop-blur-md"></div>
+          <div className="absolute z-10 flex h-16 w-16 items-center justify-center rounded-full bg-[#3F6F20] shadow-[0_0_40px_rgba(63,111,32,0.42)]">
+            <div className="absolute h-20 w-20 rounded-full border border-[#9ECA83]/18 opacity-70"></div>
+            <div className="absolute h-24 w-24 rounded-full border border-[#9ECA83]/10 opacity-50"></div>
+            <div className="h-8 w-8 rounded-full bg-[#D8DDD3]/78 shadow-[0_0_14px_rgba(216,221,211,0.12)] backdrop-blur-md"></div>
           </div>
 
           <div className="absolute w-96 h-96 rounded-full bg-[#040604] border border-[#548C31]/55"></div>
@@ -197,7 +185,6 @@ export default function RadialOrbitalTimeline({
             const position = calculateNodePosition(index, timelineData.length);
             const isExpanded = expandedItems[item.id];
             const isRelated = isRelatedToActive(item.id);
-            const isPulsing = pulseEffect[item.id];
             const Icon = item.icon;
 
             const nodeStyle = {
@@ -209,64 +196,105 @@ export default function RadialOrbitalTimeline({
             return (
               <div
                 key={item.id}
-                ref={(el) => {
-                  nodeRefs.current[item.id] = el;
-                }}
-                className="absolute transition-all duration-700 cursor-pointer"
+                className="absolute cursor-pointer transition-all duration-700"
                 style={nodeStyle}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleItem(item.id);
-                }}
               >
-                <div
-                  className={`absolute rounded-full -inset-1 ${
-                    isPulsing ? "animate-pulse duration-1000" : ""
-                  }`}
-                  style={{
-                    background: `radial-gradient(circle, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0) 70%)`,
-                    width: `${item.energy * 0.5 + 40}px`,
-                    height: `${item.energy * 0.5 + 40}px`,
-                    left: `-${(item.energy * 0.5 + 40 - 40) / 2}px`,
-                    top: `-${(item.energy * 0.5 + 40 - 40) / 2}px`,
+                <button
+                  ref={(el) => {
+                    nodeRefs.current[item.id] = el;
                   }}
-                ></div>
+                  type="button"
+                  className="relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9ECA83] focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleItem(item.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+                      e.preventDefault();
+                      selectRelativeItem(item.id, 1);
+                      return;
+                    }
 
-                <div
-                  className={`
-                  w-10 h-10 rounded-full flex items-center justify-center
-                  ${
-                    isExpanded
-                      ? "bg-white text-black"
-                      : isRelated
-                      ? "bg-white/50 text-black"
-                      : "bg-black text-white"
-                  }
-                  border-2 
-                  ${
-                    isExpanded
-                      ? "border-white shadow-lg shadow-white/30"
-                      : isRelated
-                      ? "border-[#9ECA83]/70 animate-pulse"
-                      : "border-[#9ECA83]/35"
-                  }
-                  transition-all duration-300 transform
-                  ${isExpanded ? "scale-150" : ""}
-                `}
-                >
-                  <Icon size={16} />
-                </div>
+                    if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+                      e.preventDefault();
+                      selectRelativeItem(item.id, -1);
+                      return;
+                    }
 
-                <div
-                  className={`
-                  absolute top-12  whitespace-nowrap
-                  text-sm font-semibold tracking-wider
-                  transition-all duration-300
-                  ${isExpanded ? "text-white scale-125" : "text-white/70"}
-                `}
+                    if (e.key === "Home") {
+                      e.preventDefault();
+                      const firstItem = timelineData[0];
+                      if (!firstItem) return;
+                      selectItem(firstItem.id);
+                      nodeRefs.current[firstItem.id]?.focus();
+                      return;
+                    }
+
+                    if (e.key === "End") {
+                      e.preventDefault();
+                      const lastItem = timelineData[timelineData.length - 1];
+                      if (!lastItem) return;
+                      selectItem(lastItem.id);
+                      nodeRefs.current[lastItem.id]?.focus();
+                      return;
+                    }
+
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      toggleItem(item.id);
+                    }
+                  }}
+                  aria-label={`${item.title}: ${item.content}`}
+                  aria-expanded={isExpanded}
                 >
-                  {item.title}
-                </div>
+                  <div
+                    className="absolute rounded-full -inset-1"
+                    style={{
+                      background: "radial-gradient(circle, rgba(158,202,131,0.24) 0%, rgba(158,202,131,0) 72%)",
+                      width: `${item.energy * 0.5 + 40}px`,
+                      height: `${item.energy * 0.5 + 40}px`,
+                      left: `-${(item.energy * 0.5 + 40 - 40) / 2}px`,
+                      top: `-${(item.energy * 0.5 + 40 - 40) / 2}px`,
+                    }}
+                  ></div>
+
+                  <div
+                    className={`
+                    w-10 h-10 rounded-full flex items-center justify-center
+                    ${
+                      isExpanded
+                        ? "bg-white text-black"
+                        : isRelated
+                        ? "bg-white/50 text-black"
+                        : "bg-black text-white"
+                    }
+                    border-2 
+                    ${
+                      isExpanded
+                        ? "border-white shadow-lg shadow-white/30"
+                        : isRelated
+                        ? "border-[#9ECA83]/70 shadow-[0_0_24px_rgba(116,192,68,0.22)]"
+                        : "border-[#9ECA83]/35"
+                    }
+                    transition-all duration-300 transform
+                    ${isExpanded ? "scale-150" : ""}
+                  `}
+                  >
+                    <Icon size={16} />
+                  </div>
+
+                  <div
+                    className={`
+                    absolute top-12 whitespace-nowrap
+                    text-sm font-semibold tracking-wider
+                    transition-all duration-300
+                    ${isExpanded ? "text-white scale-125" : "text-white/70"}
+                  `}
+                  >
+                    {item.title}
+                  </div>
+                </button>
 
                 {isExpanded && (
                   <Card className="absolute top-20 left-1/2 -translate-x-1/2 w-[min(20rem,calc(100vw-2rem))] max-h-[70vh] overflow-hidden bg-black/95 backdrop-blur-lg border-[#9ECA83]/25 shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
@@ -294,22 +322,6 @@ export default function RadialOrbitalTimeline({
                     </CardHeader>
                     <CardContent className="text-xs text-white/80 max-h-[56vh] overflow-auto">
                       <p>{item.content}</p>
-
-                      <div className="mt-4 pt-3 border-t border-white/10">
-                        <div className="flex justify-between items-center text-xs mb-1">
-                          <span className="flex items-center">
-                            <Zap size={10} className="mr-1" />
-                            Energy Level
-                          </span>
-                          <span className="font-mono">{item.energy}%</span>
-                        </div>
-                        <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-[#74C044]"
-                            style={{ width: `${item.energy}%` }}
-                          ></div>
-                        </div>
-                      </div>
 
                       {item.relatedIds.length > 0 && (
                         <div className="mt-4 pt-3 border-t border-white/10">

@@ -32,8 +32,9 @@ export function LandingPrivacyInfinity() {
           pathLengthFourth,
           pathLengthFifth
         ]}
-        title="Privacy-first by design"
-        description="Real-time coaching is designed to run on-device. Any cloud transcription or LLM coaching is opt-in and post-session."
+        title="Start practicing with feedback that shows what to do next"
+        description="Use PresentPro to practice independently, get specific feedback, and improve with more direction each round."
+        ctaLabel="Get early access"
       />
     </section>
   );

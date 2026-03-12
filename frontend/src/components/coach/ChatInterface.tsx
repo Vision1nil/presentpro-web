@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import dynamic from "next/dynamic";
 import type { ChatMessage, ExpandableSentence } from "@/lib/types/coach";
 import { sendCoachMessage, getCoachChatStatus } from "@/lib/services/api";
 import { CHAT_LIMITS } from "@/lib/types/coach";
+import { normalizeAiMarkdown, normalizeInlineAiText } from "@/lib/ai/formatAiText";
+import { AiRichText } from "@/components/content/AiRichText";
 import { SuggestedQuestions } from "./SuggestedQuestions";
 import posthog from "posthog-js";
 import styles from "./ChatInterface.module.css";
@@ -12,7 +13,6 @@ import styles from "./ChatInterface.module.css";
 const CHAT_STATUS_POLL_INTERVAL_MS = 2000;
 const CHAT_STATUS_MAX_BACKOFF_MS = 16000;
 const CHAT_STATUS_MAX_POLL_ATTEMPTS = 45;
-const ReactMarkdown = dynamic(() => import("react-markdown"));
 
 interface ChatInterfaceProps {
   sessionId: string;
@@ -48,7 +48,7 @@ export function ChatInterface({
   const [currentSuggestedQuestions, setCurrentSuggestedQuestions] = useState<string[]>(suggestedQuestions || []);
   const [messageCount, setMessageCount] = useState(initialMessageCount);
   const [messageLimit, setMessageLimit] = useState(initialMessageLimit);
-  const [limitReached, setLimitReached] = useState(initialLimitReached);
+  const [limitReached, setLimitReached] = useState(initialLimitReached || initialMessageLimit === 0);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,16 +61,16 @@ export function ChatInterface({
   const charCount = inputValue.length;
   const isOverLimit = charCount > CHAT_LIMITS.MAX_MESSAGE_CHARS;
 
-  const scrollToBottom = () => {
+  const scrollToBottom = useCallback(() => {
     // Scroll within the messages container only, not the entire page
     if (messagesContainerRef.current) {
       messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
     }
-  };
+  }, []);
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages]);
+  }, [messages, isLoading, scrollToBottom]);
 
   useEffect(() => {
     setCurrentSuggestedQuestions(suggestedQuestions || []);
@@ -168,7 +168,7 @@ export function ChatInterface({
         setCurrentSuggestedQuestions([]);
       }
       setMessageCount(response.messageCount);
-      setMessageLimit(response.messageLimit || initialMessageLimit);
+      setMessageLimit(response.messageLimit ?? initialMessageLimit);
       setLimitReached(response.limitReached);
 
       // Track coach chat message sent event
@@ -207,47 +207,52 @@ export function ChatInterface({
     submitMessage(learnMoreMessage);
   }, [submitMessage]);
 
-  // Simple inline markdown: convert *text* to <em> and **text** to <strong>
+  // Simple inline markdown: convert *text* to <em>, **text** to <strong>, and
+  // normalized formulas to inline code for the expandable note surface.
   const renderInlineMarkdown = useCallback((text: string): React.ReactNode => {
+    const normalizedText = normalizeInlineAiText(text);
+
     // Process **bold** first, then *italic*
     const parts: React.ReactNode[] = [];
-    let remaining = text;
     let key = 0;
 
-    // Regex for **bold** and *italic*
-    const pattern = /(\*\*(.+?)\*\*|\*(.+?)\*)/g;
+    // Regex for **bold**, `inline code`, and *italic*
+    const pattern = /(\*\*(.+?)\*\*|`(.+?)`|\*(.+?)\*)/g;
     let lastIndex = 0;
     let match;
 
-    while ((match = pattern.exec(text)) !== null) {
+    while ((match = pattern.exec(normalizedText)) !== null) {
       // Add text before match
       if (match.index > lastIndex) {
-        parts.push(text.slice(lastIndex, match.index));
+        parts.push(normalizedText.slice(lastIndex, match.index));
       }
 
       if (match[2]) {
         // **bold**
         parts.push(<strong key={key++}>{match[2]}</strong>);
       } else if (match[3]) {
+        // `inline code`
+        parts.push(<code key={key++}>{match[3]}</code>);
+      } else if (match[4]) {
         // *italic*
-        parts.push(<em key={key++}>{match[3]}</em>);
+        parts.push(<em key={key++}>{match[4]}</em>);
       }
 
       lastIndex = pattern.lastIndex;
     }
 
     // Add remaining text
-    if (lastIndex < text.length) {
-      parts.push(text.slice(lastIndex));
+    if (lastIndex < normalizedText.length) {
+      parts.push(normalizedText.slice(lastIndex));
     }
 
-    return parts.length > 0 ? parts : text;
+    return parts.length > 0 ? parts : normalizedText;
   }, []);
 
   // Preserve model paragraph breaks and add lightweight fallback spacing
   // when the model returns one dense paragraph.
   const formatInitialFeedbackText = useCallback((text: string): string => {
-    const normalized = text.replace(/\r\n/g, "\n").trim();
+    const normalized = normalizeAiMarkdown(text);
     if (!normalized) {
       return normalized;
     }
@@ -284,7 +289,7 @@ export function ChatInterface({
     const formattedInitialNotes = formatInitialFeedbackText(initialNotes);
 
     if (expandableSentences.length === 0) {
-      return <ReactMarkdown>{formattedInitialNotes}</ReactMarkdown>;
+      return <AiRichText content={formattedInitialNotes} />;
     }
 
     const normalizedFeedbackText = formattedInitialNotes.toLowerCase();
@@ -396,7 +401,7 @@ export function ChatInterface({
             )}
             <div className={styles.messageContent}>
               {message.role === "assistant" ? (
-                <ReactMarkdown>{message.content}</ReactMarkdown>
+                <AiRichText content={message.content} />
               ) : (
                 <p>{message.content}</p>
               )}
@@ -449,7 +454,7 @@ export function ChatInterface({
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleInputKeyDown}
               placeholder={!contextReady ? "Preparing transcript context..." : (limitReached ? "Conversation limit reached" : "Type a follow-up question...")}
-              disabled={isLoading || limitReached || !contextReady}
+              disabled={limitReached || !contextReady}
               className={`${styles.input} ${styles.inputTextarea} ${isOverLimit ? styles.inputError : ""}`}
               rows={2}
             />

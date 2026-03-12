@@ -9,6 +9,7 @@ healthRouter.get('/', async (_req, res) => {
   const services: HealthResponse['services'] = {
     database: 'unconfigured',
     gemini: 'unconfigured',
+    openai: 'unconfigured',
     assemblyai: 'unconfigured',
   };
 
@@ -25,9 +26,11 @@ healthRouter.get('/', async (_req, res) => {
   try {
     const config = env();
     services.gemini = config.GEMINI_API_KEY ? 'up' : 'unconfigured';
+    services.openai = config.OPENAI_API_KEY ? 'up' : 'unconfigured';
     services.assemblyai = config.ASSEMBLY_AI_API_KEY ? 'up' : 'unconfigured';
   } catch {
     services.gemini = 'unconfigured';
+    services.openai = 'unconfigured';
     services.assemblyai = 'unconfigured';
   }
 

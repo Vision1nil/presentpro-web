@@ -26,15 +26,19 @@ import type {
   CheckoutResultResponse,
 } from '../types/billing.js';
 import type { WaitlistSubmissionRequest, WaitlistSubmissionResponse } from '../types/waitlist.js';
+import type { PublicContactSubmissionRequest, PublicContactSubmissionResponse } from '../types/contact.js';
 import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 const REQUEST_TIMEOUT_MS = 30_000;
+const IMPROVEMENTS_ANALYSIS_REQUEST_TIMEOUT_MS = 120_000;
 const TRANSCRIBE_REQUEST_TIMEOUT_MS = 180_000;
 const VIDEO_UPLOAD_REQUEST_TIMEOUT_MS = 600_000;
+const IDLE_TAB_REFRESH_MESSAGE = 'Connection changed while this tab was idle. Please refresh this tab and try again.';
 
 type PracticeSessionMode = 'jobInterviewPrep' | 'deca' | 'generalPresentation';
 const QUESTION_TYPES = ['behavioral', 'technical', 'motivational', 'situational', 'general'] as const;
+let forcedSessionRefreshPromise: Promise<boolean> | null = null;
 
 async function fetchWithTimeout(
   input: RequestInfo | URL,
@@ -138,15 +142,16 @@ export interface ProfileResponse {
 /**
  * Get auth headers with Supabase access token
  */
-async function getAuthHeaders(): Promise<Record<string, string>> {
+async function getAuthHeaders(options: { forceRefresh?: boolean } = {}): Promise<Record<string, string>> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) return {};
+  const { forceRefresh = false } = options;
 
   // Try to get the current session
   let { data: { session } } = await supabase.auth.getSession();
 
-  // If session is null, try refreshing it (handles stale/expired sessions)
-  if (!session?.access_token) {
+  // If forced, or if session is null, try refreshing it (handles stale/expired sessions)
+  if (forceRefresh || !session?.access_token) {
     const { data: refreshData } = await supabase.auth.refreshSession();
     session = refreshData.session;
   }
@@ -157,6 +162,90 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   }
 
   return { Authorization: `Bearer ${session.access_token}` };
+}
+
+function isRecoverableNetworkError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const message = error.message.toLowerCase();
+  return message.includes('failed to fetch') || message.includes('request timed out after');
+}
+
+async function forceRefreshAuthSession(): Promise<boolean> {
+  if (forcedSessionRefreshPromise) {
+    return forcedSessionRefreshPromise;
+  }
+
+  forcedSessionRefreshPromise = (async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return false;
+
+    try {
+      const { data, error } = await supabase.auth.refreshSession();
+      if (error) {
+        console.warn('[API] Failed to refresh auth session:', error.message);
+        return false;
+      }
+      return Boolean(data.session?.access_token);
+    } catch (refreshError) {
+      console.warn('[API] Session refresh threw unexpectedly:', refreshError);
+      return false;
+    }
+  })().finally(() => {
+    forcedSessionRefreshPromise = null;
+  });
+
+  return forcedSessionRefreshPromise;
+}
+
+type RequestInitWithObjectHeaders = RequestInit & { headers?: Record<string, string> };
+
+async function fetchWithAuthRecovery(
+  input: string,
+  init: RequestInitWithObjectHeaders = {},
+  timeoutMs = REQUEST_TIMEOUT_MS
+): Promise<Response> {
+  const makeRequest = async (forceRefresh: boolean): Promise<Response> => {
+    const authHeaders = await getAuthHeaders({ forceRefresh });
+    return fetchWithTimeout(input, {
+      ...init,
+      headers: {
+        ...(init.headers ?? {}),
+        ...authHeaders,
+      },
+    }, timeoutMs);
+  };
+
+  try {
+    const firstResponse = await makeRequest(false);
+    if (firstResponse.status !== 401) {
+      return firstResponse;
+    }
+
+    const didRefresh = await forceRefreshAuthSession();
+    if (!didRefresh) {
+      return firstResponse;
+    }
+
+    return makeRequest(false);
+  } catch (error) {
+    if (!isRecoverableNetworkError(error)) {
+      throw error;
+    }
+
+    const didRefresh = await forceRefreshAuthSession();
+    if (!didRefresh) {
+      throw new Error(IDLE_TAB_REFRESH_MESSAGE);
+    }
+
+    try {
+      return await makeRequest(false);
+    } catch (retryError) {
+      if (isRecoverableNetworkError(retryError)) {
+        throw new Error(IDLE_TAB_REFRESH_MESSAGE);
+      }
+      throw retryError;
+    }
+  }
 }
 
 /**
@@ -598,13 +687,10 @@ export async function sendCoachMessage(
   sessionId: string,
   message: string
 ): Promise<ChatResponse> {
-  const authHeaders = await getAuthHeaders();
-
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/coach-chat`, {
+  const response = await fetchWithAuthRecovery(`${API_BASE_URL}/v1/coach-chat`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...authHeaders,
     },
     body: JSON.stringify({ sessionId, message }),
   });
@@ -626,10 +712,8 @@ export async function sendCoachMessage(
 export async function getCoachChatStatus(
   sessionId: string
 ): Promise<{ ready: boolean }> {
-  const authHeaders = await getAuthHeaders();
-
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/coach-chat/status/${sessionId}`, {
-    headers: authHeaders,
+  const response = await fetchWithAuthRecovery(`${API_BASE_URL}/v1/coach-chat/status/${sessionId}`, {
+    method: 'GET',
   });
 
   if (!response.ok) {
@@ -670,6 +754,7 @@ export async function getCoachConversation(sessionId: string): Promise<FullConve
   const authHeaders = await getAuthHeaders();
 
   const response = await fetchWithTimeout(`${API_BASE_URL}/v1/coach-history/${sessionId}`, {
+    cache: 'no-store',
     headers: authHeaders,
   });
 
@@ -760,7 +845,7 @@ export async function getImprovementAnalysis(): Promise<AnalysisResponse> {
 
   const response = await fetchWithTimeout(`${API_BASE_URL}/v1/improvements/analysis`, {
     headers: authHeaders,
-  });
+  }, IMPROVEMENTS_ANALYSIS_REQUEST_TIMEOUT_MS);
 
   if (!response.ok) {
     throw new Error('Failed to fetch improvement analysis');
@@ -787,7 +872,7 @@ export async function refreshImprovementAnalysis(mode: ImprovementMode): Promise
       ...authHeaders,
     },
     body: JSON.stringify({ mode }),
-  });
+  }, IMPROVEMENTS_ANALYSIS_REQUEST_TIMEOUT_MS);
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Refresh failed' }));
@@ -964,6 +1049,26 @@ export async function submitWaitlistEntry(
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Waitlist submission failed' }));
     throw new Error(error.error || 'Waitlist submission failed');
+  }
+
+  return response.json();
+}
+
+/**
+ * Capture public contact submission from the website contact page.
+ */
+export async function submitPublicContact(
+  payload: PublicContactSubmissionRequest
+): Promise<PublicContactSubmissionResponse> {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/contact`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Contact submission failed' }));
+    throw new Error(error.error || 'Contact submission failed');
   }
 
   return response.json();
@@ -1155,6 +1260,7 @@ export interface UsageSummaryUser {
   minutes: number;
   assemblyai: number;
   gemini: number;
+  openai: number;
 }
 
 export interface UsageSummaryResponse {
@@ -1165,6 +1271,7 @@ export interface UsageSummaryResponse {
     total_session_minutes: number;
     assemblyai_estimated_usd: number;
     gemini_estimated_usd: number;
+    openai_estimated_usd: number;
     storage_charge_usd: number;
     total_estimated_usd: number;
   };

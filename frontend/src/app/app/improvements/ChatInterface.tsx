@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useCallback, useState } from "react";
-import dynamic from "next/dynamic";
+import { AiRichText } from "@/components/content/AiRichText";
 import type { ChatMessage } from "@/lib/types/improvements";
 import posthog from "posthog-js";
 import styles from "./improvements.module.css";
 
 const MAX_MESSAGE_CHARS = 3000;
-const ReactMarkdown = dynamic(() => import("react-markdown"));
 
 export interface ChatInterfaceProps {
   title: string;
@@ -169,7 +168,7 @@ export function ChatInterface({
             <div className={styles.chatBubbleContent}>
               {message.role === "assistant" ? (
                 <div className={styles.chatMarkdown}>
-                  <ReactMarkdown>{message.content}</ReactMarkdown>
+                  <AiRichText content={message.content} />
                 </div>
               ) : (
                 message.content.split("\n").map((line, lineIndex) => (

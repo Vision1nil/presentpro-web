@@ -31,6 +31,7 @@
   height: 100vh;
   display: flex;
   align-items: center;
+  z-index: 1;
 }
 
 .header {
@@ -167,16 +168,14 @@
 
 .sentinels {
   position: relative;
-  height: 500vh;
+  height: 270vh;
+  pointer-events: none;
 }
 
 .sentinel {
   height: 90vh;
   scroll-margin-top: 120px;
-}
-
-.sentinel[data-stage-index="1"] {
-  height: 320vh;
+  pointer-events: none;
 }
 
 .bottomLine {
@@ -202,7 +201,7 @@
   }
 
   .sentinels {
-    height: 420vh;
+    height: 270vh;
   }
 }
 

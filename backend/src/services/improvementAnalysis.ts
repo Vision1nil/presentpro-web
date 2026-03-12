@@ -1,13 +1,14 @@
 /**
  * Improvement Analysis Service
- * Handles session summarization and aggregation pipeline
+ * Handles one-pass session analysis and issue normalization
  */
 
-import type { GoogleGenAI } from '@google/genai';
-import { getGeminiClient } from '../gemini.js';
 import { createSupabaseAdminClient } from '../supabase.js';
-import { buildSessionSummaryPrompt, buildAggregationPrompt } from '../prompts/improvementSummary.js';
+import { buildOnePassAnalysisPrompt } from '../prompts/improvementSummary.js';
 import type { ImprovementMode, TopIssue, IMPROVEMENT_LIMITS } from '../types/improvements.js';
+import { generateText, hasTextGenerationProvider } from './aiProvider.js';
+import { recordGeminiUsageCost } from './geminiUsageCost.js';
+import { recordOpenAIUsageCost } from './openaiUsageCost.js';
 
 interface SessionData {
   id: string;
@@ -29,41 +30,86 @@ interface CoachNoteData {
 
 const INTERVIEW_SESSION_MODES = ['jobInterviewPrep', 'interview'];
 const IMPROVEMENT_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
-const SUMMARY_THINKING_BUDGET = 512;
-const AGGREGATION_THINKING_BUDGET = 512;
-const REPAIR_THINKING_BUDGET = 512;
+const ANALYSIS_THINKING_BUDGET = 2500;
+const REPAIR_THINKING_BUDGET = 2500;
+const ANALYSIS_MAX_OUTPUT_TOKENS = 5000;
+const MIN_EVIDENCE_LENGTH = 24;
+const MAX_EVIDENCE_ITEMS = 5;
+const PLACEHOLDER_ISSUE_TITLE_PATTERNS = [
+  /^unspecified(?:\s+\w+)?\s+(weakness|issue|problem)$/i,
+  /^(general|generic|other|miscellaneous)\s+(weakness|issue|problem|feedback)$/i,
+];
+const EVIDENCE_BOILERPLATE_PATTERNS = [
+  /^the (primary|main) weakness(?:es)? (demonstrated|shown|identified|was|is)\b/i,
+  /^the main weakness\b/i,
+  /^the primary weakness\b/i,
+  /^the primary weaknesses\b/i,
+  /^some sessions indicated\b/i,
+];
+const INCOMPLETE_ENDING_PATTERN = /\b(a|an|the|and|or|but|to|of|for|with|in|on|at|by|lack)\s*$/i;
 
 function cleanJsonResponse(raw: string): string {
   return raw.replace(/```json\s*|\s*```/g, '').trim();
 }
 
+function getUsageSource(source: string, provider: 'gemini' | 'openai'): string {
+  if (provider === 'gemini') {
+    return source;
+  }
+
+  return source.replace(/^gemini_/, 'openai_').concat('_fallback');
+}
+
 async function generateModelText(
-  genAI: GoogleGenAI,
   params: {
     model: string;
     prompt: string;
     maxOutputTokens: number;
     responseMimeType?: 'application/json';
     thinkingBudget?: number;
+    usageContext?: {
+      userId: string;
+      source: string;
+      meta?: Record<string, unknown>;
+    };
   }
 ): Promise<string> {
-  const result = await genAI.models.generateContent({
-    model: params.model,
+  const result = await generateText({
+    task: 'improvement-analysis',
+    geminiModel: params.model,
     contents: params.prompt,
     config: {
       maxOutputTokens: params.maxOutputTokens,
       ...(params.responseMimeType ? { responseMimeType: params.responseMimeType } : {}),
-      ...(params.thinkingBudget !== undefined
-        ? {
-            thinkingConfig: {
-              thinkingBudget: params.thinkingBudget,
-            },
-          }
-        : {}),
+      ...(params.thinkingBudget !== undefined ? { thinkingBudget: params.thinkingBudget } : {}),
     },
   });
 
-  return (result.text || '').trim();
+  if (params.usageContext) {
+    try {
+      if (result.provider === 'gemini') {
+        await recordGeminiUsageCost({
+          userId: params.usageContext.userId,
+          source: params.usageContext.source,
+          model: result.model,
+          usageMetadata: result.usageMetadata,
+          meta: params.usageContext.meta,
+        });
+      } else {
+        await recordOpenAIUsageCost({
+          userId: params.usageContext.userId,
+          source: getUsageSource(params.usageContext.source, result.provider),
+          model: result.model,
+          usageMetadata: result.usageMetadata,
+          meta: params.usageContext.meta,
+        });
+      }
+    } catch (err) {
+      console.error('[ImprovementAnalysis] Failed to record usage cost event:', err);
+    }
+  }
+
+  return result.text.trim();
 }
 
 function extractBalancedJson(raw: string): string | null {
@@ -128,14 +174,79 @@ function parseTopIssuesResponse(raw: string): TopIssue[] | null {
   return null;
 }
 
+function normalizeWhitespace(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function cleanList(values: unknown, maxItems: number, maxChars: number): string[] {
+  if (!Array.isArray(values)) {
+    return [];
+  }
+
+  return values
+    .filter((value): value is string => typeof value === 'string')
+    .map(value => normalizeWhitespace(value))
+    .filter(Boolean)
+    .map(value => value.slice(0, maxChars).trim())
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+function isPlaceholderIssueTitle(title: string): boolean {
+  const normalized = normalizeWhitespace(title);
+  if (!normalized) return true;
+  return PLACEHOLDER_ISSUE_TITLE_PATTERNS.some(pattern => pattern.test(normalized));
+}
+
+function isLowQualityEvidence(evidence: string): boolean {
+  const normalized = normalizeWhitespace(evidence);
+  if (!normalized) return true;
+  if (normalized.length < MIN_EVIDENCE_LENGTH) return true;
+  if (EVIDENCE_BOILERPLATE_PATTERNS.some(pattern => pattern.test(normalized))) return true;
+  if (INCOMPLETE_ENDING_PATTERN.test(normalized)) return true;
+  return false;
+}
+
+function buildIssueId(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 100);
+}
+
+function normalizeTopIssues(parsedTopIssues: TopIssue[]): TopIssue[] {
+  const normalized: TopIssue[] = [];
+
+  for (const issue of parsedTopIssues) {
+    const title = normalizeWhitespace(String(issue.title || '')).slice(0, 200);
+    const description = normalizeWhitespace(String(issue.description || '')).slice(0, 1000);
+    const evidence = cleanList(issue.evidence, MAX_EVIDENCE_ITEMS, 500)
+      .filter(item => !isLowQualityEvidence(item));
+
+    if (!title || !description || isPlaceholderIssueTitle(title) || evidence.length === 0) {
+      continue;
+    }
+
+    normalized.push({
+      id: normalizeWhitespace(String(issue.id || '')).slice(0, 100) || buildIssueId(title),
+      title,
+      description,
+      evidence,
+      score: Math.max(1, Math.min(100, Number(issue.score) || 50)),
+    });
+  }
+
+  return normalized.slice(0, 3);
+}
+
 export async function generateImprovementAnalysis(
   userId: string,
   mode: ImprovementMode,
   limits: typeof IMPROVEMENT_LIMITS
 ): Promise<{ topIssues: TopIssue[]; sessionsUsed: string[] }> {
-  const genAI = getGeminiClient();
-  if (!genAI) {
-    throw new Error('Gemini client not configured');
+  if (!hasTextGenerationProvider()) {
+    throw new Error('AI client not configured');
   }
 
   const supabase = createSupabaseAdminClient();
@@ -183,64 +294,35 @@ export async function generateImprovementAnalysis(
     notesMap.set(note.session_id, note.notes);
   });
 
-  const summaries: Array<{ sessionDate: string; mode: ImprovementMode; summary: string }> = [];
-
-  // Process sessions in reverse order (oldest first) for proper recency scoring.
-  // Run summarization calls concurrently to reduce end-to-end latency.
   const orderedSessions = [...typedSessions].reverse();
-  const summaryResults = await Promise.allSettled(
-    orderedSessions.map(async (session) => {
-      const prompt = buildSessionSummaryPrompt({
-        transcript: session.transcript || '',
-        mode,
-        cluster: session.deca_cluster || session.interview_cluster || undefined,
-        durationSeconds: session.duration_seconds,
-        speechStats: {
-          wordCount: session.word_count || 0,
-          fillerWordCount: session.filler_word_count || 0,
-          averageWPM: session.avg_wpm || 0,
-        },
-        coachNotes: notesMap.get(session.id) || 'No coach notes available.',
-      });
-
-      const summaryText = await generateModelText(genAI, {
-        model: IMPROVEMENT_ANALYSIS_MODEL,
-        prompt,
-        maxOutputTokens: 300,
-        thinkingBudget: SUMMARY_THINKING_BUDGET,
-      });
-
-      return {
-        sessionDate: new Date(session.created_at).toLocaleDateString(),
-        mode,
-        summary: summaryText,
-      };
-    })
-  );
-
-  summaryResults.forEach((result, index) => {
-    if (result.status === 'fulfilled') {
-      summaries.push(result.value);
-      return;
-    }
-    console.error(
-      `[ImprovementAnalysis] Failed to summarize session ${orderedSessions[index].id}:`,
-      result.reason
-    );
+  const analysisPrompt = buildOnePassAnalysisPrompt({
+    mode,
+    sessions: orderedSessions.map(session => ({
+      sessionDate: new Date(session.created_at).toLocaleDateString(),
+      mode,
+      cluster: session.deca_cluster || session.interview_cluster || undefined,
+      durationSeconds: session.duration_seconds,
+      speechStats: {
+        wordCount: session.word_count || 0,
+        fillerWordCount: session.filler_word_count || 0,
+        averageWPM: session.avg_wpm || 0,
+      },
+      coachNotes: notesMap.get(session.id) || 'No coach notes available.',
+      transcript: session.transcript || '',
+    })),
   });
 
-  if (summaries.length < limits.MIN_SESSIONS) {
-    throw new Error('Failed to summarize enough sessions');
-  }
-
-  // Stage 2: Aggregate summaries
-  const aggregationPrompt = buildAggregationPrompt({ summaries, mode });
-  const aggregationText = await generateModelText(genAI, {
+  const aggregationText = await generateModelText({
     model: IMPROVEMENT_ANALYSIS_MODEL,
-    prompt: aggregationPrompt,
-    maxOutputTokens: 1400,
+    prompt: analysisPrompt,
+    maxOutputTokens: ANALYSIS_MAX_OUTPUT_TOKENS,
     responseMimeType: 'application/json',
-    thinkingBudget: AGGREGATION_THINKING_BUDGET,
+    thinkingBudget: ANALYSIS_THINKING_BUDGET,
+    usageContext: {
+      userId,
+      source: 'gemini_improvement_analysis_aggregation',
+      meta: { mode },
+    },
   });
 
   // Parse JSON response
@@ -251,16 +333,22 @@ export async function generateImprovementAnalysis(
     const repairPrompt = `The following text was intended to be JSON with shape {"topIssues":[{"id":"...","title":"...","description":"...","evidence":["..."],"score":85}]}, but it may be truncated or malformed.
 
 Repair it into valid JSON that matches that exact shape. Return only valid JSON and preserve the intended content as much as possible.
+If an issue is vague, placeholder, or supported only by truncated evidence, omit it instead of preserving it.
 
 Input:
 ${aggregationText}`;
 
-    repairedAggregationText = await generateModelText(genAI, {
+    repairedAggregationText = await generateModelText({
       model: IMPROVEMENT_ANALYSIS_MODEL,
       prompt: repairPrompt,
-      maxOutputTokens: 1400,
+      maxOutputTokens: ANALYSIS_MAX_OUTPUT_TOKENS,
       responseMimeType: 'application/json',
       thinkingBudget: REPAIR_THINKING_BUDGET,
+      usageContext: {
+        userId,
+        source: 'gemini_improvement_analysis_repair',
+        meta: { mode },
+      },
     });
 
     parsedTopIssues = parseTopIssuesResponse(repairedAggregationText);
@@ -274,14 +362,10 @@ ${aggregationText}`;
     throw new Error('Failed to analyze improvement areas');
   }
 
-  const topIssues = parsedTopIssues.slice(0, 3).map(issue => ({
-    // Limit ID length to prevent oversized values from AI
-    id: (issue.id || issue.title.toLowerCase().replace(/\s+/g, '-')).slice(0, 100),
-    title: String(issue.title || '').slice(0, 200),
-    description: String(issue.description || '').slice(0, 1000),
-    evidence: (issue.evidence || []).slice(0, 5).map((e: string) => String(e).slice(0, 500)),
-    score: Math.max(1, Math.min(100, Number(issue.score) || 50)),
-  }));
+  const topIssues = normalizeTopIssues(parsedTopIssues);
+  if (topIssues.length === 0) {
+    throw new Error('Failed to analyze improvement areas');
+  }
 
   return { topIssues, sessionsUsed: sessionIds };
 }

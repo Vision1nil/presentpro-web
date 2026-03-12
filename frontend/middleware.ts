@@ -2,7 +2,6 @@ import { createServerClient } from "@supabase/ssr";
 import type { SetAllCookies } from "@supabase/ssr";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { LOGOUT_MARKER_COOKIE } from "./src/lib/auth/logoutState";
 import { hasActiveEntitlement } from "./src/lib/billing/entitlement";
 import { validateSupabaseClientEnv } from "./src/lib/supabase/config";
 
@@ -26,6 +25,14 @@ export async function middleware(request: NextRequest) {
     request: { headers: requestHeaders }
   });
 
+  const redirectWithCookies = (target: URL) => {
+    const redirectResponse = NextResponse.redirect(target);
+    for (const cookie of response.cookies.getAll()) {
+      redirectResponse.cookies.set(cookie);
+    }
+    return redirectResponse;
+  };
+
   const v = validateSupabaseClientEnv();
   if (!v.ok) return response;
 
@@ -38,6 +45,12 @@ export async function middleware(request: NextRequest) {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet: Parameters<SetAllCookies>[0]) {
+        cookiesToSet.forEach(({ name, value }) => {
+          request.cookies.set(name, value);
+        });
+        response = NextResponse.next({
+          request: { headers: requestHeaders }
+        });
         cookiesToSet.forEach(({ name, value, options }) => {
           response.cookies.set(name, value, options);
         });
@@ -52,22 +65,21 @@ export async function middleware(request: NextRequest) {
   const isApp = pathname.startsWith("/app");
   const isAuth = pathname === "/login" || pathname === "/signup";
   const isPricing = pathname === "/pricing";
-  const hasLoggedOutCookie = request.cookies.get(LOGOUT_MARKER_COOKIE)?.value === "1";
   const hasLoggedOutQuery = request.nextUrl.searchParams.get("logged_out") === "1";
-  const skipAuthRedirect = hasLoggedOutCookie || hasLoggedOutQuery;
+  const skipAuthRedirect = hasLoggedOutQuery;
 
   if (!user && isApp) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+    return redirectWithCookies(loginUrl);
   }
 
   if (user && isAuth && !skipAuthRedirect) {
-    return NextResponse.redirect(new URL("/app", request.url));
+    return redirectWithCookies(new URL("/app", request.url));
   }
 
   if (user && isPricing) {
-    return NextResponse.redirect(new URL("/app/profile", request.url));
+    return redirectWithCookies(new URL("/app/profile", request.url));
   }
 
   // Billing paywall check for all /app/* routes (except platform admins)
@@ -83,7 +95,7 @@ export async function middleware(request: NextRequest) {
 
     // Platform admin check for /app/admin
     if (isAdminRoute && !isPlatformAdmin) {
-      return NextResponse.redirect(new URL('/app', request.url));
+      return redirectWithCookies(new URL('/app', request.url));
     }
 
     // Skip billing check for platform admins
@@ -101,7 +113,7 @@ export async function middleware(request: NextRequest) {
     const isActive = hasActiveEntitlement(entitlement);
 
     if (!isActive && pathname !== '/app/profile') {
-      return NextResponse.redirect(new URL('/app/profile', request.url));
+      return redirectWithCookies(new URL('/app/profile', request.url));
     }
   }
 

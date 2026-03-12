@@ -37,9 +37,35 @@ jest.unstable_mockModule('../../prompts/index.js', () => ({
 // Mock Gemini client
 const mockGenerateContent = jest.fn() as MockFn;
 const mockGetGeminiClient = jest.fn() as MockFn;
+const mockOpenAIChatCreate = jest.fn() as MockFn;
+const mockGetOpenAIClient = jest.fn() as MockFn;
 
 jest.unstable_mockModule('../../gemini.js', () => ({
   getGeminiClient: mockGetGeminiClient,
+}));
+
+jest.unstable_mockModule('../../openai.js', () => ({
+  getOpenAIClient: mockGetOpenAIClient,
+}));
+
+const mockRecordGeminiUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/geminiUsageCost.js', () => ({
+  recordGeminiUsageCost: mockRecordGeminiUsageCost,
+}));
+
+const mockRecordOpenAIUsageCost = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/openaiUsageCost.js', () => ({
+  recordOpenAIUsageCost: mockRecordOpenAIUsageCost,
+}));
+
+const mockCreateSupabaseAdminClient = jest.fn() as MockFn;
+jest.unstable_mockModule('../../supabase.js', () => ({
+  createSupabaseAdminClient: mockCreateSupabaseAdminClient,
+}));
+
+const mockGetChatMessagesPerSessionLimit = jest.fn() as MockFn;
+jest.unstable_mockModule('../../services/billingUsage.js', () => ({
+  getChatMessagesPerSessionLimit: mockGetChatMessagesPerSessionLimit,
 }));
 
 const { coachRouter } = await import('../coach.js');
@@ -66,6 +92,21 @@ describe('Coach Routes', () => {
         generateContent: mockGenerateContent,
       },
     });
+    mockGetOpenAIClient.mockReturnValue({
+      chat: {
+        completions: {
+          create: mockOpenAIChatCreate,
+        },
+      },
+    });
+    mockOpenAIChatCreate.mockResolvedValue({
+      choices: [{ message: { content: '{"feedback":"Fallback OpenAI feedback","expandableSentences":[],"suggestedQuestions":[]}' } }],
+      usage: { prompt_tokens: 10, completion_tokens: 5 },
+    });
+    mockRecordGeminiUsageCost.mockResolvedValue(undefined);
+    mockRecordOpenAIUsageCost.mockResolvedValue(undefined);
+    mockCreateSupabaseAdminClient.mockReturnValue(null);
+    mockGetChatMessagesPerSessionLimit.mockResolvedValue(12);
     mockBuildCoachPrompt.mockReturnValue('mock system prompt');
     mockBuildCoachUserDataPrompt.mockImplementation(
       (context: { sessionContext?: string; transcript?: string }) =>
@@ -82,7 +123,8 @@ describe('Coach Routes', () => {
   describe('POST /v1/coach-notes', () => {
     it('returns 501 when GEMINI_API_KEY is not configured', async () => {
       mockEnv.mockReturnValue({});
-      mockGetGeminiClient.mockReturnValueOnce(null);
+      mockGetGeminiClient.mockReturnValue(null);
+      mockGetOpenAIClient.mockReturnValue(null);
 
       const res = await request(app)
         .post('/v1/coach-notes')
@@ -140,6 +182,211 @@ describe('Coach Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.feedback).toContain('Great presentation');
+      expect(res.body.messageLimit).toBe(12);
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_coach',
+        })
+      );
+    });
+
+    it('uses OpenAI only as a backup when Gemini feedback generation fails', async () => {
+      mockGenerateContent.mockRejectedValueOnce(new Error('gemini unavailable'));
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send(validRequest);
+
+      expect(res.status).toBe(200);
+      expect(res.body.feedback).toBe('Fallback OpenAI feedback');
+      expect(mockOpenAIChatCreate).toHaveBeenCalledTimes(1);
+      expect(mockRecordOpenAIUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'openai_coach_fallback',
+          model: 'gpt-5-mini',
+        })
+      );
+    });
+
+    it('falls back to OpenAI when Gemini is unavailable', async () => {
+      mockEnv.mockReturnValue({
+        OPENAI_API_KEY: 'openai-test-key',
+      });
+      mockGetGeminiClient.mockReturnValue(null);
+      mockOpenAIChatCreate.mockResolvedValue({
+        usage: { prompt_tokens: 100, completion_tokens: 40 },
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                feedback: 'OpenAI backup feedback',
+                expandableSentences: [],
+                suggestedQuestions: [],
+              }),
+            },
+          },
+        ],
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send(validRequest);
+
+      expect(res.status).toBe(200);
+      expect(res.body.feedback).toContain('OpenAI backup feedback');
+      expect(mockRecordOpenAIUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'openai_coach_fallback',
+          model: 'gpt-5-mini',
+        })
+      );
+    });
+
+    it('falls back to the default message limit when billing lookup fails', async () => {
+      mockGetChatMessagesPerSessionLimit.mockResolvedValueOnce(30);
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({
+          feedback: 'Great presentation!',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send(validRequest);
+
+      expect(res.status).toBe(200);
+      expect(res.body.messageLimit).toBe(30);
+    });
+
+    it('preserves a zero message limit from billing', async () => {
+      mockGetChatMessagesPerSessionLimit.mockResolvedValueOnce(0);
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({
+          feedback: 'Great presentation!',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send(validRequest);
+
+      expect(res.status).toBe(200);
+      expect(res.body.messageLimit).toBe(0);
+    });
+
+    it('records feedback and transcript-context Gemini cost events for DECA drills flow', async () => {
+      const mockSupabaseClient = {
+        from: (table: string) => {
+          if (table === 'practice_sessions') {
+            return {
+              select: () => ({
+                eq: () => ({
+                  eq: () => ({
+                    single: async () => ({ data: { id: validRequest.sessionId }, error: null }),
+                  }),
+                }),
+              }),
+              update: () => ({
+                eq: () => ({
+                  eq: async () => ({ error: null }),
+                }),
+              }),
+            };
+          }
+
+          if (table === 'llm_coach_notes') {
+            return {
+              delete: () => ({
+                eq: () => ({
+                  eq: async () => ({ error: null }),
+                }),
+              }),
+              insert: async () => ({ error: null }),
+              update: () => ({
+                eq: () => ({
+                  eq: async () => ({ error: null }),
+                }),
+              }),
+            };
+          }
+
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({ data: null, error: null }),
+                }),
+              }),
+            }),
+          };
+        },
+      };
+
+      mockCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient);
+      mockGenerateContent
+        .mockResolvedValueOnce({
+          text: JSON.stringify({
+            feedback: 'Great DECA response',
+            expandableSentences: [],
+            suggestedQuestions: [],
+          }),
+          usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 120 },
+        })
+        .mockResolvedValueOnce({
+          text: JSON.stringify({
+            summary: 'Context summary',
+            scenario: 'Scenario',
+            keyPoints: ['Point'],
+            notableQuotes: ['Quote'],
+            structure: 'Strong',
+            strengths: ['Clear structure'],
+            identifiedIssues: ['Need examples'],
+            deliveryNotes: 'Good pace',
+            questionsAsked: null,
+            keyTerminology: null,
+            rubricGrading: null,
+          }),
+          usageMetadata: { promptTokenCount: 300, candidatesTokenCount: 80 },
+        });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          origin: 'drills',
+          decaCluster: 'marketing',
+          subject: `
+PERFORMANCE INDICATORS
+1. Explain the nature of marketing plans.
+2. Explain the concept of market and market identification.
+3. Explain the concept of marketing strategies.
+4. Identify product's/service's competitive advantage.
+5. Identify communications channels used in sales promotion.
+          `.trim(),
+        });
+
+      expect(res.status).toBe(200);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_coach',
+        })
+      );
+      expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'test-user-id',
+          source: 'gemini_coach_transcript_context',
+        })
+      );
     });
 
     it('replaces generic intake suggested questions with feedback-specific fallbacks', async () => {
@@ -267,8 +514,9 @@ describe('Coach Routes', () => {
       expect(res.body.error).toBe('Invalid request body');
     });
 
-    it('handles Gemini API error', async () => {
+    it('returns 500 when Gemini fails and no OpenAI backup is configured', async () => {
       mockGenerateContent.mockRejectedValue(new Error('API Error'));
+      mockGetOpenAIClient.mockReturnValue(null);
 
       const res = await request(app)
         .post('/v1/coach-notes')
@@ -358,33 +606,35 @@ describe('Coach Routes', () => {
       }
     });
 
-    it('ensures DECA PI extraction supplies up to 5 indicators', async () => {
-      const subjectWithFivePis = `
-Performance Indicators:
-1. Explain the nature of effective communication.
-2. Demonstrate active listening skills.
-3. Recommend a customer service recovery plan.
-4. Analyze key operational metrics.
-5. Justify staffing decisions with data.
+    it('extracts DECA rubric from first-page sections with bullet characters', async () => {
+      const subjectWithRubric = `
+PARTICIPANT INSTRUCTIONS
+ You will be evaluated on how well you demonstrate the 21st Century Skills and meet the
+performance indicators of this event.
+21st CENTURY SKILLS
+ Critical Thinking - Reason effectively and use systems thinking.
+ Problem Solving - Make judgments and decisions, and solve problems.
+ Communication - Communicate clearly.
+ Creativity and Innovation - Show evidence of creativity.
+PERFORMANCE INDICATORS
+ Explain the nature of marketing plans.
+ Explain the concept of market and market identification.
+ Explain the concept of marketing strategies.
+ Identify product's/service's competitive advantage.
+ Identify communications channels used in sales promotion.
+
+-- 1 of 6 --
+EVENT SITUATION
+You are to assume the role of director of marketing.
       `.trim();
 
-      mockGenerateContent
-        .mockResolvedValueOnce({
-          // Simulate extraction model missing one PI.
-          text: JSON.stringify([
-            'Explain the nature of effective communication.',
-            'Demonstrate active listening skills.',
-            'Recommend a customer service recovery plan.',
-            'Analyze key operational metrics.',
-          ]),
-        })
-        .mockResolvedValueOnce({
-          text: JSON.stringify({
-            feedback: 'Solid roleplay response.',
-            expandableSentences: [],
-            suggestedQuestions: [],
-          }),
-        });
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({
+          feedback: 'Solid roleplay response.',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }),
+      });
 
       const res = await request(app)
         .post('/v1/coach-notes')
@@ -392,17 +642,96 @@ Performance Indicators:
           ...validRequest,
           mode: 'deca',
           origin: 'drills',
-          subject: subjectWithFivePis,
+          subject: subjectWithRubric,
         });
 
       expect(res.status).toBe(200);
       expect(mockBuildCoachPrompt).toHaveBeenCalledWith(expect.objectContaining({
         performanceIndicators: [
-          'Explain the nature of effective communication.',
-          'Demonstrate active listening skills.',
-          'Recommend a customer service recovery plan.',
-          'Analyze key operational metrics.',
-          'Justify staffing decisions with data.',
+          'Explain the nature of marketing plans.',
+          'Explain the concept of market and market identification.',
+          'Explain the concept of marketing strategies.',
+          "Identify product's/service's competitive advantage.",
+          'Identify communications channels used in sales promotion.',
+        ],
+        twentyFirstCenturySkills: [
+          'Reason effectively and use systems thinking.',
+          'Make judgments and decisions, and solve problems.',
+          'Communicate clearly.',
+          'Show evidence of creativity.',
+          "Overall impression and responses to the judge's questions.",
+        ],
+      }));
+    });
+
+    it('continues DECA drills when fewer than 5 PIs can be extracted', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({
+          feedback: 'Fallback still provides feedback.',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          origin: 'drills',
+          subject: 'PERFORMANCE INDICATORS\n1. Only one PI.',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.feedback).toBe('Fallback still provides feedback.');
+      expect(mockBuildCoachPrompt).toHaveBeenCalledWith(expect.objectContaining({
+        performanceIndicators: ['Only one PI.'],
+        twentyFirstCenturySkills: [
+          'Reason effectively and use systems thinking.',
+          'Make judgments and decisions, and solve problems.',
+          'Communicate clearly.',
+          'Show evidence of creativity.',
+          "Overall impression and responses to the judge's questions.",
+        ],
+      }));
+    });
+
+    it('always uses the canonical 21st century skills list for DECA', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({
+          feedback: 'Fallback still provides feedback.',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          origin: 'drills',
+          subject: `
+21st CENTURY SKILLS
+1. Reason effectively and use systems thinking.
+2. Make judgments and decisions, and solve problems.
+3. Communicate clearly.
+4. Show evidence of creativity.
+5. Work effectively in teams.
+
+PERFORMANCE INDICATORS
+1. PI one.
+          `.trim(),
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockBuildCoachPrompt).toHaveBeenCalledWith(expect.objectContaining({
+        twentyFirstCenturySkills: [
+          'Reason effectively and use systems thinking.',
+          'Make judgments and decisions, and solve problems.',
+          'Communicate clearly.',
+          'Show evidence of creativity.',
+          "Overall impression and responses to the judge's questions.",
         ],
       }));
     });
@@ -522,16 +851,110 @@ Performance Indicators:
       expect(firstCall.config.thinkingConfig.thinkingBudget).toBe(200);
     });
 
-    it('accepts custom-practice origin and treats it as self-practice semantics', async () => {
+    it('extracts rubric for custom-practice DECA sessions', async () => {
       mockGenerateContent.mockResolvedValue({
         text: JSON.stringify({ feedback: 'OK', expandableSentences: [], suggestedQuestions: [] }),
       });
 
       const res = await request(app)
         .post('/v1/coach-notes')
-        .send({ ...validRequest, mode: 'deca', origin: 'custom-practice', subject: 'Performance Indicators: ...' });
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          origin: 'custom-practice',
+          subject: `
+PERFORMANCE INDICATORS
+1. Custom PI one.
+2. Custom PI two.
+3. Custom PI three.
+4. Custom PI four.
+5. Custom PI five.
+          `.trim(),
+        });
 
       expect(res.status).toBe(200);
+      expect(mockBuildCoachPrompt).toHaveBeenCalledWith(expect.objectContaining({
+        performanceIndicators: [
+          'Custom PI one.',
+          'Custom PI two.',
+          'Custom PI three.',
+          'Custom PI four.',
+          'Custom PI five.',
+        ],
+      }));
+    });
+
+    it('extracts rubric when origin is omitted for backward compatibility', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({ feedback: 'OK', expandableSentences: [], suggestedQuestions: [] }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          subject: `
+PERFORMANCE INDICATORS
+1. Missing-origin PI one.
+2. Missing-origin PI two.
+          `.trim(),
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockBuildCoachPrompt).toHaveBeenCalledWith(expect.objectContaining({
+        performanceIndicators: [
+          'Missing-origin PI one.',
+          'Missing-origin PI two.',
+        ],
+      }));
+    });
+
+    it('accepts abbreviated PI headings in DECA subject text', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({ feedback: 'OK', expandableSentences: [], suggestedQuestions: [] }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          origin: 'drills',
+          subject: `
+PIs
+1. PI one.
+2. PI two.
+3. PI three.
+4. PI four.
+5. PI five.
+          `.trim(),
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockBuildCoachPrompt).toHaveBeenCalledWith(expect.objectContaining({
+        performanceIndicators: [
+          'PI one.',
+          'PI two.',
+          'PI three.',
+          'PI four.',
+          'PI five.',
+        ],
+      }));
+    });
+
+    it('rejects oversized DECA subject text before rubric extraction', async () => {
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          subject: 'A'.repeat(20001),
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Subject exceeds maximum length of 20000 characters');
+      expect(mockGenerateContent).not.toHaveBeenCalled();
     });
   });
 });
