@@ -840,8 +840,11 @@ describe('billing routes', () => {
   // ========================================================================
   describe('GET /v1/billing/status', () => {
     const createEqMock = () => {
-      const innerEq = jest.fn(() => ({ single: mockSingle }));
-      return jest.fn(() => ({ eq: innerEq, single: mockSingle }));
+      const chain: Record<string, MockFn> = {
+        eq: jest.fn(() => chain),
+        single: mockSingle,
+      };
+      return jest.fn(() => chain);
     };
 
     it('returns entitlement + usage + limits for current month', async () => {
@@ -874,6 +877,12 @@ describe('billing routes', () => {
             storage_bytes_used: 10485760,
           },
           error: null,
+        })
+        .mockResolvedValueOnce({
+          data: {
+            usage_count: 12,
+          },
+          error: null,
         });
 
       const res = await request(app)
@@ -883,7 +892,9 @@ describe('billing routes', () => {
       expect(res.headers['cache-control']).toBe('private, no-store, max-age=0, must-revalidate');
       expect(res.body.entitlement.planCode).toBe('premium_monthly');
       expect(res.body.usage.minutesUsed).toBeGreaterThanOrEqual(0);
+      expect(res.body.featureUsage.aiScenarioUnitsUsed).toBe(12);
       expect(res.body.limits).toBeDefined();
+      expect(res.body.limits.aiScenarioUnitsPerWeek).toBe(100);
       expect(res.body.premiumFeatures).toBeDefined();
     });
 

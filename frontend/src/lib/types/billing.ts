@@ -22,6 +22,7 @@ export interface PlanLimits {
   chatMessagesMonthlyTotal: number;
   improvementPlansPerWeek: number;
   improvementAnalysisRefreshesPerDay: number;
+  aiScenarioUnitsPerWeek: number;
 }
 
 export interface MonthlyUsage {
@@ -38,10 +39,16 @@ export interface PremiumFeatures {
   aiGeneratedScenarios: boolean;
 }
 
+export interface FeatureUsage {
+  aiScenarioUnitsUsed: number;
+  aiScenarioPeriodStart: string;
+}
+
 export interface BillingStatusResponse {
   entitlement: EntitlementStatus;
   limits: PlanLimits;
   usage: MonthlyUsage;
+  featureUsage: FeatureUsage;
   premiumFeatures: PremiumFeatures;
 }
 

@@ -41,6 +41,7 @@ export function saveDraft(params: {
   drillSourceUrl?: SelfPracticeDraft["drillSourceUrl"];
   autoEndEnabled?: boolean;
   origin?: SelfPracticeDraft["origin"];
+  generatedDrill?: SelfPracticeDraft["generatedDrill"];
 }): SelfPracticeDraft {
   const now = Date.now();
   const draft: SelfPracticeDraft = {
@@ -60,6 +61,7 @@ export function saveDraft(params: {
     drillSourceUrl: params.drillSourceUrl,
     autoEndEnabled: params.autoEndEnabled,
     origin: params.origin,
+    generatedDrill: params.generatedDrill,
   };
 
   if (typeof window !== 'undefined') {

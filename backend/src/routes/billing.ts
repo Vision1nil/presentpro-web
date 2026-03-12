@@ -8,7 +8,7 @@ import { stripe, isStripeEnabled, getPriceIdForPlan, isOneTimePlan } from '../se
 import { getSupabaseAdminClient } from '../supabase.js';
 import { env } from '../env.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
-import { getBillingStatus } from '../services/billingUsage.js';
+import { getAIScenarioWeeklyUsage, getBillingStatus } from '../services/billingUsage.js';
 import { getPlanByCode } from '../services/billingPlans.js';
 import {
   encryptSignupSecret,
@@ -598,7 +598,14 @@ billingRouter.get('/status', authMiddleware, async (req, res, next) => {
   try {
     const userId = (req as AuthenticatedRequest).user.id;
     const status = await getBillingStatus(userId);
-    res.json(status);
+    const aiScenarioUsage = await getAIScenarioWeeklyUsage(userId);
+    res.json({
+      ...status,
+      featureUsage: {
+        aiScenarioUnitsUsed: aiScenarioUsage.used,
+        aiScenarioPeriodStart: aiScenarioUsage.periodStart,
+      },
+    });
   } catch (error) {
     console.error('[Billing] Status error:', error);
     next(error);

@@ -25,6 +25,7 @@ interface UsageMetric {
   label: string;
   used: number;
   limit: number;
+  periodLabel?: string;
 }
 
 function getUsagePercentage(used: number, limit: number): number {
@@ -38,6 +39,13 @@ function formatMonthLabel(periodStart: string | null | undefined): string {
   const date = new Date(`${periodStart}T00:00:00`);
   if (Number.isNaN(date.getTime())) return 'This month';
   return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+
+function formatWeekLabel(periodStart: string | null | undefined): string {
+  if (!periodStart) return 'This week';
+  const date = new Date(`${periodStart}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return 'This week';
+  return `Week of ${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
 }
 
 export function BillingCard() {
@@ -111,22 +119,32 @@ export function BillingCard() {
   const planName = planDisplayNames[billing?.entitlement.planCode || 'none'];
   const currentPlanCode: PlanCode = billing?.entitlement.planCode ?? 'none';
   const usageMonthLabel = formatMonthLabel(billing?.usage.periodStart);
+  const usageWeekLabel = formatWeekLabel(billing?.featureUsage.aiScenarioPeriodStart);
   const usageMetrics: UsageMetric[] = billing
     ? [
         {
           label: 'Minutes',
           used: billing.usage.minutesUsed,
           limit: billing.limits.minutes,
+          periodLabel: usageMonthLabel,
         },
         {
           label: 'Sessions',
           used: billing.usage.sessionsUsed,
           limit: billing.limits.sessions,
+          periodLabel: usageMonthLabel,
         },
         {
           label: 'Coach Messages',
           used: billing.usage.chatMessagesUsed,
           limit: billing.limits.chatMessagesMonthlyTotal || billing.limits.chatMessages,
+          periodLabel: usageMonthLabel,
+        },
+        {
+          label: 'AI Scenario Units',
+          used: billing.featureUsage.aiScenarioUnitsUsed,
+          limit: billing.limits.aiScenarioUnitsPerWeek,
+          periodLabel: usageWeekLabel,
         },
       ]
     : [];
@@ -253,7 +271,7 @@ export function BillingCard() {
               </button>
             </div>
 
-            <p className={styles.usageModalSubtitle}>{usageMonthLabel}</p>
+            <p className={styles.usageModalSubtitle}>Monthly and weekly plan usage</p>
 
             {usageMetricsWithLimit.length > 0 ? (
               <div className={styles.usageGrid}>
@@ -268,7 +286,10 @@ export function BillingCard() {
                   return (
                     <div key={metric.label} className={styles.usageItem}>
                       <div className={styles.usageHeader}>
-                        <span className={styles.usageLabel}>{metric.label}</span>
+                        <span className={styles.usageLabel}>
+                          {metric.label}
+                          {metric.periodLabel ? ` • ${metric.periodLabel}` : ''}
+                        </span>
                         <span className={styles.usageValue}>
                           {metric.used.toLocaleString()} / {metric.limit.toLocaleString()} ({percentage}%)
                         </span>

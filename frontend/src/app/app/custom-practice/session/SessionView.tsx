@@ -10,6 +10,9 @@ interface SessionViewProps {
   phase: SessionPhase;
   videoRef: RefObject<HTMLVideoElement | null>;
   sessionDisplayLabel: string | null;
+  interviewOverlayEyebrow?: string;
+  interviewOverlayContext?: string;
+  interviewOpeningLine?: string;
   isLoading: boolean;
   isFinalizing: boolean;
   isError: boolean;
@@ -164,6 +167,9 @@ interface VideoStageProps {
   interviewQuestions: InterviewQuestion[];
   isQuestionModalVisible: boolean;
   isRealTimeMode: boolean;
+  interviewOverlayEyebrow?: string;
+  interviewOverlayContext?: string;
+  interviewOpeningLine?: string;
   onDismissQuestion: () => void;
 }
 
@@ -177,6 +183,9 @@ function VideoStage({
   interviewQuestions,
   isQuestionModalVisible,
   isRealTimeMode,
+  interviewOverlayEyebrow,
+  interviewOverlayContext,
+  interviewOpeningLine,
   onDismissQuestion,
 }: VideoStageProps) {
   return (
@@ -207,6 +216,9 @@ function VideoStage({
           isVisible={isQuestionModalVisible}
           onDismiss={onDismissQuestion}
           autoHideDuration={isRealTimeMode ? undefined : 10}
+          eyebrow={interviewOverlayEyebrow}
+          context={interviewOverlayContext}
+          openingLine={currentQuestionIndex === 0 ? interviewOpeningLine : undefined}
         />
       )}
     </div>
@@ -266,6 +278,9 @@ export function SessionView({
   phase,
   videoRef,
   sessionDisplayLabel,
+  interviewOverlayEyebrow,
+  interviewOverlayContext,
+  interviewOpeningLine,
   isLoading,
   isFinalizing,
   isError,
@@ -331,6 +346,9 @@ export function SessionView({
         interviewQuestions={interviewQuestions}
         isQuestionModalVisible={isQuestionModalVisible}
         isRealTimeMode={isRealTimeMode}
+        interviewOverlayEyebrow={interviewOverlayEyebrow}
+        interviewOverlayContext={interviewOverlayContext}
+        interviewOpeningLine={interviewOpeningLine}
         onDismissQuestion={onDismissQuestion}
       />
 

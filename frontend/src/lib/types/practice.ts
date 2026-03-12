@@ -3,7 +3,12 @@
  * Based on phase_2.md architecture specification
  */
 
-import type { QuestionTiming, QuestionType, ScenarioMode } from './drills';
+import type {
+  GeneratedInterviewQuestionCount,
+  QuestionTiming,
+  QuestionType,
+  ScenarioMode,
+} from './drills';
 
 // ============================================================================
 // Pose Models (DEPRECATED - kept for backwards compatibility)
@@ -93,6 +98,51 @@ export type InterviewCluster =
   | 'finance'
   | 'consulting'
   | 'technical';
+
+export interface GeneratedInterviewDrillContext {
+  role: string;
+  setting: string;
+  openingLine: string;
+}
+
+export interface GeneratedInterviewDrill {
+  type: 'interview';
+  title: string;
+  description: string;
+  mode: ScenarioMode;
+  questionCount: GeneratedInterviewQuestionCount;
+  interviewerContext: GeneratedInterviewDrillContext;
+}
+
+export interface GeneratedDecaEventSituation {
+  role: string;
+  organization: string;
+  context: string[];
+  task: string;
+  presentationSetup: string;
+}
+
+export interface GeneratedDecaJudgeRolePlay {
+  role: string;
+  motivation: string;
+  openingLine: string;
+  followUpQuestions: string[];
+  closingLine: string;
+}
+
+export interface GeneratedDecaDrill {
+  type: 'deca';
+  title: string;
+  eventCode: string;
+  eventName: string;
+  participantInstructions: string[];
+  twentyFirstCenturySkills: string[];
+  performanceIndicators: string[];
+  eventSituation: GeneratedDecaEventSituation;
+  judgeRolePlay: GeneratedDecaJudgeRolePlay;
+}
+
+export type GeneratedDrill = GeneratedInterviewDrill | GeneratedDecaDrill;
 
 export interface SelfPracticeConfig {
   subject: PracticeSubject;
@@ -214,6 +264,8 @@ export interface SelfPracticeDraft {
   autoEndEnabled?: boolean;
   // Where the session was started from
   origin?: 'drills' | 'custom-practice';
+  // Optional structured metadata for generated drill flows
+  generatedDrill?: GeneratedDrill;
 }
 
 export interface CompletedSessionContext {

@@ -22,6 +22,7 @@ export interface PlanLimits {
   chatMessagesMonthlyTotal: number;
   improvementPlansPerWeek: number;
   improvementAnalysisRefreshesPerDay: number;
+  aiScenarioUnitsPerWeek: number;
 }
 
 export interface Plan {
@@ -42,6 +43,7 @@ export const PLAN_DEFINITIONS: Record<Exclude<PlanCode, 'none'>, Plan> = {
       chatMessagesMonthlyTotal: 500,
       improvementPlansPerWeek: 1,
       improvementAnalysisRefreshesPerDay: 1,
+      aiScenarioUnitsPerWeek: 0,
     },
   },
   base_annual: {
@@ -55,6 +57,7 @@ export const PLAN_DEFINITIONS: Record<Exclude<PlanCode, 'none'>, Plan> = {
       chatMessagesMonthlyTotal: 500,
       improvementPlansPerWeek: 1,
       improvementAnalysisRefreshesPerDay: 1,
+      aiScenarioUnitsPerWeek: 0,
     },
   },
   premium_monthly: {
@@ -68,6 +71,7 @@ export const PLAN_DEFINITIONS: Record<Exclude<PlanCode, 'none'>, Plan> = {
       chatMessagesMonthlyTotal: 1500,
       improvementPlansPerWeek: 3,
       improvementAnalysisRefreshesPerDay: 1,
+      aiScenarioUnitsPerWeek: 100,
     },
   },
   premium_annual: {
@@ -81,6 +85,7 @@ export const PLAN_DEFINITIONS: Record<Exclude<PlanCode, 'none'>, Plan> = {
       chatMessagesMonthlyTotal: 1500,
       improvementPlansPerWeek: 3,
       improvementAnalysisRefreshesPerDay: 1,
+      aiScenarioUnitsPerWeek: 100,
     },
   },
   lifetime: {
@@ -94,6 +99,7 @@ export const PLAN_DEFINITIONS: Record<Exclude<PlanCode, 'none'>, Plan> = {
       chatMessagesMonthlyTotal: 750,
       improvementPlansPerWeek: 2,
       improvementAnalysisRefreshesPerDay: 1,
+      aiScenarioUnitsPerWeek: 75,
     },
   },
 } as const;
@@ -111,6 +117,7 @@ export function getPlanByCode(code: PlanCode): Plan {
         chatMessagesMonthlyTotal: 0,
         improvementPlansPerWeek: 0,
         improvementAnalysisRefreshesPerDay: 0,
+        aiScenarioUnitsPerWeek: 0,
       },
     };
   }

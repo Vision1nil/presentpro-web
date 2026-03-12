@@ -18,6 +18,33 @@
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
 }
 
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.context,
+.openingLine {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.openingLine {
+  margin-bottom: 12px;
+}
+
 .questionText {
   font-size: 16px;
   line-height: 1.6;
