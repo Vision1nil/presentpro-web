@@ -64,8 +64,10 @@ jest.unstable_mockModule('../../supabase.js', () => ({
 }));
 
 const mockGetChatMessagesPerSessionLimit = jest.fn() as MockFn;
+const mockGetBillingStatus = jest.fn() as MockFn;
 jest.unstable_mockModule('../../services/billingUsage.js', () => ({
   getChatMessagesPerSessionLimit: mockGetChatMessagesPerSessionLimit,
+  getBillingStatus: mockGetBillingStatus,
 }));
 
 const { coachRouter } = await import('../coach.js');
@@ -108,6 +110,12 @@ describe('Coach Routes', () => {
     mockRecordOpenAIUsageCost.mockResolvedValue(undefined);
     mockCreateSupabaseAdminClient.mockReturnValue(null);
     mockGetChatMessagesPerSessionLimit.mockResolvedValue(12);
+    mockGetBillingStatus.mockResolvedValue({
+      entitlement: {
+        accessLevel: 'base',
+        isActive: true,
+      },
+    });
     mockBuildCoachPrompt.mockReturnValue('mock system prompt');
     mockBuildCoachUserDataPrompt.mockImplementation(
       (context: { sessionContext?: string; transcript?: string }) =>
@@ -168,7 +176,22 @@ describe('Coach Routes', () => {
       expect(res.status).toBe(400);
     });
 
+    it('rejects paid users on the demo coach-notes route', async () => {
+      const res = await request(app)
+        .post('/v1/demo/coach-notes')
+        .send(validRequest);
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe('Demo access is only available for unpaid accounts');
+    });
+
     it('generates coach notes successfully', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: {
+          accessLevel: 'none',
+          isActive: false,
+        },
+      });
       mockGenerateContent.mockResolvedValue({
         text: JSON.stringify({
           feedback: 'Great presentation!',
@@ -283,6 +306,12 @@ describe('Coach Routes', () => {
     });
 
     it('rejects non-demo sessions on the demo coach notes route', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: {
+          accessLevel: 'none',
+          isActive: false,
+        },
+      });
       const mockSupabaseClient = {
         from: (table: string) => {
           if (table === 'practice_sessions') {

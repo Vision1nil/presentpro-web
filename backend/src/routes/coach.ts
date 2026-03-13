@@ -13,7 +13,7 @@ import { generateText, hasTextGenerationProvider } from '../services/aiProvider.
 import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
 import { recordOpenAIUsageCost } from '../services/openaiUsageCost.js';
 import { extractDecaRubricFromScenarioText, DEFAULT_DECA_21ST_CENTURY_SKILLS } from '../services/decaRubricExtraction.js';
-import { getChatMessagesPerSessionLimit } from '../services/billingUsage.js';
+import { getBillingStatus, getChatMessagesPerSessionLimit } from '../services/billingUsage.js';
 import { buildDemoRetentionExpiryIso, isDemoMountedRoute } from '../services/demoAccess.js';
 
 const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
@@ -41,6 +41,11 @@ const GENERIC_INTAKE_QUESTION_PATTERNS: RegExp[] = [
   /\b(?:what|which)\s+role(?:\s+or\s+internship)?\s+are\s+you\s+targeting\b/i,
   /\b(?:are|r)\s+you\s+targeting\s+(?:for\s+)?this\s+interview\b/i,
 ];
+
+function isPaidAccessActive(accessLevel: string | null | undefined, isActive: boolean): boolean {
+  if (!isActive) return false;
+  return accessLevel !== 'none';
+}
 
 function logGenerationDiagnostics(scope: string, result: { candidates?: Array<{ finishReason?: unknown }>; usageMetadata?: unknown }): void {
   const finishReason = result.candidates?.[0]?.finishReason;
@@ -317,6 +322,13 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
     const demoMounted = isDemoMountedRoute(req.baseUrl, '/demo/coach-notes');
+    if (demoMounted) {
+      const billing = await getBillingStatus(userId);
+      if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+        res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+        return;
+      }
+    }
     let perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId);
     let isDemoSession = false;
     let demoRetentionExpiresAt: string | null = null;

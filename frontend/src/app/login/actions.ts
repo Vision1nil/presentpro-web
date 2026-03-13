@@ -17,7 +17,7 @@ export interface LoginActionResult {
 function safeNextPath(value: unknown) {
   const raw = typeof value === "string" ? value : "";
   if (!raw) return "/app";
-  if (!raw.startsWith("/app")) return "/app";
+  if (!raw.startsWith("/app") && !raw.startsWith("/demo")) return "/app";
   return raw;
 }
 

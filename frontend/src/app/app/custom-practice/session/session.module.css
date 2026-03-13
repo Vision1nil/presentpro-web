@@ -9,6 +9,11 @@
   padding: 24px 20px;
 }
 
+.embeddedContainer {
+  margin: 0;
+  padding-top: 8px;
+}
+
 /* Loading / Init State */
 .loadingState {
   display: flex;

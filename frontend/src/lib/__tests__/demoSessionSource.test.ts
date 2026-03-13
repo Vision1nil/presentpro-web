@@ -10,6 +10,9 @@ function readSource(path: string) {
 const demoSessionClientSource = readSource("src/app/demo/session/DemoSessionClient.tsx");
 const sessionBuilderSource = readSource("src/lib/demo/sessionBuilder.ts");
 const sharedSessionPageSource = readSource("src/app/app/custom-practice/session/page.tsx");
+const sharedSessionViewSource = readSource("src/app/app/custom-practice/session/SessionView.tsx");
+const sharedSessionStylesSource = readSource("src/app/app/custom-practice/session/session.module.css");
+const sessionFinalizationSource = readSource("src/app/app/custom-practice/session/hooks/useSessionFinalization.ts");
 const speechServiceSource = readSource("src/lib/services/SpeechService.ts");
 const apiSource = readSource("src/lib/services/api.ts");
 
@@ -45,6 +48,12 @@ test("shared session flow does not start a demo recording before the server demo
   assert.match(sharedSessionPageSource, /Unable to start the demo session/);
 });
 
+test("demo live session layout does not pull the shared session container under the public topbar", () => {
+  assert.match(sharedSessionPageSource, /layoutScope=\{isDemoRoute \? "embedded" : "app-shell"\}/);
+  assert.match(sharedSessionViewSource, /layoutScope === "embedded" \? styles\.embeddedContainer : ""/);
+  assert.match(sharedSessionStylesSource, /\.embeddedContainer \{[\s\S]*margin: 0;/);
+});
+
 test("speech service preserves the recorder mime type instead of hard-coding audio/webm", () => {
   assert.doesNotMatch(speechServiceSource, /new Blob\(this\._audioChunks, \{ type: 'audio\/webm' \}\)/);
   assert.match(speechServiceSource, /private _recordingMimeType = "audio\/webm"/);
@@ -62,4 +71,10 @@ test("transcription upload does not always name the file recording.webm", () => 
 test("authenticated demo session does not expose a configuration back button", () => {
   assert.doesNotMatch(demoSessionClientSource, /Back to demo configuration/);
   assert.doesNotMatch(demoSessionClientSource, /Change demo setup/);
+});
+
+test("demo session finalization does not call the paid-only label generator", () => {
+  assert.match(sessionFinalizationSource, /draft\.origin === "demo"/);
+  assert.match(sessionFinalizationSource, /demoSessionTitle\(draft\)/);
+  assert.match(sessionFinalizationSource, /await generateSessionLabel\(draft\.subject\)/);
 });

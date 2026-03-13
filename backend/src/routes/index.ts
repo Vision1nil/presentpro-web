@@ -31,14 +31,14 @@ v1Router.use('/extract-pdf', authMiddleware, requireActivePaidAccess, privateNoS
 v1Router.use('/ocr-extract', authMiddleware, requireActivePaidAccess, privateNoStore, ocrRouter);
 v1Router.use('/demo/ocr-extract', authMiddleware, requireDemoSetupAccess, privateNoStore, ocrRouter);
 v1Router.use('/coach-notes', authMiddleware, requireActivePaidAccess, privateNoStore, coachRouter);
-v1Router.use('/demo/coach-notes', authMiddleware, privateNoStore, coachRouter);
+v1Router.use('/demo/coach-notes', authMiddleware, requireDemoSetupAccess, privateNoStore, coachRouter);
 v1Router.use('/generate-session-label', authMiddleware, requireActivePaidAccess, privateNoStore, sessionLabelRouter);
 v1Router.use('/insights', authMiddleware, requireActivePaidAccess, privateNoStore, insightsRouter);
 v1Router.use('/profile', authMiddleware, privateNoStore, profileRouter);
 v1Router.use('/coach-chat', authMiddleware, requireActivePaidAccess, privateNoStore, coachChatRouter);
-v1Router.use('/demo/coach-chat', authMiddleware, privateNoStore, coachChatRouter);
+v1Router.use('/demo/coach-chat', authMiddleware, requireDemoSetupAccess, privateNoStore, coachChatRouter);
 v1Router.use('/coach-history', authMiddleware, requireActivePaidAccess, privateNoStore, coachHistoryRouter);
-v1Router.use('/demo/coach-history', authMiddleware, privateNoStore, coachHistoryRouter);
+v1Router.use('/demo/coach-history', authMiddleware, requireDemoSetupAccess, privateNoStore, coachHistoryRouter);
 // Legacy alias - frontend may use either path
 v1Router.use('/coach-conversation', authMiddleware, requireActivePaidAccess, privateNoStore, coachHistoryRouter);
 v1Router.use('/interview-questions', authMiddleware, requireActivePaidAccess, privateNoStore, interviewQuestionsRouter);

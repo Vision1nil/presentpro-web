@@ -27,10 +27,12 @@ jest.unstable_mockModule('../../env.js', () => ({
 }));
 
 const mockSupabaseFrom = jest.fn();
-jest.unstable_mockModule('@supabase/supabase-js', () => ({
-  createClient: () => ({
-    from: mockSupabaseFrom,
-  }),
+const mockSupabaseClient = {
+  from: mockSupabaseFrom,
+};
+jest.unstable_mockModule('../../supabase.js', () => ({
+  createSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
+  getSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
 }));
 
 const mockGetGeminiClient = jest.fn() as MockFn;
@@ -145,6 +147,16 @@ describe('Coach Chat Routes', () => {
           create: mockOpenAIChatCompletionsCreate,
         },
       },
+    });
+  });
+
+  describe('GET /v1/coach-chat/status/:sessionId', () => {
+    it('rejects paid users on the demo coach chat status route', async () => {
+      const res = await request(app)
+        .get('/v1/demo/coach-chat/status/123e4567-e89b-12d3-a456-426614174000');
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe('Demo access is only available for unpaid accounts');
     });
   });
 
@@ -266,6 +278,18 @@ describe('Coach Chat Routes', () => {
 
       expect(res.status).toBe(404);
       expect(res.body.error).toBe('Coach notes not found for this session');
+    });
+
+    it('rejects paid users on the demo coach chat route', async () => {
+      const res = await request(app)
+        .post('/v1/demo/coach-chat')
+        .send({
+          sessionId: '123e4567-e89b-12d3-a456-426614174000',
+          message: 'Hello coach',
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe('Demo access is only available for unpaid accounts');
     });
 
     it('returns 400 when message limit reached', async () => {
@@ -1097,6 +1121,105 @@ describe('Coach Chat Routes', () => {
       expect(res.status).toBe(403);
       expect(res.body.upgradeRequired).toBe(true);
       expect(mockChatSendMessage).not.toHaveBeenCalled();
+    });
+
+    it('does not apply the paid monthly chat quota to demo coach chat', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 10,
+          chatMessagesMonthlyTotal: 0,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 500,
+        },
+      });
+
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        const tableName = String(table);
+
+        if (tableName === 'llm_coach_notes') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      id: 'note-id',
+                      notes: 'Initial notes',
+                      messages: [],
+                      transcript_context: {
+                        scenario: 'Demo scenario',
+                        summary: 'Summary',
+                        structure: 'Structure',
+                        deliveryNotes: 'Delivery',
+                        keyPoints: ['Point 1'],
+                        strengths: ['Strength 1'],
+                        identifiedIssues: [],
+                        notableQuotes: [],
+                        questionsAsked: null,
+                        keyTerminology: null,
+                        rubricGrading: null,
+                      },
+                      scenario_text: null,
+                      performance_indicators: null,
+                      message_summary: null,
+                      is_demo: true,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+            update: () => ({
+              eq: () => ({
+                eq: async () => ({ error: null }),
+              }),
+            }),
+          };
+        }
+
+        if (tableName === 'practice_sessions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      mode: 'jobInterviewPrep',
+                      deca_cluster: null,
+                      interview_cluster: 'general',
+                      duration_seconds: 300,
+                      is_demo: true,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+
+        return {};
+      });
+
+      const res = await request(app)
+        .post('/v1/demo/coach-chat')
+        .send({
+          sessionId: '123e4567-e89b-12d3-a456-426614174000',
+          message: 'Hello coach',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.limitReached).toBe(false);
+      expect(mockChatSendMessage).toHaveBeenCalled();
     });
 
     it('sends system prompt via systemInstruction and redacts prompt-reveal user messages', async () => {

@@ -7,6 +7,7 @@ import type { SessionPhase } from "@/lib/types/practice";
 import styles from "./session.module.css";
 
 interface SessionViewProps {
+  layoutScope: "app-shell" | "embedded";
   phase: SessionPhase;
   videoRef: RefObject<HTMLVideoElement | null>;
   sessionDisplayLabel: string | null;
@@ -263,6 +264,7 @@ function SessionControls({
 }
 
 export function SessionView({
+  layoutScope,
   phase,
   videoRef,
   sessionDisplayLabel,
@@ -293,7 +295,7 @@ export function SessionView({
   const isRunning = phase.type === "running";
 
   return (
-    <div className={styles.container}>
+    <div className={`${styles.container} ${layoutScope === "embedded" ? styles.embeddedContainer : ""}`}>
       {isLoading && <LoadingOverlay phase={phase} />}
 
       {isFinalizing && <FinalizingOverlay />}

@@ -31,6 +31,7 @@ import {
 import { isUuid } from "@/lib/utils/isUuid";
 import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
 import { ChatInterface } from "@/components/coach/ChatInterface";
+import { DemoPricingClient } from "@/app/demo/pricing/DemoPricingClient";
 import type { CoachFeedbackResponse, FullConversation } from "@/lib/types/coach";
 import posthog from "posthog-js";
 import styles from "./transcript.module.css";
@@ -280,6 +281,7 @@ export default function TranscriptPage() {
   const [loadedConversation, setLoadedConversation] = useState<FullConversation | null>(null);
   const [transcriptSource, setTranscriptSource] = useState<TranscriptSource | null>(null);
   const [showDemoUpgradeModal, setShowDemoUpgradeModal] = useState(false);
+  const [demoUpgradePanelDismissed, setDemoUpgradePanelDismissed] = useState(false);
 
   // Validate session context on mount and auto-transcribe
   useEffect(() => {
@@ -617,8 +619,14 @@ export default function TranscriptPage() {
   useEffect(() => {
     if (session?.origin === "demo" && coachNotesState.status === "complete") {
       setShowDemoUpgradeModal(true);
+      setDemoUpgradePanelDismissed(false);
     }
   }, [coachNotesState.status, session?.origin]);
+
+  const dismissDemoUpgradeModal = useCallback(() => {
+    setShowDemoUpgradeModal(false);
+    setDemoUpgradePanelDismissed(true);
+  }, []);
 
   const handleDeleteSavedCoachNotes = useCallback(async () => {
     if (!savedCoachNote) return;
@@ -1185,50 +1193,48 @@ export default function TranscriptPage() {
           {isDemoSession ? "Upgrade For Full Access" : "Practice Again"}
         </button>
         <Link
-          href={isDemoSession ? "/demo" : "/app"}
+          href={isDemoSession ? "/" : "/app"}
           prefetch={false}
           className={styles.secondaryBtn}
         >
-          {isDemoSession ? "Back to Demo Home" : "Back to Dashboard"}
+          {isDemoSession ? "Explore Features" : "Back to Dashboard"}
         </Link>
       </div>
 
       {isDemoSession && coachNotesState.status === "complete" && showDemoUpgradeModal && (
         <div className={styles.modalOverlay} role="dialog" aria-modal="true" aria-label="Upgrade to continue">
-          <div className={styles.modal}>
+          <div className={`${styles.modal} ${styles.pricingModal}`}>
             <div className={styles.modalHeader}>
               <h2 className={styles.modalTitle}>Unlock the full PresentPro workflow</h2>
-              <button
-                type="button"
-                className={styles.modalClose}
-                onClick={() => setShowDemoUpgradeModal(false)}
-                aria-label="Dismiss upgrade prompt"
-              >
-                ×
+                  <button
+                    type="button"
+                    className={styles.modalClose}
+                    onClick={dismissDemoUpgradeModal}
+                    aria-label="Dismiss upgrade prompt"
+                  >
+                    ×
               </button>
             </div>
-            <div className={styles.modalBody}>
+            <div className={`${styles.modalBody} ${styles.pricingModalBody}`}>
               <p className={styles.modalText}>
                 Your demo is complete. Upgrade to run full-length sessions, keep practicing beyond the demo cap, and continue with unlimited coach follow-up.
               </p>
-              <div className={styles.modalActions}>
-                <Link href="/demo/pricing" prefetch={false} className={styles.primaryBtn}>
-                  Choose a Plan
-                </Link>
-                <button
-                  type="button"
-                  className={styles.secondaryBtn}
-                  onClick={() => setShowDemoUpgradeModal(false)}
-                >
-                  Continue Demo View
-                </button>
-              </div>
+              <DemoPricingClient variant="modal" />
+            </div>
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={dismissDemoUpgradeModal}
+              >
+                Continue Demo View
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {isDemoSession && coachNotesState.status === "complete" && (
+      {isDemoSession && coachNotesState.status === "complete" && demoUpgradePanelDismissed && (
         <aside className={styles.demoUpgradePanel} aria-label="Demo upgrade panel">
           <h3>Ready for full access?</h3>
           <p>Move from the shortened demo into the paid app and unlock full practice time.</p>

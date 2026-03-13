@@ -8,20 +8,12 @@ import { Input, Label } from "@/components/ui/Input";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { getBillingStatus } from "@/lib/services/api";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
+import { continueDemoAuth } from "./actions";
 import styles from "./auth.module.css";
 
 const PASSWORD_MIN_LENGTH = 8;
-
-function isExistingAccountError(message: string | null | undefined): boolean {
-  if (!message) return false;
-  const normalized = message.toLowerCase();
-  return (
-    normalized.includes("already registered") ||
-    normalized.includes("already been registered") ||
-    normalized.includes("user already registered") ||
-    normalized.includes("already exists")
-  );
-}
+const PASSWORD_HINT = "Password must include uppercase, lowercase, and a number.";
 
 function nextDemoPath(raw: string | null): string {
   if (!raw) return "/demo/session";
@@ -85,54 +77,31 @@ export function DemoAuthClient() {
       setError(`Password must be at least ${PASSWORD_MIN_LENGTH} characters.`);
       return;
     }
+    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+      setError(PASSWORD_HINT);
+      return;
+    }
     if (!acceptedTerms) {
       setError("You must accept the Terms and Privacy Policy to continue.");
       return;
     }
 
     startTransition(async () => {
-      const supabase = getSupabaseBrowserClient();
-      if (!supabase) {
-        setError("Supabase is not configured.");
-        return;
-      }
-
-      const acceptedAt = new Date().toISOString();
-      const signUpResult = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            demo_signup: true,
-            terms_privacy_accepted_at: acceptedAt,
-          },
-        },
-      });
-
-      if (signUpResult.error && isExistingAccountError(signUpResult.error.message)) {
-        const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-        if (signInError) {
-          setError("That email already has an account. Use the same password to continue, or sign in instead.");
+      try {
+        const result = await continueDemoAuth(form);
+        if (result?.error) {
+          setError(result.error);
           return;
         }
-        await routeForSignedInUser();
-        return;
-      }
-
-      if (signUpResult.error) {
-        setError(signUpResult.error.message || "Unable to create account.");
-        return;
-      }
-
-      if (!signUpResult.data.session) {
-        const retry = await supabase.auth.signInWithPassword({ email, password });
-        if (retry.error) {
-          setNotice("Account created. Sign in once email verification completes.");
-          return;
+        if (result?.notice) {
+          setNotice(result.notice);
         }
+      } catch (error) {
+        if (isNextRedirectError(error)) {
+          throw error;
+        }
+        setError("Unable to continue right now. Please try again.");
       }
-
-      await routeForSignedInUser();
     });
   };
 
@@ -149,6 +118,7 @@ export function DemoAuthClient() {
       {notice ? <p className={styles.notice}>{notice}</p> : null}
 
       <form className={styles.form} onSubmit={onSubmit}>
+        <input type="hidden" name="next" value={nextPath} />
         <div className={styles.row}>
           <Label htmlFor="demo-auth-email">Email</Label>
           <Input
@@ -169,10 +139,12 @@ export function DemoAuthClient() {
             placeholder="At least 8 characters"
             required
           />
+          <p className={styles.muted}>{PASSWORD_HINT}</p>
         </div>
 
         <label className={styles.checkbox}>
           <input
+            name="acceptedTerms"
             type="checkbox"
             checked={acceptedTerms}
             onChange={(event) => setAcceptedTerms(event.target.checked)}

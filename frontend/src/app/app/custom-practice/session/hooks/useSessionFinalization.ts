@@ -42,6 +42,10 @@ interface UseSessionFinalizationResult {
   handleEndSession: () => Promise<void>;
 }
 
+function demoSessionTitle(draft: SelfPracticeDraft): string {
+  return draft.mode === "deca" ? "DECA Demo" : "Interview Demo";
+}
+
 export function useSessionFinalization({
   phase,
   draft,
@@ -100,9 +104,12 @@ export function useSessionFinalization({
       sessionRecorderRef.current.endSession();
       const actualDurationSeconds = Math.max(0, actualDuration);
 
-      const sessionTitle = draft.subject
-        ? await generateSessionLabel(draft.subject)
-        : "Practice Session";
+      const sessionTitle =
+        draft.origin === "demo"
+          ? demoSessionTitle(draft)
+          : draft.subject
+            ? await generateSessionLabel(draft.subject)
+            : "Practice Session";
 
       const resolvedSessionStartProof = sessionStartProofRef.current
         ?? (sessionStartProofPromiseRef.current

@@ -15,7 +15,14 @@ function supabasePublicKey() {
   );
 }
 
-function resolveDemoRedirectPath(status: string | null | undefined): string {
+function resolveDemoRedirectPath(status: string | null | undefined, expiresAt?: string | null): string {
+  if (expiresAt) {
+    const expiresAtMs = Date.parse(expiresAt);
+    if (!Number.isNaN(expiresAtMs) && expiresAtMs <= Date.now() && status && status !== "eligible") {
+      return "/demo/results";
+    }
+  }
+
   if (status === "in_progress") {
     return "/demo/session";
   }
@@ -99,17 +106,19 @@ export async function middleware(request: NextRequest) {
     | null = null;
   let profileRole: string | null = null;
   let profileDemoStatus: string | null = null;
+  let profileDemoExpiresAt: string | null = null;
   let requiresProfileCompletion = false;
 
   if (user) {
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
-      .select('role, demo_status, first_name, last_name, date_of_birth')
+      .select('role, demo_status, demo_expires_at, first_name, last_name, date_of_birth')
       .eq('id', user.id)
       .maybeSingle();
 
     profileRole = !profileError ? profile?.role ?? null : null;
     profileDemoStatus = !profileError ? profile?.demo_status ?? null : null;
+    profileDemoExpiresAt = !profileError ? profile?.demo_expires_at ?? null : null;
 
     const { data: entitlement } = await supabase
       .from('billing_entitlements')
@@ -141,7 +150,7 @@ export async function middleware(request: NextRequest) {
     }
 
     if (isDemoRoot) {
-      const demoRedirectPath = resolveDemoRedirectPath(profileDemoStatus);
+      const demoRedirectPath = resolveDemoRedirectPath(profileDemoStatus, profileDemoExpiresAt);
       if (demoRedirectPath !== "/demo") {
         return redirectWithCookies(new URL(demoRedirectPath, request.url));
       }
@@ -177,7 +186,7 @@ export async function middleware(request: NextRequest) {
     const isActive = billingState?.isActive ?? false;
 
     if (!isActive) {
-      return redirectWithCookies(new URL(resolveDemoRedirectPath(profileDemoStatus), request.url));
+      return redirectWithCookies(new URL(resolveDemoRedirectPath(profileDemoStatus, profileDemoExpiresAt), request.url));
     }
   }
 

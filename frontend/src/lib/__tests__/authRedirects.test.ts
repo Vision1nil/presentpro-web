@@ -16,6 +16,10 @@ const demoWizardSource = fs.readFileSync(
   path.join(process.cwd(), "src/app/demo/DemoWizardClient.tsx"),
   "utf8"
 );
+const demoAuthClientSource = fs.readFileSync(
+  path.join(process.cwd(), "src/app/demo/auth/DemoAuthClient.tsx"),
+  "utf8"
+);
 const appLayoutSource = fs.readFileSync(
   path.join(process.cwd(), "src/app/app/layout.tsx"),
   "utf8"
@@ -38,6 +42,24 @@ test("resolvePostAuthPath sends unpaid users to demo even if they requested a pa
       requestedPath: "/app/history",
     }),
     "/demo"
+  );
+});
+
+test("resolvePostAuthPath preserves safe demo routes for unpaid users", () => {
+  assert.equal(
+    resolvePostAuthPath({
+      isPaid: false,
+      requestedPath: "/demo/session",
+    }),
+    "/demo/session"
+  );
+
+  assert.equal(
+    resolvePostAuthPath({
+      isPaid: false,
+      requestedPath: "/demo/pricing",
+    }),
+    "/demo/pricing"
   );
 });
 
@@ -88,9 +110,29 @@ test("demo wizard hydrates from client storage after a stable initial render", (
 });
 
 test("unpaid app redirects resolve to the right demo destination instead of a generic demo root", () => {
-  assert.match(middlewareSource, /function resolveDemoRedirectPath\(status: string \| null \| undefined\): string/);
+  assert.match(
+    middlewareSource,
+    /function resolveDemoRedirectPath\(status: string \| null \| undefined, expiresAt\?: string \| null\): string/
+  );
   assert.match(middlewareSource, /status === "in_progress"/);
   assert.match(middlewareSource, /status === "completed" \|\| status === "expired"/);
-  assert.match(middlewareSource, /new URL\(resolveDemoRedirectPath\(profileDemoStatus\), request\.url\)/);
-  assert.match(appLayoutSource, /redirect\(resolveDemoRedirectPath\(profileResponse\.profile\?\.demo_status\)\)/);
+  assert.match(
+    middlewareSource,
+    /new URL\(resolveDemoRedirectPath\(profileDemoStatus, profileDemoExpiresAt\), request\.url\)/
+  );
+  assert.match(
+    appLayoutSource,
+    /redirect\(resolveDemoRedirectPath\(\s*profileResponse\.profile\?\.demo_status,\s*profileResponse\.profile\?\.demo_expires_at\s*\)\)/
+  );
+});
+
+test("demo auth client does not call Supabase browser auth methods directly", () => {
+  assert.doesNotMatch(demoAuthClientSource, /\.auth\.signUp\(/);
+  assert.doesNotMatch(demoAuthClientSource, /\.auth\.signInWithPassword\(/);
+});
+
+test("middleware and app layout normalize expired demo routing using demo_expires_at", () => {
+  assert.match(middlewareSource, /demo_expires_at/);
+  assert.match(middlewareSource, /Date\.parse\(expiresAt\)/);
+  assert.match(appLayoutSource, /demo_expires_at/);
 });

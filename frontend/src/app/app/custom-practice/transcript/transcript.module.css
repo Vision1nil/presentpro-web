@@ -78,6 +78,13 @@
   overflow: hidden;
 }
 
+.pricingModal {
+  max-width: 1120px;
+  max-height: min(88vh, 980px);
+  display: flex;
+  flex-direction: column;
+}
+
 .modalHeader {
   display: flex;
   align-items: center;
@@ -114,6 +121,11 @@
 
 .modalBody {
   padding: 18px 20px;
+}
+
+.pricingModalBody {
+  overflow-y: auto;
+  background: var(--pp-bg);
 }
 
 .modalText {

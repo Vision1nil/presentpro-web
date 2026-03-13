@@ -93,7 +93,11 @@ function formatMonthlyEquivalent(annualPrice: number, planName: string): string 
   return Number.isInteger(value) ? String(value) : value.toFixed(2);
 }
 
-export function DemoPricingClient() {
+interface DemoPricingClientProps {
+  variant?: "page" | "modal";
+}
+
+export function DemoPricingClientContent({ variant = "page" }: DemoPricingClientProps) {
   const router = useRouter();
   const [isAnnual, setIsAnnual] = useState(true);
   const [loadingPlan, setLoadingPlan] = useState<PlanCode | null>(null);
@@ -162,36 +166,62 @@ export function DemoPricingClient() {
   }
 
   return (
-    <div className={pricingStyles.container}>
-      <section className={pricingStyles.hero}>
-        <h1 className={pricingStyles.title}>Pick a plan, pay, and start full sessions.</h1>
-        <p className={pricingStyles.subtitle}>
-          Upgrade out of the demo and move straight into the full PresentPro practice flow.
-        </p>
-        {error ? (
-          <p className={pricingStyles.errorBanner} role="alert">
-            {error}
+    <div className={variant === "modal" ? pricingStyles.inlineModal : pricingStyles.container}>
+      {variant === "page" ? (
+        <section className={pricingStyles.hero}>
+          <h1 className={pricingStyles.title}>Pick a plan, pay, and start full sessions.</h1>
+          <p className={pricingStyles.subtitle}>
+            Upgrade out of the demo and move straight into the full PresentPro practice flow.
           </p>
-        ) : null}
+          {error ? (
+            <p className={pricingStyles.errorBanner} role="alert">
+              {error}
+            </p>
+          ) : null}
 
-        <div className={pricingStyles.toggle}>
-          <button
-            className={!isAnnual ? pricingStyles.toggleActive : ""}
-            onClick={() => setIsAnnual(false)}
-          >
-            Monthly
-          </button>
-          <button
-            className={isAnnual ? pricingStyles.toggleActive : ""}
-            onClick={() => setIsAnnual(true)}
-          >
-            Annual
-            <span className={pricingStyles.saveBadge}>Annual billing</span>
-          </button>
+          <div className={pricingStyles.toggle}>
+            <button
+              className={!isAnnual ? pricingStyles.toggleActive : ""}
+              onClick={() => setIsAnnual(false)}
+            >
+              Monthly
+            </button>
+            <button
+              className={isAnnual ? pricingStyles.toggleActive : ""}
+              onClick={() => setIsAnnual(true)}
+            >
+              Annual
+              <span className={pricingStyles.saveBadge}>Annual billing</span>
+            </button>
+          </div>
+        </section>
+      ) : (
+        <div className={pricingStyles.inlineControls}>
+          {error ? (
+            <p className={pricingStyles.errorBanner} role="alert">
+              {error}
+            </p>
+          ) : null}
+
+          <div className={pricingStyles.toggle}>
+            <button
+              className={!isAnnual ? pricingStyles.toggleActive : ""}
+              onClick={() => setIsAnnual(false)}
+            >
+              Monthly
+            </button>
+            <button
+              className={isAnnual ? pricingStyles.toggleActive : ""}
+              onClick={() => setIsAnnual(true)}
+            >
+              Annual
+              <span className={pricingStyles.saveBadge}>Annual billing</span>
+            </button>
+          </div>
         </div>
-      </section>
+      )}
 
-      <section className={pricingStyles.plans}>
+      <section className={`${pricingStyles.plans} ${variant === "modal" ? pricingStyles.inlinePlans : ""}`}>
         {plans.map((plan) => {
           const selectedPlanCode = isAnnual || plan.isLifetime ? plan.planCodes.annual : plan.planCodes.monthly;
           const disabledReason = getDisabledReason(currentPlanCode, selectedPlanCode);
@@ -254,9 +284,15 @@ export function DemoPricingClient() {
         })}
       </section>
 
-      <section className={pricingStyles.promo}>
-        <p>After checkout, you will land in the paid app and finish the required profile details once.</p>
-      </section>
+      {variant === "page" ? (
+        <section className={pricingStyles.promo}>
+          <p>After checkout, you will land in the paid app and finish the required profile details once.</p>
+        </section>
+      ) : null}
     </div>
   );
+}
+
+export function DemoPricingClient(props: DemoPricingClientProps) {
+  return <DemoPricingClientContent {...props} />;
 }

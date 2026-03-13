@@ -637,10 +637,11 @@ export default function SessionPage() {
   const sessionDisplayLabel = getSessionDisplayLabel(draft);
 
   return (
-    <SessionView
-      phase={phase}
-      videoRef={videoRef}
-      sessionDisplayLabel={sessionDisplayLabel}
+      <SessionView
+        layoutScope={isDemoRoute ? "embedded" : "app-shell"}
+        phase={phase}
+        videoRef={videoRef}
+        sessionDisplayLabel={sessionDisplayLabel}
       isLoading={isLoading}
       isFinalizing={isFinalizing}
       isError={isError}

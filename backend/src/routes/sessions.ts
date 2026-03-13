@@ -422,6 +422,7 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
     }
 
     const userId = (req as AuthenticatedRequest).user.id;
+    const userEmail = (req as AuthenticatedRequest).user.email ?? null;
     const { mode, isDemo, subject, decaCluster, interviewCluster } = parsed.data;
     const demoViaMount = isDemoMountedRoute(req.baseUrl);
     const isDemoSession = isDemo === true || demoViaMount;
@@ -464,6 +465,9 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
       res.status(500).json({ error: 'Database unavailable' });
       return;
     }
+
+    const demoRetentionExpiresAt = isDemoSession ? buildDemoRetentionExpiryIso() : null;
+    let demoClaimedAt: string | null = null;
 
     if (isDemoSession) {
       const demoState = await getDemoProfileState(supabase, userId);
@@ -538,9 +542,100 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
         });
         return;
       }
+
+      const { data: existingDemoSessions, error: existingDemoSessionsError } = await supabase
+        .from('practice_sessions')
+        .select('id, is_demo, mode')
+        .eq('user_id', userId)
+        .eq('is_demo', true)
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      if (existingDemoSessionsError) {
+        console.error('[Sessions/start] Failed to inspect existing demo session:', existingDemoSessionsError);
+        res.status(500).json({ error: 'Failed to start session lifecycle' });
+        return;
+      }
+
+      const existingDemoSession = Array.isArray(existingDemoSessions) ? existingDemoSessions[0] : null;
+      if (existingDemoSession?.is_demo === true) {
+        res.status(409).json({
+          error: 'Demo session already in progress for this account',
+          demoStatus: demoState.status,
+          existingSessionId: existingDemoSession.id,
+        });
+        return;
+      }
+
+      const claimDemoSlot = async (claimAt: string) => {
+        let claim = await supabase
+          .from('profiles')
+          .update({
+            demo_status: 'in_progress',
+            demo_started_at: claimAt,
+            demo_expires_at: demoRetentionExpiresAt,
+            demo_session_id: null,
+          })
+          .eq('id', userId)
+          .eq('demo_status', 'eligible')
+          .select('id')
+          .maybeSingle();
+
+        if (!claim.error && claim.data) {
+          return claim;
+        }
+
+        const { error: insertProfileError } = await supabase
+          .from('profiles')
+          .insert({
+            id: userId,
+            email: userEmail,
+            demo_status: 'eligible',
+          });
+
+        if (insertProfileError && (insertProfileError as { code?: string }).code !== '23505') {
+          return { data: null, error: insertProfileError };
+        }
+
+        claim = await supabase
+          .from('profiles')
+          .update({
+            demo_status: 'in_progress',
+            demo_started_at: claimAt,
+            demo_expires_at: demoRetentionExpiresAt,
+            demo_session_id: null,
+          })
+          .eq('id', userId)
+          .eq('demo_status', 'eligible')
+          .select('id')
+          .maybeSingle();
+
+        return claim;
+      };
+
+      demoClaimedAt = new Date().toISOString();
+      const { data: claimedProfile, error: claimError } = await claimDemoSlot(demoClaimedAt);
+      if (claimError) {
+        console.error('[Sessions/start] Failed to claim demo lifecycle:', claimError);
+        res.status(500).json({ error: 'Failed to start session lifecycle' });
+        return;
+      }
+
+      if (!claimedProfile) {
+        const refreshedDemoState = await getDemoProfileState(supabase, userId);
+        res.status(409).json({
+          error: refreshedDemoState.status === 'completed'
+            ? 'Demo session has already been completed for this account'
+            : refreshedDemoState.status === 'expired'
+            ? 'Demo session is no longer available for this account'
+            : 'Demo session already in progress for this account',
+          demoStatus: refreshedDemoState.status,
+          existingSessionId: refreshedDemoState.sessionId,
+        });
+        return;
+      }
     }
 
-    const demoRetentionExpiresAt = isDemoSession ? buildDemoRetentionExpiryIso() : null;
     const { data: provisionalSession, error: provisionalSessionError } = await supabase
       .from('practice_sessions')
       .insert({
@@ -557,30 +652,58 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
       .single();
 
     if (provisionalSessionError || !provisionalSession) {
+      if (isDemoSession && demoClaimedAt) {
+        await supabase
+          .from('profiles')
+          .update({
+            demo_status: 'eligible',
+            demo_session_id: null,
+            demo_started_at: null,
+            demo_expires_at: null,
+          })
+          .eq('id', userId)
+          .eq('demo_status', 'in_progress')
+          .is('demo_session_id', null)
+          .eq('demo_started_at', demoClaimedAt);
+      }
       console.error('[Sessions/start] Failed to create provisional session:', provisionalSessionError);
       res.status(500).json({ error: 'Failed to start session lifecycle' });
       return;
     }
 
     if (isDemoSession) {
-      const { error: profileUpdateError } = await supabase
+      const { data: claimedSessionProfile, error: profileUpdateError } = await supabase
         .from('profiles')
         .update({
-          demo_status: 'in_progress',
           demo_session_id: provisionalSession.id,
-          demo_started_at: new Date().toISOString(),
-          demo_expires_at: demoRetentionExpiresAt,
         })
-        .eq('id', userId);
+        .eq('id', userId)
+        .eq('demo_status', 'in_progress')
+        .is('demo_session_id', null)
+        .eq('demo_started_at', demoClaimedAt)
+        .select('id')
+        .maybeSingle();
 
-      if (profileUpdateError) {
+      if (profileUpdateError || !claimedSessionProfile) {
         await supabase
           .from('practice_sessions')
           .delete()
           .eq('id', provisionalSession.id)
           .eq('user_id', userId);
+        await supabase
+          .from('profiles')
+          .update({
+            demo_status: 'eligible',
+            demo_session_id: null,
+            demo_started_at: null,
+            demo_expires_at: null,
+          })
+          .eq('id', userId)
+          .eq('demo_status', 'in_progress')
+          .is('demo_session_id', null)
+          .eq('demo_started_at', demoClaimedAt);
         console.error('[Sessions/start] Failed to update demo profile state:', profileUpdateError);
-        res.status(500).json({ error: 'Failed to start session lifecycle' });
+        res.status(409).json({ error: 'Demo session already in progress for this account' });
         return;
       }
     }
@@ -702,6 +825,19 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       }
 
       if (lifecycleIsDemo) {
+        const demoState = await getDemoProfileState(supabase, userId);
+        const demoSessionStillClaimed = demoState.sessionId === sessionIdFromProof
+          && (demoState.status === 'in_progress' || demoState.status === 'completed');
+
+        if (!demoSessionStillClaimed) {
+          res.status(409).json({
+            error: demoState.status === 'expired'
+              ? 'Demo session is no longer available for this account'
+              : 'Invalid demo session lifecycle',
+          });
+          return;
+        }
+
         isDemoSession = true;
         demoRetentionExpiresAt = lifecycleSession.demo_retention_expires_at ?? buildDemoRetentionExpiryIso();
       }

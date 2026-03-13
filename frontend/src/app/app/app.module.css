@@ -84,21 +84,21 @@
 }
 
 .signOutBtn {
-  border: 1px solid var(--pp-topbar-border);
-  background: transparent;
+  border: 1px solid var(--pp-primary);
+  background: var(--pp-primary);
   border-radius: var(--pp-radius);
   padding: 8px 14px;
   font-weight: 500;
   font-size: 13px;
-  color: var(--pp-nav-text);
+  color: white;
   cursor: pointer;
   transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
 }
 
 .signOutBtn:hover {
   color: white;
-  background: var(--pp-nav-hover);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: var(--pp-primary-hover);
+  border-color: var(--pp-primary-hover);
 }
 
 .main {

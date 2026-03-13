@@ -27,6 +27,11 @@ const INTERNAL_ANALYSIS_THINKING_BUDGET = 512;
 const SUGGESTED_QUESTION_MAX_CHARS = 100;
 const SUGGESTED_QUESTIONS_MAX_OUTPUT_TOKENS = 1024;
 
+function isPaidAccessActive(accessLevel: string | null | undefined, isActive: boolean): boolean {
+  if (!isActive) return false;
+  return accessLevel !== 'none';
+}
+
 function logGenerationDiagnostics(scope: string, result: { candidates?: Array<{ finishReason?: unknown }>; usageMetadata?: unknown }): void {
   const finishReason = result.candidates?.[0]?.finishReason;
   const usage = (result.usageMetadata || {}) as Record<string, unknown>;
@@ -549,6 +554,14 @@ coachChatRouter.get('/status/:sessionId', authMiddleware, readLimiter, async (re
     const { sessionId } = req.params;
     const demoMounted = isDemoMountedRoute(req.baseUrl, '/demo/coach-chat');
 
+    if (demoMounted) {
+      const billing = await getBillingStatus(userId);
+      if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+        res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+        return;
+      }
+    }
+
     if (!sessionId || !z.string().uuid().safeParse(sessionId).success) {
       res.status(400).json({ error: 'Invalid session ID' });
       return;
@@ -608,6 +621,10 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     const userId = (req as AuthenticatedRequest).user.id;
     const demoMounted = isDemoMountedRoute(req.baseUrl, '/demo/coach-chat');
     const billing = await getBillingStatus(userId);
+    if (demoMounted && isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+      res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+      return;
+    }
     const monthlyChatMessageLimit = billing.limits.chatMessagesMonthlyTotal ?? billing.limits.chatMessages;
 
     // Get Supabase client
@@ -673,8 +690,8 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       return;
     }
 
-    // Check monthly chat budget before any expensive model calls.
-    if (billing.usage.chatMessagesUsed + 2 > monthlyChatMessageLimit) {
+    // Demo chat uses its own per-session cap and should not be blocked by paid monthly quotas.
+    if (!isDemoSession && billing.usage.chatMessagesUsed + 2 > monthlyChatMessageLimit) {
       res.status(403).json({
         error: 'Monthly coach chat message limit reached. Upgrade your plan to continue.',
         upgradeRequired: true,

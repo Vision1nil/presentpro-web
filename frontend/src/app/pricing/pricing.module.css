@@ -78,6 +78,22 @@
   padding: 2rem 1rem;
 }
 
+.inlineModal {
+  display: grid;
+  gap: 1rem;
+}
+
+.inlineControls {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.inlinePlans {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
 .card {
   background: var(--pp-surface);
   border: 1px solid var(--pp-border);
