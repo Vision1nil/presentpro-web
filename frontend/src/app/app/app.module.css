@@ -162,6 +162,62 @@
   border-top: 1px solid var(--pp-topbar-border);
 }
 
+.profileCompletionOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(2, 6, 23, 0.58);
+  backdrop-filter: blur(8px);
+}
+
+.profileCompletionModal {
+  width: min(620px, 100%);
+  display: grid;
+  gap: 18px;
+  padding: 28px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(242, 248, 255, 0.96));
+  box-shadow: 0 28px 60px rgba(15, 23, 42, 0.25);
+}
+
+.profileCompletionEyebrow {
+  margin: 0;
+  color: #0f766e;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.profileCompletionTitle {
+  margin: 0;
+  font-size: clamp(1.6rem, 3vw, 2.5rem);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  color: #0f172a;
+}
+
+.profileCompletionText {
+  margin: 0;
+  color: #475569;
+  line-height: 1.6;
+}
+
+.profileCompletionForm {
+  display: grid;
+  gap: 16px;
+}
+
+.profileCompletionRow {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 @media (max-width: 860px) {
   .nav,
   .userLink {
@@ -170,5 +226,13 @@
 
   .mobile {
     display: inline-block;
+  }
+
+  .profileCompletionModal {
+    padding: 22px;
+  }
+
+  .profileCompletionRow {
+    grid-template-columns: 1fr;
   }
 }

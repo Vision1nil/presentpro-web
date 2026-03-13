@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import type { ChatMessage, ExpandableSentence } from "@/lib/types/coach";
-import { sendCoachMessage, getCoachChatStatus } from "@/lib/services/api";
+import { sendCoachMessage, getCoachChatStatus, type RouteScope } from "@/lib/services/api";
 import { CHAT_LIMITS } from "@/lib/types/coach";
 import { normalizeAiMarkdown, normalizeInlineAiText } from "@/lib/ai/formatAiText";
 import { AiRichText } from "@/components/content/AiRichText";
@@ -28,6 +28,7 @@ interface ChatInterfaceProps {
   transcriptContextPending?: boolean;
   /** Render without own border/background to sit flush inside a parent card */
   embedded?: boolean;
+  routeScope?: RouteScope;
 }
 
 export function ChatInterface({
@@ -43,6 +44,7 @@ export function ChatInterface({
   expandableSentences = [],
   transcriptContextPending = false,
   embedded = false,
+  routeScope = "default",
 }: ChatInterfaceProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [currentSuggestedQuestions, setCurrentSuggestedQuestions] = useState<string[]>(suggestedQuestions || []);
@@ -100,7 +102,7 @@ export function ChatInterface({
       attempts += 1;
 
       try {
-        const status = await getCoachChatStatus(sessionId);
+        const status = await getCoachChatStatus(sessionId, routeScope);
         if (!cancelled && status.ready) {
           setContextReady(true);
           setError(null);
@@ -129,7 +131,7 @@ export function ChatInterface({
         clearTimeout(timeoutId);
       }
     };
-  }, [sessionId, transcriptContextPending]);
+  }, [routeScope, sessionId, transcriptContextPending]);
 
   // Core message submission logic
   const submitMessage = useCallback(async (textToSend: string) => {
@@ -153,7 +155,7 @@ export function ChatInterface({
     setMessages((prev) => [...prev, tempUserMessage]);
 
     try {
-      const response = await sendCoachMessage(sessionId, textToSend);
+      const response = await sendCoachMessage(sessionId, textToSend, routeScope);
 
       const assistantMessage: ChatMessage = {
         role: "assistant",
@@ -195,7 +197,7 @@ export function ChatInterface({
     } finally {
       setIsLoading(false);
     }
-  }, [contextReady, sessionId, messages, onMessageSent, initialMessageLimit]);
+  }, [contextReady, routeScope, sessionId, messages, onMessageSent, initialMessageLimit]);
 
   // Handle "learn more" by sending a message to the chat
   // Include both the topic AND the full sentence text so the LLM knows exactly what was clicked

@@ -78,6 +78,7 @@ describe('Coach Routes', () => {
     app = express();
     app.use(express.json());
     app.use('/v1/coach-notes', coachRouter);
+    app.use('/v1/demo/coach-notes', coachRouter);
     app.use(errorHandler);
   });
 
@@ -279,6 +280,56 @@ describe('Coach Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.messageLimit).toBe(0);
+    });
+
+    it('rejects non-demo sessions on the demo coach notes route', async () => {
+      const mockSupabaseClient = {
+        from: (table: string) => {
+          if (table === 'practice_sessions') {
+            return {
+              select: () => ({
+                eq: () => ({
+                  eq: () => ({
+                    single: async () => ({
+                      data: {
+                        id: validRequest.sessionId,
+                        is_demo: false,
+                        demo_retention_expires_at: null,
+                      },
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            };
+          }
+
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({ data: null, error: null }),
+                }),
+              }),
+            }),
+          };
+        },
+      };
+
+      mockCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient);
+
+      const res = await request(app)
+        .post('/v1/demo/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          subject: 'Demo subject',
+          performanceIndicators: [],
+          origin: 'drills',
+        });
+
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe('Session not found');
     });
 
     it('records feedback and transcript-context Gemini cost events for DECA drills flow', async () => {

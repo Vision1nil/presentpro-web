@@ -7,7 +7,7 @@ export type LegalSection = {
 export const legalLastUpdated = "March 2026";
 
 export const legalIntro =
-  "By creating an account, joining the waitlist, or using PresentPro, you agree to these Terms and Conditions and the policies referenced on this page.";
+  "By creating an account or using PresentPro, you agree to these Terms and Conditions and the policies referenced on this page.";
 
 export const legalSections: LegalSection[] = [
   {
@@ -36,10 +36,10 @@ export const legalSections: LegalSection[] = [
   },
   {
     id: "beta",
-    title: "Private Beta and Access",
+    title: "Feature Availability and Limited Release",
     paragraphs: [
-      "Some parts of PresentPro may be offered through a private beta, waitlist, or limited release. Access may be delayed, capped, revoked, or modified while features are still being tested and expanded.",
-      "We are not obligated to provide access to every user who joins the waitlist, and beta features may change substantially before wider release."
+      "Some parts of PresentPro may be released gradually or offered in limited availability while features are still being tested and expanded. Access may be delayed, capped, revoked, or modified during those periods.",
+      "Limited-release features may change substantially before wider availability."
     ]
   },
   {

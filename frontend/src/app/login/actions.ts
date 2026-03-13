@@ -3,6 +3,7 @@
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasActiveEntitlement } from "@/lib/billing/entitlement";
+import { resolvePostAuthPath } from "@/lib/auth/resolvePostAuthPath";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
 import { checkRateLimit, AUTH_RATE_LIMIT } from "@/lib/utils/rateLimit";
 import { getPostHogClient } from "@/lib/posthog-server";
@@ -11,7 +12,6 @@ import { redirect } from "next/navigation";
 
 export interface LoginActionResult {
   error?: string;
-  planRequired?: boolean;
 }
 
 function safeNextPath(value: unknown) {
@@ -64,6 +64,7 @@ export async function login(formData: FormData): Promise<LoginActionResult | voi
 
   let userId: string | undefined;
   let posthogAnalyticsEnabled = false;
+  let redirectPath = resolvePostAuthPath({ isPaid: false, requestedPath: nextPath });
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -85,13 +86,7 @@ export async function login(formData: FormData): Promise<LoginActionResult | voi
         .maybeSingle();
 
       const isActive = hasActiveEntitlement(entitlement);
-      if (!isActive) {
-        await supabase.auth.signOut();
-        return {
-          error: "No active plan found for this account. Please choose a plan to continue.",
-          planRequired: true,
-        };
-      }
+      redirectPath = resolvePostAuthPath({ isPaid: isActive, requestedPath: nextPath });
 
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
@@ -136,5 +131,5 @@ export async function login(formData: FormData): Promise<LoginActionResult | voi
     }
   }
 
-  redirect(nextPath);
+  redirect(redirectPath);
 }

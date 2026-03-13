@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type { DemoStateResponse } from "./api";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -93,6 +94,12 @@ export async function serverGetProfile() {
       date_of_birth: string | null;
       save_practice_videos: boolean;
       posthog_analytics_enabled: boolean;
+      demo_status?: "eligible" | "in_progress" | "completed" | "expired";
+      demo_session_id?: string | null;
+      demo_started_at?: string | null;
+      demo_completed_at?: string | null;
+      demo_expires_at?: string | null;
+      requires_profile_completion?: boolean;
       full_name?: string | null;
       created_at: string;
       updated_at: string;
@@ -195,4 +202,8 @@ export async function serverCreateBillingPortalSession(): Promise<PortalSessionR
   return fetchJson<PortalSessionResponse>('/v1/billing/portal', {
     method: 'POST',
   });
+}
+
+export async function serverGetDemoState(): Promise<DemoStateResponse> {
+  return fetchJson<DemoStateResponse>('/v1/demo/state');
 }

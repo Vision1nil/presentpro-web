@@ -14,7 +14,7 @@ const whyPresentProSource = readSource("src/components/landing/LandingWhyPresent
 test("landing hero uses the redesigned messaging and CTA labels", () => {
   assert.match(
     landingHeroSource,
-    /Learn to level up your communication/
+    /Learn how to level up your communication/
   );
   assert.match(
     landingHeroSource,
@@ -24,18 +24,18 @@ test("landing hero uses the redesigned messaging and CTA labels", () => {
   assert.match(landingHeroSource, /Try PresentPro/);
   assert.match(
     landingHeroSource,
-    /<WaitlistButtonLink[\s\S]*className=\{styles\.ctaPrimary\}[\s\S]*?>\s*Try PresentPro\s*<\/WaitlistButtonLink>[\s\S]*<ButtonLink[\s\S]*className=\{styles\.ctaSecondary\}[\s\S]*?>\s*See how feedback works\s*<\/ButtonLink>/
+    /<ButtonLink[\s\S]*href="\/demo"[\s\S]*className=\{styles\.ctaPrimary\}[\s\S]*?>\s*Try PresentPro\s*<\/ButtonLink>[\s\S]*<ButtonLink[\s\S]*className=\{styles\.ctaSecondary\}[\s\S]*?>\s*See how feedback works\s*<\/ButtonLink>/
   );
 });
 
 test("landing hero points the primary CTA at the sample feedback section and removes the old hero copy", () => {
-  assert.match(landingHeroSource, /href="#improvement-plan"/);
+  assert.match(landingHeroSource, /href="\/demo"/);
   assert.match(whyPresentProSource, /<section[\s\S]*id="improvement-plan"/);
   assert.doesNotMatch(
     landingHeroSource,
     /<span className=\{styles\.line\}>your<\/span>/
   );
-  assert.doesNotMatch(landingHeroSource, />\s*Waitlist\s*<\/WaitlistButtonLink>/);
+  assert.doesNotMatch(landingHeroSource, /WaitlistButtonLink/);
   assert.doesNotMatch(landingHeroSource, /DashboardMock/);
   assert.doesNotMatch(landingHeroSource, /panelBadge/);
 });

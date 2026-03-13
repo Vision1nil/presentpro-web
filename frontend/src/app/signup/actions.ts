@@ -63,7 +63,7 @@ const ALLOWED_PLAN_CODES = new Set([
 
 export async function signup(formData: FormData) {
   if (!isSignupsAndBillingEnabled()) {
-    redirect("/pricing?waitlist=1");
+    redirect("/demo");
   }
 
   const email = String(formData.get("email") ?? "").trim();

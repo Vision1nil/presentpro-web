@@ -211,7 +211,7 @@ export interface SelfPracticeDraft {
   // Controls whether the recording auto-ends when targetDurationSeconds is reached
   autoEndEnabled?: boolean;
   // Where the session was started from
-  origin?: 'drills' | 'custom-practice';
+  origin?: 'drills' | 'custom-practice' | 'demo';
 }
 
 export interface CompletedSessionContext {
@@ -232,7 +232,7 @@ export interface CompletedSessionContext {
   // Real-time interview drill timing data
   questionTimings?: QuestionTiming[];
   // Where the session was started from
-  origin?: 'drills' | 'custom-practice';
+  origin?: 'drills' | 'custom-practice' | 'demo';
   // Streaming transcription metadata
   streaming?: {
     attempted: boolean;

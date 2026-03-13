@@ -21,8 +21,11 @@ jest.unstable_mockModule('../../middleware/rateLimit.js', () => ({
 }));
 
 const mockFrom = jest.fn() as MockFn;
+const mockSelect = jest.fn() as MockFn;
 const mockDelete = jest.fn() as MockFn;
 const mockEq = jest.fn() as MockFn;
+const mockMaybeSingle = jest.fn() as MockFn;
+const mockGetBillingStatus = jest.fn() as MockFn;
 
 const mockSupabaseClient = { from: mockFrom };
 
@@ -32,6 +35,7 @@ jest.unstable_mockModule('../../supabase.js', () => ({
 }));
 
 jest.unstable_mockModule('../../services/billingUsage.js', () => ({
+  getBillingStatus: mockGetBillingStatus,
   getChatMessagesPerSessionLimit: jest.fn(async () => 30),
 }));
 
@@ -55,11 +59,25 @@ describe('Coach History Delete Note Route', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient as any);
+    mockGetBillingStatus.mockResolvedValue({
+      entitlement: { accessLevel: 'none', isActive: false },
+      limits: {},
+      usage: {},
+    });
   });
 
   it('deletes an owned coach note', async () => {
     const noteId = 'b7cf6f21-5e73-4d27-a0f9-bf1cda1eb1df';
-    mockFrom.mockReturnValue({ delete: mockDelete });
+    mockFrom.mockReturnValueOnce({ select: mockSelect });
+    mockSelect.mockReturnValueOnce({ eq: mockEq });
+    mockEq.mockReturnValueOnce({ eq: mockEq });
+    mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+    mockMaybeSingle.mockResolvedValueOnce({
+      data: { id: noteId, is_demo: false },
+      error: null,
+    });
+
+    mockFrom.mockReturnValueOnce({ delete: mockDelete });
     mockDelete.mockReturnValue({ eq: mockEq });
     mockEq.mockReturnValueOnce({ eq: mockEq });
     mockEq.mockResolvedValueOnce({ error: null });

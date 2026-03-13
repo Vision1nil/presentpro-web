@@ -37,8 +37,13 @@ const VIDEO_UPLOAD_REQUEST_TIMEOUT_MS = 600_000;
 const IDLE_TAB_REFRESH_MESSAGE = 'Connection changed while this tab was idle. Please refresh this tab and try again.';
 
 type PracticeSessionMode = 'jobInterviewPrep' | 'deca' | 'generalPresentation';
+export type RouteScope = 'default' | 'demo';
 const QUESTION_TYPES = ['behavioral', 'technical', 'motivational', 'situational', 'general'] as const;
 let forcedSessionRefreshPromise: Promise<boolean> | null = null;
+
+function scopePrefix(routeScope: RouteScope = 'default'): string {
+  return routeScope === 'demo' ? '/v1/demo' : '/v1';
+}
 
 async function fetchWithTimeout(
   input: RequestInfo | URL,
@@ -112,6 +117,12 @@ function sanitizeQuestionTimings(questionTimings?: QuestionTiming[]): QuestionTi
 export interface PracticeSessionResponse {
   session: {
     id: string;
+    created_at?: string | null;
+    duration_seconds?: number | null;
+    title?: string | null;
+    mode?: PracticeSessionMode;
+    deca_cluster?: string | null;
+    interview_cluster?: string | null;
     transcript: string | null;
     word_count: number | null;
     filler_word_count: number | null;
@@ -136,6 +147,28 @@ export interface ProfileResponse {
     full_name?: string | null;
     created_at: string;
     updated_at: string;
+  };
+}
+
+export interface DemoStateResponse {
+  billing: {
+    isPaid: boolean;
+    accessLevel: string;
+    planCode: PlanCode;
+  };
+  demo: {
+    status: 'eligible' | 'in_progress' | 'completed' | 'expired';
+    sessionId: string | null;
+    startedAt: string | null;
+    completedAt: string | null;
+    resultsExpiresAt: string | null;
+  };
+  profile: {
+    requiresCompletion: boolean;
+    firstName: string | null;
+    lastName: string | null;
+    dateOfBirth: string | null;
+    email: string | null;
   };
 }
 
@@ -251,13 +284,20 @@ async function fetchWithAuthRecovery(
 /**
  * Upload audio and get transcription
  */
-export async function transcribeAudio(audioBlob: Blob): Promise<TranscriptResult> {
+export async function transcribeAudio(
+  audioBlob: Blob,
+  routeScope: RouteScope = 'default',
+  sessionId?: string
+): Promise<TranscriptResult> {
   const formData = new FormData();
   formData.append('audio', audioBlob, 'recording.webm');
+  if (sessionId) {
+    formData.append('sessionId', sessionId);
+  }
 
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/transcribe`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}${scopePrefix(routeScope)}/transcribe`, {
     method: 'POST',
     headers: authHeaders,
     body: formData,
@@ -305,14 +345,17 @@ export interface CoachNotesRequest {
 /**
  * Get AI coach notes for a session
  */
-export async function getCoachNotes(request: CoachNotesRequest): Promise<CoachFeedbackResponse> {
+export async function getCoachNotes(
+  request: CoachNotesRequest,
+  routeScope: RouteScope = 'default'
+): Promise<CoachFeedbackResponse> {
   const authHeaders = await getAuthHeaders();
   const payload = {
     ...request,
     questionTimings: sanitizeQuestionTimings(request.questionTimings),
   };
 
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/coach-notes`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}${scopePrefix(routeScope)}/coach-notes`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -350,14 +393,14 @@ export async function createPracticeSession(payload: {
   interviewCluster?: string;
   title?: string;
   questionTimings?: QuestionTiming[];
-}): Promise<{ id: string; createdAt: string }> {
+}, routeScope: RouteScope = 'default'): Promise<{ id: string; createdAt: string }> {
   const authHeaders = await getAuthHeaders();
   const sanitizedPayload = {
     ...payload,
     title: typeof payload.title === 'string' ? payload.title.slice(0, 200) : payload.title,
     questionTimings: sanitizeQuestionTimings(payload.questionTimings),
   };
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/sessions`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}${scopePrefix(routeScope)}/sessions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -379,9 +422,9 @@ export async function startPracticeSession(payload: {
   subject?: string;
   decaCluster?: string;
   interviewCluster?: string;
-}): Promise<{ sessionId: string; sessionStartProof: string; startedAt: string }> {
+}, routeScope: RouteScope = 'default'): Promise<{ sessionId: string; sessionStartProof: string; startedAt: string }> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/sessions/start`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}${scopePrefix(routeScope)}/sessions/start`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -398,9 +441,12 @@ export async function startPracticeSession(payload: {
   return response.json();
 }
 
-export async function getPracticeSession(sessionId: string): Promise<PracticeSessionResponse> {
+export async function getPracticeSession(
+  sessionId: string,
+  routeScope: RouteScope = 'default'
+): Promise<PracticeSessionResponse> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/sessions/${sessionId}`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}${scopePrefix(routeScope)}/sessions/${sessionId}`, {
     headers: authHeaders,
   });
 
@@ -426,10 +472,11 @@ export async function patchPracticeSessionSpeechStats(
     fillerEvents: Array<{ text: string; timeOffsetSeconds: number; type: 'filler' | 'weakLanguage' }>;
     weakLanguageEvents: Array<{ text: string; timeOffsetSeconds: number; type: 'filler' | 'weakLanguage' }>;
     wpmSeries: Array<{ startSeconds: number; endSeconds: number; wpm: number; wordCount: number }>;
-  }
+  },
+  routeScope: RouteScope = 'default'
 ): Promise<void> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/sessions/${sessionId}/speech-stats`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}${scopePrefix(routeScope)}/sessions/${sessionId}/speech-stats`, {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
@@ -444,12 +491,16 @@ export async function patchPracticeSessionSpeechStats(
   }
 }
 
-export async function uploadPracticeVideo(sessionId: string, videoFile: Blob): Promise<void> {
+export async function uploadPracticeVideo(
+  sessionId: string,
+  videoFile: Blob,
+  routeScope: RouteScope = 'default'
+): Promise<void> {
   const authHeaders = await getAuthHeaders();
   const formData = new FormData();
   formData.append('video', videoFile, 'recording.webm');
 
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/sessions/${sessionId}/video`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}${scopePrefix(routeScope)}/sessions/${sessionId}/video`, {
     method: 'POST',
     headers: authHeaders,
     body: formData,
@@ -475,10 +526,11 @@ export async function createVideoUploadIntent(
   sessionId: string,
   mimeType: string,
   fileSizeBytes: number,
+  routeScope: RouteScope = 'default'
 ): Promise<VideoUploadIntentResponse> {
   const authHeaders = await getAuthHeaders();
   const response = await fetchWithTimeout(
-    `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/video/upload-intent`,
+    `${API_BASE_URL}${scopePrefix(routeScope)}/sessions/${encodeURIComponent(sessionId)}/video/upload-intent`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authHeaders },
@@ -499,10 +551,11 @@ export async function createVideoUploadIntent(
  */
 export async function completeVideoUpload(
   sessionId: string,
+  routeScope: RouteScope = 'default'
 ): Promise<{ status: 'complete' | 'failed' }> {
   const authHeaders = await getAuthHeaders();
   const response = await fetchWithTimeout(
-    `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/video/complete`,
+    `${API_BASE_URL}${scopePrefix(routeScope)}/sessions/${encodeURIComponent(sessionId)}/video/complete`,
     {
       method: 'POST',
       headers: authHeaders,
@@ -660,10 +713,13 @@ export interface OcrExtractResponse {
 /**
  * Extract text from a PDF URL using OCR
  */
-export async function extractPdfFromUrl(pdfUrl: string): Promise<OcrExtractResponse> {
+export async function extractPdfFromUrl(
+  pdfUrl: string,
+  routeScope: RouteScope = 'default'
+): Promise<OcrExtractResponse> {
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/ocr-extract`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}${scopePrefix(routeScope)}/ocr-extract`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -685,9 +741,10 @@ export async function extractPdfFromUrl(pdfUrl: string): Promise<OcrExtractRespo
  */
 export async function sendCoachMessage(
   sessionId: string,
-  message: string
+  message: string,
+  routeScope: RouteScope = 'default'
 ): Promise<ChatResponse> {
-  const response = await fetchWithAuthRecovery(`${API_BASE_URL}/v1/coach-chat`, {
+  const response = await fetchWithAuthRecovery(`${API_BASE_URL}${scopePrefix(routeScope)}/coach-chat`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -710,9 +767,10 @@ export async function sendCoachMessage(
  * Check if transcript context is ready for coach chat
  */
 export async function getCoachChatStatus(
-  sessionId: string
+  sessionId: string,
+  routeScope: RouteScope = 'default'
 ): Promise<{ ready: boolean }> {
-  const response = await fetchWithAuthRecovery(`${API_BASE_URL}/v1/coach-chat/status/${sessionId}`, {
+  const response = await fetchWithAuthRecovery(`${API_BASE_URL}${scopePrefix(routeScope)}/coach-chat/status/${sessionId}`, {
     method: 'GET',
   });
 
@@ -750,10 +808,13 @@ export async function getCoachHistory(
 /**
  * Get full conversation for a session
  */
-export async function getCoachConversation(sessionId: string): Promise<FullConversation> {
+export async function getCoachConversation(
+  sessionId: string,
+  routeScope: RouteScope = 'default'
+): Promise<FullConversation> {
   const authHeaders = await getAuthHeaders();
 
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/coach-history/${sessionId}`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}${scopePrefix(routeScope)}/coach-history/${sessionId}`, {
     cache: 'no-store',
     headers: authHeaders,
   });
@@ -967,6 +1028,23 @@ export async function getBillingStatus(): Promise<BillingStatusResponse> {
   return response.json();
 }
 
+export async function getDemoState(): Promise<DemoStateResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/demo/state`, {
+    method: 'GET',
+    headers: {
+      ...authHeaders,
+    },
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to fetch demo state' }));
+    throw new Error(error.error || 'Failed to fetch demo state');
+  }
+
+  return response.json();
+}
+
 /**
  * Create a Stripe checkout session for subscription
  */
@@ -1095,10 +1173,11 @@ export interface CreateStreamingTokenResponse {
  * Create a streaming transcription token for a session
  */
 export async function createStreamingToken(
-  request: CreateStreamingTokenRequest
+  request: CreateStreamingTokenRequest,
+  routeScope: RouteScope = 'default'
 ): Promise<CreateStreamingTokenResponse> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/transcribe/stream-token`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}${scopePrefix(routeScope)}/transcribe/stream-token`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -1144,11 +1223,12 @@ export class TranscriptCheckpointError extends Error {
  */
 export async function postTranscriptCheckpoint(
   sessionId: string,
-  request: PostTranscriptCheckpointRequest
+  request: PostTranscriptCheckpointRequest,
+  routeScope: RouteScope = 'default'
 ): Promise<PostTranscriptCheckpointResponse> {
   const authHeaders = await getAuthHeaders();
   const response = await fetchWithTimeout(
-    `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/transcript-checkpoint`,
+    `${API_BASE_URL}${scopePrefix(routeScope)}/sessions/${encodeURIComponent(sessionId)}/transcript-checkpoint`,
     {
       method: 'POST',
       headers: {
@@ -1174,10 +1254,13 @@ export async function postTranscriptCheckpoint(
 /**
  * Get the latest transcript checkpoint for a session
  */
-export async function getLatestTranscriptCheckpoint(sessionId: string): Promise<TranscriptResult> {
+export async function getLatestTranscriptCheckpoint(
+  sessionId: string,
+  routeScope: RouteScope = 'default'
+): Promise<TranscriptResult> {
   const authHeaders = await getAuthHeaders();
   const response = await fetchWithTimeout(
-    `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/transcript-checkpoint/latest`,
+    `${API_BASE_URL}${scopePrefix(routeScope)}/sessions/${encodeURIComponent(sessionId)}/transcript-checkpoint/latest`,
     {
       headers: authHeaders,
     }
@@ -1207,11 +1290,12 @@ export interface FinalizeTranscriptCheckpointsResponse {
  */
 export async function finalizeTranscriptCheckpoints(
   sessionId: string,
-  request: FinalizeTranscriptCheckpointsRequest
+  request: FinalizeTranscriptCheckpointsRequest,
+  routeScope: RouteScope = 'default'
 ): Promise<FinalizeTranscriptCheckpointsResponse> {
   const authHeaders = await getAuthHeaders();
   const response = await fetchWithTimeout(
-    `${API_BASE_URL}/v1/sessions/${encodeURIComponent(sessionId)}/transcript-finalize`,
+    `${API_BASE_URL}${scopePrefix(routeScope)}/sessions/${encodeURIComponent(sessionId)}/transcript-finalize`,
     {
       method: 'POST',
       headers: {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback, useReducer } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { SessionPhase, SelfPracticeDraft } from "@/lib/types/practice";
 import { getDraft } from "@/lib/storage/draftStorage";
 import { CameraServiceImpl } from "@/lib/services/CameraService";
@@ -64,8 +64,11 @@ function getSessionDisplayLabel(draft: SelfPracticeDraft | null): string | null 
 
 export default function SessionPage() {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const draftIdParam = searchParams.get("draftId");
+  const isDemoRoute = pathname.startsWith("/demo");
+  const routeScope = isDemoRoute ? "demo" : "default";
 
   // Refs
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -159,6 +162,7 @@ export default function SessionPage() {
         expiresAt: now + 24 * 60 * 60 * 1000, // 24 hours from now
         origin: 'drills',
       };
+      setIsRealTimeMode(true);
       setInterviewQuestions(personalizedQuestions);
       setDraft(realtimeDraft);
       setPhase({ type: "initializing" });
@@ -181,17 +185,21 @@ export default function SessionPage() {
 
     const loadedDraft = getDraft();
 
-    if (!loadedDraft || (draftIdParam && loadedDraft.draftId !== draftIdParam)) {
+    if (
+      !loadedDraft ||
+      (draftIdParam && loadedDraft.draftId !== draftIdParam) ||
+      (isDemoRoute && loadedDraft.origin !== "demo")
+    ) {
       // No valid draft - redirect to setup
-      router.replace("/app/custom-practice/setup");
+      router.replace(isDemoRoute ? "/demo" : "/app/custom-practice/setup");
       return;
     }
 
-    setIsRealTimeMode(false);
+    setIsRealTimeMode(loadedDraft.interviewScenarioMode === "real-time");
     setDraft(loadedDraft);
     setInterviewQuestions(loadedDraft.interviewQuestions ?? []);
     setPhase({ type: "initializing" });
-  }, [draftIdParam, router, isRealTimeMode, searchParams, setPhase]);
+  }, [draftIdParam, router, isDemoRoute, isRealTimeMode, searchParams, setPhase]);
 
   // Resolve interview questions for prep-time drafts that don't already have them
   useEffect(() => {
@@ -301,6 +309,7 @@ export default function SessionPage() {
   } = useLiveTranscription({
     sessionId: streamingSessionId,
     targetDurationSeconds: draft?.targetDurationSeconds ?? 300,
+    routeScope,
     isActive: phase.type === "running",
     onError: (error) => {
       console.error("[Session] Live transcription error:", error);
@@ -339,7 +348,7 @@ export default function SessionPage() {
         subject: draft.subject,
         decaCluster: draft.decaCluster,
         interviewCluster: draft.interviewCluster,
-      })
+      }, routeScope)
         .then((result) => {
           sessionStartProofRef.current = result.sessionStartProof;
           streamingSessionIdRef.current = result.sessionId;
@@ -375,7 +384,7 @@ export default function SessionPage() {
           console.error("[Session] Failed to initialize live transcription:", error);
         });
     }
-  }, [startQuestionFlow, draft, saveVideos, cameraRef, startStreaming]);
+  }, [startQuestionFlow, draft, saveVideos, cameraRef, routeScope, startStreaming]);
 
   useEffect(() => {
     if (phase.type !== "running") return;
@@ -519,8 +528,11 @@ export default function SessionPage() {
   }, [phase.type, isStreaming, replaceStreamingStream]);
 
   const pushToTranscript = useCallback((sessionId: string) => {
-    router.push(`/app/custom-practice/transcript?sessionId=${sessionId}`);
-  }, [router]);
+    const target = isDemoRoute
+      ? `/demo/results?sessionId=${sessionId}`
+      : `/app/custom-practice/transcript?sessionId=${sessionId}`;
+    router.push(target);
+  }, [isDemoRoute, router]);
 
   const { handleEndSession } = useSessionFinalization({
     phase,

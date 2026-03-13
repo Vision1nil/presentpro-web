@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { getBillingStatus } from '../services/billingUsage.js';
+import { normalizeDemoStatus, requiresProfileCompletion } from '../services/demoState.js';
 import type { AuthenticatedRequest } from '../types/api.js';
 
 export const profileRouter = Router();
@@ -42,6 +44,7 @@ profileRouter.get('/', authMiddleware, async (req, res, next) => {
     }
 
     if (!profile) {
+      const billing = await getBillingStatus(userId);
       res.json({
         profile: {
           id: userId,
@@ -51,6 +54,16 @@ profileRouter.get('/', authMiddleware, async (req, res, next) => {
           date_of_birth: null,
           save_practice_videos: true,
           posthog_analytics_enabled: true,
+          demo_status: 'eligible',
+          demo_session_id: null,
+          demo_started_at: null,
+          demo_completed_at: null,
+          demo_expires_at: null,
+          requires_profile_completion: requiresProfileCompletion(billing, {
+            first_name: null,
+            last_name: null,
+            date_of_birth: null,
+          }),
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         },
@@ -58,7 +71,23 @@ profileRouter.get('/', authMiddleware, async (req, res, next) => {
       return;
     }
 
-    res.json({ profile });
+    const billing = await getBillingStatus(userId);
+
+    res.json({
+      profile: {
+        ...profile,
+        demo_status: normalizeDemoStatus(profile.demo_status),
+        demo_session_id: profile.demo_session_id ?? null,
+        demo_started_at: profile.demo_started_at ?? null,
+        demo_completed_at: profile.demo_completed_at ?? null,
+        demo_expires_at: profile.demo_expires_at ?? null,
+        requires_profile_completion: requiresProfileCompletion(billing, {
+          first_name: profile.first_name ?? null,
+          last_name: profile.last_name ?? null,
+          date_of_birth: profile.date_of_birth ?? null,
+        }),
+      },
+    });
   } catch (err) {
     next(err);
   }

@@ -8,6 +8,7 @@ import { UserCircle } from "lucide-react";
 import styles from "./app.module.css";
 import { signOut } from "./actions";
 import { PostHogIdentify } from "@/components/PostHogIdentify";
+import { ProfileCompletionModal } from "./ProfileCompletionModal";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export default async function AppLayout({
   try {
     const billing = await serverGetBillingStatus();
     if (!billing.entitlement.isActive && pathname && pathname !== "/app/profile") {
-      redirect("/app/profile");
+      redirect("/demo");
     }
   } catch (error) {
     if (isAuthError(error)) {
@@ -54,6 +55,9 @@ export default async function AppLayout({
 
   // Fetch profile to get first name
   let firstName: string | null = null;
+  let lastName: string | null = null;
+  let dateOfBirth: string | null = null;
+  let requiresProfileCompletion = false;
   let userId: string | null = null;
   let userEmail: string | null = null;
   let posthogAnalyticsEnabled = false;
@@ -62,6 +66,9 @@ export default async function AppLayout({
     userId = profileResponse.profile?.id ?? null;
     userEmail = profileResponse.profile?.email ?? null;
     posthogAnalyticsEnabled = profileResponse.profile?.posthog_analytics_enabled ?? true;
+    lastName = profileResponse.profile?.last_name ?? null;
+    dateOfBirth = profileResponse.profile?.date_of_birth ?? null;
+    requiresProfileCompletion = profileResponse.profile?.requires_profile_completion ?? false;
     firstName =
       profileResponse.profile?.first_name?.trim() ||
       profileResponse.profile?.full_name?.trim().split(/\s+/)[0] ||
@@ -71,6 +78,9 @@ export default async function AppLayout({
       redirect("/login?next=/app");
     }
     firstName = null;
+    lastName = null;
+    dateOfBirth = null;
+    requiresProfileCompletion = false;
     posthogAnalyticsEnabled = false;
   }
 
@@ -137,6 +147,14 @@ export default async function AppLayout({
       <main className={styles.main}>
         <div className="pp-container">{children}</div>
       </main>
+
+      {requiresProfileCompletion && (
+        <ProfileCompletionModal
+          firstName={firstName}
+          lastName={lastName}
+          dateOfBirth={dateOfBirth}
+        />
+      )}
 
       {/* PostHog user identification for authenticated users */}
       <PostHogIdentify

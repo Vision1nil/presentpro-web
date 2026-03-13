@@ -18,5 +18,5 @@ test("landing privacy infinity uses the updated CTA messaging", () => {
   );
   assert.match(privacySource, /ctaLabel="Get early access"/);
   assert.match(geminiEffectSource, /ctaLabel\?: string;/);
-  assert.match(geminiEffectSource, /\{ctaLabel \?\? "Waitlist"\}/);
+  assert.match(geminiEffectSource, /\{ctaLabel \?\? "Try PresentPro"\}/);
 });

@@ -1,11 +1,10 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
 import { ButtonLink } from '@/components/ui/button-link';
-import { useWaitlistModal } from '@/components/waitlist/WaitlistProvider';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { createCheckoutSession, getBillingStatus } from '@/lib/services/api';
 import { isSignupsAndBillingEnabled } from '@/lib/featureFlags';
@@ -90,14 +89,6 @@ const plans: SubscriptionPlan[] = [
   },
 ];
 
-const waitlistPlanCodes = new Set<Exclude<PlanCode, 'none'>>([
-  'base_monthly',
-  'base_annual',
-  'premium_monthly',
-  'premium_annual',
-  'lifetime',
-]);
-
 function formatMonthlyEquivalent(annualPrice: number, planName: string): string {
   const value = annualPrice / 12;
   if (planName === 'Premium') {
@@ -108,33 +99,13 @@ function formatMonthlyEquivalent(annualPrice: number, planName: string): string 
 
 export default function PricingPageClient() {
   const router = useRouter();
-  const { openWaitlist } = useWaitlistModal();
   const signupsAndBillingEnabled = isSignupsAndBillingEnabled();
-  const waitlistAutoOpenedRef = useRef(false);
   const [isAnnual, setIsAnnual] = useState(true);
   const [loading, setLoading] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const [billingReady, setBillingReady] = useState(false);
   const [currentPlanCode, setCurrentPlanCode] = useState<PlanCode>('none');
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (signupsAndBillingEnabled) return;
-    if (waitlistAutoOpenedRef.current) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('waitlist') !== '1') return;
-
-    waitlistAutoOpenedRef.current = true;
-    const planParam = params.get('plan');
-    const selectedPlanCode = planParam && waitlistPlanCodes.has(planParam as Exclude<PlanCode, 'none'>)
-      ? (planParam as Exclude<PlanCode, 'none'>)
-      : undefined;
-
-    openWaitlist({
-      source: 'pricing_query_param',
-      selectedPlanCode,
-    });
-  }, [openWaitlist, signupsAndBillingEnabled]);
 
   useEffect(() => {
     let cancelled = false;
@@ -188,12 +159,7 @@ export default function PricingPageClient() {
 
   const handleSubscribe = async (planCode: PlanCode) => {
     if (!signupsAndBillingEnabled) {
-      openWaitlist({
-        source: signedIn ? 'pricing_signed_in' : 'pricing_public',
-        selectedPlanCode: waitlistPlanCodes.has(planCode as Exclude<PlanCode, 'none'>)
-          ? (planCode as Exclude<PlanCode, 'none'>)
-          : undefined,
-      });
+      router.push('/demo');
       return;
     }
 
@@ -309,7 +275,7 @@ export default function PricingPageClient() {
                 disabled={isDisabled}
               >
                 {!signupsAndBillingEnabled
-                  ? 'Waitlist'
+                  ? 'Try PresentPro'
                   : loading === selectedPlanCode
                   ? 'Loading...'
                   : isCheckingPlan
@@ -334,7 +300,7 @@ export default function PricingPageClient() {
         <p>
           {signupsAndBillingEnabled
             ? 'Have a promo code? Enter it during checkout.'
-            : 'Signup and billing are paused during private beta. Join the waitlist for access.'}
+            : 'Start with the demo flow, then upgrade into the full product when you are ready.'}
         </p>
       </section>
 

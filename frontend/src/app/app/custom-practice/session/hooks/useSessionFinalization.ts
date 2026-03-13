@@ -109,6 +109,7 @@ export function useSessionFinalization({
           ? await sessionStartProofPromiseRef.current
           : null);
       sessionStartProofPromiseRef.current = null;
+      const routeScope = draft.origin === "demo" ? "demo" : "default";
 
       const persistedSessionId =
         (resolvedSessionStartProof
@@ -121,6 +122,7 @@ export function useSessionFinalization({
             interviewCluster: draft.interviewCluster,
             title: sessionTitle,
             questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
+            routeScope,
           })
           : null) ?? null;
 
@@ -186,18 +188,19 @@ export function useSessionFinalization({
         console.warn("[Session] No audio blob available - speech service may not have recorded");
       }
 
-      if (persistedSessionId && videoBlob && videoBlob.size > 0) {
+      if (draft.origin !== "demo" && persistedSessionId && videoBlob && videoBlob.size > 0) {
         console.log("[Session] Dispatching background video upload", {
           persistedSessionId,
           sizeBytes: videoBlob.size,
           type: videoBlob.type,
         });
-        void uploadVideoInBackground(persistedSessionId, videoBlob, actualDurationSeconds);
+        void uploadVideoInBackground(persistedSessionId, videoBlob, actualDurationSeconds, routeScope);
       } else {
         console.warn("[Session] Skipping background video upload", {
           hasPersistedSessionId: !!persistedSessionId,
           hasVideoBlob: !!videoBlob,
           videoBlobSizeBytes: videoBlob?.size ?? 0,
+          isDemo: draft.origin === "demo",
         });
       }
 

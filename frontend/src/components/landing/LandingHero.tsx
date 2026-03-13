@@ -1,5 +1,4 @@
 import { ButtonLink } from "@/components/ui/button-link";
-import { WaitlistButtonLink } from "@/components/waitlist/WaitlistButtonLink";
 import styles from "./LandingHero.module.css";
 
 const focusAreas = [
@@ -24,13 +23,9 @@ export function LandingHero() {
             </p>
 
             <div className={styles.ctaRow}>
-              <WaitlistButtonLink
-                size="lg"
-                className={styles.ctaPrimary}
-                source="landing_hero_beta"
-              >
+              <ButtonLink href="/demo" size="lg" className={styles.ctaPrimary}>
                 Try PresentPro
-              </WaitlistButtonLink>
+              </ButtonLink>
               <ButtonLink
                 href="#improvement-plan"
                 size="lg"

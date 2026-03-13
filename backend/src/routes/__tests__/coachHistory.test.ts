@@ -43,6 +43,9 @@ jest.unstable_mockModule('../waitlist.js', () => ({ waitlistRouter: emptyRouter(
 const mockCreateSignedUrl = jest.fn() as MockFn;
 const mockFrom = jest.fn() as MockFn;
 const mockGetChatMessagesPerSessionLimit = jest.fn() as MockFn;
+const mockGetBillingStatus = jest.fn() as MockFn;
+const mockReserveMonthlyUsageWithinLimits = jest.fn() as MockFn;
+const mockReleaseMonthlyUsageReservation = jest.fn() as MockFn;
 
 const mockSupabaseClient = {
   from: mockFrom,
@@ -60,6 +63,9 @@ jest.unstable_mockModule('../../supabase.js', () => ({
 
 jest.unstable_mockModule('../../services/billingUsage.js', () => ({
   getChatMessagesPerSessionLimit: mockGetChatMessagesPerSessionLimit,
+  getBillingStatus: mockGetBillingStatus,
+  reserveMonthlyUsageWithinLimits: mockReserveMonthlyUsageWithinLimits,
+  releaseMonthlyUsageReservation: mockReleaseMonthlyUsageReservation,
 }));
 
 const { v1Router } = await import('../index.js');
@@ -78,6 +84,7 @@ describe('Coach History Routes', () => {
     video_upload_status: string | null;
     video_upload_error: string | null;
     video_uploaded_at: string | null;
+    is_demo?: boolean;
   };
 
   beforeAll(() => {
@@ -102,6 +109,7 @@ describe('Coach History Routes', () => {
       video_upload_status: 'complete',
       video_upload_error: null,
       video_uploaded_at: '2026-03-03T00:05:00.000Z',
+      is_demo: false,
     };
     mockFrom.mockImplementation((table: unknown) => {
       if (table === 'practice_sessions') {
@@ -252,5 +260,62 @@ describe('Coach History Routes', () => {
     expect(res.body.videoUploadedAt).toBe('2026-03-03T00:05:00.000Z');
     expect(res.body.videoUrl).toBe('https://example.com/video');
     expect(mockCreateSignedUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns 404 for demo-only coaching conversations', async () => {
+    practiceSession.is_demo = true;
+
+    mockFrom.mockImplementation((table: unknown) => {
+      if (table === 'llm_coach_notes') {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: {
+                    id: 'note-id',
+                    session_id: TEST_SESSION_ID,
+                    is_demo: true,
+                    notes: 'Demo feedback',
+                    expandable_sentences: [],
+                    suggested_questions: [],
+                    messages: [],
+                    transcript_context: null,
+                    expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+                    created_at: '2026-03-03T00:00:00.000Z',
+                    practice_sessions: practiceSession,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+
+      if (table === 'practice_sessions') {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: practiceSession,
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+
+      return {};
+    });
+
+    const res = await request(app)
+      .get(`/v1/coach-history/${TEST_SESSION_ID}`)
+      .set('Authorization', 'Bearer token');
+
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe('Conversation not found');
   });
 });

@@ -385,6 +385,33 @@
   color: var(--pp-text);
 }
 
+.demoUpgradePanel {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 25;
+  width: min(320px, calc(100vw - 32px));
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid rgba(13, 61, 13, 0.18);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.18);
+  backdrop-filter: blur(14px);
+}
+
+.demoUpgradePanel h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.demoUpgradePanel p {
+  margin: 0;
+  color: var(--pp-text-muted);
+  line-height: 1.5;
+}
+
 /* Spinner */
 .spinner {
   width: 48px;
@@ -893,6 +920,13 @@
   .secondaryBtn {
     width: 100%;
     justify-content: center;
+  }
+
+  .demoUpgradePanel {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    width: auto;
   }
 
   .payloadGrid {

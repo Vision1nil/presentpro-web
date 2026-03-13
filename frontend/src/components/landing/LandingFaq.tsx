@@ -20,7 +20,7 @@ export const landingFaqItems: FaqItem[] = [
   {
     question: "Is PresentPro available now?",
     answer:
-      "PresentPro is currently in private beta. You can join the waitlist for access while the product continues to expand.",
+      "Yes. You can start with a free demo account to try a shortened DECA or interview flow, then upgrade for the full experience.",
   },
 ];
 

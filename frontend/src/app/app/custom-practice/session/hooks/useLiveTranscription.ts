@@ -9,6 +9,7 @@ import {
   postTranscriptCheckpoint,
   finalizeTranscriptCheckpoints,
   TranscriptCheckpointError,
+  type RouteScope,
 } from "@/lib/services/api";
 import {
   saveTranscriptCheckpointLocal,
@@ -26,6 +27,7 @@ const SERVER_CHECKPOINT_RETRY_BASE_DELAY_MS = 1000;
 interface UseLiveTranscriptionOptions {
   sessionId: string;
   targetDurationSeconds: number;
+  routeScope?: RouteScope;
   isActive: boolean; // Only run when session is active
   onError?: (error: Error) => void;
 }
@@ -62,7 +64,7 @@ interface AccumulatedSegment {
  * - Track lastServerAckSequence to avoid duplicate sends
  */
 export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseLiveTranscriptionReturn {
-  const { sessionId, targetDurationSeconds, isActive, onError } = options;
+  const { sessionId, targetDurationSeconds, routeScope = "default", isActive, onError } = options;
 
   // State
   const [isStreaming, setIsStreaming] = useState(false);
@@ -211,7 +213,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
           deltaText,
           deltaTokens: deltaTokens.length > 0 ? deltaTokens : undefined,
           isFinalFlush,
-        });
+        }, routeScope);
 
         // Update last ack on success
         lastServerAckSequenceRef.current = response.acceptedSequence;
@@ -252,7 +254,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
         onError?.(checkpointError);
       }
     },
-    [calculateDelta, saveLocalCheckpoint, onError]
+    [calculateDelta, saveLocalCheckpoint, routeScope, onError]
   );
 
   /**
@@ -342,7 +344,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
         const tokenResponse = await createStreamingToken({
           sessionId: currentSessionIdRef.current,
           requestedMaxDurationSeconds: targetDurationSeconds,
-        });
+        }, routeScope);
 
         // Create and start the live transcription service
         const liveService = new LiveTranscriptService({
@@ -430,6 +432,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       saveLocalCheckpoint,
       sendServerCheckpoint,
       handleVisibilityChange,
+      routeScope,
       onError,
     ]
   );
@@ -481,7 +484,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
         finalSequence: nextSequenceRef.current,
         expectedDurationSeconds: targetDurationSeconds,
         clientStreamElapsedSeconds: elapsedSeconds,
-      });
+      }, routeScope);
 
       setShouldFallback(finalizeResponse.shouldFallback);
       setCoveragePercent(finalizeResponse.coveragePercent);
@@ -500,7 +503,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       isInitializedRef.current = false;
       isStoppingRef.current = false;
     }
-  }, [targetDurationSeconds, sendServerCheckpoint, handleVisibilityChange, onError, isStreaming]);
+  }, [targetDurationSeconds, routeScope, sendServerCheckpoint, handleVisibilityChange, onError, isStreaming]);
 
   const replaceStreamingStream = useCallback(async (stream: MediaStream): Promise<void> => {
     if (!isInitializedRef.current || !liveServiceRef.current || !isStreaming || isStoppingRef.current) {

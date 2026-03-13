@@ -1,5 +1,6 @@
 import { getSupabaseAdminClient } from '../supabase.js';
 import { getPlanByCode, PlanCode, PlanLimits } from './billingPlans.js';
+import { DEMO_CHAT_MESSAGES_PER_SESSION } from './demoAccess.js';
 
 /**
  * BILLING USAGE INVARIANTS (DO NOT VIOLATE)
@@ -175,8 +176,13 @@ export async function getBillingStatus(userId: string): Promise<BillingStatus> {
 
 export async function getChatMessagesPerSessionLimit(
   userId: string,
-  fallback = DEFAULT_CHAT_MESSAGES_PER_SESSION
+  fallback = DEFAULT_CHAT_MESSAGES_PER_SESSION,
+  isDemoSession = false
 ): Promise<number> {
+  if (isDemoSession) {
+    return DEMO_CHAT_MESSAGES_PER_SESSION;
+  }
+
   try {
     const billing = await getBillingStatus(userId);
     return billing.limits.chatMessagesPerSession ?? fallback;

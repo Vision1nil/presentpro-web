@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
-import { WaitlistOpenButton } from '@/components/waitlist/WaitlistOpenButton';
 import { validateSupabaseClientEnv } from '@/lib/supabase/config';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { isNextRedirectError } from '@/lib/utils/isNextRedirectError';
@@ -18,13 +18,11 @@ export function LoginForm() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [planRequiredState, setPlanRequiredState] = useState(false);
 
   const envCheck = validateSupabaseClientEnv();
   const errorQuery = searchParams.get('error');
   const successQuery = searchParams.get('success');
   const loggedOutQuery = searchParams.get('logged_out') === '1';
-  const planRequired = searchParams.get('planRequired') === '1';
   const next = searchParams.get('next') || '/app';
 
   useEffect(() => {
@@ -61,14 +59,12 @@ export function LoginForm() {
     if (successQuery || loggedOutQuery) {
       setSuccess(successQuery || (loggedOutQuery ? "You've been signed out." : ''));
     }
-    setPlanRequiredState(planRequired);
-  }, [errorQuery, successQuery, loggedOutQuery, planRequired]);
+  }, [errorQuery, successQuery, loggedOutQuery]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
     setSuccess('');
-    setPlanRequiredState(false);
     setIsSubmitting(true);
 
     const formData = new FormData(event.currentTarget);
@@ -78,7 +74,6 @@ export function LoginForm() {
       const result = await login(formData);
       if (result?.error) {
         setError(result.error);
-        setPlanRequiredState(Boolean(result.planRequired));
         setIsSubmitting(false);
       }
     } catch (err) {
@@ -102,15 +97,6 @@ export function LoginForm() {
       {success ? (
         <div className={styles.bannerSuccess}>{success}</div>
       ) : null}
-      {planRequiredState ? (
-        <div className={styles.bannerPlanRequired}>
-          <p>No active plan found. Access is currently invite-only during beta.</p>
-          <WaitlistOpenButton className={styles.planRequiredLink} source="login_plan_required">
-            Join waitlist
-          </WaitlistOpenButton>
-        </div>
-      ) : null}
-      
       <div className={styles.row}>
         <Label htmlFor="email">Email</Label>
         <Input
@@ -136,9 +122,9 @@ export function LoginForm() {
         <Button type="submit" size="lg" disabled={isSubmitting}>
           {isSubmitting ? 'Signing in...' : 'Sign in'}
         </Button>
-        <WaitlistOpenButton style={{ fontWeight: 650 }} source="login_form_footer">
-          New here? Join waitlist →
-        </WaitlistOpenButton>
+        <Link href="/demo" style={{ fontWeight: 650 }}>
+          New here? Try PresentPro →
+        </Link>
       </div>
     </form>
   );

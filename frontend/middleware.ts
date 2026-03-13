@@ -18,6 +18,10 @@ function supabasePublicKey() {
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isAdminRoute = pathname === "/app/admin" || pathname.startsWith("/app/admin/");
+  const isDemoRoot = pathname === "/demo";
+  const isDemoAuth = pathname === "/demo/auth";
+  const isProtectedDemoRoute = pathname === "/demo/session" || pathname === "/demo/results" || pathname === "/demo/pricing";
+  const isDemoRoute = isDemoRoot || isDemoAuth || pathname.startsWith("/demo/");
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-pp-pathname", pathname);
 
@@ -74,24 +78,82 @@ export async function middleware(request: NextRequest) {
     return redirectWithCookies(loginUrl);
   }
 
-  if (user && isAuth && !skipAuthRedirect) {
-    return redirectWithCookies(new URL("/app", request.url));
+  if (!user && isProtectedDemoRoute) {
+    const demoAuthUrl = new URL("/demo/auth", request.url);
+    demoAuthUrl.searchParams.set("next", pathname);
+    return redirectWithCookies(demoAuthUrl);
   }
 
-  if (user && isPricing) {
+  let billingState:
+    | { isActive: boolean; accessLevel: string }
+    | null = null;
+  let profileRole: string | null = null;
+  let profileDemoStatus: string | null = null;
+  let requiresProfileCompletion = false;
+
+  if (user) {
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('role, demo_status, first_name, last_name, date_of_birth')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    profileRole = !profileError ? profile?.role ?? null : null;
+    profileDemoStatus = !profileError ? profile?.demo_status ?? null : null;
+
+    const { data: entitlement } = await supabase
+      .from('billing_entitlements')
+      .select('access_level, billing_status, current_period_end, lifetime_granted_at')
+      .eq('user_id', user.id)
+      .single();
+
+    billingState = {
+      isActive: hasActiveEntitlement(entitlement),
+      accessLevel: entitlement?.access_level ?? 'none',
+    };
+    requiresProfileCompletion = Boolean(
+      billingState.isActive &&
+      (!profile?.first_name || !profile?.last_name || !profile?.date_of_birth)
+    );
+  }
+
+  if (user && isAuth && !skipAuthRedirect) {
+    return redirectWithCookies(new URL(billingState?.isActive ? "/app" : "/demo", request.url));
+  }
+
+  if (user && isPricing && billingState?.isActive) {
     return redirectWithCookies(new URL("/app/profile", request.url));
+  }
+
+  if (user && isDemoRoute) {
+    if (billingState?.isActive) {
+      return redirectWithCookies(new URL("/app", request.url));
+    }
+
+    if (isDemoRoot) {
+      if (profileDemoStatus === 'in_progress') {
+        return redirectWithCookies(new URL("/demo/session", request.url));
+      }
+      if (profileDemoStatus === 'completed' || profileDemoStatus === 'expired') {
+        return redirectWithCookies(new URL("/demo/results", request.url));
+      }
+    }
+  }
+
+  if (user && billingState?.isActive && requiresProfileCompletion) {
+    const isProfileCompletionSafeRoute =
+      pathname === '/app' ||
+      pathname === '/app/profile' ||
+      pathname === '/app/billing';
+
+    if (isApp && !isProfileCompletionSafeRoute) {
+      return redirectWithCookies(new URL('/app', request.url));
+    }
   }
 
   // Billing paywall check for all /app/* routes (except platform admins)
   if (isApp && user) {
-    // Check if user is platform admin - they bypass billing requirement
-    const { data: profile, error: profileError } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .maybeSingle();
-
-    const isPlatformAdmin = !profileError && profile?.role === 'platform_admin';
+    const isPlatformAdmin = profileRole === 'platform_admin';
 
     // Platform admin check for /app/admin
     if (isAdminRoute && !isPlatformAdmin) {
@@ -104,16 +166,10 @@ export async function middleware(request: NextRequest) {
     }
 
     // Check billing entitlement for regular users
-    const { data: entitlement } = await supabase
-      .from('billing_entitlements')
-      .select('access_level, billing_status, current_period_end, lifetime_granted_at')
-      .eq('user_id', user.id)
-      .single();
-
-    const isActive = hasActiveEntitlement(entitlement);
+    const isActive = billingState?.isActive ?? false;
 
     if (!isActive && pathname !== '/app/profile') {
-      return redirectWithCookies(new URL('/app/profile', request.url));
+      return redirectWithCookies(new URL('/demo', request.url));
     }
   }
 
@@ -121,5 +177,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/app/:path*", "/login", "/signup", "/pricing"]
+  matcher: ["/app/:path*", "/login", "/signup", "/pricing", "/demo/:path*", "/demo"]
 };

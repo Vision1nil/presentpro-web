@@ -10,7 +10,6 @@ import { ButtonLink } from '@/components/ui/button-link';
 import { Input, Label } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { TermsModal } from '@/components/ui/terms-modal';
-import { WaitlistButtonLink } from '@/components/waitlist/WaitlistButtonLink';
 import { isSignupsAndBillingEnabled } from '@/lib/featureFlags';
 import { startSignupCheckout } from '@/lib/services/api';
 import type { PlanCode } from '@/lib/types/billing';
@@ -120,10 +119,6 @@ export default function StartSignupPage() {
   };
 
   const invalidPlan = queryReady && (!planCode || !validPlanCodes.has(planCode));
-  const selectedPlanForWaitlist = validPlanCodes.has(planCode)
-    ? (planCode as Exclude<PlanCode, 'none'>)
-    : undefined;
-
   if (!signupsAndBillingEnabled) {
     return (
       <div className="pp-grid-bg">
@@ -156,15 +151,15 @@ export default function StartSignupPage() {
               <div className={styles.header}>
                 <h1 className={styles.title}>Signup is paused</h1>
                 <p className={styles.subtitle}>
-                  Private beta is active right now. Join the waitlist and we&apos;ll notify you when signup opens.
+                  Start with the demo flow first, then upgrade into the full product from there.
                 </p>
               </div>
 
               <div className={styles.body}>
                 <div className={styles.actions}>
-                  <WaitlistButtonLink source="start_signup_page" selectedPlanCode={selectedPlanForWaitlist}>
-                    Join waitlist
-                  </WaitlistButtonLink>
+                  <ButtonLink href="/demo" prefetch={false}>
+                    Try PresentPro
+                  </ButtonLink>
                 </div>
                 <p className={styles.note}>
                   Return to{' '}

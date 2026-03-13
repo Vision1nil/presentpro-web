@@ -64,9 +64,11 @@ jest.unstable_mockModule('../../services/openaiUsageCost.js', () => ({
 }));
 
 const mockGetBillingStatus = jest.fn() as MockFn;
+const mockGetChatMessagesPerSessionLimit = jest.fn() as MockFn;
 const mockRecordUsage = jest.fn() as MockFn;
 jest.unstable_mockModule('../../services/billingUsage.js', () => ({
   getBillingStatus: mockGetBillingStatus,
+  getChatMessagesPerSessionLimit: mockGetChatMessagesPerSessionLimit,
   recordUsage: mockRecordUsage,
 }));
 
@@ -80,6 +82,7 @@ describe('Coach Chat Routes', () => {
     app = express();
     app.use(express.json());
     app.use('/v1/coach-chat', coachChatRouter);
+    app.use('/v1/demo/coach-chat', coachChatRouter);
     app.use(errorHandler);
   });
 
@@ -101,6 +104,14 @@ describe('Coach Chat Routes', () => {
         sessionsUsed: 0,
         chatMessagesUsed: 0,
       },
+    });
+    mockGetChatMessagesPerSessionLimit.mockImplementation(async (userId: string, fallback?: number, isDemoSession?: boolean) => {
+      if (isDemoSession) {
+        return 4;
+      }
+
+      const billing = await mockGetBillingStatus(userId);
+      return billing?.limits?.chatMessagesPerSession ?? fallback ?? 30;
     });
     mockRecordUsage.mockResolvedValue(undefined);
     mockRecordGeminiUsageCost.mockResolvedValue(undefined);
@@ -178,6 +189,85 @@ describe('Coach Chat Routes', () => {
       expect(res.status).toBe(404);
     });
 
+    it('rejects non-demo sessions on the demo coach chat route', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 10,
+          chatMessagesMonthlyTotal: 500,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        const tableName = String(table);
+        if (tableName === 'llm_coach_notes') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      id: 'note-id',
+                      notes: 'Initial notes',
+                      messages: [],
+                      transcript_context: { summary: 'ready' },
+                      scenario_text: null,
+                      performance_indicators: [],
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+
+        if (tableName === 'practice_sessions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      id: '123e4567-e89b-12d3-a456-426614174000',
+                      mode: 'deca',
+                      deca_cluster: 'marketing',
+                      interview_cluster: null,
+                      duration_seconds: 300,
+                      is_demo: false,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+
+        throw new Error(`Unexpected table: ${tableName}`);
+      });
+
+      const res = await request(app)
+        .post('/v1/demo/coach-chat')
+        .send({
+          sessionId: '123e4567-e89b-12d3-a456-426614174000',
+          message: 'Hello coach',
+        });
+
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe('Coach notes not found for this session');
+    });
+
     it('returns 400 when message limit reached', async () => {
       mockSupabaseFrom.mockReturnValue({
         select: () => ({
@@ -215,6 +305,110 @@ describe('Coach Chat Routes', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.limitReached).toBe(true);
+    });
+
+    it('enforces demo chat cap at 2 user turns (4 total messages)', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 10,
+          chatMessagesMonthlyTotal: 500,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        const tableName = String(table);
+
+        if (tableName === 'llm_coach_notes') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      id: 'note-id',
+                      notes: 'Initial notes',
+                      messages: [
+                        { role: 'assistant', content: 'Coach note', created_at: new Date().toISOString() },
+                        { role: 'user', content: 'Question 1', created_at: new Date().toISOString() },
+                        { role: 'assistant', content: 'Answer 1', created_at: new Date().toISOString() },
+                        { role: 'user', content: 'Question 2', created_at: new Date().toISOString() },
+                      ],
+                      transcript_context: {
+                        scenario: 'Demo scenario',
+                        summary: 'Summary',
+                        structure: 'Structure',
+                        deliveryNotes: 'Delivery',
+                        keyPoints: ['Point 1'],
+                        strengths: ['Strength 1'],
+                        identifiedIssues: [],
+                        notableQuotes: [],
+                        questionsAsked: null,
+                        keyTerminology: null,
+                        rubricGrading: null,
+                      },
+                      scenario_text: null,
+                      performance_indicators: null,
+                      message_summary: null,
+                      is_demo: true,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+            update: () => ({
+              eq: () => ({
+                eq: async () => ({ error: null }),
+              }),
+            }),
+          };
+        }
+
+        if (tableName === 'practice_sessions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      mode: 'jobInterviewPrep',
+                      deca_cluster: null,
+                      interview_cluster: 'general',
+                      duration_seconds: 300,
+                      is_demo: true,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+
+        return {};
+      });
+
+      const res = await request(app)
+        .post('/v1/demo/coach-chat')
+        .send({
+          sessionId: '123e4567-e89b-12d3-a456-426614174000',
+          message: 'Can you give me one more tip?',
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.limitReached).toBe(true);
+      expect(res.body.messageLimit).toBe(4);
     });
 
     it('returns refreshed suggested questions with each reply', async () => {
