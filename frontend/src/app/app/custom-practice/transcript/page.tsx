@@ -254,8 +254,11 @@ async function cleanupSessionStorage(sessionId: string): Promise<void> {
   }
 }
 
-async function tryDeleteCoachNote(noteId: string): Promise<void> {
-  await deleteCoachNoteById(noteId);
+async function tryDeleteCoachNote(
+  noteId: string,
+  routeScope: RouteScope
+): Promise<void> {
+  await deleteCoachNoteById(noteId, routeScope);
 }
 
 export default function TranscriptPage() {
@@ -311,7 +314,7 @@ export default function TranscriptPage() {
               targetDurationSeconds: 300,
               completedAt: conversation?.date ? new Date(conversation.date).getTime() : Date.now(),
               mode: practiceSessionResponse.session.mode ?? undefined,
-              subject: practiceSessionResponse.session.title ?? undefined,
+              subject: practiceSessionResponse.session.subject ?? undefined,
               title: practiceSessionResponse.session.title ?? conversation?.title ?? undefined,
               decaCluster:
                 (practiceSessionResponse.session.deca_cluster as CompletedSessionContext["decaCluster"]) ?? undefined,
@@ -642,7 +645,7 @@ export default function TranscriptPage() {
     setCoachSaveState({ status: "idle" });
 
     try {
-      await tryDeleteCoachNote(noteToDelete.id);
+      await tryDeleteCoachNote(noteToDelete.id, routeScope);
       // Success - UI already updated
     } catch (error) {
       // Revert on error - restore the note

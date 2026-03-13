@@ -732,9 +732,12 @@ export async function updateProfileViaApi(payload: {
   }
 }
 
-export async function deleteCoachNoteById(noteId: string): Promise<void> {
+export async function deleteCoachNoteById(
+  noteId: string,
+  routeScope: RouteScope = 'default'
+): Promise<void> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/coach-history/note/${noteId}`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}${scopePrefix(routeScope)}/coach-history/note/${noteId}`, {
     method: 'DELETE',
     headers: authHeaders,
   });
