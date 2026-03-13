@@ -1,35 +1,57 @@
 import { Suspense } from "react";
 import { Footer } from "@/components/site/Footer";
 import { Topbar } from "@/components/site/Topbar";
+import { AnimatedGridPattern } from "@/components/ui/animated-grid-pattern";
+import { ButtonLink } from "@/components/ui/button-link";
 import { DemoAuthClient } from "./DemoAuthClient";
+import sharedStyles from "../../auth.module.css";
 import styles from "./auth.module.css";
 
 export default function DemoAuthPage() {
   return (
-    <div className={`pp-grid-bg ${styles.page}`}>
+    <div className="pp-grid-bg">
       <Topbar
         links={[
           { href: "/terms", label: "Terms" },
           { href: "/pricing", label: "Pricing" },
           { href: "/contact", label: "Contact" },
         ]}
+        right={
+          <ButtonLink href="/login?next=/demo/session" size="sm" prefetch={false}>
+            Sign in
+          </ButtonLink>
+        }
       />
       <main className="pp-container">
-        <section className={styles.shell} aria-label="Demo auth">
-          <div className={styles.header}>
-            <p className={styles.eyebrow}>Demo access</p>
-            <h1 className={styles.title}>Create your free demo account or sign in.</h1>
-            <p className={styles.subtitle}>
-              You only need authentication after selecting your demo setup.
-              Paid accounts are routed directly to the full app.
-            </p>
+        <div className={`${sharedStyles.wrap} ${sharedStyles.wrapWithGrid}`}>
+          <div className={sharedStyles.gridBackdrop} aria-hidden>
+            <AnimatedGridPattern
+              numSquares={30}
+              maxOpacity={0.08}
+              duration={3}
+              repeatDelay={1}
+              className={sharedStyles.gridPattern}
+            />
+            <div className={sharedStyles.gridGlow} />
           </div>
-          <Suspense fallback={<p className={styles.loading}>Loading demo auth...</p>}>
-            <DemoAuthClient />
-          </Suspense>
-        </section>
+
+          <section
+            className={`${sharedStyles.panel} ${sharedStyles.panelLayer} ${styles.authShell}`}
+            aria-label="Demo auth"
+          >
+            <div className={`${sharedStyles.header} ${styles.header}`}>
+              <p className={styles.eyebrow}>Demo access</p>
+              <h1 className={`${sharedStyles.title} ${styles.title}`}>Try PresentPro for free</h1>
+            </div>
+            <div className={sharedStyles.body}>
+              <Suspense fallback={<p className={styles.loading}>Loading demo auth...</p>}>
+                <DemoAuthClient />
+              </Suspense>
+            </div>
+          </section>
+        </div>
       </main>
-      <Footer />
+      <Footer className={sharedStyles.footerOffset} />
     </div>
   );
 }

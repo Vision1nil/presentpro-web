@@ -120,6 +120,7 @@ export interface PracticeSessionResponse {
     created_at?: string | null;
     duration_seconds?: number | null;
     title?: string | null;
+    subject?: string | null;
     mode?: PracticeSessionMode;
     deca_cluster?: string | null;
     interview_cluster?: string | null;
@@ -289,8 +290,9 @@ export async function transcribeAudio(
   routeScope: RouteScope = 'default',
   sessionId?: string
 ): Promise<TranscriptResult> {
+  const preparedAudioBlob = await prepareAudioUploadBlob(audioBlob);
   const formData = new FormData();
-  formData.append('audio', audioBlob, 'recording.webm');
+  formData.append('audio', preparedAudioBlob, resolveAudioUploadFilename(preparedAudioBlob));
   if (sessionId) {
     formData.append('sessionId', sessionId);
   }
@@ -309,6 +311,101 @@ export async function transcribeAudio(
   }
 
   return response.json();
+}
+
+function resolveAudioUploadFilename(audioBlob: Blob): string {
+  const mimeType = audioBlob.type.toLowerCase().split(';', 1)[0]?.trim();
+
+  switch (mimeType) {
+    case 'audio/mp4':
+    case 'audio/x-m4a':
+      return 'recording.m4a';
+    case 'audio/ogg':
+      return 'recording.ogg';
+    case 'audio/wav':
+    case 'audio/wave':
+    case 'audio/x-wav':
+      return 'recording.wav';
+    case 'audio/mp3':
+    case 'audio/mpeg':
+      return 'recording.mp3';
+    case 'audio/flac':
+      return 'recording.flac';
+    case 'audio/aac':
+      return 'recording.aac';
+    case 'audio/webm':
+    default:
+      return 'recording.webm';
+  }
+}
+
+async function prepareAudioUploadBlob(audioBlob: Blob): Promise<Blob> {
+  const inferredMimeType = await inferAudioMimeTypeFromSignature(audioBlob);
+  const declaredMimeType = audioBlob.type.toLowerCase().split(';', 1)[0]?.trim();
+
+  if (!inferredMimeType || inferredMimeType === declaredMimeType) {
+    return audioBlob;
+  }
+
+  return new Blob([await audioBlob.arrayBuffer()], { type: inferredMimeType });
+}
+
+async function inferAudioMimeTypeFromSignature(audioBlob: Blob): Promise<string | null> {
+  const bytes = new Uint8Array(await audioBlob.slice(0, 16).arrayBuffer());
+
+  if (bytes.length >= 4) {
+    if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
+      return 'audio/webm';
+    }
+
+    if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) {
+      return 'audio/ogg';
+    }
+
+    if (bytes[0] === 0x66 && bytes[1] === 0x4c && bytes[2] === 0x61 && bytes[3] === 0x43) {
+      return 'audio/flac';
+    }
+
+    if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
+      return 'audio/mpeg';
+    }
+  }
+
+  if (bytes.length >= 2) {
+    if (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) {
+      return 'audio/mpeg';
+    }
+
+    if (bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0) {
+      return 'audio/aac';
+    }
+  }
+
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x41 &&
+    bytes[10] === 0x56 &&
+    bytes[11] === 0x45
+  ) {
+    return 'audio/wav';
+  }
+
+  if (
+    bytes.length >= 8 &&
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  ) {
+    return 'audio/mp4';
+  }
+
+  return null;
 }
 
 /**

@@ -11,6 +11,9 @@ const topbarSource = readSource("src/components/site/Topbar.tsx");
 const loginPageSource = readSource("src/app/login/page.tsx");
 const startSignupPageSource = readSource("src/app/start-signup/page.tsx");
 const demoPageSource = readSource("src/app/demo/page.tsx");
+const demoAuthPageSource = readSource("src/app/demo/auth/page.tsx");
+const demoAuthClientSource = readSource("src/app/demo/auth/DemoAuthClient.tsx");
+const demoResultsPageSource = readSource("src/app/demo/results/page.tsx");
 const landingHeroSource = readSource("src/components/landing/LandingHero.tsx");
 const landingSignupCtaSource = readSource("src/components/landing/LandingSignupCta.tsx");
 const pricingPageSource = readSource("src/app/pricing/PricingPageClient.tsx");
@@ -36,6 +39,19 @@ test("start signup page keeps the terms link in its topbar", () => {
 
 test("demo page topbar includes the terms link", () => {
   assert.match(demoPageSource, /\{ href: ['"]\/terms['"], label: ['"]Terms['"] \}/);
+});
+
+test("demo auth page keeps a signup-first entry with top-level sign in path", () => {
+  assert.match(demoAuthPageSource, /Try PresentPro for free/);
+  assert.match(demoAuthPageSource, /href="\/login\?next=\/demo\/session"/);
+  assert.doesNotMatch(demoAuthClientSource, /modeRow/);
+});
+
+test("demo results page keeps the demo topbar shell around transcript results", () => {
+  assert.match(demoResultsPageSource, /<Topbar/);
+  assert.match(demoResultsPageSource, /\{ href: "\/terms", label: "Terms" \}/);
+  assert.match(demoResultsPageSource, /<TranscriptPage \/>/);
+  assert.match(demoResultsPageSource, /href="\/logout"/);
 });
 
 test("landing hero primary CTA points to the demo funnel", () => {

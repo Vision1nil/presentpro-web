@@ -533,6 +533,69 @@ describe('Sessions Routes', () => {
       expect(res.body.error).toBe('Demo already used');
       expect(res.body.demoStatus).toBe('completed');
     });
+
+    it('does not reset an in-progress demo when the requested mode does not match the existing demo session', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false, planCode: 'none' },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 0,
+          chatMessagesMonthlyTotal: 0,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      const profileSelect = jest.fn() as MockFn;
+      const profileEq = jest.fn() as MockFn;
+      const profileMaybeSingle = jest.fn() as MockFn;
+      profileMaybeSingle.mockResolvedValue({
+        data: {
+          id: 'test-user-id',
+          demo_status: 'in_progress',
+          demo_session_id: '550e8400-e29b-41d4-a716-446655440000',
+        },
+        error: null,
+      });
+      profileEq.mockReturnValue({ maybeSingle: profileMaybeSingle });
+      profileSelect.mockReturnValue({ eq: profileEq });
+
+      const sessionSelect = jest.fn() as MockFn;
+      const sessionEqId = jest.fn() as MockFn;
+      const sessionEqUser = jest.fn() as MockFn;
+      const sessionSingle = jest.fn() as MockFn;
+      sessionSingle.mockResolvedValue({
+        data: {
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          is_demo: true,
+          mode: 'jobInterviewPrep',
+        },
+        error: null,
+      });
+      sessionEqUser.mockReturnValue({ single: sessionSingle });
+      sessionEqId.mockReturnValue({ eq: sessionEqUser });
+      sessionSelect.mockReturnValue({ eq: sessionEqId });
+
+      mockFrom
+        .mockReturnValueOnce({ select: profileSelect })
+        .mockReturnValueOnce({ select: sessionSelect });
+
+      const res = await request(app)
+        .post('/v1/demo/sessions/start')
+        .send({ mode: 'deca', origin: 'demo' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('Demo session already in progress for this account');
+      expect(res.body.demoStatus).toBe('in_progress');
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
   });
 
   describe('POST /v1/sessions', () => {

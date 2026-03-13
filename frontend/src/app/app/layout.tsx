@@ -18,6 +18,16 @@ function isAuthError(error: unknown): boolean {
   return message.includes("unauthorized") || message.includes("invalid token");
 }
 
+function resolveDemoRedirectPath(status: string | null | undefined): string {
+  if (status === "in_progress") {
+    return "/demo/session";
+  }
+  if (status === "completed" || status === "expired") {
+    return "/demo/results";
+  }
+  return "/demo";
+}
+
 export default async function AppLayout({
   children
 }: {
@@ -34,8 +44,9 @@ export default async function AppLayout({
   // Defense-in-depth: never render /app shell for unpaid users
   try {
     const billing = await serverGetBillingStatus();
-    if (!billing.entitlement.isActive && pathname && pathname !== "/app/profile") {
-      redirect("/demo");
+    if (!billing.entitlement.isActive) {
+      const profileResponse = await serverGetProfile();
+      redirect(resolveDemoRedirectPath(profileResponse.profile?.demo_status));
     }
   } catch (error) {
     if (isAuthError(error)) {

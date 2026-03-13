@@ -37,7 +37,7 @@ export default function LoginPage() {
             <div className={styles.header}>
               <h1 className={styles.title}>Welcome back</h1>
               <p className={styles.subtitle}>
-                Sign in to practice!
+                Sign in to practice. Demo accounts continue through here too.
               </p>
             </div>
             <div className={styles.body}>

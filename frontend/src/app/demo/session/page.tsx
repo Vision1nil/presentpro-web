@@ -5,7 +5,7 @@ import styles from "./session.module.css";
 
 export default function DemoSessionPage() {
   return (
-    <div className={`pp-grid-bg ${styles.page}`}>
+    <div className={styles.page}>
       <Topbar
         links={[
           { href: "/terms", label: "Terms" },
@@ -13,8 +13,8 @@ export default function DemoSessionPage() {
           { href: "/contact", label: "Contact" },
         ]}
       />
-      <main className="pp-container">
-        <section className={styles.shell} aria-label="Demo session">
+      <main className={`pp-container ${styles.content}`}>
+        <section aria-label="Demo session">
           <DemoSessionClient />
         </section>
       </main>
@@ -22,4 +22,3 @@ export default function DemoSessionPage() {
     </div>
   );
 }
-

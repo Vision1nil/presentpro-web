@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Clock, Loader2, Pause, PenLine, Play } from "lucide-react";
 import { useRouter } from "next/navigation";
 import SessionPage from "@/app/app/custom-practice/session/page";
 import { Button } from "@/components/ui/button";
-import { saveDraft, getDraft } from "@/lib/storage/draftStorage";
-import { getDemoState, extractPdfFromUrl } from "@/lib/services/api";
+import { saveDraft, getDraft, clearDraft, clearCompletedSession } from "@/lib/storage/draftStorage";
+import { getDemoState, getPracticeSession } from "@/lib/services/api";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   buildDemoSessionSummary,
@@ -14,7 +14,7 @@ import {
 } from "@/lib/demo/wizardState";
 import { readDemoWizardState } from "@/lib/demo/wizardStorage";
 import {
-  buildDemoDecaPrompt,
+  buildDemoDecaScenarioText,
   buildInterviewScenarioPrompt,
   findDemoInterviewScenario,
   findDemoRoleplay,
@@ -22,6 +22,56 @@ import {
 import styles from "./session.module.css";
 
 type Step = "loading" | "prep" | "starting" | "live";
+
+async function restoreDemoDraftFromSession(params: {
+  sessionId: string;
+  existingDraft: ReturnType<typeof getDraft>;
+  fallbackWizardState: DemoWizardState;
+}) {
+  const { session } = await getPracticeSession(params.sessionId, "demo");
+  const existingDraft = params.existingDraft;
+
+  if (session.mode === "deca") {
+    saveDraft({
+      mode: "deca",
+      subject: session.subject ?? existingDraft?.subject ?? undefined,
+      targetDurationSeconds: 5 * 60,
+      decaCluster: (session.deca_cluster as "marketing" | "finance" | "hospitalityTourism" | "businessManagementAdmin" | "entrepreneurship" | null) ?? existingDraft?.decaCluster,
+      autoEndEnabled: true,
+      origin: "demo",
+    });
+    return;
+  }
+
+  if (session.mode === "jobInterviewPrep") {
+    const cluster =
+      (session.interview_cluster as DemoWizardState["interviewCluster"] | null) ??
+      existingDraft?.interviewCluster ??
+      params.fallbackWizardState.interviewCluster;
+    const interviewMode =
+      existingDraft?.interviewScenarioMode === "prep-time" ||
+      existingDraft?.interviewScenarioMode === "real-time"
+        ? existingDraft.interviewScenarioMode
+        : params.fallbackWizardState.track === "interview"
+          ? params.fallbackWizardState.interviewMode
+          : "prep-time";
+    const scenario = findDemoInterviewScenario(cluster, interviewMode);
+
+    saveDraft({
+      mode: "jobInterviewPrep",
+      subject:
+        session.subject ??
+        (scenario ? buildInterviewScenarioPrompt(scenario) : existingDraft?.subject),
+      targetDurationSeconds: 5 * 60,
+      interviewCluster: cluster,
+      interviewScenarioId: scenario?.id,
+      interviewScenarioMode: interviewMode,
+      interviewQuestions: scenario?.questions.slice(0, 3) ?? existingDraft?.interviewQuestions,
+      autoEndEnabled: true,
+      origin: "demo",
+    });
+  }
+}
 
 function prepSecondsForWizard(state: DemoWizardState): number {
   if (state.track === "deca") return 10 * 60;
@@ -36,15 +86,25 @@ function formatTime(seconds: number): string {
 
 export function DemoSessionClient() {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
   const [wizardState, setWizardState] = useState<DemoWizardState | null>(null);
   const [step, setStep] = useState<Step>("loading");
   const [prepRemainingSeconds, setPrepRemainingSeconds] = useState(0);
-  const [prepStarted, setPrepStarted] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const prepRequired = useMemo(
     () => (wizardState ? prepSecondsForWizard(wizardState) > 0 : false),
+    [wizardState]
+  );
+  const demoRoleplay = useMemo(
+    () => (wizardState?.track === "deca" ? findDemoRoleplay(wizardState.decaEventCode) : null),
+    [wizardState]
+  );
+  const demoInterviewScenario = useMemo(
+    () =>
+      wizardState?.track === "interview"
+        ? findDemoInterviewScenario(wizardState.interviewCluster, wizardState.interviewMode)
+        : null,
     [wizardState]
   );
 
@@ -79,20 +139,48 @@ export function DemoSessionClient() {
           router.replace("/demo/results");
           return;
         }
+
+        const storedWizardState = readDemoWizardState();
+        const existingDraft = getDraft();
+
+        if (demoState.demo.status === "in_progress" && demoState.demo.sessionId) {
+          try {
+            await restoreDemoDraftFromSession({
+              sessionId: demoState.demo.sessionId,
+              existingDraft,
+              fallbackWizardState: storedWizardState,
+            });
+          } catch (restoreError) {
+            console.warn("[DemoSession] Failed to restore in-progress demo draft:", restoreError);
+            if (existingDraft?.origin === "demo") {
+              setWizardState(storedWizardState);
+              setStep("live");
+              return;
+            }
+          }
+
+          setWizardState(storedWizardState);
+          setStep("live");
+          return;
+        }
+
+        if (existingDraft?.origin === "demo") {
+          clearDraft();
+        }
+        clearCompletedSession();
+
+        setWizardState(storedWizardState);
+        setPrepRemainingSeconds(prepSecondsForWizard(storedWizardState));
+        setStep(prepSecondsForWizard(storedWizardState) > 0 ? "prep" : "starting");
       } catch (stateError) {
         console.warn("[DemoSession] Failed to fetch demo state:", stateError);
+        const storedWizardState = readDemoWizardState();
+        clearDraft();
+        clearCompletedSession();
+        setWizardState(storedWizardState);
+        setPrepRemainingSeconds(prepSecondsForWizard(storedWizardState));
+        setStep(prepSecondsForWizard(storedWizardState) > 0 ? "prep" : "starting");
       }
-
-      const existingDraft = getDraft();
-      if (existingDraft?.origin === "demo") {
-        setStep("live");
-        return;
-      }
-
-      const storedWizardState = readDemoWizardState();
-      setWizardState(storedWizardState);
-      setPrepRemainingSeconds(prepSecondsForWizard(storedWizardState));
-      setStep(prepSecondsForWizard(storedWizardState) > 0 ? "prep" : "starting");
     };
 
     void hydrate();
@@ -102,7 +190,7 @@ export function DemoSessionClient() {
   }, [router]);
 
   useEffect(() => {
-    if (step !== "prep" || !prepStarted || prepRemainingSeconds <= 0) {
+    if (step !== "prep" || isPaused || prepRemainingSeconds <= 0) {
       return;
     }
 
@@ -111,7 +199,7 @@ export function DemoSessionClient() {
     }, 1000);
 
     return () => window.clearTimeout(timer);
-  }, [prepRemainingSeconds, prepStarted, step]);
+  }, [isPaused, prepRemainingSeconds, step]);
 
   const launchDemo = useCallback(async () => {
     if (!wizardState) return;
@@ -126,13 +214,9 @@ export function DemoSessionClient() {
           throw new Error("Demo scenario is unavailable for that event.");
         }
 
-        const extracted = await extractPdfFromUrl(roleplay.pdfUrl, "demo");
         saveDraft({
           mode: "deca",
-          subject: buildDemoDecaPrompt({
-            eventCode: wizardState.decaEventCode,
-            extractedText: extracted.text,
-          }),
+          subject: buildDemoDecaScenarioText(roleplay),
           targetDurationSeconds: 5 * 60,
           decaCluster: roleplay.cluster,
           autoEndEnabled: true,
@@ -172,78 +256,155 @@ export function DemoSessionClient() {
   }, [prepRequired, wizardState]);
 
   useEffect(() => {
-    if (step === "prep" && prepStarted && prepRemainingSeconds === 0) {
+    if (step === "prep" && prepRemainingSeconds === 0) {
       void launchDemo();
     }
-  }, [launchDemo, prepRemainingSeconds, prepStarted, step]);
+  }, [launchDemo, prepRemainingSeconds, step]);
+
+  useEffect(() => {
+    if (step === "starting" && wizardState && !prepRequired) {
+      void launchDemo();
+    }
+  }, [launchDemo, prepRequired, step, wizardState]);
+
+  const renderLoadingState = (title: string, subtitle: string) => (
+    <div className={styles.loadingState} aria-live="polite">
+      <Loader2 size={42} className={styles.loadingSpinner} />
+      <div className={styles.loadingCopy}>
+        <p className={styles.loadingText}>{title}</p>
+        <p className={styles.loadingSubtext}>{subtitle}</p>
+      </div>
+    </div>
+  );
 
   if (step === "live") {
     return <SessionPage />;
   }
 
   if (step === "loading") {
-    return <p className={styles.loading}>Loading your demo session...</p>;
+    return renderLoadingState(
+      "Loading demo session",
+      "Pulling your account state and preparing the right demo flow."
+    );
   }
 
   if (!wizardState) {
-    return <p className={styles.loading}>Preparing your demo configuration...</p>;
+    return renderLoadingState(
+      "Preparing your demo configuration",
+      "Restoring your setup so you can jump back in."
+    );
   }
 
   if (step === "starting") {
-    return <p className={styles.loading}>Preparing your live demo session...</p>;
+    return renderLoadingState(
+      "Preparing your practice",
+      "Configuring camera, audio, and your shortened demo session."
+    );
   }
 
   return (
     <div className={styles.root}>
-      <header className={styles.header}>
-        <p className={styles.eyebrow}>Demo prep</p>
-        <h1 className={styles.title}>
-          {wizardState.track === "deca" ? "Shortened DECA demo" : "Shortened interview demo"}
-        </h1>
-        <p className={styles.subtitle}>{buildDemoSessionSummary(wizardState)}</p>
-      </header>
-
-      <div className={styles.grid}>
-        <section className={styles.card}>
-          <h2>Before the live session</h2>
-          <ul>
-            <li>Prep time is available here before your shortened live practice begins.</li>
-            <li>Speaking time is capped at 5 minutes in the demo.</li>
-            <li>The recording UI matches the paid app, but demo video is not saved.</li>
-          </ul>
-        </section>
-        <section className={styles.card}>
-          <h2>After the session</h2>
-          <ul>
-            <li>You will get coach notes on the `/demo/results` screen.</li>
-            <li>Coach chat is limited to 2 user messages.</li>
-            <li>Upgrade after the demo to unlock full session timing and paid routes.</li>
-          </ul>
-        </section>
+      <div className={styles.headerArea}>
+        <header className={styles.header}>
+          <div className={styles.titleRow}>
+            <h1 className={styles.title}>
+              {wizardState.track === "deca" ? "DECA demo prep" : "Interview demo prep"}
+            </h1>
+            <span className={styles.prepBadge}>
+              <Clock size={14} />
+              {wizardState.track === "deca" ? "10 min prep" : "9 min prep"}
+            </span>
+          </div>
+          <p className={styles.subtitle}>{buildDemoSessionSummary(wizardState)}</p>
+        </header>
       </div>
 
-      <div className={styles.actions}>
-        {!prepStarted ? (
-          <Button size="lg" onClick={() => setPrepStarted(true)} disabled={isPending}>
-            Start Prep Timer
-          </Button>
-        ) : (
-          <div className={styles.runtimeNotice}>
-            <p className={styles.timerLabel}>Prep time remaining</p>
-            <p className={styles.timerValue}>{formatTime(prepRemainingSeconds)}</p>
-          </div>
-        )}
+      {wizardState.track === "deca" && demoRoleplay ? (
+        <div className={styles.contentArea}>
+          <iframe
+            src={`${demoRoleplay.pdfUrl}#toolbar=0`}
+            className={styles.pdfViewer}
+            title={demoRoleplay.title}
+          />
+        </div>
+      ) : null}
 
-        <Button size="lg" variant="secondary" onClick={() => startTransition(() => void launchDemo())}>
-          Skip to Live Demo
+      {wizardState.track === "deca" ? (
+        <div className={styles.questionCard}>
+          <div className={styles.questionHeader}>
+            <span className={styles.questionNumber}>Notes</span>
+            <p className={styles.questionText}>Use this scratch pad to sketch your recommendation, support, and closing.</p>
+          </div>
+          <div className={styles.notesArea}>
+            <label className={styles.notesLabel}>
+              <PenLine size={13} />
+              Scratch pad
+            </label>
+            <textarea
+              className={styles.notesInput}
+              placeholder="Jot down your recommendation, evidence, and close..."
+              rows={6}
+            />
+            <p className={styles.notesDisclaimer}>Not saved — this is just for prep.</p>
+          </div>
+        </div>
+      ) : null}
+
+      {wizardState.track === "interview" && demoInterviewScenario ? (
+        <div className={styles.questionsSection}>
+          <p className={styles.scenarioDescription}>{demoInterviewScenario.description}</p>
+          <div className={styles.questionsGrid}>
+            {demoInterviewScenario.questions.slice(0, 3).map((question, index) => (
+              <div key={`${question.text}-${index}`} className={styles.questionCard}>
+                <div className={styles.questionHeader}>
+                  <span className={styles.questionNumber}>{index + 1}.</span>
+                  <p className={styles.questionText}>{question.text}</p>
+                </div>
+                <div className={styles.notesArea}>
+                  <label className={styles.notesLabel}>
+                    <PenLine size={13} />
+                    Scratch pad
+                  </label>
+                  <textarea
+                    className={styles.notesInput}
+                    placeholder="Jot down key points, examples, or an outline..."
+                    rows={3}
+                  />
+                  <p className={styles.notesDisclaimer}>Not saved — this is just for prep.</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <div className={styles.timerArea}>
+        <div className={`${styles.timer} ${prepRemainingSeconds <= 30 ? styles.timerRed : prepRemainingSeconds <= 60 ? styles.timerYellow : styles.timerGreen}`}>
+          <span className={styles.timerLabel}>{isPaused ? "Paused" : "Time Remaining"}</span>
+          <span className={styles.timerValue}>{formatTime(prepRemainingSeconds)}</span>
+        </div>
+        <button type="button" className={styles.pauseButton} onClick={() => setIsPaused((current) => !current)}>
+          {isPaused ? (
+            <>
+              <Play size={18} />
+              Resume
+            </>
+          ) : (
+            <>
+              <Pause size={18} />
+              Pause
+            </>
+          )}
+        </button>
+      </div>
+
+      <div className={styles.actionsArea}>
+        <Button type="button" size="lg" onClick={() => void launchDemo()}>
+          Start Practice
         </Button>
       </div>
 
       {error ? <p className={styles.error}>{error}</p> : null}
-
-      <p className={styles.termsHint}>
-        Need a different setup? <Link href="/demo">Go back to the demo configurator</Link>.
-      </p>
     </div>
   );
 }

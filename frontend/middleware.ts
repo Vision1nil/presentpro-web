@@ -15,6 +15,16 @@ function supabasePublicKey() {
   );
 }
 
+function resolveDemoRedirectPath(status: string | null | undefined): string {
+  if (status === "in_progress") {
+    return "/demo/session";
+  }
+  if (status === "completed" || status === "expired") {
+    return "/demo/results";
+  }
+  return "/demo";
+}
+
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isAdminRoute = pathname === "/app/admin" || pathname.startsWith("/app/admin/");
@@ -131,11 +141,9 @@ export async function middleware(request: NextRequest) {
     }
 
     if (isDemoRoot) {
-      if (profileDemoStatus === 'in_progress') {
-        return redirectWithCookies(new URL("/demo/session", request.url));
-      }
-      if (profileDemoStatus === 'completed' || profileDemoStatus === 'expired') {
-        return redirectWithCookies(new URL("/demo/results", request.url));
+      const demoRedirectPath = resolveDemoRedirectPath(profileDemoStatus);
+      if (demoRedirectPath !== "/demo") {
+        return redirectWithCookies(new URL(demoRedirectPath, request.url));
       }
     }
   }
@@ -168,8 +176,8 @@ export async function middleware(request: NextRequest) {
     // Check billing entitlement for regular users
     const isActive = billingState?.isActive ?? false;
 
-    if (!isActive && pathname !== '/app/profile') {
-      return redirectWithCookies(new URL('/demo', request.url));
+    if (!isActive) {
+      return redirectWithCookies(new URL(resolveDemoRedirectPath(profileDemoStatus), request.url));
     }
   }
 

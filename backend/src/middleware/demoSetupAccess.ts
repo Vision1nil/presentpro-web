@@ -21,7 +21,7 @@ export async function requireDemoSetupAccess(req: Request, res: Response, next: 
     }
 
     const demoState = await getDemoProfileState(supabase, userId);
-    if (demoState.status === 'completed' || demoState.status === 'expired') {
+    if (demoState.status === 'expired') {
       res.status(403).json({ error: 'Demo setup is no longer available for this account' });
       return;
     }

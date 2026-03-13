@@ -7,6 +7,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   DEMO_DECA_EVENTS,
   DEMO_INTERVIEW_CLUSTERS,
+  DEFAULT_DEMO_WIZARD_STATE,
   type DemoTrack,
   type DemoWizardState,
 } from "@/lib/demo/wizardState";
@@ -16,7 +17,7 @@ import styles from "./demo.module.css";
 export function DemoWizardClient() {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [state, setState] = useState<DemoWizardState>(readDemoWizardState());
+  const [state, setState] = useState<DemoWizardState>(() => DEFAULT_DEMO_WIZARD_STATE);
 
   useEffect(() => {
     setState(readDemoWizardState());
@@ -82,7 +83,9 @@ export function DemoWizardClient() {
               </option>
             ))}
           </select>
-          <p className={styles.helperText}>Demo uses a fixed built-in scenario for your selected event.</p>
+          <p className={styles.helperText}>
+            Start with a fixed built-in scenario for your selected event and test out the feedback flow.
+          </p>
         </div>
       ) : (
         <>
@@ -111,7 +114,7 @@ export function DemoWizardClient() {
                 onClick={() => persist({ ...state, interviewMode: "prep-time" })}
               >
                 <strong>Prep time</strong>
-                <span>9 min prep, then 5 min total speaking</span>
+                <span>9 minutes to prepare, then a shortened response set.</span>
               </button>
               <button
                 type="button"
@@ -119,7 +122,7 @@ export function DemoWizardClient() {
                 onClick={() => persist({ ...state, interviewMode: "real-time" })}
               >
                 <strong>Real time</strong>
-                <span>Start immediately, 5 min total speaking</span>
+                <span>Start right away and jump straight into the feedback flow.</span>
               </button>
             </div>
           </div>
@@ -137,4 +140,3 @@ export function DemoWizardClient() {
     </div>
   );
 }
-

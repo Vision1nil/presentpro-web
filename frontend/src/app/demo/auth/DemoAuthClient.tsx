@@ -10,9 +10,18 @@ import { getBillingStatus } from "@/lib/services/api";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import styles from "./auth.module.css";
 
-type Mode = "signup" | "signin";
-
 const PASSWORD_MIN_LENGTH = 8;
+
+function isExistingAccountError(message: string | null | undefined): boolean {
+  if (!message) return false;
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes("already registered") ||
+    normalized.includes("already been registered") ||
+    normalized.includes("user already registered") ||
+    normalized.includes("already exists")
+  );
+}
 
 function nextDemoPath(raw: string | null): string {
   if (!raw) return "/demo/session";
@@ -22,7 +31,6 @@ function nextDemoPath(raw: string | null): string {
 export function DemoAuthClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [mode, setMode] = useState<Mode>("signup");
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -77,7 +85,7 @@ export function DemoAuthClient() {
       setError(`Password must be at least ${PASSWORD_MIN_LENGTH} characters.`);
       return;
     }
-    if (mode === "signup" && !acceptedTerms) {
+    if (!acceptedTerms) {
       setError("You must accept the Terms and Privacy Policy to continue.");
       return;
     }
@@ -86,16 +94,6 @@ export function DemoAuthClient() {
       const supabase = getSupabaseBrowserClient();
       if (!supabase) {
         setError("Supabase is not configured.");
-        return;
-      }
-
-      if (mode === "signin") {
-        const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-        if (signInError) {
-          setError("Invalid email or password.");
-          return;
-        }
-        await routeForSignedInUser();
         return;
       }
 
@@ -110,6 +108,16 @@ export function DemoAuthClient() {
           },
         },
       });
+
+      if (signUpResult.error && isExistingAccountError(signUpResult.error.message)) {
+        const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+        if (signInError) {
+          setError("That email already has an account. Use the same password to continue, or sign in instead.");
+          return;
+        }
+        await routeForSignedInUser();
+        return;
+      }
 
       if (signUpResult.error) {
         setError(signUpResult.error.message || "Unable to create account.");
@@ -130,21 +138,11 @@ export function DemoAuthClient() {
 
   return (
     <div className={styles.panel}>
-      <div className={styles.modeRow} role="tablist" aria-label="Auth mode">
-        <button
-          type="button"
-          className={`${styles.modeButton} ${mode === "signup" ? styles.modeButtonActive : ""}`}
-          onClick={() => setMode("signup")}
-        >
-          Create demo account
-        </button>
-        <button
-          type="button"
-          className={`${styles.modeButton} ${mode === "signin" ? styles.modeButtonActive : ""}`}
-          onClick={() => setMode("signin")}
-        >
-          Sign in
-        </button>
+      <div className={styles.topRow}>
+        <p className={styles.kicker}>Create demo account</p>
+        <Link className={styles.signInLink} href={`/login?next=${encodeURIComponent(nextPath)}`}>
+          Already have an account? Sign in
+        </Link>
       </div>
 
       {error ? <p className={styles.error}>{error}</p> : null}
@@ -167,35 +165,29 @@ export function DemoAuthClient() {
           <PasswordInput
             id="demo-auth-password"
             name="password"
-            autoComplete={mode === "signup" ? "new-password" : "current-password"}
+            autoComplete="new-password"
             placeholder="At least 8 characters"
             required
           />
         </div>
 
-        {mode === "signup" ? (
-          <label className={styles.checkbox}>
-            <input
-              type="checkbox"
-              checked={acceptedTerms}
-              onChange={(event) => setAcceptedTerms(event.target.checked)}
-            />
-            <span>
-              I agree to the <Link href="/terms">Terms and Privacy Policy</Link>.
-            </span>
-          </label>
-        ) : null}
+        <label className={styles.checkbox}>
+          <input
+            type="checkbox"
+            checked={acceptedTerms}
+            onChange={(event) => setAcceptedTerms(event.target.checked)}
+          />
+          <span>
+            I agree to the <Link href="/terms">Terms and Privacy Policy</Link>.
+          </span>
+        </label>
 
         <div className={styles.actions}>
           <Button type="submit" size="lg" disabled={isPending}>
-            {isPending
-              ? "Checking..."
-              : mode === "signup"
-              ? "Create account and continue"
-              : "Continue to demo"}
+            {isPending ? "Checking..." : "Create account and continue"}
           </Button>
           <p className={styles.muted}>
-            Demo is a shortened experience. Upgrade after coach notes to unlock full practice time.
+            Start with a quick demo session, then unlock the full practice flow after your first round of feedback.
           </p>
         </div>
       </form>

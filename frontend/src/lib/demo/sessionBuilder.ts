@@ -1,10 +1,25 @@
 import { DECA_ROLEPLAYS } from "@/lib/data/deca-roleplays";
 import { INTERVIEW_SCENARIOS } from "@/lib/data/interview-scenarios";
-import { getDecaEvent, type InterviewScenario } from "@/lib/types/drills";
+import { getDecaEvent, type DecaRoleplay, type InterviewScenario } from "@/lib/types/drills";
 import type { DemoWizardState } from "./wizardState";
 
 export function findDemoRoleplay(eventCode: DemoWizardState["decaEventCode"]) {
-  return DECA_ROLEPLAYS.find((roleplay) => roleplay.eventCode === eventCode) ?? null;
+  const roleplays = DECA_ROLEPLAYS.filter((roleplay) => roleplay.eventCode === eventCode);
+  if (roleplays.length === 0) return null;
+
+  const officialDistrictRoleplays = roleplays
+    .map((roleplay) => {
+      const yearMatch = roleplay.title.match(/\b(20\d{2})\b/);
+      return {
+        roleplay,
+        year: yearMatch ? Number(yearMatch[1]) : 0,
+        isOfficialDistrict: /district/i.test(roleplay.title) || /district/i.test(roleplay.pdfUrl),
+      };
+    })
+    .filter((entry) => entry.isOfficialDistrict)
+    .sort((left, right) => right.year - left.year);
+
+  return officialDistrictRoleplays[0]?.roleplay ?? roleplays[0] ?? null;
 }
 
 export function buildDemoDecaPrompt(params: {
@@ -16,6 +31,27 @@ export function buildDemoDecaPrompt(params: {
     ? `DECA Event: ${params.eventCode} - ${eventInfo.name}\n\n`
     : `DECA Event: ${params.eventCode}\n\n`;
   return `${eventPrefix}${params.extractedText}`;
+}
+
+export function buildDemoDecaScenarioText(roleplay: DecaRoleplay): string {
+  const eventInfo = getDecaEvent(roleplay.eventCode);
+  const eventHeader = eventInfo
+    ? `DECA Event: ${roleplay.eventCode} - ${eventInfo.name}`
+    : `DECA Event: ${roleplay.eventCode}`;
+
+  return [
+    eventHeader,
+    `Scenario Title: ${roleplay.title}`,
+    `Primary Focus: ${roleplay.topic}`,
+    "",
+    "Demo Scenario:",
+    roleplay.description,
+    "",
+    "Roleplay Instructions:",
+    "You are participating in a shortened DECA roleplay demo.",
+    "Present a clear recommendation, explain your reasoning, and speak as if you are responding to the judge in competition.",
+    "This built-in demo scenario is intentionally shorter than the full PresentPro experience.",
+  ].join("\n");
 }
 
 function firstThreeQuestionScenario(

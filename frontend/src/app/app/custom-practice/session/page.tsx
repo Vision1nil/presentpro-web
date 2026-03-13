@@ -17,7 +17,7 @@ import { useSessionFinalization } from "./hooks/useSessionFinalization";
 import { useQuestionFlow } from "./hooks/useQuestionFlow";
 import { useSessionFlow } from "./hooks/useSessionFlow";
 import { useLiveTranscription } from "./hooks/useLiveTranscription";
-import { isPermissionErrorMessage } from "./sessionErrors";
+import { getSessionErrorMessage, isPermissionErrorMessage } from "./sessionErrors";
 import { sessionPhaseReducer } from "./sessionPhaseMachine";
 
 const COUNTDOWN_SECONDS = 5;
@@ -343,37 +343,80 @@ export default function SessionPage() {
       sessionStartProofRef.current = null;
       streamingSessionIdRef.current = null;
       setStreamingSessionId("");
-      const lifecyclePromise = startPracticeSession({
-        mode: draft.mode,
-        subject: draft.subject,
-        decaCluster: draft.decaCluster,
-        interviewCluster: draft.interviewCluster,
-      }, routeScope)
-        .then((result) => {
-          sessionStartProofRef.current = result.sessionStartProof;
-          streamingSessionIdRef.current = result.sessionId;
-          setStreamingSessionId(result.sessionId);
-          return result;
-        })
-        .catch((error) => {
-          console.error("[Session] Failed to start server session lifecycle:", error);
-          return null;
+      const startLifecycle = async () => {
+        const lifecycle = await startPracticeSession({
+          mode: draft.mode,
+          subject: draft.subject,
+          decaCluster: draft.decaCluster,
+          interviewCluster: draft.interviewCluster,
+        }, routeScope);
+
+        sessionStartProofRef.current = lifecycle.sessionStartProof;
+        streamingSessionIdRef.current = lifecycle.sessionId;
+        setStreamingSessionId(lifecycle.sessionId);
+        sessionStartProofPromiseRef.current = Promise.resolve(lifecycle.sessionStartProof);
+        return lifecycle;
+      };
+
+      const startLocalRecording = async (sessionIdForStreaming?: string | null) => {
+        sessionRecorderRef.current.startSession({
+          subject: draft.mode,
+          prompt: draft.subject || "",
+          durationSeconds: draft.targetDurationSeconds,
+          decaCluster: draft.decaCluster,
         });
+
+        const sourceStream = saveVideos ? (cameraRef.current?.stream ?? undefined) : undefined;
+        if (speechRef.current) {
+          await speechRef.current.startRecording(sourceStream);
+        }
+
+        if (!sessionIdForStreaming) return;
+        const audioStream = speechRef.current?.getAudioStream();
+        if (!audioStream) return;
+        await startStreaming(audioStream, sessionIdForStreaming);
+      };
+
+      if (draft.origin === "demo") {
+        const lifecyclePromise = startLifecycle();
+        sessionStartProofPromiseRef.current = lifecyclePromise.then((result) => result.sessionStartProof);
+
+        void lifecyclePromise
+          .then(async (lifecycle) => {
+            sessionStartTimeRef.current = Date.now();
+            await startLocalRecording(lifecycle.sessionId);
+          })
+          .catch((error) => {
+            console.error("[Session] Failed to start demo session lifecycle:", error);
+            sessionStartProofPromiseRef.current = null;
+            sessionStartProofRef.current = null;
+            streamingSessionIdRef.current = null;
+            setStreamingSessionId("");
+            sessionStartTimeRef.current = null;
+            speechRef.current?.reset();
+            videoRecorderRef.current?.reset();
+            cameraRef.current?.stop();
+            setPhase({
+              type: "error",
+              message: getSessionErrorMessage(
+                error,
+                "Unable to start the demo session. Return to the demo page and try again."
+              ),
+            });
+          });
+        return;
+      }
+
+      const lifecyclePromise = startLifecycle().catch((error) => {
+        console.error("[Session] Failed to start server session lifecycle:", error);
+        return null;
+      });
       sessionStartProofPromiseRef.current = lifecyclePromise.then((result) => result?.sessionStartProof ?? null);
 
-      sessionRecorderRef.current.startSession({
-        subject: draft.mode,
-        prompt: draft.subject || "",
-        durationSeconds: draft.targetDurationSeconds,
-        decaCluster: draft.decaCluster,
-      });
-
-      const sourceStream = saveVideos ? (cameraRef.current?.stream ?? undefined) : undefined;
-      const startRecordingPromise = speechRef.current
-        ? speechRef.current.startRecording(sourceStream)
-        : Promise.resolve();
-
-      void Promise.all([lifecyclePromise, startRecordingPromise])
+      void Promise.all([
+        lifecyclePromise,
+        startLocalRecording(),
+      ])
         .then(([lifecycle]) => {
           if (!lifecycle?.sessionId) return;
           const audioStream = speechRef.current?.getAudioStream();
@@ -384,7 +427,18 @@ export default function SessionPage() {
           console.error("[Session] Failed to initialize live transcription:", error);
         });
     }
-  }, [startQuestionFlow, draft, saveVideos, cameraRef, routeScope, startStreaming]);
+  }, [
+    startQuestionFlow,
+    draft,
+    saveVideos,
+    cameraRef,
+    routeScope,
+    sessionStartTimeRef,
+    setPhase,
+    speechRef,
+    startStreaming,
+    videoRecorderRef,
+  ]);
 
   useEffect(() => {
     if (phase.type !== "running") return;

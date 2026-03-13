@@ -494,6 +494,15 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
             });
             return;
           }
+
+          if (!existingSessionError && existingSession?.is_demo === true) {
+            res.status(409).json({
+              error: 'Demo session already in progress for this account',
+              demoStatus: demoState.status,
+              existingSessionId: existingSession.id,
+            });
+            return;
+          }
         }
 
         const { error: resetDemoStateError } = await supabase

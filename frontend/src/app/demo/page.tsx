@@ -34,12 +34,12 @@ export default function DemoPage() {
               <DemoWizardClient />
             </div>
 
-            <aside className={`${styles.panel} ${styles.asidePanel}`} aria-label="Demo limits">
+            <aside className={`${styles.panel} ${styles.asidePanel}`} aria-label="What you can try">
               <div className={styles.statCard}>
                 <span className={styles.statLabel}>DECA Demo</span>
-                <span className={styles.statValue}>10 min prep</span>
+                <span className={styles.statValue}>10 minutes prep</span>
                 <p className={styles.statMeta}>
-                  Fixed scenario for your selected event, then a shortened 5 minute speaking cap.
+                  Work through a built-in scenario for your selected event, then test out the feedback flow with a short speaking round.
                 </p>
               </div>
 
@@ -47,16 +47,15 @@ export default function DemoPage() {
                 <span className={styles.statLabel}>Interview Demo</span>
                 <span className={styles.statValue}>3 questions</span>
                 <p className={styles.statMeta}>
-                  Prep mode includes 9 prep minutes. Real-time mode starts immediately. Speaking is
-                  capped at 5 minutes total.
+                  Choose prep time or real time, answer a shortened 3-question set, and see how the coaching feels.
                 </p>
               </div>
 
               <div className={styles.statCard}>
-                <span className={styles.statLabel}>Coach Chat Limit</span>
-                <span className={styles.statValue}>2 user messages</span>
+                <span className={styles.statLabel}>Coach Chat</span>
+                <span className={styles.statValue}>2 follow-ups</span>
                 <p className={styles.statMeta}>
-                  You can follow up after notes are generated, then upgrade for the full experience.
+                  Ask two follow-up questions after your notes are ready, then upgrade when you want the full practice flow.
                 </p>
               </div>
 
