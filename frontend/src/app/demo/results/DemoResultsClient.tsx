@@ -161,7 +161,7 @@ export function DemoResultsClient() {
           <div className={styles.modal}>
             <h2>Unlock full practice now</h2>
             <p>
-              Your demo is complete. Upgrade to run full-length sessions, use full coach chat, and
+              Your demo is ready - view results or upgrade to run full-length sessions, use full coach chat, and
               access the complete paid workflow.
             </p>
             <div className={styles.modalActions}>
