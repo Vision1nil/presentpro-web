@@ -1,183 +1,112 @@
-"use client";
-
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import Link from "next/link";
 import styles from "./LandingFeatures.module.css";
 
-type Stage = {
-  id: string;
-  phase: string;
+type Pillar = {
+  eyebrow: string;
+  proof: string;
+  proofLabel: string;
   title: string;
-  items: Array<{ title: string; description: string }>;
-  bg: string;
+  description: string;
+  details: Array<{ label: string; value: string }>;
+  ctaLabel: string;
+  href: string;
 };
 
-const stages: Stage[] = [
+const pillars = [
   {
-    id: "while-you-practice",
-    phase: "Practice",
-    title: "Practice the exact speaking scenarios you need",
-    items: [
-      {
-        title: "200+ drills",
-        description: "Practice DECA and interview scenarios with a deep, ready-to-run library."
-      },
-      {
-        title: "Custom practice",
-        description: "Fully customize topics for the exact presentation or conversation you need."
-      }
+    eyebrow: "Practice",
+    proof: "200+",
+    proofLabel: "ready-to-run drills",
+    title: "Open the exact scenario you need and start rehearsing.",
+    description:
+      "Practice interviews, DECA prompts, demos, and presentations with formats built for real speaking situations.",
+    details: [
+      { label: "Library", value: "Role-specific and competition-ready practice formats" },
+      { label: "Setup", value: "Custom prompts for your topic, audience, and stakes" },
     ],
-    bg: "transparent"
+    ctaLabel: "Start practicing",
+    href: "/signup",
   },
   {
-    id: "as-you-build",
-    phase: "Track",
-    title: "See progress over time",
-    items: [
+    eyebrow: "Improve",
+    proof: "Deeper",
+    proofLabel: "coaching",
+    title: "Go beyond a basic post-session diagnostic.",
+    description:
+      "Dig into weak points through conversation, get guidance shaped by your scenario, and generate fresh real-world questions when you need more reps.",
+    details: [
       {
-        title: "Video playback",
-        description: "Replay sessions to catch delivery habits you miss in the moment."
+        label: "Conversation",
+        value: "Ask follow-up questions and work through weak spots in more detail",
       },
-      {
-        title: "Progress trends",
-        description: "Track sessions, time, and consistency so improvement is measurable."
-      }
+      { label: "Question Gen", value: "Generate new realistic prompts when you need fresh reps" },
     ],
-    bg: "transparent"
+    ctaLabel: "Keep improving",
+    href: "/signup",
   },
   {
-    id: "after-you-finish",
-    phase: "Improve",
-    title: "Turn feedback into next actions",
-    items: [
+    eyebrow: "Track",
+    proof: "Visible",
+    proofLabel: "progress",
+    title: "See what is improving across sessions and what still shows up.",
+    description:
+      "Review how clarity, pacing, structure, and consistency change over time so progress feels measurable instead of vague.",
+    details: [
+      { label: "Review", value: "Playback and session history in one clean workflow" },
       {
-        title: "Refine talking points",
-        description: "Identify what is weakening your message so your ideas land clearly."
+        label: "Improvement Plan",
+        value: "Built from your last 5 sessions to highlight the biggest issues to fix next",
       },
-      {
-        title: "Coach conversation for next actions",
-        description: "Dig deeper with focused follow-up to decide exactly what to improve next."
-      }
     ],
-    bg: "transparent"
-  }
-];
-
-function useStageObserver(count: number, setActive: (index: number) => void) {
-  const sentinelsRef = useRef<Array<HTMLDivElement | null>>([]);
-  const intersecting = useRef<Map<number, number>>(new Map());
-
-  useEffect(() => {
-    const nodes = sentinelsRef.current.slice(0, count).filter(Boolean) as HTMLDivElement[];
-    if (nodes.length !== count) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const idx = Number(entry.target.getAttribute("data-stage-index") || "0");
-          intersecting.current.set(idx, entry.isIntersecting ? entry.intersectionRatio : 0);
-        }
-        const best = Array.from(intersecting.current.entries()).sort((a, b) => b[1] - a[1])[0];
-        if (best) setActive(best[0]);
-      },
-      { root: null, threshold: [0, 0.25, 0.5, 0.75, 1], rootMargin: "-45% 0px -45% 0px" }
-    );
-
-    for (const node of nodes) observer.observe(node);
-    return () => observer.disconnect();
-  }, [count, setActive]);
-
-  return sentinelsRef;
-}
+    ctaLabel: "See progress",
+    href: "/pricing",
+  },
+] satisfies Pillar[];
 
 export function LandingFeatures() {
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [isVisible, setIsVisible] = useState(false);
-  const sectionRef = useRef<HTMLElement | null>(null);
-  const sentinelsRef = useStageObserver(stages.length, setActiveIndex);
-
-  const active = useMemo(() => stages[activeIndex] ?? stages[0], [activeIndex]);
-
-  useEffect(() => {
-    const node = sectionRef.current;
-    if (!node) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        setIsVisible(entries.some((e) => e.isIntersecting));
-      },
-      { threshold: 0.05 }
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  const scrollToStage = (index: number) => {
-    const node = sentinelsRef.current[index];
-    node?.scrollIntoView({ behavior: "smooth", block: "center" });
-  };
-
   return (
-    <section
-      id="features"
-      ref={sectionRef}
-      className={styles.section}
-      style={{ "--pp-stage-bg": active.bg } as CSSProperties}
-      aria-label="Features"
-    >
-      <div
-        className={styles.stageBg}
-        data-visible={isVisible ? "true" : "false"}
-        aria-hidden
-      />
+    <section id="features" className={styles.section} aria-labelledby="landing-features-title">
       <div className="absolute left-0 right-0 top-0 skeleton-line opacity-70" aria-hidden />
 
-      <div className={styles.sticky}>
-        <div className="pp-container">
-          <div className={styles.header}>
-            <div className={styles.kicker}>Features</div>
-          </div>
-
-          <div className={styles.rail} role="tablist" aria-label="Feature stages">
-            {stages.map((stage, index) => (
-              <button
-                key={stage.id}
-                type="button"
-                className={`${styles.railItem} ${index === activeIndex ? styles.railItemActive : ""}`}
-                onClick={() => scrollToStage(index)}
-                aria-current={index === activeIndex ? "true" : "false"}
-              >
-                <span className={styles.dot} aria-hidden />
-                <span className={styles.phase}>{stage.phase}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className={styles.content} role="tabpanel">
-            <div className={styles.contentKicker}>{active.phase}</div>
-            <h3 className={styles.contentTitle}>{active.title}</h3>
-            <div className={styles.items}>
-              {active.items.map((item) => (
-                <div key={item.title} className={styles.item}>
-                  <div className={styles.itemTitle}>{item.title}</div>
-                  <div className={styles.itemBody}>{item.description}</div>
-                </div>
-              ))}
-            </div>
-          </div>
+      <div className="pp-container">
+        <div className={styles.header}>
+          <p className={styles.kicker}>Features</p>
+          <h2 id="landing-features-title" className={styles.title}>
+            One clear practice system, shown in full.
+          </h2>
         </div>
-      </div>
 
-      <div className={styles.sentinels} aria-hidden>
-        {stages.map((stage, index) => (
-          <div
-            key={stage.id}
-            data-stage-index={index}
-            className={styles.sentinel}
-            ref={(node) => {
-              sentinelsRef.current[index] = node;
-            }}
-          />
-        ))}
+        <div className={styles.grid}>
+          {pillars.map((pillar) => (
+            <article key={pillar.eyebrow} className={styles.feature}>
+              <div className={styles.featureInner}>
+                <div className={styles.featureTop}>
+                  <div className={styles.eyebrow}>{pillar.eyebrow}</div>
+                  <div className={styles.proof}>{pillar.proof}</div>
+                  <div className={styles.proofLabel}>{pillar.proofLabel}</div>
+                </div>
+
+                <div className={styles.featureBody}>
+                  <h3 className={styles.featureTitle}>{pillar.title}</h3>
+                  <p className={styles.featureDescription}>{pillar.description}</p>
+
+                  <dl className={styles.detailList}>
+                    {pillar.details.map((detail) => (
+                      <div key={detail.label} className={styles.detailRow}>
+                        <dt className={styles.detailLabel}>{detail.label}</dt>
+                        <dd className={styles.detailValue}>{detail.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+
+                <Link href={pillar.href} className={styles.cta}>
+                  {pillar.ctaLabel}
+                </Link>
+              </div>
+            </article>
+          ))}
+        </div>
       </div>
 
       <div className={styles.bottomLine} aria-hidden />

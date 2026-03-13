@@ -18,6 +18,11 @@ export const landingFaqItems: FaqItem[] = [
       "PresentPro helps you spot where your answers drift, where your structure gets loose, and where your point takes too long to land. That makes it easier to articulate ideas clearly and stay focused under pressure.",
   },
   {
+    question: "How is this different than using ChatGPT?",
+    answer:
+      "PresentPro is built specifically for speaking practice, not general-purpose chatting. It pulls from a large base of specialized data across different sectors, plus 200+ scenarios, so the feedback is more useful for the exact kind of presentation, interview, or scenario you are practicing. It is also a much better way to practice, with structured reps and targeted feedback that help you improve how you actually speak.",
+  },
+  {
     question: "Is PresentPro available now?",
     answer:
       "Yes. You can start with a free demo account to try a shortened DECA or interview flow, then upgrade for the full experience.",

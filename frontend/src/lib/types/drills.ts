@@ -107,6 +107,8 @@ export type QuestionType =
  * Scenario mode - prep time vs real-time
  */
 export type ScenarioMode = 'prep-time' | 'real-time';
+export type CuratedInterviewQuestionCount = 3 | 5 | 7;
+export type GeneratedInterviewQuestionCount = 3 | 4 | 5 | 6 | 7;
 
 /**
  * A single interview question
@@ -125,7 +127,7 @@ export interface InterviewScenario {
   mode: ScenarioMode;
   title: string;
   description: string;
-  questionCount: 3 | 5 | 7;
+  questionCount: CuratedInterviewQuestionCount;
   questions: InterviewQuestion[];
 }
 
@@ -138,6 +140,112 @@ export interface InterviewCategoryInfo {
   description: string;
   icon: string;
 }
+
+// ============================================================================
+// AI Generated Scenario Types
+// ============================================================================
+
+export interface AIScenarioInterviewExample {
+  title: string;
+  description: string;
+  questions: InterviewQuestion[];
+}
+
+export interface AIScenarioDecaExample {
+  title: string;
+  topic: string;
+  description: string;
+  pdfUrl: string;
+}
+
+export interface GeneratedInterviewScenario {
+  type: 'interview';
+  title: string;
+  cluster: InterviewCategory;
+  mode: ScenarioMode;
+  questionCount: GeneratedInterviewQuestionCount;
+  description: string;
+  interviewerContext: {
+    role: string;
+    setting: string;
+    openingLine: string;
+  };
+  questions: InterviewQuestion[];
+}
+
+export interface GeneratedDecaScenario {
+  type: 'deca';
+  title: string;
+  eventCode: DecaEvent;
+  eventName: string;
+  cluster: DecaDrillCluster;
+  participantInstructions: string[];
+  twentyFirstCenturySkills: string[];
+  performanceIndicators: string[];
+  eventSituation: {
+    role: string;
+    organization: string;
+    context: string[];
+    task: string;
+    presentationSetup: string;
+  };
+  judgeRolePlay: {
+    role: string;
+    motivation: string;
+    openingLine: string;
+    followUpQuestions: string[];
+    closingLine: string;
+  };
+}
+
+export type GeneratedAIScenario = GeneratedInterviewScenario | GeneratedDecaScenario;
+
+export type GeneratedDrillCluster = InterviewCategory | DecaDrillCluster;
+
+export interface GeneratedDrillSummary {
+  id: string;
+  type: 'interview' | 'deca';
+  title: string;
+  cluster: GeneratedDrillCluster;
+  eventCode: DecaEvent | null;
+  eventName: string | null;
+  mode: ScenarioMode | null;
+  questionCount: GeneratedInterviewQuestionCount | null;
+  createdAt: string;
+  updatedAt: string;
+  lastOpenedAt: string | null;
+}
+
+export interface GeneratedDrillRecord extends GeneratedDrillSummary {
+  payload: GeneratedAIScenario;
+}
+
+export interface GenerateAIScenarioResponse {
+  generatedDrillId: string;
+  scenario: GeneratedAIScenario;
+}
+
+export interface GenerateInterviewAIScenarioRequest {
+  type: 'interview';
+  cluster: InterviewCategory;
+  mode: ScenarioMode;
+  questionCount: GeneratedInterviewQuestionCount;
+  userContext?: string;
+  selectedExamples: AIScenarioInterviewExample[];
+}
+
+export interface GenerateDecaAIScenarioRequest {
+  type: 'deca';
+  cluster: DecaDrillCluster;
+  eventCode: DecaEvent;
+  eventName: string;
+  selectedExamples: AIScenarioDecaExample[];
+  requestedPerformanceIndicators?: string[];
+}
+
+export type GenerateAIScenarioRequest =
+  | GenerateInterviewAIScenarioRequest
+  | GenerateDecaAIScenarioRequest;
 
 /**
  * Timing data for a single question in real-time mode
@@ -199,7 +307,7 @@ export interface InterviewDrillMetadata {
   type: 'interview';
   category: InterviewCategory;
   scenarioId: string;
-  questionCount: 3 | 5 | 7;
+  questionCount: CuratedInterviewQuestionCount;
 }
 
 // ============================================================================
