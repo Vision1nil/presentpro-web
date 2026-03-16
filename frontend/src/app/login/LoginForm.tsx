@@ -98,6 +98,9 @@ export function LoginForm() {
         <Button type="submit" size="lg" disabled={isSubmitting}>
           {isSubmitting ? 'Signing in...' : 'Sign in'}
         </Button>
+        <Link href="/forgot-password" style={{ fontWeight: 650, fontSize: '0.9rem', color: 'var(--pp-text-muted)' }}>
+          Forgot your password?
+        </Link>
         <Link href="/demo" style={{ fontWeight: 650 }}>
           New here? Try PresentPro →
         </Link>

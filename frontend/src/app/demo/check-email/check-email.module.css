@@ -1,0 +1,85 @@
+.shell {
+  width: min(460px, 100%);
+}
+
+.header {
+  padding-bottom: 4px;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-weight: 700;
+  font-size: 0.78rem;
+  color: var(--pp-primary);
+}
+
+.title {
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+}
+
+.content {
+  display: grid;
+  gap: 16px;
+}
+
+.maskedEmail {
+  font-weight: 700;
+  color: var(--pp-text);
+}
+
+.description {
+  margin: 0;
+  color: var(--pp-text-muted);
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.actions {
+  display: grid;
+  gap: 10px;
+}
+
+.link {
+  font-size: 0.9rem;
+  color: var(--pp-text-muted);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.link:hover {
+  text-decoration: underline;
+  color: var(--pp-text);
+}
+
+.success {
+  margin: 0;
+  border-radius: 14px;
+  border: 1px solid rgba(2, 138, 61, 0.22);
+  background: rgba(2, 138, 61, 0.06);
+  padding: 10px 12px;
+  color: rgba(2, 138, 61, 0.92);
+  font-weight: 650;
+  font-size: 0.9rem;
+}
+
+.error {
+  margin: 0;
+  color: #991b1b;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.muted {
+  margin: 0;
+  color: var(--pp-text-muted);
+  font-size: 0.9rem;
+}
+
+.cooldown {
+  margin: 0;
+  color: var(--pp-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
