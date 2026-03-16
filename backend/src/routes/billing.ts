@@ -47,9 +47,9 @@ const CheckoutSchema = z.object({
 const StartSignupSchema = z.object({
   planCode: CheckoutPlanEnum,
   email: z.string().trim().email().max(320),
-  firstName: z.string().trim().min(1).max(100),
-  lastName: z.string().trim().min(1).max(100),
-  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  firstName: z.string().trim().min(1).max(100).optional(),
+  lastName: z.string().trim().min(1).max(100).optional(),
+  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   password: z.string().min(8).max(200),
   acceptedLegal: z.literal(true),
 });
@@ -351,6 +351,8 @@ billingRouter.post('/start-signup', coachLimiter, async (req, res, next) => {
 
     const { planCode, email, firstName, lastName, dateOfBirth, password } = parsed.data;
     const normalizedEmail = email.trim().toLowerCase();
+    const trimmedFirstName = firstName?.trim() || null;
+    const trimmedLastName = lastName?.trim() || null;
 
     const supabase = getSupabaseAdminClient();
     if (!supabase) {
@@ -422,9 +424,9 @@ billingRouter.post('/start-signup', coachLimiter, async (req, res, next) => {
         email: normalizedEmail,
         plan_code: planCode,
         status: 'pending_checkout',
-        first_name: firstName.trim(),
-        last_name: lastName.trim(),
-        date_of_birth: dateOfBirth,
+        first_name: trimmedFirstName,
+        last_name: trimmedLastName,
+        date_of_birth: dateOfBirth || null,
         password_ciphertext: encryptedPassword.ciphertext,
         password_iv: encryptedPassword.iv,
         signup_token_hash: signupToken.hash,

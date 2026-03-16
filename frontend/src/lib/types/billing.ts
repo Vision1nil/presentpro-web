@@ -63,9 +63,6 @@ export interface PortalSessionResponse {
 export interface StartSignupCheckoutRequest {
   planCode: PlanCode;
   email: string;
-  firstName: string;
-  lastName: string;
-  dateOfBirth: string;
   password: string;
   acceptedLegal: boolean;
 }

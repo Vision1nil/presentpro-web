@@ -66,9 +66,6 @@ export default function StartSignupPage() {
 
     const formData = new FormData(event.currentTarget);
     const email = String(formData.get('email') ?? '').trim().toLowerCase();
-    const firstName = String(formData.get('firstName') ?? '').trim();
-    const lastName = String(formData.get('lastName') ?? '').trim();
-    const dateOfBirth = String(formData.get('dateOfBirth') ?? '').trim();
     const password = String(formData.get('password') ?? '');
     const confirmPassword = String(formData.get('confirmPassword') ?? '');
 
@@ -77,18 +74,13 @@ export default function StartSignupPage() {
       return;
     }
 
-    if (!firstName || !lastName) {
-      setError('Please enter your first and last name.');
-      return;
-    }
-
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
-      setError('Please enter your date of birth.');
-      return;
-    }
-
     if (password.length < 8) {
       setError('Password must be at least 8 characters.');
+      return;
+    }
+
+    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+      setError('Password must include uppercase, lowercase, and a number.');
       return;
     }
 
@@ -108,9 +100,6 @@ export default function StartSignupPage() {
       const { url } = await startSignupCheckout({
         planCode: planCode as PlanCode,
         email,
-        firstName,
-        lastName,
-        dateOfBirth,
         password,
         acceptedLegal: true,
       });
@@ -188,31 +177,6 @@ export default function StartSignupPage() {
                       type="email"
                       autoComplete="email"
                       required
-                    />
-                  </div>
-                  <div className={styles.row}>
-                    <Label htmlFor="firstName">
-                      First Name<span className={styles.requiredMark} aria-hidden="true">*</span>
-                    </Label>
-                    <Input id="firstName" name="firstName" autoComplete="given-name" required />
-                  </div>
-                  <div className={styles.row}>
-                    <Label htmlFor="lastName">
-                      Last Name<span className={styles.requiredMark} aria-hidden="true">*</span>
-                    </Label>
-                    <Input id="lastName" name="lastName" autoComplete="family-name" required />
-                  </div>
-                  <div className={styles.row}>
-                    <Label htmlFor="dateOfBirth">
-                      Date of Birth<span className={styles.requiredMark} aria-hidden="true">*</span>
-                    </Label>
-                    <Input
-                      id="dateOfBirth"
-                      name="dateOfBirth"
-                      type="date"
-                      autoComplete="bday"
-                      required
-                      className={styles.dateInput}
                     />
                   </div>
                   <div className={styles.row}>

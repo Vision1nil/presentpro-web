@@ -450,9 +450,6 @@ describe('billing routes', () => {
         .send({
           planCode: 'base_monthly',
           email: TEST_EMAIL,
-          firstName: 'Harshit',
-          lastName: 'Patel',
-          dateOfBirth: '2000-01-01',
           password: 'StrongPass1',
           acceptedLegal: true,
         });
@@ -474,7 +471,6 @@ describe('billing routes', () => {
         expect.objectContaining({
           stripe_checkout_session_id: 'cs_new_signup',
           email: TEST_EMAIL,
-          first_name: 'Harshit',
           password_ciphertext: 'enc_pass',
           signup_token_hash: 'hashed_token',
           terms_privacy_accepted_at: expect.any(String),
@@ -496,9 +492,6 @@ describe('billing routes', () => {
         .send({
           planCode: 'base_monthly',
           email: TEST_EMAIL,
-          firstName: 'Harshit',
-          lastName: 'Patel',
-          dateOfBirth: '2000-01-01',
           password: 'StrongPass1',
           acceptedLegal: true,
         });
@@ -513,9 +506,6 @@ describe('billing routes', () => {
         .send({
           planCode: 'base_monthly',
           email: TEST_EMAIL,
-          firstName: 'Harshit',
-          lastName: 'Patel',
-          dateOfBirth: '2000-01-01',
           password: 'weakpass',
           acceptedLegal: true,
         });
@@ -541,9 +531,6 @@ describe('billing routes', () => {
         .send({
           planCode: 'base_monthly',
           email: TEST_EMAIL,
-          firstName: 'Harshit',
-          lastName: 'Patel',
-          dateOfBirth: '2000-01-01',
           password: 'StrongPass1',
           acceptedLegal: false,
         });
