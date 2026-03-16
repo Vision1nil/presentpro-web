@@ -14,6 +14,7 @@ interface GoogleOAuthButtonProps {
   label?: string;
   disabled?: boolean;
   fullWidth?: boolean;
+  beforeStart?: () => string | null;
   onError?: (message: string) => void;
 }
 
@@ -58,12 +59,18 @@ export function GoogleOAuthButton({
   label = "Continue with Google",
   disabled = false,
   fullWidth = true,
+  beforeStart,
   onError,
 }: GoogleOAuthButtonProps) {
   const [isPending, setIsPending] = useState(false);
 
   const handleClick = async () => {
     onError?.("");
+    const preflightError = beforeStart?.();
+    if (preflightError) {
+      onError?.(preflightError);
+      return;
+    }
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
       onError?.("Supabase is not configured. Check your environment variables.");
@@ -107,7 +114,7 @@ export function GoogleOAuthButton({
         void handleClick();
       }}
       className={cn(
-        "border-[var(--pp-border)] bg-white text-[var(--pp-text)] hover:bg-[var(--pp-surface)]",
+        "border-[var(--pp-border)] bg-white text-[var(--pp-text)] hover:bg-[var(--pp-surface)] hover:text-[var(--pp-text)]",
         fullWidth ? "w-full justify-center gap-3" : "gap-3"
       )}
     >

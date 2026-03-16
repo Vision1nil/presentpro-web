@@ -7,6 +7,7 @@ import { GoogleOAuthButton } from "@/components/auth/GoogleOAuthButton";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/Input";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { TermsModal } from "@/components/ui/terms-modal";
 import { getBillingStatus } from "@/lib/services/api";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
@@ -28,6 +29,8 @@ export function DemoAuthClient() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
+  const [termsError, setTermsError] = useState(false);
 
   const nextPath = nextDemoPath(searchParams.get("next"));
 
@@ -65,6 +68,7 @@ export function DemoAuthClient() {
     event.preventDefault();
     setError(null);
     setNotice(null);
+    setTermsError(false);
 
     const form = new FormData(event.currentTarget);
     const email = String(form.get("email") ?? "").trim().toLowerCase();
@@ -83,6 +87,7 @@ export function DemoAuthClient() {
       return;
     }
     if (!acceptedTerms) {
+      setTermsError(true);
       setError("You must accept the Terms and Privacy Policy to continue.");
       return;
     }
@@ -106,70 +111,102 @@ export function DemoAuthClient() {
     });
   };
 
+  const validateTermsBeforeGoogle = () => {
+    if (acceptedTerms) {
+      setTermsError(false);
+      return null;
+    }
+
+    setTermsError(true);
+    setShowTermsModal(true);
+    return "You must accept the Terms and Privacy Policy to continue.";
+  };
+
   return (
-    <div className={styles.panel}>
-      <div className={styles.topRow}>
-        <p className={styles.kicker}>Create demo account</p>
-        <Link className={styles.signInLink} href={`/login?next=${encodeURIComponent(nextPath)}`}>
-          Already have an account? Sign in
-        </Link>
+    <>
+      <div className={styles.panel}>
+        <div className={styles.topRow}>
+          <p className={styles.kicker}>Create demo account</p>
+          <Link className={styles.signInLink} href={`/login?next=${encodeURIComponent(nextPath)}`}>
+            Already have an account? Sign in
+          </Link>
+        </div>
+
+        {error ? <p className={styles.error}>{error}</p> : null}
+        {notice ? <p className={styles.notice}>{notice}</p> : null}
+
+        <form className={styles.form} onSubmit={onSubmit}>
+          <input type="hidden" name="next" value={nextPath} />
+          <div className={styles.row}>
+            <Label htmlFor="demo-auth-email">Email</Label>
+            <Input
+              id="demo-auth-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@company.com"
+              required
+            />
+          </div>
+          <div className={styles.row}>
+            <Label htmlFor="demo-auth-password">Password</Label>
+            <PasswordInput
+              id="demo-auth-password"
+              name="password"
+              autoComplete="new-password"
+              placeholder="At least 8 characters"
+              required
+            />
+            <p className={styles.muted}>{PASSWORD_HINT}</p>
+          </div>
+
+          <label className={`${styles.checkbox} ${termsError ? styles.checkboxError : ""}`}>
+            <input
+              name="acceptedTerms"
+              type="checkbox"
+              checked={acceptedTerms}
+              onChange={(event) => {
+                setAcceptedTerms(event.target.checked);
+                if (event.target.checked) {
+                  setTermsError(false);
+                }
+              }}
+            />
+            <span>
+              I agree to the{" "}
+              <button
+                type="button"
+                className={styles.termsLink}
+                onClick={() => setShowTermsModal(true)}
+              >
+                Terms and Privacy Policy
+              </button>
+              .
+            </span>
+          </label>
+
+          <div className={styles.actions}>
+            <GoogleOAuthButton
+              flow="demo"
+              nextPath={nextPath}
+              disabled={isPending}
+              beforeStart={validateTermsBeforeGoogle}
+              onError={setError}
+            />
+            <Button type="submit" size="lg" disabled={isPending}>
+              {isPending ? "Checking..." : "Create account and continue"}
+            </Button>
+            <p className={styles.muted}>
+              Start with a quick demo session, then unlock the full practice flow after your first round of feedback.
+            </p>
+          </div>
+        </form>
       </div>
 
-      {error ? <p className={styles.error}>{error}</p> : null}
-      {notice ? <p className={styles.notice}>{notice}</p> : null}
-
-      <form className={styles.form} onSubmit={onSubmit}>
-        <input type="hidden" name="next" value={nextPath} />
-        <div className={styles.row}>
-          <Label htmlFor="demo-auth-email">Email</Label>
-          <Input
-            id="demo-auth-email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            placeholder="you@company.com"
-            required
-          />
-        </div>
-        <div className={styles.row}>
-          <Label htmlFor="demo-auth-password">Password</Label>
-          <PasswordInput
-            id="demo-auth-password"
-            name="password"
-            autoComplete="new-password"
-            placeholder="At least 8 characters"
-            required
-          />
-          <p className={styles.muted}>{PASSWORD_HINT}</p>
-        </div>
-
-        <label className={styles.checkbox}>
-          <input
-            name="acceptedTerms"
-            type="checkbox"
-            checked={acceptedTerms}
-            onChange={(event) => setAcceptedTerms(event.target.checked)}
-          />
-          <span>
-            I agree to the <Link href="/terms">Terms and Privacy Policy</Link>.
-          </span>
-        </label>
-
-        <div className={styles.actions}>
-          <GoogleOAuthButton
-            flow="demo"
-            nextPath={nextPath}
-            disabled={!acceptedTerms || isPending}
-            onError={setError}
-          />
-          <Button type="submit" size="lg" disabled={isPending}>
-            {isPending ? "Checking..." : "Create account and continue"}
-          </Button>
-          <p className={styles.muted}>
-            Start with a quick demo session, then unlock the full practice flow after your first round of feedback.
-          </p>
-        </div>
-      </form>
-    </div>
+      <TermsModal
+        isVisible={showTermsModal}
+        onDismiss={() => setShowTermsModal(false)}
+      />
+    </>
   );
 }

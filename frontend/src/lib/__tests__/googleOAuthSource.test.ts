@@ -34,6 +34,10 @@ test("Google OAuth is wired into login, demo auth, and start-signup", () => {
   assert.match(loginFormSource, /GoogleOAuthButton/);
   assert.match(demoAuthClientSource, /GoogleOAuthButton/);
   assert.match(startSignupPageSource, /GoogleOAuthButton/);
+  assert.match(loginFormSource, /nextPath=\{next\}/);
+  assert.doesNotMatch(demoAuthClientSource, /disabled=\{!acceptedTerms \|\| isPending\}/);
+  assert.match(demoAuthClientSource, /TermsModal/);
+  assert.match(demoAuthClientSource, /type="button"[\s\S]*Terms and Privacy Policy/);
   assert.match(
     startSignupPageSource,
     /<GoogleOAuthButton[\s\S]*flow="signup"[\s\S]*disabled=\{submitting\}/

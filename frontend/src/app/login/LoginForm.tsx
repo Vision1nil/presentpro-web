@@ -69,7 +69,7 @@ export function LoginForm() {
       ) : null}
       <GoogleOAuthButton
         flow="login"
-        nextPath="/demo"
+        nextPath={next}
         disabled={!envCheck.ok || isSubmitting}
         onError={setError}
       />
