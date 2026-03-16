@@ -594,7 +594,7 @@ describe('billing routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.ready).toBe(true);
-      expect(res.body.redirectUrl).toBe('http://localhost:3000/login?success=Account+created.+Please+sign+in.');
+      expect(res.body.redirectUrl).toBe('http://localhost:3000/verify-email');
     });
 
     it('rejects invalid signup token', async () => {
@@ -782,6 +782,12 @@ describe('billing routes', () => {
       mockFrom.mockReturnValueOnce({ upsert: mockUpsert });
       mockUpsert.mockResolvedValueOnce({ error: null });
 
+      // generateLink for confirmation email
+      mockAdminGenerateLink.mockResolvedValueOnce({
+        data: { properties: { action_link: 'https://example.com/confirm' } },
+        error: null,
+      });
+
       // mark intent consumed
       mockFrom.mockReturnValueOnce({ update: mockUpdate });
       mockUpdate.mockReturnValueOnce({ eq: mockEq });
@@ -805,7 +811,16 @@ describe('billing routes', () => {
         expect.objectContaining({
           email: 'new@example.com',
           password: 'StrongPass1',
-          email_confirm: true,
+          email_confirm: false,
+          user_metadata: expect.objectContaining({
+            auth_flow_origin: 'paid_signup',
+          }),
+        })
+      );
+      expect(mockAdminGenerateLink).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'signup',
+          email: 'new@example.com',
         })
       );
     });

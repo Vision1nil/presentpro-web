@@ -530,7 +530,7 @@ billingRouter.get('/checkout-result/:sessionId', async (req, res, next) => {
       .update({ signup_token_expires_at: new Date().toISOString() })
       .eq('stripe_checkout_session_id', sessionId);
 
-    res.json({ ready: true, redirectUrl: `${env().APP_BASE_URL}/login?success=Account+created.+Please+sign+in.` });
+    res.json({ ready: true, redirectUrl: `${env().APP_BASE_URL}/verify-email` });
   } catch (error) {
     console.error('[Billing] Checkout result error:', error);
     next(error);
@@ -921,12 +921,13 @@ async function handleStartSignupCheckoutCompleted(
     throw new Error('Failed to decrypt signup credentials');
   }
 
-  // Create Supabase auth user
+  // Create Supabase auth user (unconfirmed - requires email verification)
   const { data: createdUserData, error: createUserError } = await supabase.auth.admin.createUser({
     email: intent.email,
     password,
-    email_confirm: true,
+    email_confirm: false,
     user_metadata: {
+      auth_flow_origin: 'paid_signup',
       first_name: intent.first_name,
       last_name: intent.last_name,
       date_of_birth: intent.date_of_birth,
@@ -1028,6 +1029,22 @@ async function handleStartSignupCheckoutCompleted(
         .update({ status: 'rejected_cap', updated_at: nowIso })
         .eq('stripe_checkout_session_id', session.id);
       return;
+    }
+
+    // Send confirmation email via admin generateLink
+    try {
+      const appBaseUrl = env().APP_BASE_URL || 'http://localhost:3000';
+      await supabase.auth.admin.generateLink({
+        type: 'signup',
+        email: intent.email,
+        password,
+        options: {
+          redirectTo: `${appBaseUrl}/auth/confirm`,
+        },
+      });
+    } catch (emailErr) {
+      console.error('[Billing] Failed to send confirmation email:', emailErr);
+      // Non-fatal: user can resend from /verify-email
     }
 
     // Mark intent consumed + clear encrypted password
