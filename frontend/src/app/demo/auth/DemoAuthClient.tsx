@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/Input";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { TermsModal } from "@/components/ui/terms-modal";
+import { savePendingDemoEmailState } from "@/lib/auth/demoPendingEmailStorage";
 import { getBillingStatus } from "@/lib/services/api";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
@@ -97,6 +98,14 @@ export function DemoAuthClient() {
         const result = await continueDemoAuth(form);
         if (result?.error) {
           setError(result.error);
+          return;
+        }
+        if (result?.pendingEmail) {
+          savePendingDemoEmailState({
+            email: result.pendingEmail,
+            nextPath: result.nextPath ?? nextPath,
+          });
+          router.push("/demo/check-email");
           return;
         }
         if (result?.notice) {
@@ -199,6 +208,9 @@ export function DemoAuthClient() {
             <p className={styles.muted}>
               Start with a quick demo session, then unlock the full practice flow after your first round of feedback.
             </p>
+            <Link href="/forgot-password" className={styles.forgotLink}>
+              Forgot your password?
+            </Link>
           </div>
         </form>
       </div>

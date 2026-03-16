@@ -1,15 +1,17 @@
 "use server";
 
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
-import { hasActiveEntitlement } from "@/lib/billing/entitlement";
-import { resolvePostAuthPath } from "@/lib/auth/resolvePostAuthPath";
+import { getConfirmationRedirectUrl } from "@/lib/auth/authEmailRedirects";
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
 import { AUTH_RATE_LIMIT, checkRateLimit } from "@/lib/utils/rateLimit";
 
 const PASSWORD_MIN_LENGTH = 8;
+
+function getAppBaseUrl(): string {
+  return process.env.NEXT_PUBLIC_APP_URL || process.env.APP_BASE_URL || "http://localhost:3000";
+}
 
 function isExistingAccountError(message: string | null | undefined): boolean {
   if (!message) return false;
@@ -52,23 +54,11 @@ async function getClientIP(): Promise<string> {
   return "unknown";
 }
 
-async function resolveRedirectPath(userId: string, requestedPath: string): Promise<string> {
-  const supabase = await createSupabaseServerClient();
-  const { data: entitlement } = await supabase
-    .from("billing_entitlements")
-    .select("access_level, billing_status, current_period_end, lifetime_granted_at")
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  return resolvePostAuthPath({
-    isPaid: hasActiveEntitlement(entitlement),
-    requestedPath,
-  });
-}
-
 export interface DemoAuthActionResult {
   error?: string;
   notice?: string;
+  pendingEmail?: string;
+  nextPath?: string;
 }
 
 export async function continueDemoAuth(formData: FormData): Promise<DemoAuthActionResult | void> {
@@ -105,44 +95,34 @@ export async function continueDemoAuth(formData: FormData): Promise<DemoAuthActi
   try {
     const supabase = await createSupabaseServerClient();
     const acceptedAt = new Date().toISOString();
+    const emailRedirectTo = getConfirmationRedirectUrl(getAppBaseUrl());
     const signUpResult = await supabase.auth.signUp({
       email,
       password,
       options: {
+        emailRedirectTo,
         data: {
           demo_signup: true,
+          auth_flow_origin: "demo",
           terms_privacy_accepted_at: acceptedAt,
         },
       },
     });
 
     if (signUpResult.error && isExistingAccountError(signUpResult.error.message)) {
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error || !data.user?.id) {
-        return { error: "Unable to continue with that email and password." };
-      }
-
-      redirect(await resolveRedirectPath(data.user.id, nextPath));
+      return {
+        error: "An account with that email already exists. Try signing in or reset your password.",
+      };
     }
 
     if (signUpResult.error) {
       return { error: "Unable to continue with that email and password." };
     }
 
-    let userId = signUpResult.data.user?.id;
-    if (!signUpResult.data.session) {
-      const retry = await supabase.auth.signInWithPassword({ email, password });
-      if (retry.error || !retry.data.user?.id) {
-        return { notice: "Account created. Sign in once email verification completes." };
-      }
-      userId = retry.data.user.id;
-    }
-
-    if (!userId) {
-      return { notice: "Account created. Sign in once email verification completes." };
-    }
-
-    redirect(await resolveRedirectPath(userId, nextPath));
+    return {
+      pendingEmail: email,
+      nextPath,
+    };
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
     return { error: "Unable to continue right now. Please try again." };
