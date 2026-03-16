@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { GoogleOAuthButton } from "@/components/auth/GoogleOAuthButton";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/Input";
 import { PasswordInput } from "@/components/ui/PasswordInput";
@@ -155,6 +156,12 @@ export function DemoAuthClient() {
         </label>
 
         <div className={styles.actions}>
+          <GoogleOAuthButton
+            flow="demo"
+            nextPath={nextPath}
+            disabled={!acceptedTerms || isPending}
+            onError={setError}
+          />
           <Button type="submit" size="lg" disabled={isPending}>
             {isPending ? "Checking..." : "Create account and continue"}
           </Button>

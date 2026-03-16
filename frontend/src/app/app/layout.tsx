@@ -2,7 +2,6 @@ import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { serverGetBillingStatus, serverGetProfile } from "@/lib/services/serverApi";
 import Link from "next/link";
 import Image from "next/image";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { UserCircle } from "lucide-react";
 import styles from "./app.module.css";
@@ -18,23 +17,6 @@ function isAuthError(error: unknown): boolean {
   return message.includes("unauthorized") || message.includes("invalid token");
 }
 
-function resolveDemoRedirectPath(status: string | null | undefined, expiresAt?: string | null): string {
-  if (expiresAt) {
-    const expiresAtMs = Date.parse(expiresAt);
-    if (!Number.isNaN(expiresAtMs) && expiresAtMs <= Date.now() && status && status !== "eligible") {
-      return "/demo/results";
-    }
-  }
-
-  if (status === "in_progress") {
-    return "/demo/session";
-  }
-  if (status === "completed" || status === "expired") {
-    return "/demo/results";
-  }
-  return "/demo";
-}
-
 export default async function AppLayout({
   children
 }: {
@@ -45,18 +27,11 @@ export default async function AppLayout({
     redirect(`/login?error=${encodeURIComponent(envCheck.reason)}`);
   }
 
-  const requestHeaders = await headers();
-  const pathname = requestHeaders.get("x-pp-pathname");
-
   // Defense-in-depth: never render /app shell for unpaid users
   try {
     const billing = await serverGetBillingStatus();
     if (!billing.entitlement.isActive) {
-      const profileResponse = await serverGetProfile();
-      redirect(resolveDemoRedirectPath(
-        profileResponse.profile?.demo_status,
-        profileResponse.profile?.demo_expires_at
-      ));
+      redirect("/pricing");
     }
   } catch (error) {
     if (isAuthError(error)) {

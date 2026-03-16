@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { GoogleOAuthButton } from '@/components/auth/GoogleOAuthButton';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
 import { AnimatedGridPattern } from '@/components/ui/animated-grid-pattern';
@@ -10,7 +11,6 @@ import { ButtonLink } from '@/components/ui/button-link';
 import { Input, Label } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { TermsModal } from '@/components/ui/terms-modal';
-import { isSignupsAndBillingEnabled } from '@/lib/featureFlags';
 import { startSignupCheckout } from '@/lib/services/api';
 import type { PlanCode } from '@/lib/types/billing';
 import styles from '../auth.module.css';
@@ -32,7 +32,6 @@ const validPlanCodes = new Set([
 ]);
 
 export default function StartSignupPage() {
-  const signupsAndBillingEnabled = isSignupsAndBillingEnabled();
   const [planCode, setPlanCode] = useState('');
   const [queryReady, setQueryReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -48,7 +47,11 @@ export default function StartSignupPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const plan = params.get('plan') ?? '';
+    const errorMessage = params.get('error');
     setPlanCode(plan);
+    if (errorMessage) {
+      setError(errorMessage);
+    }
     setQueryReady(true);
   }, []);
 
@@ -119,67 +122,10 @@ export default function StartSignupPage() {
   };
 
   const invalidPlan = queryReady && (!planCode || !validPlanCodes.has(planCode));
-  if (!signupsAndBillingEnabled) {
-    return (
-      <div className="pp-grid-bg">
-        <Topbar
-          links={[
-            { href: '/terms', label: 'Terms' },
-            { href: '/pricing', label: 'Pricing' },
-            { href: '/contact', label: 'Contact' },
-          ]}
-          right={
-            <ButtonLink href="/login" size="sm" prefetch={false}>
-              Sign in
-            </ButtonLink>
-          }
-        />
-        <main className="pp-container">
-          <div className={`${styles.wrap} ${styles.wrapWithGrid}`}>
-            <div className={styles.gridBackdrop} aria-hidden>
-              <AnimatedGridPattern
-                numSquares={30}
-                maxOpacity={0.08}
-                duration={3}
-                repeatDelay={1}
-                className={styles.gridPattern}
-              />
-              <div className={styles.gridGlow} />
-            </div>
-
-            <section className={`${styles.panel} ${styles.panelLayer}`} aria-label="Signup paused">
-              <div className={styles.header}>
-                <h1 className={styles.title}>Signup is paused</h1>
-                <p className={styles.subtitle}>
-                  Start with the demo flow first, then upgrade into the full product from there.
-                </p>
-              </div>
-
-              <div className={styles.body}>
-                <div className={styles.actions}>
-                  <ButtonLink href="/demo" prefetch={false}>
-                    Try PresentPro
-                  </ButtonLink>
-                </div>
-                <p className={styles.note}>
-                  Return to{' '}
-                  <Link href="/pricing" style={{ fontWeight: 650 }}>
-                    pricing
-                  </Link>{' '}
-                  or{' '}
-                  <Link href="/login" style={{ fontWeight: 650 }}>
-                    sign in
-                  </Link>
-                  .
-                </p>
-              </div>
-            </section>
-          </div>
-        </main>
-        <Footer className={styles.footerOffset} />
-      </div>
-    );
-  }
+  const googleNextPath =
+    planCode && validPlanCodes.has(planCode)
+      ? `/pricing?plan=${encodeURIComponent(planCode)}`
+      : '/pricing';
 
   return (
     <div className="pp-grid-bg">
@@ -316,10 +262,22 @@ export default function StartSignupPage() {
                     </span>
                   </label>
                   <div className={styles.actions}>
+                    <GoogleOAuthButton
+                      flow="signup"
+                      nextPath={googleNextPath}
+                      disabled={submitting}
+                      fullWidth={false}
+                      label="Continue with Google"
+                      onError={setError}
+                    />
                     <Button type="submit" size="lg" disabled={submitting || !acceptedLegal}>
                       {submitting ? 'Redirecting to payment...' : 'Continue to payment'}
                     </Button>
                   </div>
+                  <p className={styles.note}>
+                    Google uses your Google name for account setup, sends you to secure checkout,
+                    and asks for any missing details after you sign in.
+                  </p>
                   <p className={styles.note}>
                     Already have an account?{' '}
                     <Link href="/login" prefetch={false} style={{ fontWeight: 650 }}>

@@ -1,7 +1,6 @@
 "use server";
 
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
-import { isSignupsAndBillingEnabled } from "@/lib/featureFlags";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
 import { checkRateLimit, SIGNUP_RATE_LIMIT } from "@/lib/utils/rateLimit";
@@ -62,10 +61,6 @@ const ALLOWED_PLAN_CODES = new Set([
 ]);
 
 export async function signup(formData: FormData) {
-  if (!isSignupsAndBillingEnabled()) {
-    redirect("/demo");
-  }
-
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const firstName = String(formData.get("firstName") ?? "").trim();

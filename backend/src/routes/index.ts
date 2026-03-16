@@ -15,7 +15,6 @@ import { improvementsRouter } from './improvements.js';
 import { profileRouter } from './profile.js';
 import { billingRouter } from './billing.js';
 import { adminRouter } from './admin.js';
-import { waitlistRouter } from './waitlist.js';
 import { contactRouter } from './contact.js';
 import { demoRouter } from './demo.js';
 import { authMiddleware } from '../middleware/auth.js';
@@ -49,7 +48,6 @@ v1Router.use('/generated-drills', authMiddleware, requireActivePaidAccess, priva
 v1Router.use('/improvements', authMiddleware, requireActivePaidAccess, privateNoStore, improvementsRouter);
 v1Router.use('/billing', privateNoStore, billingRouter);
 v1Router.use('/demo', authMiddleware, privateNoStore, demoRouter);
-v1Router.use('/waitlist', waitlistRouter);
 v1Router.use('/contact', contactRouter);
 v1Router.use('/admin', adminRouter);
 

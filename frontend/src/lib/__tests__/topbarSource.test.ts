@@ -65,14 +65,17 @@ test("landing signup CTA removes waitlist language and points to the demo funnel
   assert.doesNotMatch(landingSignupCtaSource, /waitlist/i);
 });
 
-test("start signup paused state and signup redirects no longer send users to the waitlist", () => {
+test("start signup and signup redirects no longer send users to the waitlist or demo pause flow", () => {
   assert.doesNotMatch(startSignupPageSource, /waitlist/i);
-  assert.match(signupActionsSource, /redirect\(["']\/demo["']\)/);
+  assert.doesNotMatch(startSignupPageSource, /Signup is paused/);
+  assert.doesNotMatch(signupActionsSource, /redirect\(["']\/demo["']\)/);
+  assert.match(startSignupPageSource, /GoogleOAuthButton/);
 });
 
-test("pricing page removes waitlist modal usage in favor of direct demo or checkout paths", () => {
+test("pricing page removes waitlist modal usage in favor of direct checkout paths", () => {
   assert.doesNotMatch(pricingPageSource, /useWaitlistModal/);
   assert.doesNotMatch(pricingPageSource, /waitlist/i);
+  assert.match(pricingPageSource, /Buy Now/);
 });
 
 test("legal content no longer contains public waitlist language", () => {

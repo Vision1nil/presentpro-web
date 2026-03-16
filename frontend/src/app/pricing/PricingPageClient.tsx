@@ -1,13 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useRef } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
 import { ButtonLink } from '@/components/ui/button-link';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { createCheckoutSession, getBillingStatus } from '@/lib/services/api';
-import { isSignupsAndBillingEnabled } from '@/lib/featureFlags';
 import type { PlanCode } from '@/lib/types/billing';
 import { getDisabledReason } from '@/lib/billing/planTransitions';
 import { getCheckoutErrorMessage } from '@/lib/billing/checkoutErrors';
@@ -89,6 +88,14 @@ const plans: SubscriptionPlan[] = [
   },
 ];
 
+const validPlanCodes = new Set<PlanCode>([
+  'base_monthly',
+  'base_annual',
+  'premium_monthly',
+  'premium_annual',
+  'lifetime',
+]);
+
 function formatMonthlyEquivalent(annualPrice: number, planName: string): string {
   const value = annualPrice / 12;
   if (planName === 'Premium') {
@@ -99,13 +106,14 @@ function formatMonthlyEquivalent(annualPrice: number, planName: string): string 
 
 export default function PricingPageClient() {
   const router = useRouter();
-  const signupsAndBillingEnabled = isSignupsAndBillingEnabled();
+  const searchParams = useSearchParams();
   const [isAnnual, setIsAnnual] = useState(true);
   const [loading, setLoading] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const [billingReady, setBillingReady] = useState(false);
   const [currentPlanCode, setCurrentPlanCode] = useState<PlanCode>('none');
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const autoStartAttemptRef = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -130,12 +138,6 @@ export default function PricingPageClient() {
         return;
       }
 
-      if (!signupsAndBillingEnabled) {
-        setCurrentPlanCode('none');
-        setBillingReady(true);
-        return;
-      }
-
       try {
         const status = await getBillingStatus();
         if (cancelled) return;
@@ -155,14 +157,24 @@ export default function PricingPageClient() {
     return () => {
       cancelled = true;
     };
-  }, [signupsAndBillingEnabled]);
+  }, []);
 
-  const handleSubscribe = async (planCode: PlanCode) => {
-    if (!signupsAndBillingEnabled) {
-      router.push('/demo');
+  useEffect(() => {
+    const queryPlan = searchParams.get('plan');
+    if (queryPlan === 'base_monthly' || queryPlan === 'premium_monthly') {
+      setIsAnnual(false);
       return;
     }
+    if (
+      queryPlan === 'base_annual' ||
+      queryPlan === 'premium_annual' ||
+      queryPlan === 'lifetime'
+    ) {
+      setIsAnnual(true);
+    }
+  }, [searchParams]);
 
+  const handleSubscribe = async (planCode: PlanCode) => {
     if (signedIn) {
       const disabledReason = getDisabledReason(currentPlanCode, planCode);
       if (billingReady && disabledReason) {
@@ -186,6 +198,22 @@ export default function PricingPageClient() {
       router.push(`/start-signup?plan=${encodeURIComponent(planCode)}`);
     }
   };
+
+  useEffect(() => {
+    const queryPlan = searchParams.get('plan');
+    const autoStart = searchParams.get('autostart') === '1';
+
+    if (!autoStart || !signedIn || !billingReady || !queryPlan || !validPlanCodes.has(queryPlan as PlanCode)) {
+      return;
+    }
+
+    if (autoStartAttemptRef.current === queryPlan) {
+      return;
+    }
+
+    autoStartAttemptRef.current = queryPlan;
+    void handleSubscribe(queryPlan as PlanCode);
+  }, [billingReady, currentPlanCode, searchParams, signedIn]);
 
   return (
     <main className={styles.container}>
@@ -228,9 +256,7 @@ export default function PricingPageClient() {
           const disabledReason = signedIn && billingReady
             ? getDisabledReason(currentPlanCode, selectedPlanCode)
             : null;
-          const isDisabled = signupsAndBillingEnabled
-            ? loading !== null || isCheckingPlan || disabledReason !== null
-            : false;
+          const isDisabled = loading !== null || isCheckingPlan || disabledReason !== null;
           const isCurrentPlan = disabledReason === 'Current plan';
 
           return (
@@ -274,9 +300,7 @@ export default function PricingPageClient() {
                 onClick={() => handleSubscribe(selectedPlanCode)}
                 disabled={isDisabled}
               >
-                {!signupsAndBillingEnabled
-                  ? 'Try PresentPro'
-                  : loading === selectedPlanCode
+                {loading === selectedPlanCode
                   ? 'Loading...'
                   : isCheckingPlan
                   ? 'Checking...'
@@ -284,11 +308,9 @@ export default function PricingPageClient() {
                   ? 'Current Plan'
                   : disabledReason
                   ? 'Unavailable'
-                  : signedIn
-                  ? 'Subscribe'
-                  : 'Get Started'}
+                  : 'Buy Now'}
               </button>
-              {signupsAndBillingEnabled && signedIn && disabledReason && !isCurrentPlan ? (
+              {signedIn && disabledReason && !isCurrentPlan ? (
                 <p className={styles.planRestriction}>{disabledReason}</p>
               ) : null}
             </div>
@@ -298,9 +320,7 @@ export default function PricingPageClient() {
 
       <section className={styles.promo}>
         <p>
-          {signupsAndBillingEnabled
-            ? 'Have a promo code? Enter it during checkout.'
-            : 'Start with the demo flow, then upgrade into the full product when you are ready.'}
+          Have a promo code? Enter it during checkout.
         </p>
       </section>
 

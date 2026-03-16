@@ -33,13 +33,26 @@ jest.unstable_mockModule('../interviewQuestions.js', () => ({ interviewQuestions
 jest.unstable_mockModule('../improvements.js', () => ({ improvementsRouter: emptyRouter() }));
 jest.unstable_mockModule('../billing.js', () => ({ billingRouter: emptyRouter() }));
 jest.unstable_mockModule('../admin.js', () => ({ adminRouter: emptyRouter() }));
-jest.unstable_mockModule('../waitlist.js', () => ({ waitlistRouter: emptyRouter() }));
 jest.unstable_mockModule('../demo.js', () => ({ demoRouter: emptyRouter() }));
 
 const mockGetBillingStatus = jest.fn() as MockFn;
+const mockGetChatMessagesPerSessionLimit = jest.fn() as MockFn;
+const mockRecordUsage = jest.fn() as MockFn;
+const mockReserveMonthlyUsageWithinLimits = jest.fn() as MockFn;
+const mockReleaseMonthlyUsageReservation = jest.fn() as MockFn;
+const mockConsumeFeatureUsageWithinLimit = jest.fn() as MockFn;
+const mockReleaseFeatureUsageConsumption = jest.fn() as MockFn;
+const mockGetAIScenarioWeeklyUsage = jest.fn() as MockFn;
 
 jest.unstable_mockModule('../../services/billingUsage.js', () => ({
   getBillingStatus: mockGetBillingStatus,
+  getChatMessagesPerSessionLimit: mockGetChatMessagesPerSessionLimit,
+  recordUsage: mockRecordUsage,
+  reserveMonthlyUsageWithinLimits: mockReserveMonthlyUsageWithinLimits,
+  releaseMonthlyUsageReservation: mockReleaseMonthlyUsageReservation,
+  consumeFeatureUsageWithinLimit: mockConsumeFeatureUsageWithinLimit,
+  releaseFeatureUsageConsumption: mockReleaseFeatureUsageConsumption,
+  getAIScenarioWeeklyUsage: mockGetAIScenarioWeeklyUsage,
 }));
 
 const mockFrom = jest.fn() as MockFn;

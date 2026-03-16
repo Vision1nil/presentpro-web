@@ -62,6 +62,18 @@ const CheckoutResultQuerySchema = z.object({
   st: z.string().min(1).max(255),
 });
 
+function isAuthenticatedCheckoutReady(session: Stripe.Checkout.Session): boolean {
+  if (session.status !== 'complete') {
+    return false;
+  }
+
+  if (session.payment_status === 'paid' || session.payment_status === 'no_payment_required') {
+    return true;
+  }
+
+  return false;
+}
+
 function validatePassword(password: string): string | null {
   if (!/[A-Z]/.test(password)) return 'Password must contain at least one uppercase letter';
   if (!/[a-z]/.test(password)) return 'Password must contain at least one lowercase letter';
@@ -203,16 +215,6 @@ function getAppBaseUrl(req: Request): string {
   return configured;
 }
 
-function isSignupsAndBillingEnabled(): boolean {
-  const rawValue = process.env.SIGNUPS_AND_BILLING_ENABLED;
-  if (!rawValue) {
-    return false;
-  }
-
-  const normalizedValue = rawValue.trim().toLowerCase();
-  return ['1', 'true', 'yes', 'on'].includes(normalizedValue);
-}
-
 async function hasLifetimeCapacity(supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>): Promise<boolean> {
   const maxClaims = env().STRIPE_LIFETIME_MAX_PURCHASES;
   const { count: directClaims } = await supabase
@@ -228,11 +230,6 @@ export const billingRouter = Router();
 // ============================================================================
 billingRouter.post('/checkout', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
-    if (!isSignupsAndBillingEnabled()) {
-      res.status(403).json({ error: 'Checkout is currently unavailable during beta' });
-      return;
-    }
-
     if (!isStripeEnabled()) {
       res.status(503).json({ error: 'Billing is not configured' });
       return;
@@ -305,7 +302,7 @@ billingRouter.post('/checkout', authMiddleware, coachLimiter, async (req, res, n
 
     const mode = isOneTimePlan(planCode) ? 'payment' : 'subscription';
     const appBaseUrl = getAppBaseUrl(req);
-    const successUrl = `${appBaseUrl}/app`;
+    const successUrl = `${appBaseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
     const cancelUrl = `${appBaseUrl}/app/profile?checkout=cancel`;
 
     const session = await stripe!.checkout.sessions.create({
@@ -335,11 +332,6 @@ billingRouter.post('/checkout', authMiddleware, coachLimiter, async (req, res, n
 // ============================================================================
 billingRouter.post('/start-signup', coachLimiter, async (req, res, next) => {
   try {
-    if (!isSignupsAndBillingEnabled()) {
-      res.status(403).json({ error: 'Signup is currently unavailable during beta' });
-      return;
-    }
-
     if (!isStripeEnabled()) {
       res.status(503).json({ error: 'Billing is not configured' });
       return;
@@ -544,15 +536,57 @@ billingRouter.get('/checkout-result/:sessionId', async (req, res, next) => {
 });
 
 // ============================================================================
+// GET /v1/billing/checkout-status/:sessionId - Authenticated checkout bridge
+// ============================================================================
+billingRouter.get('/checkout-status/:sessionId', authMiddleware, async (req, res, next) => {
+  try {
+    if (!isStripeEnabled()) {
+      res.status(503).json({ error: 'Billing is not configured' });
+      return;
+    }
+
+    const paramsParsed = CheckoutResultParamsSchema.safeParse(req.params);
+    if (!paramsParsed.success) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
+    const userId = (req as AuthenticatedRequest).user.id;
+    const supabase = getSupabaseAdminClient();
+    if (!supabase) {
+      res.status(500).json({ error: 'Database unavailable' });
+      return;
+    }
+
+    const session = await stripe!.checkout.sessions.retrieve(paramsParsed.data.sessionId);
+    const planCode = toCheckoutPlanCode(session.metadata?.planCode ?? null);
+    if (!planCode || session.metadata?.userId !== userId) {
+      res.status(404).json({ error: 'Checkout session not found' });
+      return;
+    }
+
+    if (!isAuthenticatedCheckoutReady(session)) {
+      res.json({ ready: false });
+      return;
+    }
+
+    await handleAuthenticatedCheckoutCompleted(session, supabase, userId, planCode);
+
+    res.json({
+      ready: true,
+      redirectUrl: `${env().APP_BASE_URL || 'http://localhost:3000'}/app`,
+    });
+  } catch (error) {
+    console.error('[Billing] Authenticated checkout status error:', error);
+    next(error);
+  }
+});
+
+// ============================================================================
 // POST /v1/billing/portal - Billing portal session
 // ============================================================================
 billingRouter.post('/portal', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
-    if (!isSignupsAndBillingEnabled()) {
-      res.status(403).json({ error: 'Billing changes are currently unavailable during beta' });
-      return;
-    }
-
     if (!isStripeEnabled()) {
       res.status(503).json({ error: 'Billing is not configured' });
       return;

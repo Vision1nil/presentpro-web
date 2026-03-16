@@ -32,7 +32,6 @@ import type {
   StartSignupCheckoutRequest,
   CheckoutResultResponse,
 } from '../types/billing.js';
-import type { WaitlistSubmissionRequest, WaitlistSubmissionResponse } from '../types/waitlist.js';
 import type { PublicContactSubmissionRequest, PublicContactSubmissionResponse } from '../types/contact.js';
 import { getSupabaseBrowserClient } from '../supabase/client';
 
@@ -1277,6 +1276,26 @@ export async function getCheckoutResult(
 }
 
 /**
+ * Poll checkout result after authenticated Stripe payment to ensure entitlement is active.
+ */
+export async function getAuthenticatedCheckoutResult(
+  sessionId: string
+): Promise<CheckoutResultResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}/v1/billing/checkout-status/${encodeURIComponent(sessionId)}`,
+    {
+      headers: authHeaders,
+    }
+  );
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to check checkout status' }));
+    throw new Error(error.error || 'Failed to check checkout status');
+  }
+  return response.json();
+}
+
+/**
  * Create a Stripe customer portal session for managing subscription
  */
 export async function createBillingPortalSession(): Promise<PortalSessionResponse> {
@@ -1288,26 +1307,6 @@ export async function createBillingPortalSession(): Promise<PortalSessionRespons
   if (!response.ok) {
     throw new Error('Failed to create billing portal session');
   }
-  return response.json();
-}
-
-/**
- * Capture waitlist submission while signup is paused.
- */
-export async function submitWaitlistEntry(
-  payload: WaitlistSubmissionRequest
-): Promise<WaitlistSubmissionResponse> {
-  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/waitlist`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ error: 'Waitlist submission failed' }));
-    throw new Error(error.error || 'Waitlist submission failed');
-  }
-
   return response.json();
 }
 

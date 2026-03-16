@@ -7,7 +7,7 @@ import { resolvePostAuthPath } from "@/lib/auth/resolvePostAuthPath";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
 import { checkRateLimit, AUTH_RATE_LIMIT } from "@/lib/utils/rateLimit";
 import { getPostHogClient } from "@/lib/posthog-server";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 export interface LoginActionResult {
@@ -15,10 +15,24 @@ export interface LoginActionResult {
 }
 
 function safeNextPath(value: unknown) {
-  const raw = typeof value === "string" ? value : "";
-  if (!raw) return "/app";
-  if (!raw.startsWith("/app") && !raw.startsWith("/demo")) return "/app";
-  return raw;
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/app";
+
+  try {
+    const parsed = new URL(raw, "http://localhost");
+    const pathname = parsed.pathname;
+    if (
+      !pathname.startsWith("/app") &&
+      pathname !== "/pricing" &&
+      pathname !== "/demo" &&
+      !pathname.startsWith("/demo/")
+    ) {
+      return "/app";
+    }
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return "/app";
+  }
 }
 
 /**

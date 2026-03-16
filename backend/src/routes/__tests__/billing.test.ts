@@ -9,7 +9,6 @@ process.env.STRIPE_PRICE_LIFETIME = 'price_lifetime';
 process.env.APP_BASE_URL = 'http://localhost:3000';
 process.env.STRIPE_LIFETIME_MAX_PURCHASES = '100';
 process.env.BILLING_SIGNUP_ENCRYPTION_KEY = Buffer.from('a]3Fj!kL9#mNpQ2rStUvWxYz01234567').toString('base64');
-process.env.SIGNUPS_AND_BILLING_ENABLED = 'true';
 
 import { describe, it, expect, jest, beforeEach, beforeAll } from '@jest/globals';
 import request from 'supertest';
@@ -47,7 +46,6 @@ jest.unstable_mockModule('../interviewQuestions.js', () => ({ interviewQuestions
 jest.unstable_mockModule('../improvements.js', () => ({ improvementsRouter: emptyRouter() }));
 jest.unstable_mockModule('../profile.js', () => ({ profileRouter: emptyRouter() }));
 jest.unstable_mockModule('../admin.js', () => ({ adminRouter: emptyRouter() }));
-jest.unstable_mockModule('../waitlist.js', () => ({ waitlistRouter: emptyRouter() }));
 
 const mockFrom = jest.fn() as MockFn;
 const mockSelect = jest.fn() as MockFn;
@@ -88,6 +86,7 @@ jest.unstable_mockModule('../../supabase.js', () => ({
 // Mock Stripe
 const mockCustomersCreate = jest.fn() as MockFn;
 const mockCheckoutSessionsCreate = jest.fn() as MockFn;
+const mockCheckoutSessionsRetrieve = jest.fn() as MockFn;
 const mockPortalSessionsCreate = jest.fn() as MockFn;
 const mockSubscriptionsRetrieve = jest.fn() as MockFn;
 const mockConstructEvent = jest.fn() as MockFn;
@@ -95,7 +94,7 @@ const mockConstructEvent = jest.fn() as MockFn;
 jest.unstable_mockModule('stripe', () => ({
   default: jest.fn(() => ({
     customers: { create: mockCustomersCreate },
-    checkout: { sessions: { create: mockCheckoutSessionsCreate } },
+    checkout: { sessions: { create: mockCheckoutSessionsCreate, retrieve: mockCheckoutSessionsRetrieve } },
     billingPortal: { sessions: { create: mockPortalSessionsCreate } },
     subscriptions: { retrieve: mockSubscriptionsRetrieve },
     webhooks: { constructEvent: mockConstructEvent },
@@ -148,6 +147,7 @@ describe('billing routes', () => {
       mockRpc,
       mockCustomersCreate,
       mockCheckoutSessionsCreate,
+      mockCheckoutSessionsRetrieve,
       mockPortalSessionsCreate,
       mockSubscriptionsRetrieve,
       mockConstructEvent,
@@ -168,20 +168,6 @@ describe('billing routes', () => {
   // POST /v1/billing/checkout (authenticated users)
   // ========================================================================
   describe('POST /v1/billing/checkout', () => {
-    it('returns 403 when signup and checkout are paused', async () => {
-      process.env.SIGNUPS_AND_BILLING_ENABLED = 'false';
-
-      const res = await request(app)
-        .post('/v1/billing/checkout')
-        .set('Authorization', 'Bearer valid-token')
-        .send({ planCode: 'base_monthly' });
-
-      expect(res.status).toBe(403);
-      expect(res.body.error).toBe('Checkout is currently unavailable during beta');
-
-      process.env.SIGNUPS_AND_BILLING_ENABLED = 'true';
-    });
-
     it('returns checkout URL for authenticated users', async () => {
       mockFrom.mockReturnValue({ select: mockSelect });
       mockSelect.mockReturnValue({ eq: mockEq });
@@ -368,10 +354,71 @@ describe('billing routes', () => {
       expect(res.status).toBe(200);
       expect(mockCheckoutSessionsCreate).toHaveBeenCalledWith(
         expect.objectContaining({
-          success_url: 'http://127.0.0.1:3000/app',
+          success_url: 'http://127.0.0.1:3000/checkout/success?session_id={CHECKOUT_SESSION_ID}',
           cancel_url: 'http://127.0.0.1:3000/app/profile?checkout=cancel',
         })
       );
+    });
+  });
+
+  // ========================================================================
+  // GET /v1/billing/checkout-status/:sessionId
+  // ========================================================================
+  describe('GET /v1/billing/checkout-status/:sessionId', () => {
+    it('provisions authenticated checkout sessions when payment completed', async () => {
+      mockCheckoutSessionsRetrieve.mockResolvedValue({
+        id: 'cs_paid_123',
+        customer: TEST_CUSTOMER_ID,
+        subscription: 'sub_paid_123',
+        status: 'complete',
+        payment_status: 'paid',
+        metadata: {
+          userId: TEST_USER_ID,
+          planCode: 'base_monthly',
+        },
+      });
+
+      mockFrom.mockReturnValueOnce({ upsert: mockUpsert });
+      mockUpsert.mockResolvedValueOnce({ error: null });
+
+      const res = await request(app)
+        .get('/v1/billing/checkout-status/cs_paid_123')
+        .set('Authorization', 'Bearer valid-token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.ready).toBe(true);
+      expect(res.body.redirectUrl).toBe('http://localhost:3000/app');
+      expect(mockCheckoutSessionsRetrieve).toHaveBeenCalledWith('cs_paid_123');
+      expect(mockUpsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          user_id: TEST_USER_ID,
+          stripe_customer_id: TEST_CUSTOMER_ID,
+          stripe_subscription_id: 'sub_paid_123',
+          plan_code: 'base_monthly',
+        })
+      );
+    });
+
+    it('returns ready false while authenticated checkout is still open', async () => {
+      mockCheckoutSessionsRetrieve.mockResolvedValue({
+        id: 'cs_pending_123',
+        customer: TEST_CUSTOMER_ID,
+        subscription: 'sub_pending_123',
+        status: 'open',
+        payment_status: 'unpaid',
+        metadata: {
+          userId: TEST_USER_ID,
+          planCode: 'base_monthly',
+        },
+      });
+
+      const res = await request(app)
+        .get('/v1/billing/checkout-status/cs_pending_123')
+        .set('Authorization', 'Bearer valid-token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.ready).toBe(false);
+      expect(mockUpsert).not.toHaveBeenCalled();
     });
   });
 

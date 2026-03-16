@@ -32,6 +32,38 @@ function resolveDemoRedirectPath(status: string | null | undefined, expiresAt?: 
   return "/demo";
 }
 
+function normalizeRequestedPath(rawValue: string | null): string {
+  const raw = typeof rawValue === "string" ? rawValue.trim() : "";
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
+    return "";
+  }
+
+  try {
+    const parsed = new URL(raw, "http://localhost");
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return "";
+  }
+}
+
+function isSafeDemoPath(path: string): boolean {
+  try {
+    const parsed = new URL(path, "http://localhost");
+    return parsed.pathname === "/demo" || parsed.pathname.startsWith("/demo/");
+  } catch {
+    return false;
+  }
+}
+
+function isSafeAppPath(path: string): boolean {
+  try {
+    const parsed = new URL(path, "http://localhost");
+    return parsed.pathname === "/app" || parsed.pathname.startsWith("/app/");
+  } catch {
+    return false;
+  }
+}
+
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isAdminRoute = pathname === "/app/admin" || pathname.startsWith("/app/admin/");
@@ -88,6 +120,7 @@ export async function middleware(request: NextRequest) {
   const isPricing = pathname === "/pricing";
   const hasLoggedOutQuery = request.nextUrl.searchParams.get("logged_out") === "1";
   const skipAuthRedirect = hasLoggedOutQuery;
+  const authRequestedPath = normalizeRequestedPath(request.nextUrl.searchParams.get("next"));
 
   if (!user && isApp) {
     const loginUrl = new URL("/login", request.url);
@@ -137,7 +170,17 @@ export async function middleware(request: NextRequest) {
   }
 
   if (user && isAuth && !skipAuthRedirect) {
-    return redirectWithCookies(new URL(billingState?.isActive ? "/app" : "/demo", request.url));
+    if (billingState?.isActive) {
+      return redirectWithCookies(
+        new URL(isSafeAppPath(authRequestedPath) ? authRequestedPath : "/app", request.url)
+      );
+    }
+
+    if (isSafeDemoPath(authRequestedPath)) {
+      return redirectWithCookies(new URL(authRequestedPath, request.url));
+    }
+
+    return redirectWithCookies(new URL("/pricing", request.url));
   }
 
   if (user && isPricing && billingState?.isActive) {
@@ -186,7 +229,7 @@ export async function middleware(request: NextRequest) {
     const isActive = billingState?.isActive ?? false;
 
     if (!isActive) {
-      return redirectWithCookies(new URL(resolveDemoRedirectPath(profileDemoStatus, profileDemoExpiresAt), request.url));
+      return redirectWithCookies(new URL("/pricing", request.url));
     }
   }
 

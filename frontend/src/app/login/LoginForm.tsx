@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { GoogleOAuthButton } from '@/components/auth/GoogleOAuthButton';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
@@ -66,6 +67,12 @@ export function LoginForm() {
       {success ? (
         <div className={styles.bannerSuccess}>{success}</div>
       ) : null}
+      <GoogleOAuthButton
+        flow="login"
+        nextPath="/demo"
+        disabled={!envCheck.ok || isSubmitting}
+        onError={setError}
+      />
       <div className={styles.row}>
         <Label htmlFor="email">Email</Label>
         <Input

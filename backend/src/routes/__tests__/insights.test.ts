@@ -33,7 +33,6 @@ jest.unstable_mockModule('../improvements.js', () => ({ improvementsRouter: empt
 jest.unstable_mockModule('../profile.js', () => ({ profileRouter: emptyRouter() }));
 jest.unstable_mockModule('../billing.js', () => ({ billingRouter: emptyRouter() }));
 jest.unstable_mockModule('../admin.js', () => ({ adminRouter: emptyRouter() }));
-jest.unstable_mockModule('../waitlist.js', () => ({ waitlistRouter: emptyRouter() }));
 
 // Mock supabase
 const mockSelect = jest.fn() as MockFn;

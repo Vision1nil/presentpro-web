@@ -41,7 +41,6 @@ jest.unstable_mockModule('../improvements.js', () => ({ improvementsRouter: empt
 jest.unstable_mockModule('../profile.js', () => ({ profileRouter: emptyRouter() }));
 jest.unstable_mockModule('../billing.js', () => ({ billingRouter: emptyRouter() }));
 jest.unstable_mockModule('../admin.js', () => ({ adminRouter: emptyRouter() }));
-jest.unstable_mockModule('../waitlist.js', () => ({ waitlistRouter: emptyRouter() }));
 jest.unstable_mockModule('../contact.js', () => ({ contactRouter: emptyRouter() }));
 
 const mockCreateSignedUrl = jest.fn() as MockFn;

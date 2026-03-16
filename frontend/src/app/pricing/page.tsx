@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { createPageMetadata } from "@/lib/seo/metadata";
 import PricingPageClient from "./PricingPageClient";
 
@@ -9,5 +10,9 @@ export const metadata = createPageMetadata({
 });
 
 export default function PricingPage() {
-  return <PricingPageClient />;
+  return (
+    <Suspense fallback={null}>
+      <PricingPageClient />
+    </Suspense>
+  );
 }
