@@ -134,3 +134,24 @@ test("middleware continues to normalize expired demo routing using demo_expires_
   assert.match(middlewareSource, /demo_expires_at/);
   assert.match(middlewareSource, /Date\.parse\(expiresAt\)/);
 });
+
+// --- Unverified-user gating ---
+test("middleware checks email verification status via email_confirmed_at or confirmed_at", () => {
+  assert.match(middlewareSource, /email_confirmed_at|confirmed_at/);
+});
+
+test("middleware redirects unverified users away from /app/* routes", () => {
+  // Should have logic that gates unverified users from the app
+  assert.match(middlewareSource, /isEmailVerified|emailVerified/);
+  assert.match(middlewareSource, /\/verify-email/);
+});
+
+test("middleware redirects unverified users away from protected demo routes", () => {
+  // Unverified users on protected demo routes should go to check-email
+  assert.match(middlewareSource, /\/demo\/check-email/);
+});
+
+test("middleware allows unverified users to access safe verification surfaces", () => {
+  // Should have a concept of verification-safe routes
+  assert.match(middlewareSource, /isVerificationSafeRoute|verificationSafe/i);
+});

@@ -134,6 +134,35 @@ export async function middleware(request: NextRequest) {
     return redirectWithCookies(demoAuthUrl);
   }
 
+  // Email verification gating
+  const isEmailVerified = Boolean(
+    user?.email_confirmed_at || user?.confirmed_at
+  );
+
+  const isVerificationSafeRoute =
+    pathname === "/verify-email" ||
+    pathname === "/demo/check-email" ||
+    pathname === "/demo/auth" ||
+    pathname === "/forgot-password" ||
+    pathname === "/reset-password" ||
+    pathname === "/login" ||
+    pathname === "/signup" ||
+    pathname === "/pricing" ||
+    pathname === "/terms" ||
+    pathname === "/privacy" ||
+    pathname === "/contact" ||
+    pathname.startsWith("/auth/");
+
+  if (user && !isEmailVerified && !isVerificationSafeRoute) {
+    // Unverified user trying to access protected routes
+    if (isApp) {
+      return redirectWithCookies(new URL("/verify-email", request.url));
+    }
+    if (isProtectedDemoRoute) {
+      return redirectWithCookies(new URL("/demo/check-email", request.url));
+    }
+  }
+
   let billingState:
     | { isActive: boolean; accessLevel: string }
     | null = null;
