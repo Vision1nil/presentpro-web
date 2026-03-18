@@ -22,12 +22,22 @@ test("shared Google OAuth button uses Supabase OAuth with the app callback route
   assert.match(googleButtonSource, /localhost/);
 });
 
+test("Google OAuth button persists flow intent in a cookie before redirect", () => {
+  assert.match(googleButtonSource, /document\.cookie/);
+  assert.match(googleButtonSource, /presentpro_oauth_intent_v1/);
+});
+
 test("callback route exchanges the OAuth code for a session and resolves the redirect", () => {
   assert.match(callbackRouteSource, /exchangeCodeForSession\(code\)/);
   assert.match(callbackRouteSource, /resolvePostAuthPath\(/);
   assert.match(callbackRouteSource, /serverCreateCheckoutSession\(/);
   assert.match(callbackRouteSource, /flow === "signup"/);
   assert.match(callbackRouteSource, /NextResponse\.redirect/);
+});
+
+test("callback route falls back to cookie intent when OAuth query params are missing", () => {
+  assert.match(callbackRouteSource, /request\.cookies/);
+  assert.match(callbackRouteSource, /presentpro_oauth_intent_v1/);
 });
 
 test("Google OAuth is wired into login, demo auth, and start-signup", () => {

@@ -11,6 +11,7 @@ import { ButtonLink } from '@/components/ui/button-link';
 import { Input, Label } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { TermsModal } from '@/components/ui/terms-modal';
+import { savePendingPaidEmail } from '@/lib/auth/paidPendingEmailStorage';
 import { startSignupCheckout } from '@/lib/services/api';
 import type { PlanCode } from '@/lib/types/billing';
 import styles from '../auth.module.css';
@@ -103,6 +104,7 @@ export default function StartSignupPage() {
         password,
         acceptedLegal: true,
       });
+      savePendingPaidEmail(email);
       window.location.href = url;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to start checkout. Please try again.');

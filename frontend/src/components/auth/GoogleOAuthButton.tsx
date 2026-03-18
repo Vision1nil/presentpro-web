@@ -6,6 +6,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 export type GoogleOAuthFlow = "login" | "demo" | "signup";
+const OAUTH_INTENT_COOKIE = "presentpro_oauth_intent_v1";
 
 interface GoogleOAuthButtonProps {
   flow: GoogleOAuthFlow;
@@ -52,6 +53,19 @@ function getCanonicalOAuthOrigin(): string {
   return `${protocol}//localhost${normalizedPort}`;
 }
 
+function persistOAuthIntent(flow: GoogleOAuthFlow, nextPath: string, returnPath: string): void {
+  const payload = encodeURIComponent(
+    JSON.stringify({
+      flow,
+      next: nextPath,
+      returnTo: returnPath,
+      savedAt: Date.now(),
+    }),
+  );
+  const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${OAUTH_INTENT_COOKIE}=${payload}; Path=/; Max-Age=600; SameSite=Lax${secureFlag}`;
+}
+
 export function GoogleOAuthButton({
   flow,
   nextPath,
@@ -88,6 +102,7 @@ export function GoogleOAuthButton({
     redirectParams.set("flow", flow);
     redirectParams.set("next", safeNextPath);
     redirectParams.set("returnTo", safeReturnPath);
+    persistOAuthIntent(flow, safeNextPath, safeReturnPath);
 
     setIsPending(true);
     const redirectTo = `${getCanonicalOAuthOrigin()}/auth/callback?${redirectParams.toString()}`;

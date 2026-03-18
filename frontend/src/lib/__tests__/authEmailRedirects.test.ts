@@ -12,9 +12,9 @@ test("getConfirmationRedirectUrl builds a URL pointing to /auth/confirm", () => 
   assert.ok(url.startsWith("http://localhost:3000"));
 });
 
-test("getRecoveryRedirectUrl builds a URL pointing to /reset-password", () => {
+test("getRecoveryRedirectUrl builds a URL pointing to /auth/confirm", () => {
   const url = getRecoveryRedirectUrl("http://localhost:3000");
-  assert.match(url, /\/reset-password/);
+  assert.match(url, /\/auth\/confirm/);
   assert.ok(url.startsWith("http://localhost:3000"));
 });
 

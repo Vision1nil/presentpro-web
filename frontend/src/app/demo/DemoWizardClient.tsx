@@ -38,8 +38,14 @@ export function DemoWizardClient() {
 
     startTransition(async () => {
       const supabase = getSupabaseBrowserClient();
-      const session = await supabase?.auth.getUser();
-      if (session?.data.user) {
+      const { data } = await supabase?.auth.getUser() ?? {};
+      const user = data?.user;
+      if (user) {
+        const isVerified = Boolean(user.email_confirmed_at ?? user.confirmed_at);
+        if (!isVerified) {
+          router.push("/demo/check-email");
+          return;
+        }
         router.push("/demo/session");
         return;
       }

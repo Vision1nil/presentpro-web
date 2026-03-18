@@ -8,10 +8,49 @@ import type { AuthenticatedRequest } from '../types/api.js';
 
 export const profileRouter = Router();
 
+function isValidDateOfBirth(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const [yearStr, monthStr, dayStr] = value.split('-');
+  const year = Number.parseInt(yearStr, 10);
+  const month = Number.parseInt(monthStr, 10);
+  const day = Number.parseInt(dayStr, 10);
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    year < 1900
+  ) {
+    return false;
+  }
+
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  const isRealCalendarDate =
+    utcDate.getUTCFullYear() === year &&
+    utcDate.getUTCMonth() + 1 === month &&
+    utcDate.getUTCDate() === day;
+  if (!isRealCalendarDate) {
+    return false;
+  }
+
+  const today = new Date();
+  const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  return utcDate.getTime() <= todayUtc;
+}
+
 const UpdateProfileSchema = z.object({
   first_name: z.string().max(100).nullable().optional(),
   last_name: z.string().max(100).nullable().optional(),
-  date_of_birth: z.string().max(20).nullable().optional(),
+  date_of_birth: z
+    .string()
+    .max(20)
+    .nullable()
+    .optional()
+    .refine((value) => value == null || isValidDateOfBirth(value), {
+      message: 'Invalid date_of_birth',
+    }),
   save_practice_videos: z.boolean().optional(),
   posthog_analytics_enabled: z.boolean().optional(),
 });

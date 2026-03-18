@@ -101,7 +101,11 @@ export function useSessionFinalization({
         ? Math.floor((Date.now() - sessionStartTimeRef.current) / 1000)
         : 0;
 
-      sessionRecorderRef.current.endSession();
+      // Only end session if it was actually started (sessionStartTimeRef is set in same block as startSession).
+      // Phase can be "running" before lifecyclePromise resolves, so user can click End before startSession runs.
+      if (sessionStartTimeRef.current) {
+        sessionRecorderRef.current.endSession();
+      }
       const actualDurationSeconds = Math.max(0, actualDuration);
 
       const sessionTitle =

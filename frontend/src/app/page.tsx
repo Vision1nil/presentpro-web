@@ -53,7 +53,17 @@ export default async function LandingPage({
   const resolvedSearchParams = searchParams ? await searchParams : {};
   const code = firstSearchParam(resolvedSearchParams.code);
   const error = firstSearchParam(resolvedSearchParams.error);
-  if (code || error) {
+  const flow = firstSearchParam(resolvedSearchParams.flow);
+  const returnTo = firstSearchParam(resolvedSearchParams.returnTo);
+  const next = firstSearchParam(resolvedSearchParams.next);
+  const state = firstSearchParam(resolvedSearchParams.state);
+  const looksLikeOAuthCallback = Boolean(flow || returnTo || next || state);
+
+  if (code && !looksLikeOAuthCallback) {
+    redirect("/reset-password");
+  }
+
+  if (error || (code && looksLikeOAuthCallback)) {
     const headerStore = await headers();
     const hostHeader = headerStore.get("x-forwarded-host") ?? headerStore.get("host");
     const protoHeader = headerStore.get("x-forwarded-proto");

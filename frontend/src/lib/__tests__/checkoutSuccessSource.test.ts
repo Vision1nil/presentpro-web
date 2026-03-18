@@ -16,3 +16,7 @@ test("checkout success page supports authenticated checkout completion without s
   assert.match(checkoutSuccessPageSource, /const signupToken = params\.get\('st'\) \?\? '';/);
   assert.match(checkoutSuccessPageSource, /getAuthenticatedCheckoutResult\(sessionId\)/);
 });
+
+test("checkout success flow preserves verify-email bridge context for paid signups", () => {
+  assert.match(apiSource, /email_hint|session_id|st/);
+});

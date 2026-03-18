@@ -1,30 +1,38 @@
 "use server";
 
-import { headers } from "next/headers";
 import { getRecoveryRedirectUrl } from "@/lib/auth/authEmailRedirects";
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { checkRateLimit, FORGOT_PASSWORD_RATE_LIMIT } from "@/lib/utils/rateLimit";
-
-function getAppBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL || process.env.APP_BASE_URL || "http://localhost:3000";
-}
-
-async function getClientIP(): Promise<string> {
-  const headersList = await headers();
-  const forwardedFor = headersList.get("x-forwarded-for");
-  if (forwardedFor) {
-    const firstIP = forwardedFor.split(",")[0].trim();
-    if (firstIP) return firstIP;
-  }
-  const realIP = headersList.get("x-real-ip");
-  if (realIP) return realIP;
-  return "unknown";
-}
+import { getAppBaseUrl, getClientIP } from "@/lib/utils/serverHelpers";
+import { TimeoutError, withTimeout } from "@/lib/utils/withTimeout";
 
 export interface PasswordResetResult {
   error?: string;
   success?: boolean;
+}
+
+const EMAIL_ACTION_TIMEOUT_MS = 12000;
+
+function describeAuthError(error: unknown): string {
+  if (!error) return "unknown";
+  if (typeof error === "string") return error;
+  if (typeof error === "object") {
+    const maybe = error as { message?: unknown; code?: unknown; status?: unknown; name?: unknown };
+    const parts = [
+      typeof maybe.name === "string" ? maybe.name : null,
+      typeof maybe.code === "string" ? `code=${maybe.code}` : null,
+      typeof maybe.status === "number" ? `status=${maybe.status}` : null,
+      typeof maybe.message === "string" && maybe.message ? maybe.message : null,
+    ].filter(Boolean);
+    if (parts.length > 0) return parts.join(" ");
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return "unserializable";
+    }
+  }
+  return String(error);
 }
 
 export async function requestPasswordReset(email: string): Promise<PasswordResetResult> {
@@ -32,13 +40,20 @@ export async function requestPasswordReset(email: string): Promise<PasswordReset
     return { error: "Enter a valid email address." };
   }
 
-  const rateLimitResult = checkRateLimit(
-    `forgot-pw:${await getClientIP()}`,
+  const ip = await getClientIP();
+  const ipRateLimit = checkRateLimit(`forgot-pw:${ip}`, FORGOT_PASSWORD_RATE_LIMIT);
+  if (!ipRateLimit.allowed) {
+    return {
+      error: `Too many requests. Please try again in ${ipRateLimit.retryAfterSeconds} seconds.`,
+    };
+  }
+  const emailRateLimit = checkRateLimit(
+    `forgot-pw:email:${email.toLowerCase()}`,
     FORGOT_PASSWORD_RATE_LIMIT,
   );
-  if (!rateLimitResult.allowed) {
+  if (!emailRateLimit.allowed) {
     return {
-      error: `Too many requests. Please try again in ${rateLimitResult.retryAfterSeconds} seconds.`,
+      error: `Too many requests. Please try again in ${emailRateLimit.retryAfterSeconds} seconds.`,
     };
   }
 
@@ -50,17 +65,25 @@ export async function requestPasswordReset(email: string): Promise<PasswordReset
   try {
     const supabase = await createSupabaseServerClient();
     const redirectTo = getRecoveryRedirectUrl(getAppBaseUrl());
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo,
-    });
+    const { error } = await withTimeout(
+      supabase.auth.resetPasswordForEmail(email, {
+        redirectTo,
+      }),
+      EMAIL_ACTION_TIMEOUT_MS,
+      "Password reset email request",
+    );
 
     if (error) {
-      console.error("[PasswordReset] Error:", error.message);
+      console.error("[PasswordReset] Supabase resetPasswordForEmail failed:", describeAuthError(error));
+      return { error: "Email service is temporarily unavailable. Please try again in a few minutes." };
     }
 
-    // Always return success: true to avoid account enumeration
+    // Return generic success to avoid account enumeration.
     return { success: true };
   } catch (err) {
+    if (err instanceof TimeoutError) {
+      return { error: "Request timed out. Please try again." };
+    }
     console.error("[PasswordReset] Unexpected error:", err);
     return { error: "Unable to send reset email. Please try again." };
   }

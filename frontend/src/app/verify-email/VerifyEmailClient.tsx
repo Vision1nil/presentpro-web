@@ -4,39 +4,12 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { maskEmail } from "@/lib/auth/demoPendingEmailStorage";
-import { resendPaidConfirmation } from "./actions";
+import { clearPendingPaidEmail, readPendingPaidEmail } from "@/lib/auth/paidPendingEmailStorage";
+import { maskEmail } from "@/lib/utils/maskEmail";
+import { resendPaidConfirmation, resendPaidConfirmationFromCheckout } from "./actions";
 import styles from "./verify-email.module.css";
 
 const COOLDOWN_SECONDS = 60;
-const PENDING_PAID_EMAIL_KEY = "presentpro_paid_pending_email_v1";
-
-function readPendingPaidEmail(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(PENDING_PAID_EMAIL_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (typeof parsed.email !== "string" || typeof parsed.savedAt !== "number") return null;
-    if (Date.now() - parsed.savedAt > 60 * 60 * 1000) return null;
-    return parsed.email;
-  } catch {
-    return null;
-  }
-}
-
-export function savePendingPaidEmail(email: string): void {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(
-    PENDING_PAID_EMAIL_KEY,
-    JSON.stringify({ email, savedAt: Date.now() }),
-  );
-}
-
-function clearPendingPaidEmail(): void {
-  if (typeof window === "undefined") return;
-  window.localStorage.removeItem(PENDING_PAID_EMAIL_KEY);
-}
 
 export function VerifyEmailClient() {
   const router = useRouter();
@@ -44,19 +17,36 @@ export function VerifyEmailClient() {
   const [isPending, startTransition] = useTransition();
   const [email, setEmail] = useState<string | null>(null);
   const [masked, setMasked] = useState<string>("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    searchParams.get("error") === "confirmation_failed"
+      ? "That confirmation link is invalid or expired. Request another confirmation email below."
+      : null,
+  );
   const [resendSuccess, setResendSuccess] = useState(false);
   const [cooldown, setCooldown] = useState(0);
 
   const isVerified = searchParams.get("verified") === "1";
+  const sessionId = searchParams.get("session_id");
+  const signupToken = searchParams.get("st");
+  const emailHint = searchParams.get("email_hint");
+  const emailFromUrl = searchParams.get("email");
 
   useEffect(() => {
     const pendingEmail = readPendingPaidEmail();
     if (pendingEmail) {
       setEmail(pendingEmail);
       setMasked(maskEmail(pendingEmail));
+      return;
     }
-  }, []);
+    if (emailFromUrl && emailFromUrl.includes("@")) {
+      setEmail(emailFromUrl);
+      setMasked(maskEmail(emailFromUrl));
+      return;
+    }
+    if (emailHint) {
+      setMasked(emailHint);
+    }
+  }, [emailHint, emailFromUrl]);
 
   // If verified, redirect to app after a short delay
   useEffect(() => {
@@ -78,12 +68,14 @@ export function VerifyEmailClient() {
   }, [cooldown]);
 
   const handleResend = useCallback(() => {
-    if (!email || cooldown > 0) return;
+    if ((!email && (!sessionId || !signupToken)) || cooldown > 0) return;
     setError(null);
     setResendSuccess(false);
 
     startTransition(async () => {
-      const result = await resendPaidConfirmation(email);
+      const result = email
+        ? await resendPaidConfirmation(email)
+        : await resendPaidConfirmationFromCheckout(sessionId!, signupToken!);
       if (result.error) {
         setError(result.error);
         return;
@@ -91,7 +83,7 @@ export function VerifyEmailClient() {
       setResendSuccess(true);
       setCooldown(COOLDOWN_SECONDS);
     });
-  }, [email, cooldown, startTransition]);
+  }, [cooldown, email, sessionId, signupToken, startTransition]);
 
   if (isVerified) {
     return (
@@ -126,7 +118,7 @@ export function VerifyEmailClient() {
       ) : null}
 
       <div className={styles.actions}>
-        {email ? (
+        {email || (sessionId && signupToken) ? (
           <>
             <Button
               size="lg"

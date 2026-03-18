@@ -45,8 +45,6 @@ const plans: SubscriptionPlan[] = [
       '500 minutes/month',
       '75 camera sessions/month',
       'Access to more than 200 drills',
-      '10 chat messages/session',
-      '500 total chat messages/month',
       '1 new improvement plan/week',
       'Video playback',
     ],
@@ -54,15 +52,14 @@ const plans: SubscriptionPlan[] = [
   },
   {
     name: 'Premium',
-    description: 'For serious presenters',
+    description: 'Get interview-ready, fast',
     monthlyPrice: 30,
     annualPrice: 250,
     features: [
       '1,500 minutes/month',
       '225 camera sessions/month',
       '20 chat messages/session',
-      '1,500 total chat messages/month',
-      '3 new improvement plans/week',
+      '3 improvement plans per week',
       'Custom practice topics',
       'AI-generated scenarios',
     ],
@@ -78,8 +75,7 @@ const plans: SubscriptionPlan[] = [
       '750 minutes/month',
       '115 camera sessions/month',
       '15 chat messages/session',
-      '750 total chat messages/month',
-      '2 new improvement plans/week',
+      '2 improvement plans per week',
       'All Premium features',
       'One-time payment',
     ],
@@ -244,7 +240,7 @@ export default function PricingPageClient() {
             onClick={() => setIsAnnual(true)}
           >
             Annual
-            <span className={styles.saveBadge}>Annual billing</span>
+            <span className={styles.saveBadge}>Save 30%</span>
           </button>
         </div>
       </section>

@@ -63,6 +63,7 @@ const mockAdminDeleteUser = jest.fn() as MockFn;
 const mockAdminGetUserById = jest.fn() as MockFn;
 const mockAdminGenerateLink = jest.fn() as MockFn;
 const mockAdminListUsers = jest.fn() as MockFn;
+const mockAuthResend = jest.fn() as MockFn;
 
 const mockSupabaseClient = {
   from: mockFrom,
@@ -75,6 +76,7 @@ const mockSupabaseClient = {
       generateLink: mockAdminGenerateLink,
       listUsers: mockAdminListUsers,
     },
+    resend: mockAuthResend,
   },
 };
 
@@ -156,6 +158,7 @@ describe('billing routes', () => {
       mockAdminGetUserById,
       mockAdminGenerateLink,
       mockAdminListUsers,
+      mockAuthResend,
       mockEncryptSignupSecret,
       mockDecryptSignupSecret,
       mockGenerateSignupToken,
@@ -427,12 +430,7 @@ describe('billing routes', () => {
   // ========================================================================
   describe('POST /v1/billing/start-signup', () => {
     it('creates checkout session and stores signup intent', async () => {
-      // Mock email uniqueness check
-      mockFrom.mockReturnValueOnce({ select: mockSelect });
-      mockSelect.mockReturnValueOnce({ eq: mockEq });
-      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
-      mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
-
+      mockRpc.mockResolvedValueOnce({ data: [], error: null });
       mockEncryptSignupSecret.mockReturnValue({ ciphertext: 'enc_pass', iv: 'test_iv' });
       mockGenerateSignupToken.mockReturnValue({ raw: 'raw_token', hash: 'hashed_token' });
 
@@ -478,12 +476,16 @@ describe('billing routes', () => {
       );
     });
 
-    it('rejects duplicate email already in profiles', async () => {
-      mockFrom.mockReturnValueOnce({ select: mockSelect });
-      mockSelect.mockReturnValueOnce({ eq: mockEq });
-      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
-      mockMaybeSingle.mockResolvedValueOnce({
-        data: { id: 'existing-user-id' },
+    it('rejects duplicate email - account exists please sign in instead', async () => {
+      mockRpc.mockResolvedValueOnce({
+        data: [
+          {
+            id: TEST_USER_ID,
+            email: TEST_EMAIL,
+            email_confirmed_at: new Date().toISOString(),
+            confirmed_at: null,
+          },
+        ],
         error: null,
       });
 
@@ -497,7 +499,8 @@ describe('billing routes', () => {
         });
 
       expect(res.status).toBe(409);
-      expect(res.body.error).toBe('An account already exists for this email');
+      expect(res.body.error).toBe('This account already exists. Please sign in instead.');
+      expect(mockCheckoutSessionsCreate).not.toHaveBeenCalled();
     });
 
     it('rejects weak password', async () => {
@@ -574,6 +577,51 @@ describe('billing routes', () => {
       mockMaybeSingle.mockResolvedValueOnce({
         data: {
           status: 'consumed',
+          email: 'new@example.com',
+          signup_token_hash: 'hashed_token',
+          signup_token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+          created_user_id: TEST_USER_ID,
+          consumed_at: new Date().toISOString(),
+        },
+        error: null,
+      });
+
+      mockVerifySignupToken.mockReturnValue(true);
+
+      // Mock token expiry update
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockResolvedValueOnce({ error: null });
+      mockAdminGetUserById.mockResolvedValueOnce({
+        data: {
+          user: {
+            id: TEST_USER_ID,
+            email: 'new@example.com',
+            email_confirmed_at: null,
+            confirmed_at: null,
+          },
+        },
+        error: null,
+      });
+
+      const res = await request(app)
+        .get('/v1/billing/checkout-result/cs_done_123?st=raw_token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.ready).toBe(true);
+      expect(res.body.redirectUrl).toContain('http://localhost:3000/verify-email');
+      expect(res.body.redirectUrl).toContain('session_id=cs_done_123');
+      expect(res.body.redirectUrl).toContain('st=raw_token');
+    });
+
+    it('returns login redirect when created user is already email-confirmed', async () => {
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({
+        data: {
+          status: 'consumed',
+          email: 'new@example.com',
           signup_token_hash: 'hashed_token',
           signup_token_expires_at: new Date(Date.now() + 3600000).toISOString(),
           created_user_id: TEST_USER_ID,
@@ -589,12 +637,58 @@ describe('billing routes', () => {
       mockUpdate.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockResolvedValueOnce({ error: null });
 
+      mockAdminGetUserById.mockResolvedValueOnce({
+        data: {
+          user: {
+            id: TEST_USER_ID,
+            email: 'new@example.com',
+            email_confirmed_at: new Date().toISOString(),
+            confirmed_at: null,
+          },
+        },
+        error: null,
+      });
+
       const res = await request(app)
         .get('/v1/billing/checkout-result/cs_done_123?st=raw_token');
 
       expect(res.status).toBe(200);
       expect(res.body.ready).toBe(true);
-      expect(res.body.redirectUrl).toBe('http://localhost:3000/verify-email');
+      expect(res.body.redirectUrl).toContain('/login?success=Account+created.+Please+sign+in.');
+    });
+
+    it('returns verify-email redirect with safe context when existing account is unconfirmed', async () => {
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({
+        data: {
+          status: 'existing_unconfirmed',
+          email: 'new@example.com',
+          signup_token_hash: 'hashed_token',
+          signup_token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+          created_user_id: TEST_USER_ID,
+          consumed_at: new Date().toISOString(),
+        },
+        error: null,
+      });
+
+      mockVerifySignupToken.mockReturnValue(true);
+
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+      mockUpdate.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockResolvedValueOnce({ error: null });
+
+      const res = await request(app)
+        .get('/v1/billing/checkout-result/cs_done_123?st=raw_token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.ready).toBe(true);
+      expect(res.body.redirectUrl).toContain('/verify-email');
+      expect(res.body.redirectUrl).toContain('session_id=cs_done_123');
+      expect(res.body.redirectUrl).toContain('st=raw_token');
+      expect(res.body.redirectUrl).toContain('email_hint=');
+      expect(res.body.redirectUrl).not.toContain('new@example.com');
     });
 
     it('rejects invalid signup token', async () => {
@@ -630,6 +724,88 @@ describe('billing routes', () => {
         .get('/v1/billing/checkout-result/cs_unknown?st=any_token');
 
       expect(res.status).toBe(404);
+    });
+  });
+
+  describe('POST /v1/billing/resend-confirmation', () => {
+    it('resends confirmation using checkout token context without exposing account state', async () => {
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({
+        data: {
+          stripe_checkout_session_id: 'cs_done_123',
+          email: 'new@example.com',
+          status: 'existing_unconfirmed',
+          signup_token_hash: 'hashed_token',
+          signup_token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+          created_user_id: TEST_USER_ID,
+        },
+        error: null,
+      });
+
+      mockVerifySignupToken.mockReturnValue(true);
+      mockAdminGetUserById.mockResolvedValueOnce({
+        data: {
+          user: {
+            id: TEST_USER_ID,
+            email: 'new@example.com',
+            email_confirmed_at: null,
+            confirmed_at: null,
+          },
+        },
+        error: null,
+      });
+      mockAuthResend.mockResolvedValueOnce({ error: null });
+
+      const res = await request(app)
+        .post('/v1/billing/resend-confirmation')
+        .send({ sessionId: 'cs_done_123', signupToken: 'raw_token' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(mockAuthResend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'signup',
+          email: 'new@example.com',
+        })
+      );
+    });
+
+    it('returns 409 when account setup is still pending and no auth user is available yet', async () => {
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({
+        data: {
+          stripe_checkout_session_id: 'cs_pending_123',
+          email: 'new@example.com',
+          status: 'pending_checkout',
+          signup_token_hash: 'hashed_token',
+          signup_token_expires_at: new Date(Date.now() + 3600000).toISOString(),
+          created_user_id: null,
+        },
+        error: null,
+      });
+
+      mockVerifySignupToken.mockReturnValue(true);
+      mockCheckoutSessionsRetrieve.mockResolvedValue({
+        id: 'cs_pending_123',
+        status: 'open',
+        payment_status: 'unpaid',
+        metadata: {
+          signupFlow: 'start_signup',
+          planCode: 'base_monthly',
+        },
+      });
+
+      const res = await request(app)
+        .post('/v1/billing/resend-confirmation')
+        .send({ sessionId: 'cs_pending_123', signupToken: 'raw_token' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toMatch(/Account setup is still in progress/i);
+      expect(mockAuthResend).not.toHaveBeenCalled();
     });
   });
 
@@ -756,9 +932,9 @@ describe('billing routes', () => {
           stripe_checkout_session_id: 'cs_signup_123',
           email: 'new@example.com',
           plan_code: 'base_monthly',
-          first_name: 'Jane',
-          last_name: 'Doe',
-          date_of_birth: '1995-06-15',
+          first_name: null,
+          last_name: null,
+          date_of_birth: null,
           password_ciphertext: 'enc_pass',
           password_iv: 'test_iv',
           consumed_at: null,
@@ -782,11 +958,8 @@ describe('billing routes', () => {
       mockFrom.mockReturnValueOnce({ upsert: mockUpsert });
       mockUpsert.mockResolvedValueOnce({ error: null });
 
-      // generateLink for confirmation email
-      mockAdminGenerateLink.mockResolvedValueOnce({
-        data: { properties: { action_link: 'https://example.com/confirm' } },
-        error: null,
-      });
+      // auth.resend for confirmation email
+      mockAuthResend.mockResolvedValueOnce({ error: null });
 
       // mark intent consumed
       mockFrom.mockReturnValueOnce({ update: mockUpdate });
@@ -817,7 +990,7 @@ describe('billing routes', () => {
           }),
         })
       );
-      expect(mockAdminGenerateLink).toHaveBeenCalledWith(
+      expect(mockAuthResend).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'signup',
           email: 'new@example.com',

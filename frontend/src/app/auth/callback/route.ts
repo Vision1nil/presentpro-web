@@ -4,6 +4,7 @@ import { resolvePostAuthPath } from "@/lib/auth/resolvePostAuthPath";
 import { serverCreateCheckoutSession } from "@/lib/services/serverApi";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { PlanCode } from "@/lib/types/billing";
+const OAUTH_INTENT_COOKIE = "presentpro_oauth_intent_v1";
 
 const validSignupPlanCodes = new Set<PlanCode>([
   "base_monthly",
@@ -96,17 +97,59 @@ function getSignupPlanCode(requestedNextPath: string): PlanCode | null {
   }
 }
 
+function readOAuthIntentCookie(request: NextRequest): {
+  flow: string | null;
+  next: string | null;
+  returnTo: string | null;
+} {
+  const raw = request.cookies.get(OAUTH_INTENT_COOKIE)?.value;
+  if (!raw) {
+    return { flow: null, next: null, returnTo: null };
+  }
+
+  try {
+    const parsed = JSON.parse(decodeURIComponent(raw)) as {
+      flow?: unknown;
+      next?: unknown;
+      returnTo?: unknown;
+      savedAt?: unknown;
+    };
+
+    if (typeof parsed.savedAt !== "number" || Date.now() - parsed.savedAt > 10 * 60 * 1000) {
+      return { flow: null, next: null, returnTo: null };
+    }
+
+    return {
+      flow: typeof parsed.flow === "string" ? parsed.flow : null,
+      next: typeof parsed.next === "string" ? parsed.next : null,
+      returnTo: typeof parsed.returnTo === "string" ? parsed.returnTo : null,
+    };
+  } catch {
+    return { flow: null, next: null, returnTo: null };
+  }
+}
+
+function redirectWithIntentCookieCleared(
+  target: string | URL,
+  request: NextRequest
+): NextResponse {
+  const response = NextResponse.redirect(typeof target === "string" ? new URL(target, request.url) : target);
+  response.cookies.delete(OAUTH_INTENT_COOKIE);
+  return response;
+}
+
 export async function GET(request: NextRequest) {
-  const flow = request.nextUrl.searchParams.get("flow");
+  const intentCookie = readOAuthIntentCookie(request);
+  const flow = request.nextUrl.searchParams.get("flow") ?? intentCookie.flow;
   const returnFallback = flow === "demo" ? "/demo/auth" : flow === "signup" ? "/start-signup" : "/login";
   const nextFallback = flow === "demo" ? "/demo" : flow === "signup" ? "/pricing" : "/demo";
   const returnPath = normalizeSafePath(
-    request.nextUrl.searchParams.get("returnTo"),
+    request.nextUrl.searchParams.get("returnTo") ?? intentCookie.returnTo,
     returnFallback,
     isAllowedReturnPath
   );
   const requestedNextPath = normalizeSafePath(
-    request.nextUrl.searchParams.get("next"),
+    request.nextUrl.searchParams.get("next") ?? intentCookie.next,
     nextFallback,
     isAllowedNextPath
   );
@@ -114,17 +157,23 @@ export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
 
   if (providerError) {
-    return withError(returnPath, "Google sign-in failed. Please try again.", request);
+    const target = withError(returnPath, "Google sign-in failed. Please try again.", request);
+    target.cookies.delete(OAUTH_INTENT_COOKIE);
+    return target;
   }
 
   if (!code) {
-    return withError(returnPath, "Google sign-in could not be completed. Please try again.", request);
+    const target = withError(returnPath, "Google sign-in could not be completed. Please try again.", request);
+    target.cookies.delete(OAUTH_INTENT_COOKIE);
+    return target;
   }
 
   const supabase = await createSupabaseServerClient();
   const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
   if (exchangeError) {
-    return withError(returnPath, "Google sign-in could not be completed. Please try again.", request);
+    const target = withError(returnPath, "Google sign-in could not be completed. Please try again.", request);
+    target.cookies.delete(OAUTH_INTENT_COOKIE);
+    return target;
   }
 
   const {
@@ -132,7 +181,9 @@ export async function GET(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (!user?.id) {
-    return withError(returnPath, "Google sign-in could not be completed. Please try again.", request);
+    const target = withError(returnPath, "Google sign-in could not be completed. Please try again.", request);
+    target.cookies.delete(OAUTH_INTENT_COOKIE);
+    return target;
   }
 
   const metadata = (user.user_metadata ?? {}) as Record<string, unknown>;
@@ -162,13 +213,15 @@ export async function GET(request: NextRequest) {
 
     try {
       const { url } = await serverCreateCheckoutSession(planCode);
-      return NextResponse.redirect(url);
+      return redirectWithIntentCookieCleared(url, request);
     } catch (error) {
       const message =
         error instanceof Error && error.message
           ? error.message
           : "Unable to start checkout. Please try again.";
-      return withError(returnPath, message, request);
+      const target = withError(returnPath, message, request);
+      target.cookies.delete(OAUTH_INTENT_COOKIE);
+      return target;
     }
   }
 
@@ -183,5 +236,5 @@ export async function GET(request: NextRequest) {
     requestedPath: requestedNextPath,
   });
 
-  return NextResponse.redirect(new URL(redirectPath, request.url));
+  return redirectWithIntentCookieCleared(new URL(redirectPath, request.url), request);
 }

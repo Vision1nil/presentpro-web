@@ -12,9 +12,9 @@ const clientSource = readSource("src/app/demo/auth/DemoAuthClient.tsx");
 const rateLimitSource = readSource("src/lib/utils/rateLimit.ts");
 const allDemoAuthSource = actionsSource + "\n" + clientSource;
 
-// --- demo signup writes auth_flow_origin: "demo" metadata ---
-test("demo signup action passes auth_flow_origin demo in signUp metadata", () => {
-  assert.match(actionsSource, /auth_flow_origin.*["']demo["']/);
+// --- demo signup delegates to backend (demo-signup) which sets auth_flow_origin: "demo" ---
+test("demo signup action uses signupDemoUser which delegates to backend", () => {
+  assert.match(actionsSource, /signupDemoUser/);
 });
 
 // --- demo signup stores pending email state and redirects to /demo/check-email ---
@@ -73,8 +73,7 @@ test("rate limit module exports FORGOT_PASSWORD_RATE_LIMIT", () => {
   assert.match(rateLimitSource, /FORGOT_PASSWORD_RATE_LIMIT/);
 });
 
-// --- confirmation redirect URL is passed to signUp ---
-test("demo signup uses getConfirmationRedirectUrl for emailRedirectTo", () => {
-  assert.match(actionsSource, /getConfirmationRedirectUrl/);
-  assert.match(actionsSource, /emailRedirectTo/);
+// --- demo signup delegates to backend which creates user and sends confirmation ---
+test("demo signup does not call signUp directly (backend handles user creation)", () => {
+  assert.doesNotMatch(actionsSource, /\.auth\.signUp\(/);
 });

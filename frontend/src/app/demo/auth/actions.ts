@@ -1,28 +1,13 @@
 "use server";
 
-import { headers } from "next/headers";
-import { getConfirmationRedirectUrl } from "@/lib/auth/authEmailRedirects";
+import { signupDemoUser } from "@/lib/services/api";
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
 import { AUTH_RATE_LIMIT, checkRateLimit } from "@/lib/utils/rateLimit";
+import { getClientIP } from "@/lib/utils/serverHelpers";
+import { normalizeDemoWizardState } from "@/lib/demo/wizardState";
 
 const PASSWORD_MIN_LENGTH = 8;
-
-function getAppBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL || process.env.APP_BASE_URL || "http://localhost:3000";
-}
-
-function isExistingAccountError(message: string | null | undefined): boolean {
-  if (!message) return false;
-  const normalized = message.toLowerCase();
-  return (
-    normalized.includes("already registered") ||
-    normalized.includes("already been registered") ||
-    normalized.includes("user already registered") ||
-    normalized.includes("already exists")
-  );
-}
 
 function safeDemoNextPath(value: unknown): string {
   const raw = typeof value === "string" ? value.trim() : "";
@@ -38,20 +23,6 @@ function validatePassword(password: string): string | null {
     return "Password must include uppercase, lowercase, and a number.";
   }
   return null;
-}
-
-async function getClientIP(): Promise<string> {
-  const headersList = await headers();
-  const forwardedFor = headersList.get("x-forwarded-for");
-  if (forwardedFor) {
-    const firstIP = forwardedFor.split(",")[0].trim();
-    if (firstIP) return firstIP;
-  }
-
-  const realIP = headersList.get("x-real-ip");
-  if (realIP) return realIP;
-
-  return "unknown";
 }
 
 export interface DemoAuthActionResult {
@@ -93,31 +64,28 @@ export async function continueDemoAuth(formData: FormData): Promise<DemoAuthActi
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const acceptedAt = new Date().toISOString();
-    const emailRedirectTo = getConfirmationRedirectUrl(getAppBaseUrl());
-    const signUpResult = await supabase.auth.signUp({
+    const wizardStateRaw = formData.get("wizardState");
+    const wizardState =
+      typeof wizardStateRaw === "string"
+        ? normalizeDemoWizardState(JSON.parse(wizardStateRaw) as unknown)
+        : undefined;
+
+    // Backend creates user with admin.createUser(email_confirm: false) + sends confirmation.
+    // wizardState stored in user_metadata so it survives the email confirmation flow.
+    await signupDemoUser({
       email,
       password,
-      options: {
-        emailRedirectTo,
-        data: {
-          demo_signup: true,
-          auth_flow_origin: "demo",
-          terms_privacy_accepted_at: acceptedAt,
-        },
-      },
+      acceptedTerms: true,
+      wizardState: wizardState
+        ? {
+            track: wizardState.track,
+            decaEventCode: wizardState.decaEventCode,
+            interviewCluster: wizardState.interviewCluster,
+            interviewMode: wizardState.interviewMode,
+            savedAt: wizardState.savedAt,
+          }
+        : undefined,
     });
-
-    if (signUpResult.error && isExistingAccountError(signUpResult.error.message)) {
-      return {
-        error: "An account with that email already exists. Try signing in or reset your password.",
-      };
-    }
-
-    if (signUpResult.error) {
-      return { error: "Unable to continue with that email and password." };
-    }
 
     return {
       pendingEmail: email,
@@ -125,6 +93,10 @@ export async function continueDemoAuth(formData: FormData): Promise<DemoAuthActi
     };
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
-    return { error: "Unable to continue right now. Please try again." };
+    const message = error instanceof Error ? error.message : "Unable to continue right now. Please try again.";
+    if (message.includes("already exists")) {
+      return { error: "An account with that email already exists. Try signing in or reset your password." };
+    }
+    return { error: message };
   }
 }

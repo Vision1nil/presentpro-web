@@ -5,7 +5,7 @@ export function getConfirmationRedirectUrl(baseUrl: string): string {
 }
 
 export function getRecoveryRedirectUrl(baseUrl: string): string {
-  return `${baseUrl}/reset-password`;
+  return `${baseUrl}/auth/confirm`;
 }
 
 export function getPostConfirmationDestination(authFlowOrigin: unknown): string {

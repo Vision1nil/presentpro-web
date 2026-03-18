@@ -1,5 +1,6 @@
 import { serverGetProfile } from "@/lib/services/serverApi";
 import type { UserProfile } from "@/lib/types/profile";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ProfileForm } from "./ProfileForm";
 import { PreferencesCard } from "./PreferencesCard";
 import { AccountSecurityCard } from "./AccountSecurityCard";
@@ -9,6 +10,32 @@ import styles from "./profile.module.css";
 
 export default async function ProfilePage() {
   let profile: UserProfile | null = null;
+  let canChangePassword = false;
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (user) {
+      const metadata =
+        user.app_metadata && typeof user.app_metadata === "object"
+          ? (user.app_metadata as Record<string, unknown>)
+          : null;
+      const provider = typeof metadata?.provider === "string" ? metadata.provider : null;
+      const providers = Array.isArray(metadata?.providers)
+        ? metadata.providers.filter((item): item is string => typeof item === "string")
+        : [];
+
+      canChangePassword = providers.length > 0
+        ? providers.every((item) => item === "email")
+        : provider === "email";
+    }
+  } catch {
+    canChangePassword = false;
+  }
+
   try {
     const profileResponse = await serverGetProfile();
     profile = profileResponse.profile as UserProfile;
@@ -50,7 +77,7 @@ export default async function ProfilePage() {
           {/* Account Security */}
           <section className={styles.section}>
             <h2 className={styles.sectionTitle}>Account Security</h2>
-            <AccountSecurityCard email={userProfile.email} />
+            <AccountSecurityCard email={userProfile.email} canChangePassword={canChangePassword} />
           </section>
         </div>
 

@@ -181,5 +181,25 @@ describe('Profile Routes', () => {
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('Invalid request body');
     });
+
+    it('rejects invalid date_of_birth that is not a real calendar date', async () => {
+      const res = await request(app)
+        .patch('/v1/profile')
+        .set('Authorization', 'Bearer token')
+        .send({ date_of_birth: '2024-02-31' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Invalid request body');
+    });
+
+    it('rejects date_of_birth in the future', async () => {
+      const res = await request(app)
+        .patch('/v1/profile')
+        .set('Authorization', 'Bearer token')
+        .send({ date_of_birth: '2999-01-01' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Invalid request body');
+    });
   });
 });

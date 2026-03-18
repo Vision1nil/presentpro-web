@@ -9,6 +9,7 @@ import { Input, Label } from "@/components/ui/Input";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { TermsModal } from "@/components/ui/terms-modal";
 import { savePendingDemoEmailState } from "@/lib/auth/demoPendingEmailStorage";
+import { readDemoWizardState } from "@/lib/demo/wizardStorage";
 import { getBillingStatus } from "@/lib/services/api";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
@@ -56,6 +57,11 @@ export function DemoAuthClient() {
     const check = async () => {
       const { data } = await supabase.auth.getUser();
       if (!active || !data.user) return;
+      // Don't auto-redirect unverified users — let them re-sign-up or verify
+      const isVerified = Boolean(
+        data.user.email_confirmed_at ?? data.user.confirmed_at
+      );
+      if (!isVerified) return;
       await routeForSignedInUser();
     };
 
@@ -146,6 +152,11 @@ export function DemoAuthClient() {
 
         <form className={styles.form} onSubmit={onSubmit}>
           <input type="hidden" name="next" value={nextPath} />
+          <input
+            type="hidden"
+            name="wizardState"
+            value={JSON.stringify(readDemoWizardState())}
+          />
           <div className={styles.row}>
             <Label htmlFor="demo-auth-email">Email</Label>
             <Input

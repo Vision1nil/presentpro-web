@@ -23,6 +23,16 @@ test("auth confirm route verifies token_hash via Supabase", () => {
   assert.match(confirmRouteSource, /verifyOtp/);
 });
 
+test("auth confirm route supports code exchange links", () => {
+  assert.match(confirmRouteSource, /exchangeCodeForSession/);
+  assert.match(confirmRouteSource, /searchParams\.get\("code"\)/);
+});
+
+test("auth confirm route handles code-only links without requiring type", () => {
+  assert.match(confirmRouteSource, /if\s*\(code\s*&&\s*!type\)/);
+  assert.match(confirmRouteSource, /\/reset-password/);
+});
+
 test("auth confirm route reads auth_flow_origin from user metadata", () => {
   assert.match(confirmRouteSource, /auth_flow_origin/);
 });
@@ -42,6 +52,15 @@ test("auth confirm route redirects recovery type to /reset-password", () => {
 
 test("auth confirm route handles invalid tokens with safe redirect", () => {
   assert.match(confirmRouteSource, /error|invalid|expired/i);
+});
+
+test("auth confirm route handles empty post-verify callbacks without invalid_link", () => {
+  assert.match(confirmRouteSource, /if \(!tokenHash && !code && !token && !type\)/);
+  assert.match(confirmRouteSource, /\/login\?success=email_confirmed/);
+});
+
+test("auth confirm route does not send failed signup confirmations back to /login", () => {
+  assert.doesNotMatch(confirmRouteSource, /\/login\?error=confirmation_failed/);
 });
 
 // --- /auth/callback remains OAuth-only ---

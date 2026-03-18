@@ -120,6 +120,13 @@ export function DemoPricingClientContent({ variant = "page" }: DemoPricingClient
         router.replace("/demo/auth?next=/demo/pricing");
         return;
       }
+      const isVerified = Boolean(
+        data.user.email_confirmed_at ?? data.user.confirmed_at
+      );
+      if (!isVerified) {
+        router.replace("/demo/check-email");
+        return;
+      }
 
       try {
         const billing = await getBillingStatus();

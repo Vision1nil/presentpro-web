@@ -138,6 +138,12 @@ export async function middleware(request: NextRequest) {
   const isEmailVerified = Boolean(
     user?.email_confirmed_at || user?.confirmed_at
   );
+  const authFlowOrigin =
+    user && typeof user.user_metadata?.auth_flow_origin === "string"
+      ? user.user_metadata.auth_flow_origin
+      : user?.user_metadata?.demo_signup
+        ? "demo"
+        : null;
 
   const isVerificationSafeRoute =
     pathname === "/verify-email" ||
@@ -158,8 +164,9 @@ export async function middleware(request: NextRequest) {
     if (isApp) {
       return redirectWithCookies(new URL("/verify-email", request.url));
     }
-    if (isProtectedDemoRoute) {
-      return redirectWithCookies(new URL("/demo/check-email", request.url));
+    if (isProtectedDemoRoute || pathname === "/demo") {
+      const verificationPath = authFlowOrigin === "paid_signup" ? "/verify-email" : "/demo/check-email";
+      return redirectWithCookies(new URL(verificationPath, request.url));
     }
   }
 
@@ -209,7 +216,13 @@ export async function middleware(request: NextRequest) {
       return redirectWithCookies(new URL(authRequestedPath, request.url));
     }
 
-    return redirectWithCookies(new URL("/pricing", request.url));
+    // Demo users who land on /login after email confirmation should continue to demo
+    if (authFlowOrigin === "demo") {
+      return redirectWithCookies(new URL("/demo/check-email?verified=1", request.url));
+    }
+
+    // Unpaid users default to demo (not pricing) when no specific destination
+    return redirectWithCookies(new URL("/demo", request.url));
   }
 
   if (user && isPricing && billingState?.isActive) {
@@ -266,5 +279,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/app/:path*", "/login", "/signup", "/pricing", "/demo/:path*", "/demo"]
+  matcher: ["/app/:path*", "/login", "/signup", "/pricing", "/demo/:path*", "/demo", "/verify-email", "/forgot-password", "/reset-password"]
 };

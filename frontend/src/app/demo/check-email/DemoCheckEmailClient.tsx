@@ -10,6 +10,9 @@ import {
   clearPendingDemoEmailState,
 } from "@/lib/auth/demoPendingEmailStorage";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { readDemoWizardState } from "@/lib/demo/wizardStorage";
+import { normalizeDemoWizardState } from "@/lib/demo/wizardState";
+import { prepareDemoFromWizardState } from "@/lib/demo/launchDemo";
 import { resendDemoConfirmation } from "./actions";
 import styles from "./check-email.module.css";
 
@@ -21,9 +24,11 @@ export function DemoCheckEmailClient() {
   const [isPending, startTransition] = useTransition();
   const [email, setEmail] = useState<string | null>(null);
   const [masked, setMasked] = useState<string>("");
+  const [nextPath, setNextPath] = useState<string>("/demo/session");
   const [error, setError] = useState<string | null>(null);
   const [resendSuccess, setResendSuccess] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [wizardState, setWizardState] = useState<ReturnType<typeof readDemoWizardState> | null>(null);
 
   const isVerified = searchParams.get("verified") === "1";
 
@@ -32,18 +37,31 @@ export function DemoCheckEmailClient() {
     if (state) {
       setEmail(state.email);
       setMasked(maskEmail(state.email));
+      setNextPath(state.nextPath);
     }
   }, []);
 
-  // If verified, redirect to demo after a short delay
+  // When verified, load wizard state from user metadata (saved at signup) or localStorage
   useEffect(() => {
     if (!isVerified) return;
     clearPendingDemoEmailState();
-    const timer = setTimeout(() => {
-      router.replace("/demo/session");
-    }, 2500);
-    return () => clearTimeout(timer);
-  }, [isVerified, router]);
+
+    const loadWizardState = async () => {
+      const supabase = getSupabaseBrowserClient();
+      if (supabase) {
+        const { data } = await supabase.auth.getUser();
+        const meta = data.user?.user_metadata as Record<string, unknown> | undefined;
+        const saved = meta?.demo_wizard_state;
+        if (saved && typeof saved === "object") {
+          setWizardState(normalizeDemoWizardState(saved));
+          return;
+        }
+      }
+      setWizardState(readDemoWizardState());
+    };
+
+    void loadWizardState();
+  }, [isVerified]);
 
   // Cooldown timer
   useEffect(() => {
@@ -70,12 +88,35 @@ export function DemoCheckEmailClient() {
     });
   }, [email, cooldown, startTransition]);
 
+  const handleStartDemo = useCallback(() => {
+    const state = wizardState ?? readDemoWizardState();
+    try {
+      prepareDemoFromWizardState(state);
+      router.replace("/demo/session");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to start demo.");
+    }
+  }, [wizardState, router]);
+
   if (isVerified) {
     return (
       <div className={styles.content}>
         <p className={styles.success}>
-          Email confirmed! Redirecting to your demo session...
+          Email confirmed! You&apos;re ready to start your demo.
         </p>
+        <p className={styles.description}>
+          Your demo settings have been saved. Click below to begin your practice
+          session.
+        </p>
+        {error ? <p className={styles.error}>{error}</p> : null}
+        <div className={styles.actions}>
+          <Button size="lg" onClick={handleStartDemo}>
+            Start Demo
+          </Button>
+          <Link href="/demo" className={styles.link}>
+            Change demo settings
+          </Link>
+        </div>
       </div>
     );
   }

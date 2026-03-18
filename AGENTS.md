@@ -11,6 +11,7 @@ NOTE FROM USER - NEVER EVER EVER MAKE ANY ASSUMPTIONS - ALWAYS CONFIRM WITH USER
 - Security and AI safety standard: `docs/engineering/SECURITY_AND_AI_SAFETY_STANDARD.md`
 - Performance and complexity standard: `docs/engineering/PERFORMANCE_AND_COMPLEXITY_STANDARD.md`
 - Pushback and review standard: `docs/engineering/ENGINEERING_PUSHBACK_AND_REVIEW_STANDARD.md`
+- Auth + infrastructure setup runbook: `docs/runbooks/production-auth-and-infra-setup.md`
 
 ## Critical Documentation Pattern
 

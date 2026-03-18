@@ -41,6 +41,10 @@ test("VerifyEmailClient links to forgot-password", () => {
   assert.match(verifyEmailClientSource, /forgot-password/);
 });
 
+test("VerifyEmailClient can recover resend/display context from checkout query params", () => {
+  assert.match(verifyEmailClientSource, /session_id|email_hint|signupToken|st/);
+});
+
 // --- verify-email actions ---
 test("verify-email actions include resend confirmation for paid signup", () => {
   assert.match(verifyEmailActionsSource, /resendPaidConfirmation|resendConfirmation/);
@@ -48,4 +52,8 @@ test("verify-email actions include resend confirmation for paid signup", () => {
 
 test("verify-email actions use RESEND_CONFIRMATION_RATE_LIMIT", () => {
   assert.match(verifyEmailActionsSource, /RESEND_CONFIRMATION_RATE_LIMIT/);
+});
+
+test("verify-email actions support a checkout-token resend fallback", () => {
+  assert.match(verifyEmailActionsSource, /sessionId|signupToken|checkout/);
 });

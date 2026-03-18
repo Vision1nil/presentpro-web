@@ -85,8 +85,19 @@ export async function login(formData: FormData): Promise<LoginActionResult | voi
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
+      const isEmailNotConfirmed =
+        (error as { code?: string }).code === "email_not_confirmed" ||
+        (typeof (error as { message?: string }).message === "string" &&
+          (error as { message: string }).message.toLowerCase().includes("email not confirmed"));
+      // Intentional UX tradeoff: redirect unconfirmed users to verify-email so they can
+      // resend the confirmation link. This reveals account existence (enumeration risk)
+      // but improves UX for legitimate users who forgot to verify.
+      if (isEmailNotConfirmed) {
+        redirect(
+          `/verify-email?email=${encodeURIComponent(email)}&from_login=1`
+        );
+      }
       // SECURITY: Use generic error message to prevent account enumeration
-      // Don't expose whether email exists or password is wrong
       return { error: "Invalid email or password" };
     }
 

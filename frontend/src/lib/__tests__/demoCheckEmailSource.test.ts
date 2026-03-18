@@ -45,6 +45,10 @@ test("DemoCheckEmailClient handles verified=1 query param for confirmed state", 
   assert.match(checkEmailClientSource, /verified/);
 });
 
+test("DemoCheckEmailClient reuses stored nextPath after verification instead of hard-coding demo session", () => {
+  assert.match(checkEmailClientSource, /nextPath/);
+});
+
 // --- page uses Suspense ---
 test("check-email page wraps client in Suspense", () => {
   assert.match(checkEmailPageSource, /Suspense/);

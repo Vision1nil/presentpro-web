@@ -22,14 +22,21 @@ export function LoginForm() {
   const errorQuery = searchParams.get('error');
   const successQuery = searchParams.get('success');
   const loggedOutQuery = searchParams.get('logged_out') === '1';
-  const next = searchParams.get('next') || '/app';
+  const next = searchParams.get('next') || '/demo';
+
+  const successMessage =
+    successQuery === "email_confirmed"
+      ? "Your email is confirmed now. Login to start!"
+      : successQuery === "password_updated"
+        ? "Your password has been updated. Sign in with your new password."
+        : successQuery;
 
   useEffect(() => {
     if (errorQuery) setError(errorQuery);
-    if (successQuery || loggedOutQuery) {
-      setSuccess(successQuery || (loggedOutQuery ? "You've been signed out." : ''));
+    if (successMessage || loggedOutQuery) {
+      setSuccess(successMessage || (loggedOutQuery ? "You've been signed out." : ""));
     }
-  }, [errorQuery, successQuery, loggedOutQuery]);
+  }, [errorQuery, successMessage, loggedOutQuery]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -64,8 +71,8 @@ export function LoginForm() {
         <div className={styles.bannerError}>{envCheck.reason}</div>
       ) : null}
       {error ? <div className={styles.bannerError}>{error}</div> : null}
-      {success ? (
-        <div className={styles.bannerSuccess}>{success}</div>
+      {(success || loggedOutQuery) ? (
+        <div className={styles.bannerSuccess}>{success || "You've been signed out."}</div>
       ) : null}
       <GoogleOAuthButton
         flow="login"

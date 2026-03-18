@@ -1275,6 +1275,67 @@ export async function getCheckoutResult(
   return response.json();
 }
 
+export async function resendCheckoutSignupConfirmation(
+  sessionId: string,
+  signupToken: string
+): Promise<{ success: boolean }> {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/billing/resend-confirmation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId, signupToken }),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to resend confirmation email' }));
+    throw new Error(error.error || 'Failed to resend confirmation email');
+  }
+  return response.json();
+}
+
+/**
+ * Create demo user via backend (admin.createUser with email_confirm: false) and send confirmation.
+ * Same pattern as pricing flow so auth.resend actually delivers.
+ * wizardState is stored in user_metadata so it survives the email confirmation flow.
+ */
+export async function signupDemoUser(payload: {
+  email: string;
+  password: string;
+  acceptedTerms: true;
+  wizardState?: {
+    track: 'deca' | 'interview';
+    decaEventCode: string;
+    interviewCluster: string;
+    interviewMode: 'prep-time' | 'real-time';
+    savedAt?: number;
+  };
+}): Promise<{ success: boolean }> {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/billing/demo-signup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Unable to continue with that email and password.' }));
+    throw new Error(error.error || 'Unable to continue with that email and password.');
+  }
+  return response.json();
+}
+
+/**
+ * Resend demo signup confirmation email via backend.
+ */
+export async function sendDemoConfirmation(email: string): Promise<{ success: boolean }> {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/billing/send-demo-confirmation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to send confirmation email' }));
+    throw new Error(error.error || 'Failed to send confirmation email');
+  }
+  return response.json();
+}
+
 /**
  * Poll checkout result after authenticated Stripe payment to ensure entitlement is active.
  */

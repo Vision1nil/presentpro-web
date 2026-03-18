@@ -155,3 +155,7 @@ test("middleware allows unverified users to access safe verification surfaces", 
   // Should have a concept of verification-safe routes
   assert.match(middlewareSource, /isVerificationSafeRoute|verificationSafe/i);
 });
+
+test("middleware uses auth_flow_origin to route unverified paid users to /verify-email from demo surfaces", () => {
+  assert.match(middlewareSource, /auth_flow_origin/);
+});

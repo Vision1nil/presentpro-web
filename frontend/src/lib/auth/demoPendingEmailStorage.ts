@@ -1,3 +1,5 @@
+export { maskEmail } from "@/lib/utils/maskEmail";
+
 export const PENDING_DEMO_EMAIL_STORAGE_KEY = "presentpro_demo_pending_email_v1";
 
 const MAX_AGE_MS = 60 * 60 * 1000; // 1 hour
@@ -7,13 +9,6 @@ export type PendingDemoEmailState = {
   nextPath: string;
   savedAt: number;
 };
-
-export function maskEmail(email: string): string {
-  if (!email || !email.includes("@")) return "";
-  const [local, domain] = email.split("@");
-  if (!local || !domain) return "";
-  return `${local[0]}***@${domain}`;
-}
 
 export function parsePendingDemoEmailState(raw: string | null): PendingDemoEmailState | null {
   if (!raw) return null;

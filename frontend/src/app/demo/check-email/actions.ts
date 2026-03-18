@@ -1,44 +1,37 @@
 "use server";
 
-import { headers } from "next/headers";
-import { getConfirmationRedirectUrl } from "@/lib/auth/authEmailRedirects";
+import { sendDemoConfirmation } from "@/lib/services/api";
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { checkRateLimit, RESEND_CONFIRMATION_RATE_LIMIT } from "@/lib/utils/rateLimit";
-
-function getAppBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL || process.env.APP_BASE_URL || "http://localhost:3000";
-}
-
-async function getClientIP(): Promise<string> {
-  const headersList = await headers();
-  const forwardedFor = headersList.get("x-forwarded-for");
-  if (forwardedFor) {
-    const firstIP = forwardedFor.split(",")[0].trim();
-    if (firstIP) return firstIP;
-  }
-  const realIP = headersList.get("x-real-ip");
-  if (realIP) return realIP;
-  return "unknown";
-}
+import { getClientIP } from "@/lib/utils/serverHelpers";
+import { TimeoutError, withTimeout } from "@/lib/utils/withTimeout";
 
 export interface ResendConfirmationResult {
   error?: string;
   success?: boolean;
 }
 
+const EMAIL_ACTION_TIMEOUT_MS = 12000;
+
 export async function resendDemoConfirmation(email: string): Promise<ResendConfirmationResult> {
   if (!email || !email.includes("@")) {
     return { error: "Invalid email address." };
   }
 
-  const rateLimitResult = checkRateLimit(
-    `resend-confirm:${await getClientIP()}`,
+  const ip = await getClientIP();
+  const ipRateLimit = checkRateLimit(`resend-demo:${ip}`, RESEND_CONFIRMATION_RATE_LIMIT);
+  if (!ipRateLimit.allowed) {
+    return {
+      error: `Too many requests. Please try again in ${ipRateLimit.retryAfterSeconds} seconds.`,
+    };
+  }
+  const emailRateLimit = checkRateLimit(
+    `resend-demo:email:${email.toLowerCase()}`,
     RESEND_CONFIRMATION_RATE_LIMIT,
   );
-  if (!rateLimitResult.allowed) {
+  if (!emailRateLimit.allowed) {
     return {
-      error: `Too many requests. Please try again in ${rateLimitResult.retryAfterSeconds} seconds.`,
+      error: `Too many requests. Please try again in ${emailRateLimit.retryAfterSeconds} seconds.`,
     };
   }
 
@@ -48,22 +41,17 @@ export async function resendDemoConfirmation(email: string): Promise<ResendConfi
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const emailRedirectTo = getConfirmationRedirectUrl(getAppBaseUrl());
-    const { error } = await supabase.auth.resend({
-      type: "signup",
-      email,
-      options: { emailRedirectTo },
-    });
-
-    if (error) {
-      console.error("[ResendConfirmation] Error:", error.message);
-    }
-
-    // Always return success to avoid account enumeration
+    await withTimeout(
+      sendDemoConfirmation(email),
+      EMAIL_ACTION_TIMEOUT_MS,
+      "Demo confirmation resend request",
+    );
     return { success: true };
   } catch (err) {
-    console.error("[ResendConfirmation] Unexpected error:", err);
-    return { error: "Unable to resend confirmation email. Please try again." };
+    if (err instanceof TimeoutError) {
+      return { error: "Request timed out. Please try again." };
+    }
+    console.error("[ResendDemoConfirmation] Unexpected error:", err);
+    return { error: "Email service is temporarily unavailable. Please try again in a few minutes." };
   }
 }

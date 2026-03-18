@@ -126,6 +126,14 @@ export function DemoSessionClient() {
         return;
       }
 
+      const isVerified = Boolean(
+        data.user.email_confirmed_at ?? data.user.confirmed_at
+      );
+      if (!isVerified) {
+        router.replace("/demo/check-email");
+        return;
+      }
+
       try {
         const demoState = await getDemoState();
         if (!active) return;
