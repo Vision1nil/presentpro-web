@@ -943,9 +943,14 @@ describe('billing routes', () => {
         error: null,
       });
 
-      // upsert profile
-      mockFrom.mockReturnValueOnce({ upsert: mockUpsert });
-      mockUpsert.mockResolvedValueOnce({ error: null });
+      // ensureProfileForUser: select existing profile (none), then insert
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
+
+      mockFrom.mockReturnValueOnce({ insert: mockInsert });
+      mockInsert.mockResolvedValueOnce({ error: null });
 
       // upsert entitlement
       mockFrom.mockReturnValueOnce({ upsert: mockUpsert });

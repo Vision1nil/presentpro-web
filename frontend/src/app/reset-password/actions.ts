@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { sessionHasRecoveryAuthentication } from "@/lib/auth/recoverySession";
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
@@ -41,6 +42,25 @@ export async function updatePassword(
 
   try {
     const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user) {
+      return { error: "Unable to update password. Please use the link from your email." };
+    }
+
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    if (!token || !sessionHasRecoveryAuthentication(token)) {
+      return {
+        error: "Password reset is only available through the email recovery link. Change your password in account settings while signed in.",
+      };
+    }
+
     const { error } = await supabase.auth.updateUser({ password });
 
     if (error) {

@@ -103,6 +103,10 @@ test("reset-password actions call supabase updateUser for password", () => {
   assert.match(resetPasswordActionsSource, /updateUser/);
 });
 
+test("reset-password actions require recovery JWT before updateUser", () => {
+  assert.match(resetPasswordActionsSource, /sessionHasRecoveryAuthentication/);
+});
+
 test("reset-password success redirects to /login", () => {
   assert.match(resetPasswordActionsSource, /\/login/);
 });

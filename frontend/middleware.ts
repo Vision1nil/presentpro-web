@@ -3,6 +3,7 @@ import type { SetAllCookies } from "@supabase/ssr";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { hasActiveEntitlement } from "./src/lib/billing/entitlement";
+import { sessionHasRecoveryAuthentication } from "./src/lib/auth/recoverySession";
 import { validateSupabaseClientEnv } from "./src/lib/supabase/config";
 
 function supabasePublicKey() {
@@ -114,6 +115,23 @@ export async function middleware(request: NextRequest) {
   const {
     data: { user }
   } = await supabase.auth.getUser();
+
+  if (user && pathname === "/reset-password") {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    if (!token || !sessionHasRecoveryAuthentication(token)) {
+      const billingForReset = await supabase
+        .from("billing_entitlements")
+        .select("access_level, billing_status, current_period_end, lifetime_granted_at")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      const paid = hasActiveEntitlement(billingForReset.data);
+      const dest = paid ? "/app/profile" : "/demo";
+      return redirectWithCookies(new URL(dest, request.url));
+    }
+  }
 
   const isApp = pathname.startsWith("/app");
   const isAuth = pathname === "/login" || pathname === "/signup";

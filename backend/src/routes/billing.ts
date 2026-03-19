@@ -304,22 +304,48 @@ async function ensureProfileForUser(
   email: string,
   nowIso: string
 ) {
-  const { error } = await supabase
+  const { data: existing, error: selectError } = await supabase
     .from('profiles')
-    .upsert(
-      {
-        id: userId,
-        email,
-        first_name: null,
-        last_name: null,
-        date_of_birth: null,
-        updated_at: nowIso,
-      },
-      { onConflict: 'id' }
-    );
+    .select('id')
+    .eq('id', userId)
+    .maybeSingle();
 
-  if (error) {
-    throw error;
+  if (selectError) {
+    throw selectError;
+  }
+
+  if (existing) {
+    const { error } = await supabase
+      .from('profiles')
+      .update({ email, updated_at: nowIso })
+      .eq('id', userId);
+    if (error) {
+      throw error;
+    }
+    return;
+  }
+
+  const { error: insertError } = await supabase.from('profiles').insert({
+    id: userId,
+    email,
+    first_name: null,
+    last_name: null,
+    date_of_birth: null,
+    updated_at: nowIso,
+  });
+
+  if (insertError) {
+    if (insertError.code === '23505') {
+      const { error: retryError } = await supabase
+        .from('profiles')
+        .update({ email, updated_at: nowIso })
+        .eq('id', userId);
+      if (retryError) {
+        throw retryError;
+      }
+      return;
+    }
+    throw insertError;
   }
 }
 

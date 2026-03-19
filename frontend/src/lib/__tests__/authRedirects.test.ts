@@ -174,3 +174,8 @@ test("middleware allows unverified users to access safe verification surfaces", 
 test("middleware uses auth_flow_origin to route unverified paid users to /verify-email from demo surfaces", () => {
   assert.match(middlewareSource, /auth_flow_origin/);
 });
+
+test("middleware gates /reset-password on recovery JWT (not a generic signed-in safe route)", () => {
+  assert.match(middlewareSource, /pathname === "\/reset-password"/);
+  assert.match(middlewareSource, /sessionHasRecoveryAuthentication/);
+});
