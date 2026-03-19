@@ -28,6 +28,7 @@ import {
   COACH_NOTE_SAVE_VERIFICATION_ERROR,
   resolveCoachSaveResult,
 } from "@/lib/coachNotePersistence";
+import { resolveDemoResultsRecovery } from "@/lib/demo/demoResultsRecovery";
 import { isUuid } from "@/lib/utils/isUuid";
 import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
 import { ChatInterface } from "@/components/coach/ChatInterface";
@@ -293,22 +294,30 @@ export default function TranscriptPage() {
     const loadSessionAndTranscribe = async () => {
       let loadedSession = getCompletedSession();
 
-      if (
-        (!loadedSession ||
-          loadedSession.origin !== "demo" ||
-          (sessionIdParam && loadedSession.sessionId !== sessionIdParam)) &&
-        isDemoRoute
-      ) {
+      if (isDemoRoute) {
+        let demoSessionId: string | null = null;
+
         try {
           const demoState = await getDemoState();
-          const fallbackSessionId = sessionIdParam || demoState.demo.sessionId;
-          if (fallbackSessionId) {
-            const practiceSessionResponse = await getPracticeSession(fallbackSessionId, "demo");
-            const conversation = await getCoachConversation(fallbackSessionId, "demo").catch(() => null);
+          demoSessionId = demoState.demo.sessionId;
+        } catch (error) {
+          console.warn("[Transcript] Failed to fetch demo state for results recovery:", error);
+        }
+
+        const recovery = resolveDemoResultsRecovery({
+          localSession: loadedSession,
+          sessionIdParam,
+          demoSessionId,
+        });
+
+        if (recovery.shouldHydrateFromServer && recovery.targetSessionId) {
+          try {
+            const practiceSessionResponse = await getPracticeSession(recovery.targetSessionId, "demo");
+            const conversation = await getCoachConversation(recovery.targetSessionId, "demo").catch(() => null);
 
             loadedSession = {
-              sessionId: fallbackSessionId,
-              draftId: `demo-${fallbackSessionId}`,
+              sessionId: recovery.targetSessionId,
+              draftId: `demo-${recovery.targetSessionId}`,
               actualDurationSeconds:
                 practiceSessionResponse.session.duration_seconds ?? conversation?.durationSeconds ?? 0,
               targetDurationSeconds: 300,
@@ -322,9 +331,9 @@ export default function TranscriptPage() {
                 (practiceSessionResponse.session.interview_cluster as CompletedSessionContext["interviewCluster"]) ?? undefined,
               origin: "demo",
             };
+          } catch (error) {
+            console.warn("[Transcript] Failed to reconstruct demo session context:", error);
           }
-        } catch (error) {
-          console.warn("[Transcript] Failed to reconstruct demo session context:", error);
         }
       }
 
@@ -655,7 +664,7 @@ export default function TranscriptPage() {
         message: error instanceof Error ? error.message : "Failed to delete coach notes"
       });
     }
-  }, [savedCoachNote]);
+  }, [routeScope, savedCoachNote]);
 
   const handleNewSession = async () => {
     clearCompletedSession();

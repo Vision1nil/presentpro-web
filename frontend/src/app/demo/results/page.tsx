@@ -15,7 +15,7 @@ export default function DemoResultsPage() {
           { href: "/contact", label: "Contact" },
         ]}
         right={
-          <ButtonLink href="/logout" size="sm" variant="secondary" prefetch={false}>
+          <ButtonLink href="/logout" size="sm" prefetch={false}>
             Sign out
           </ButtonLink>
         }
