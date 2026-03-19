@@ -37,6 +37,10 @@ export async function GET(request: NextRequest) {
         const destination = getPostConfirmationDestination(authFlowOrigin);
         return NextResponse.redirect(new URL(destination, request.url));
       }
+
+      if (user.recovery_sent_at) {
+        return NextResponse.redirect(new URL("/reset-password", request.url));
+      }
     }
 
     return NextResponse.redirect(new URL("/login?success=email_confirmed", request.url));

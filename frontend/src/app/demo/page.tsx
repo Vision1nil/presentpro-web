@@ -60,7 +60,12 @@ export default function DemoPage() {
               </div>
 
               <div className={styles.asideActions}>
-                <ButtonLink href="/demo/auth" size="lg" prefetch={false}>
+                <ButtonLink
+                  href="/demo/auth"
+                  size="lg"
+                  prefetch={false}
+                  className="text-white"
+                >
                   Sign In
                 </ButtonLink>
                 <ButtonLink

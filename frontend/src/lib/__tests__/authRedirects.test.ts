@@ -111,6 +111,21 @@ test("login form does not hard-code authenticated users into the paid app", () =
   );
 });
 
+test("login form self-heals signed-in users with a browser auth check and shared redirect rules", () => {
+  assert.match(loginFormSource, /useRouter/);
+  assert.match(loginFormSource, /getSupabaseBrowserClient/);
+  assert.match(loginFormSource, /supabase\.auth\.getUser\(\)/);
+  assert.match(loginFormSource, /getBillingStatus\(\)/);
+  assert.match(loginFormSource, /resolvePostAuthPath\(/);
+  assert.match(loginFormSource, /router\.replace\(/);
+});
+
+test("login form action area keeps a full-width submit button above left-aligned support links", () => {
+  assert.match(loginFormSource, /styles\.submitButton/);
+  assert.match(loginFormSource, /styles\.actionLinks/);
+  assert.match(loginFormSource, /styles\.secondaryLink/);
+});
+
 test("demo wizard hydrates from client storage after a stable initial render", () => {
   assert.match(
     demoWizardSource,

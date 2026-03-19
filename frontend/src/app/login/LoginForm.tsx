@@ -2,17 +2,21 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { GoogleOAuthButton } from '@/components/auth/GoogleOAuthButton';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
+import { resolvePostAuthPath } from '@/lib/auth/resolvePostAuthPath';
+import { getBillingStatus } from '@/lib/services/api';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { validateSupabaseClientEnv } from '@/lib/supabase/config';
 import { isNextRedirectError } from '@/lib/utils/isNextRedirectError';
 import styles from '../auth.module.css';
 import { login } from './actions';
 
 export function LoginForm() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -37,6 +41,51 @@ export function LoginForm() {
       setSuccess(successMessage || (loggedOutQuery ? "You've been signed out." : ""));
     }
   }, [errorQuery, successMessage, loggedOutQuery]);
+
+  useEffect(() => {
+    if (loggedOutQuery) {
+      return;
+    }
+
+    let active = true;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      return;
+    }
+
+    const redirectSignedInUser = async () => {
+      const { data } = await supabase.auth.getUser();
+      if (!active || !data.user) {
+        return;
+      }
+
+      const isVerified = Boolean(data.user.email_confirmed_at ?? data.user.confirmed_at);
+      if (!isVerified) {
+        return;
+      }
+
+      let isPaid = false;
+      try {
+        const billing = await getBillingStatus();
+        if (!active) {
+          return;
+        }
+        isPaid = billing.entitlement.isActive;
+      } catch {
+        if (!active) {
+          return;
+        }
+      }
+
+      router.replace(resolvePostAuthPath({ isPaid, requestedPath: next }));
+    };
+
+    void redirectSignedInUser();
+
+    return () => {
+      active = false;
+    };
+  }, [loggedOutQuery, next, router]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -102,15 +151,17 @@ export function LoginForm() {
         />
       </div>
       <div className={styles.actions}>
-        <Button type="submit" size="lg" disabled={isSubmitting}>
+        <Button type="submit" size="lg" disabled={isSubmitting} className={styles.submitButton}>
           {isSubmitting ? 'Signing in...' : 'Sign in'}
         </Button>
-        <Link href="/forgot-password" style={{ fontWeight: 650, fontSize: '0.9rem', color: 'var(--pp-text-muted)' }}>
-          Forgot your password?
-        </Link>
-        <Link href="/demo" style={{ fontWeight: 650 }}>
-          New here? Try PresentPro →
-        </Link>
+        <div className={styles.actionLinks}>
+          <Link href="/demo" className={styles.secondaryLink}>
+            New here? Try PresentPro →
+          </Link>
+          <Link href="/forgot-password" className={styles.secondaryLinkMuted}>
+            Forgot your password?
+          </Link>
+        </div>
       </div>
     </form>
   );

@@ -77,3 +77,7 @@ test("rate limit module exports FORGOT_PASSWORD_RATE_LIMIT", () => {
 test("demo signup does not call signUp directly (backend handles user creation)", () => {
   assert.doesNotMatch(actionsSource, /\.auth\.signUp\(/);
 });
+
+test("demo signup source does not include localhost debug beacons", () => {
+  assert.doesNotMatch(actionsSource, /127\.0\.0\.1:7504|X-Debug-Session-Id|ingest\/8ce5d383/);
+});

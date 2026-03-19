@@ -10,6 +10,7 @@ function readSource(rel: string) {
 const checkEmailPageSource = readSource("src/app/demo/check-email/page.tsx");
 const checkEmailClientSource = readSource("src/app/demo/check-email/DemoCheckEmailClient.tsx");
 const checkEmailActionsSource = readSource("src/app/demo/check-email/actions.ts");
+const wizardStorageSource = readSource("src/lib/demo/wizardStorage.ts");
 
 // --- masked email rendering ---
 test("DemoCheckEmailClient uses maskEmail for display", () => {
@@ -49,6 +50,15 @@ test("DemoCheckEmailClient reuses stored nextPath after verification instead of 
   assert.match(checkEmailClientSource, /nextPath/);
 });
 
+test("DemoCheckEmailClient guards verified flow when it cannot restore a valid saved demo setup", () => {
+  assert.match(checkEmailClientSource, /restore|saved demo setup|set up your demo again/i);
+  assert.match(checkEmailClientSource, /disabled=\{[^}]*!/);
+});
+
+test("wizard storage exposes a null-returning read path for optional restore guards", () => {
+  assert.match(wizardStorageSource, /readOptionalDemoWizardState/);
+});
+
 // --- page uses Suspense ---
 test("check-email page wraps client in Suspense", () => {
   assert.match(checkEmailPageSource, /Suspense/);
@@ -57,4 +67,8 @@ test("check-email page wraps client in Suspense", () => {
 // --- CSS module exists ---
 test("check-email CSS module exists", () => {
   assert.ok(existsSync(resolve(process.cwd(), "src/app/demo/check-email/check-email.module.css")));
+});
+
+test("check-email source does not include localhost debug beacons", () => {
+  assert.doesNotMatch(checkEmailClientSource, /127\.0\.0\.1:7504|X-Debug-Session-Id|ingest\/8ce5d383/);
 });

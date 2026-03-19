@@ -17,9 +17,19 @@ test("changePassword enforces email-password provider restriction server-side", 
   assert.match(profileActionsSource, /only available for email\/password accounts/i);
 });
 
+test("linked email identities still count as password-capable server-side", () => {
+  assert.match(profileActionsSource, /providers\.(some|includes)\(/);
+  assert.doesNotMatch(profileActionsSource, /providers\.every\(/);
+});
+
 test("profile page derives canChangePassword and passes it to AccountSecurityCard", () => {
   assert.match(profilePageSource, /canChangePassword/);
   assert.match(profilePageSource, /<AccountSecurityCard[^>]*canChangePassword=/);
+});
+
+test("profile page keeps password UI for accounts that include email among linked providers", () => {
+  assert.match(profilePageSource, /providers\.(some|includes)\(/);
+  assert.doesNotMatch(profilePageSource, /providers\.every\(/);
 });
 
 test("AccountSecurityCard uses canChangePassword to gate Change Password UI", () => {

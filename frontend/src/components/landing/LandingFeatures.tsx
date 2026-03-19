@@ -25,7 +25,7 @@ const pillars = [
       { label: "Setup", value: "Custom prompts for your topic, audience, and stakes" },
     ],
     ctaLabel: "Start practicing",
-    href: "/signup",
+    href: "/demo",
   },
   {
     eyebrow: "Improve",
@@ -42,7 +42,7 @@ const pillars = [
       { label: "Question Gen", value: "Generate new realistic prompts when you need fresh reps" },
     ],
     ctaLabel: "Keep improving",
-    href: "/signup",
+    href: "/demo",
   },
   {
     eyebrow: "Track",
@@ -59,7 +59,7 @@ const pillars = [
       },
     ],
     ctaLabel: "See progress",
-    href: "/pricing",
+    href: "/demo",
   },
 ] satisfies Pillar[];
 

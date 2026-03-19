@@ -29,7 +29,7 @@ export default async function ProfilePage() {
         : [];
 
       canChangePassword = providers.length > 0
-        ? providers.every((item) => item === "email")
+        ? providers.includes("email")
         : provider === "email";
     }
   } catch {

@@ -64,11 +64,15 @@ export async function continueDemoAuth(formData: FormData): Promise<DemoAuthActi
   }
 
   try {
+    let wizardState: ReturnType<typeof normalizeDemoWizardState> | undefined;
     const wizardStateRaw = formData.get("wizardState");
-    const wizardState =
-      typeof wizardStateRaw === "string"
-        ? normalizeDemoWizardState(JSON.parse(wizardStateRaw) as unknown)
-        : undefined;
+    if (typeof wizardStateRaw === "string") {
+      try {
+        wizardState = normalizeDemoWizardState(JSON.parse(wizardStateRaw) as unknown);
+      } catch {
+        wizardState = undefined;
+      }
+    }
 
     // Backend creates user with admin.createUser(email_confirm: false) + sends confirmation.
     // wizardState stored in user_metadata so it survives the email confirmation flow.

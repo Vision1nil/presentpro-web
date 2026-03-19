@@ -12,6 +12,10 @@ const callbackRouteSource = readSource("src/app/auth/callback/route.ts");
 const resetPasswordPageSource = readSource("src/app/reset-password/page.tsx");
 const resetPasswordClientSource = readSource("src/app/reset-password/ResetPasswordClient.tsx");
 const resetPasswordActionsSource = readSource("src/app/reset-password/actions.ts");
+const emptyCallbackBranch =
+  confirmRouteSource.match(
+    /if \(!tokenHash && !code && !token && !type\) \{([\s\S]*?)\n  \}\n\n  if \(!type && !code\)/
+  )?.[1] ?? "";
 
 // --- /auth/confirm route ---
 test("auth confirm route exists", () => {
@@ -57,6 +61,11 @@ test("auth confirm route handles invalid tokens with safe redirect", () => {
 test("auth confirm route handles empty post-verify callbacks without invalid_link", () => {
   assert.match(confirmRouteSource, /if \(!tokenHash && !code && !token && !type\)/);
   assert.match(confirmRouteSource, /\/login\?success=email_confirmed/);
+});
+
+test("auth confirm route treats param-less recovery landings as password reset continuation", () => {
+  assert.match(emptyCallbackBranch, /recovery_sent_at|recovery/i);
+  assert.match(emptyCallbackBranch, /\/reset-password/);
 });
 
 test("auth confirm route does not send failed signup confirmations back to /login", () => {

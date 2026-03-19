@@ -14,6 +14,12 @@ export function readDemoWizardState(): DemoWizardState {
   return normalizeDemoWizardState(deserializeDemoWizardState(raw));
 }
 
+export function readOptionalDemoWizardState(): DemoWizardState | null {
+  if (typeof window === "undefined") return null;
+  const raw = window.localStorage.getItem(DEMO_WIZARD_STORAGE_KEY);
+  return deserializeDemoWizardState(raw);
+}
+
 export function saveDemoWizardState(next: DemoWizardState): DemoWizardState {
   const state: DemoWizardState = { ...next, savedAt: Date.now() };
   if (typeof window !== "undefined") {

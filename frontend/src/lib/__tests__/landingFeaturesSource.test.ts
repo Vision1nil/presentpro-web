@@ -29,8 +29,7 @@ test("landing features render as a static three-column snapshot instead of a scr
   assert.match(featuresSource, /ctaLabel: "Start practicing"/);
   assert.match(featuresSource, /ctaLabel: "Keep improving"/);
   assert.match(featuresSource, /ctaLabel: "See progress"/);
-  assert.match(featuresSource, /href: "\/signup"/);
-  assert.match(featuresSource, /href: "\/pricing"/);
+  assert.match(featuresSource, /href: "\/demo"/);
   assert.doesNotMatch(featuresSource, /href: "\/app\//);
 });
 

@@ -36,7 +36,7 @@ function isEmailPasswordUser(user: { app_metadata?: unknown }): boolean {
     : [];
 
   if (providers.length > 0) {
-    return providers.every((item) => item === "email");
+    return providers.includes("email");
   }
 
   return provider === "email";

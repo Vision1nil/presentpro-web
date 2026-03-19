@@ -44,7 +44,7 @@ export function GoogleGeminiEffect({
         <ButtonLink
           href="/demo"
           size="lg"
-          className="pointer-events-auto md:mt-24 mt-8 z-30"
+          className="pointer-events-auto md:mt-24 mt-8 z-30 !text-white"
         >
           {ctaLabel ?? "Try PresentPro"}
         </ButtonLink>

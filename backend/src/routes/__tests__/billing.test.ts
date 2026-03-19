@@ -570,7 +570,7 @@ describe('billing routes', () => {
       expect(res.body.ready).toBe(false);
     });
 
-    it('returns login redirect when provisioning is complete and token valid', async () => {
+    it('returns verify-email redirect for unconfirmed created users without expiring the signup token', async () => {
       mockFrom.mockReturnValueOnce({ select: mockSelect });
       mockSelect.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockReturnValueOnce({ maybeSingle: mockMaybeSingle });
@@ -587,11 +587,6 @@ describe('billing routes', () => {
       });
 
       mockVerifySignupToken.mockReturnValue(true);
-
-      // Mock token expiry update
-      mockFrom.mockReturnValueOnce({ update: mockUpdate });
-      mockUpdate.mockReturnValueOnce({ eq: mockEq });
-      mockEq.mockResolvedValueOnce({ error: null });
       mockAdminGetUserById.mockResolvedValueOnce({
         data: {
           user: {
@@ -612,6 +607,7 @@ describe('billing routes', () => {
       expect(res.body.redirectUrl).toContain('http://localhost:3000/verify-email');
       expect(res.body.redirectUrl).toContain('session_id=cs_done_123');
       expect(res.body.redirectUrl).toContain('st=raw_token');
+      expect(mockUpdate).not.toHaveBeenCalled();
     });
 
     it('returns login redirect when created user is already email-confirmed', async () => {
@@ -675,10 +671,6 @@ describe('billing routes', () => {
 
       mockVerifySignupToken.mockReturnValue(true);
 
-      mockFrom.mockReturnValueOnce({ update: mockUpdate });
-      mockUpdate.mockReturnValueOnce({ eq: mockEq });
-      mockEq.mockResolvedValueOnce({ error: null });
-
       const res = await request(app)
         .get('/v1/billing/checkout-result/cs_done_123?st=raw_token');
 
@@ -689,6 +681,7 @@ describe('billing routes', () => {
       expect(res.body.redirectUrl).toContain('st=raw_token');
       expect(res.body.redirectUrl).toContain('email_hint=');
       expect(res.body.redirectUrl).not.toContain('new@example.com');
+      expect(mockUpdate).not.toHaveBeenCalled();
     });
 
     it('rejects invalid signup token', async () => {

@@ -2,7 +2,8 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
-import { useEffect } from "react";
+import { createPortal } from "react-dom";
+import { useEffect, useState } from "react";
 import { legalIntro, legalSections } from "@/lib/content/legal";
 import styles from "./terms-modal.module.css";
 
@@ -15,6 +16,12 @@ export function TermsModal({
   isVisible,
   onDismiss,
 }: TermsModalProps) {
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
   // Prevent background scrolling when modal is open
   useEffect(() => {
     if (isVisible) {
@@ -51,7 +58,11 @@ export function TermsModal({
     onDismiss();
   };
 
-  return (
+  if (!isMounted) {
+    return null;
+  }
+
+  const modal = (
     <AnimatePresence>
       {isVisible && (
         <motion.div
@@ -79,7 +90,7 @@ export function TermsModal({
                 <X size={20} />
               </button>
             </div>
-            
+
             <div className={styles.content}>
               <p className={styles.subtitle}>{legalIntro}</p>
 
@@ -109,6 +120,10 @@ export function TermsModal({
         </motion.div>
       )}
     </AnimatePresence>
+  );
+
+  return (
+    createPortal(modal, document.body)
   );
 }
 

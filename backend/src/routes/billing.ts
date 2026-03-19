@@ -668,11 +668,6 @@ billingRouter.get('/checkout-result/:sessionId', async (req, res, next) => {
     }
 
     if (intent.status === 'existing_unconfirmed') {
-      await supabase
-        .from('billing_signup_intents')
-        .update({ signup_token_expires_at: new Date().toISOString() })
-        .eq('stripe_checkout_session_id', sessionId);
-
       res.json({
         ready: true,
         redirectUrl: buildVerifyEmailRedirect(
@@ -699,12 +694,6 @@ billingRouter.get('/checkout-result/:sessionId', async (req, res, next) => {
       return;
     }
 
-    // Mark token as consumed so it can't be reused
-    await supabase
-      .from('billing_signup_intents')
-      .update({ signup_token_expires_at: new Date().toISOString() })
-      .eq('stripe_checkout_session_id', sessionId);
-
     if (intent.created_user_id) {
       const { data: authUserData, error: authUserError } = await supabase.auth.admin.getUserById(
         intent.created_user_id
@@ -714,6 +703,11 @@ billingRouter.get('/checkout-result/:sessionId', async (req, res, next) => {
       }
 
       if (isEmailConfirmed(authUserData.user)) {
+        await supabase
+          .from('billing_signup_intents')
+          .update({ signup_token_expires_at: new Date().toISOString() })
+          .eq('stripe_checkout_session_id', sessionId);
+
         res.json({
           ready: true,
           redirectUrl: `${env().APP_BASE_URL || 'http://localhost:3000'}/login?success=Account+created.+Please+sign+in.`,

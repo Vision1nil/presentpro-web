@@ -45,6 +45,7 @@
 
 .primary,
 .secondary {
+  color: var(--pp-primary) !important;
   border-radius: var(--pp-radius) !important;
   padding-left: 22px !important;
   padding-right: 22px !important;
