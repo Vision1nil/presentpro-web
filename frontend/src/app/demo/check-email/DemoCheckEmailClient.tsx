@@ -7,18 +7,12 @@ import { Button } from "@/components/ui/button";
 import {
   maskEmail,
   readPendingDemoEmailState,
-  clearPendingDemoEmailState,
 } from "@/lib/auth/demoPendingEmailStorage";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { readDemoWizardState, readOptionalDemoWizardState } from "@/lib/demo/wizardStorage";
-import { isDemoWizardState } from "@/lib/demo/wizardState";
-import { prepareDemoFromWizardState } from "@/lib/demo/launchDemo";
 import { resendDemoConfirmation } from "./actions";
 import styles from "./check-email.module.css";
 
 const COOLDOWN_SECONDS = 60;
-const RESTORE_ERROR_MESSAGE =
-  "We couldn't restore your saved demo setup. Please set up your demo again before starting your session.";
 
 export function DemoCheckEmailClient() {
   const router = useRouter();
@@ -26,56 +20,37 @@ export function DemoCheckEmailClient() {
   const [isPending, startTransition] = useTransition();
   const [email, setEmail] = useState<string | null>(null);
   const [masked, setMasked] = useState<string>("");
-  const [nextPath, setNextPath] = useState<string>("/demo/session");
   const [error, setError] = useState<string | null>(null);
   const [resendSuccess, setResendSuccess] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  const [wizardState, setWizardState] = useState<ReturnType<typeof readDemoWizardState> | null>(null);
-  const [restoreReady, setRestoreReady] = useState(false);
 
   const isVerified = searchParams.get("verified") === "1";
+
+  useEffect(() => {
+    if (!isVerified) return;
+
+    const sync = async () => {
+      const supabase = getSupabaseBrowserClient();
+      const { data } = (await supabase?.auth.getUser()) ?? {};
+      const confirmed = Boolean(data?.user?.email_confirmed_at ?? data?.user?.confirmed_at);
+      if (confirmed) {
+        router.replace("/demo/review");
+        return;
+      }
+      router.replace("/demo/check-email");
+    };
+
+    void sync();
+  }, [isVerified, router]);
 
   useEffect(() => {
     const state = readPendingDemoEmailState();
     if (state) {
       setEmail(state.email);
       setMasked(maskEmail(state.email));
-      setNextPath(state.nextPath);
     }
   }, []);
 
-  // When verified, load wizard state from user metadata (saved at signup) or localStorage
-  useEffect(() => {
-    if (!isVerified) return;
-    clearPendingDemoEmailState();
-
-    const loadWizardState = async () => {
-      let restoredState: ReturnType<typeof readDemoWizardState> | null = null;
-      const supabase = getSupabaseBrowserClient();
-      if (supabase) {
-        const { data } = await supabase.auth.getUser();
-        const meta = data.user?.user_metadata as Record<string, unknown> | undefined;
-        const saved = meta?.demo_wizard_state;
-        if (saved && isDemoWizardState(saved)) {
-          restoredState = saved;
-        }
-      }
-
-      if (!restoredState) {
-        restoredState = readOptionalDemoWizardState();
-      }
-
-      setWizardState(restoredState);
-      setRestoreReady(true);
-      if (!restoredState) {
-        setError(RESTORE_ERROR_MESSAGE);
-      }
-    };
-
-    void loadWizardState();
-  }, [isVerified]);
-
-  // Cooldown timer
   useEffect(() => {
     if (cooldown <= 0) return;
     const interval = setInterval(() => {
@@ -100,39 +75,10 @@ export function DemoCheckEmailClient() {
     });
   }, [email, cooldown, startTransition]);
 
-  const handleStartDemo = useCallback(() => {
-    if (!wizardState) {
-      setError(RESTORE_ERROR_MESSAGE);
-      return;
-    }
-    try {
-      prepareDemoFromWizardState(wizardState);
-      router.replace("/demo/session");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to start demo.");
-    }
-  }, [wizardState, router]);
-
   if (isVerified) {
     return (
       <div className={styles.content}>
-        <p className={styles.success}>
-          Email confirmed! You&apos;re ready to start your demo.
-        </p>
-        <p className={styles.description}>
-          {wizardState
-            ? "Your demo settings have been saved. Click below to begin your practice session."
-            : "We confirmed your email, but we couldn't restore your saved demo setup from this link."}
-        </p>
-        {error ? <p className={styles.error}>{error}</p> : null}
-        <div className={styles.actions}>
-          <Button size="lg" onClick={handleStartDemo} disabled={!wizardState || !restoreReady}>
-            Start Demo
-          </Button>
-          <Link href="/demo" className={styles.link}>
-            {wizardState ? "Change demo settings" : "Set up your demo again"}
-          </Link>
-        </div>
+        <p className={styles.description}>Taking you to your demo setup…</p>
       </div>
     );
   }

@@ -26,6 +26,10 @@ test("demo signup flow redirects to /demo/check-email on new signup", () => {
   assert.match(clientSource, /\/demo\/check-email/);
 });
 
+test("demo auth client defaults wizard signup return path to /demo/review", () => {
+  assert.match(clientSource, /\/demo\/review/);
+});
+
 // --- server action returns pendingEmail for the client to handle ---
 test("demo signup action returns pendingEmail for the client to handle", () => {
   assert.match(actionsSource, /pendingEmail/);

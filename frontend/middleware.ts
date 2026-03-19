@@ -3,6 +3,7 @@ import type { SetAllCookies } from "@supabase/ssr";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { hasActiveEntitlement } from "./src/lib/billing/entitlement";
+import { resolveDemoLifecyclePageRedirect } from "./src/lib/demo/demoLifecycleRoute";
 import { sessionHasRecoveryAuthentication } from "./src/lib/auth/recoverySession";
 import { validateSupabaseClientEnv } from "./src/lib/supabase/config";
 
@@ -14,23 +15,6 @@ function supabasePublicKey() {
     process.env.SUPABASE_ANON_KEY ??
     ""
   );
-}
-
-function resolveDemoRedirectPath(status: string | null | undefined, expiresAt?: string | null): string {
-  if (expiresAt) {
-    const expiresAtMs = Date.parse(expiresAt);
-    if (!Number.isNaN(expiresAtMs) && expiresAtMs <= Date.now() && status && status !== "eligible") {
-      return "/demo/results";
-    }
-  }
-
-  if (status === "in_progress") {
-    return "/demo/session";
-  }
-  if (status === "completed" || status === "expired") {
-    return "/demo/results";
-  }
-  return "/demo";
 }
 
 function normalizeRequestedPath(rawValue: string | null): string {
@@ -70,7 +54,11 @@ export async function middleware(request: NextRequest) {
   const isAdminRoute = pathname === "/app/admin" || pathname.startsWith("/app/admin/");
   const isDemoRoot = pathname === "/demo";
   const isDemoAuth = pathname === "/demo/auth";
-  const isProtectedDemoRoute = pathname === "/demo/session" || pathname === "/demo/results" || pathname === "/demo/pricing";
+  const isProtectedDemoRoute =
+    pathname === "/demo/session" ||
+    pathname === "/demo/results" ||
+    pathname === "/demo/pricing" ||
+    pathname === "/demo/review";
   const isDemoRoute = isDemoRoot || isDemoAuth || pathname.startsWith("/demo/");
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-pp-pathname", pathname);
@@ -231,12 +219,22 @@ export async function middleware(request: NextRequest) {
     }
 
     if (isSafeDemoPath(authRequestedPath)) {
-      return redirectWithCookies(new URL(authRequestedPath, request.url));
+      let targetPath = authRequestedPath;
+      if (authFlowOrigin === "demo") {
+        try {
+          if (new URL(authRequestedPath, "http://localhost").pathname === "/demo") {
+            targetPath = "/demo/review";
+          }
+        } catch {
+          /* keep requested path */
+        }
+      }
+      return redirectWithCookies(new URL(targetPath, request.url));
     }
 
-    // Demo users who land on /login after email confirmation should continue to demo
+    // Demo users who land on /login while signed in should continue into the demo funnel
     if (authFlowOrigin === "demo") {
-      return redirectWithCookies(new URL("/demo/check-email?verified=1", request.url));
+      return redirectWithCookies(new URL("/demo/review", request.url));
     }
 
     // Unpaid users default to demo (not pricing) when no specific destination
@@ -252,11 +250,13 @@ export async function middleware(request: NextRequest) {
       return redirectWithCookies(new URL("/app", request.url));
     }
 
-    if (isDemoRoot) {
-      const demoRedirectPath = resolveDemoRedirectPath(profileDemoStatus, profileDemoExpiresAt);
-      if (demoRedirectPath !== "/demo") {
-        return redirectWithCookies(new URL(demoRedirectPath, request.url));
-      }
+    const demoLifecycleRedirectPath = resolveDemoLifecyclePageRedirect({
+      pathname,
+      status: profileDemoStatus,
+      expiresAt: profileDemoExpiresAt,
+    });
+    if (demoLifecycleRedirectPath) {
+      return redirectWithCookies(new URL(demoLifecycleRedirectPath, request.url));
     }
   }
 

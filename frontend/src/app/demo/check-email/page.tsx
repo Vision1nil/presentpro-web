@@ -17,7 +17,7 @@ export default function DemoCheckEmailPage() {
           { href: "/contact", label: "Contact" },
         ]}
         right={
-          <ButtonLink href="/login?next=/demo/session" size="sm" prefetch={false}>
+          <ButtonLink href="/login?next=/demo/review" size="sm" prefetch={false}>
             Sign in
           </ButtonLink>
         }

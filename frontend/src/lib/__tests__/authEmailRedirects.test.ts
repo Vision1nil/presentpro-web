@@ -18,9 +18,9 @@ test("getRecoveryRedirectUrl builds a URL pointing to /auth/confirm", () => {
   assert.ok(url.startsWith("http://localhost:3000"));
 });
 
-test("getPostConfirmationDestination routes demo origin to /demo/check-email?verified=1", () => {
+test("getPostConfirmationDestination routes demo origin to /demo/review", () => {
   const dest = getPostConfirmationDestination("demo");
-  assert.equal(dest, "/demo/check-email?verified=1");
+  assert.equal(dest, "/demo/review");
 });
 
 test("getPostConfirmationDestination routes paid_signup origin to /verify-email?verified=1", () => {

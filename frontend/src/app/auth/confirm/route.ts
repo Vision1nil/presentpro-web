@@ -52,6 +52,10 @@ export async function GET(request: NextRequest) {
   }
 
   if (!tokenHash && !code && token) {
+    if (!type) {
+      return NextResponse.redirect(new URL("/login?error=invalid_link", request.url));
+    }
+
     if (fromVerifyBridge) {
       const fallback = type === "recovery" ? "/forgot-password?error=expired_link" : "/verify-email?error=confirmation_failed";
       return NextResponse.redirect(new URL(fallback, request.url));

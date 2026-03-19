@@ -24,6 +24,14 @@ const appLayoutSource = fs.readFileSync(
   path.join(process.cwd(), "src/app/app/layout.tsx"),
   "utf8"
 );
+const loginActionsSource = fs.readFileSync(
+  path.join(process.cwd(), "src/app/login/actions.ts"),
+  "utf8"
+);
+const demoLifecycleRouteSource = fs.readFileSync(
+  path.join(process.cwd(), "src/lib/demo/demoLifecycleRoute.ts"),
+  "utf8"
+);
 
 test("resolvePostAuthPath keeps paid users on the paid app", () => {
   assert.equal(
@@ -52,6 +60,14 @@ test("resolvePostAuthPath preserves safe demo routes for unpaid users", () => {
       requestedPath: "/demo/session",
     }),
     "/demo/session"
+  );
+
+  assert.equal(
+    resolvePostAuthPath({
+      isPaid: false,
+      requestedPath: "/demo/review",
+    }),
+    "/demo/review"
   );
 
   assert.equal(
@@ -120,6 +136,17 @@ test("login form self-heals signed-in users with a browser auth check and shared
   assert.match(loginFormSource, /router\.replace\(/);
 });
 
+test("login form defaults post-confirmation sign-in to /demo/review when next is missing", () => {
+  assert.match(loginFormSource, /email_confirmed/);
+  assert.match(loginFormSource, /\/demo\/review/);
+});
+
+test("login server action steers unpaid demo accounts from wizard root to /demo/review", () => {
+  assert.match(loginActionsSource, /\/demo\/review/);
+  assert.match(loginActionsSource, /isDemoAuthUser/);
+  assert.match(loginActionsSource, /pathnameOnly\(nextPath\) === "\/demo"/);
+});
+
 test("login form action area keeps a full-width submit button above left-aligned support links", () => {
   assert.match(loginFormSource, /styles\.submitButton/);
   assert.match(loginFormSource, /styles\.actionLinks/);
@@ -147,7 +174,7 @@ test("demo auth client does not call Supabase browser auth methods directly", ()
 
 test("middleware continues to normalize expired demo routing using demo_expires_at", () => {
   assert.match(middlewareSource, /demo_expires_at/);
-  assert.match(middlewareSource, /Date\.parse\(expiresAt\)/);
+  assert.match(demoLifecycleRouteSource, /Date\.parse\(expiresAt\)/);
 });
 
 // --- Unverified-user gating ---
@@ -164,6 +191,16 @@ test("middleware redirects unverified users away from /app/* routes", () => {
 test("middleware redirects unverified users away from protected demo routes", () => {
   // Unverified users on protected demo routes should go to check-email
   assert.match(middlewareSource, /\/demo\/check-email/);
+});
+
+test("middleware treats /demo/review as a protected demo route", () => {
+  assert.match(middlewareSource, /\/demo\/review/);
+});
+
+test("middleware reuses demo lifecycle routing for the review page", () => {
+  assert.match(middlewareSource, /resolveDemoLifecyclePageRedirect/);
+  assert.match(middlewareSource, /pathname,/);
+  assert.match(middlewareSource, /profileDemoStatus/);
 });
 
 test("middleware allows unverified users to access safe verification surfaces", () => {

@@ -1,0 +1,73 @@
+.shell {
+  width: min(460px, 100%);
+}
+
+.header {
+  padding-bottom: 4px;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-weight: 700;
+  font-size: 0.78rem;
+  color: var(--pp-primary);
+}
+
+.title {
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+}
+
+.content {
+  display: grid;
+  gap: 16px;
+}
+
+.description {
+  margin: 0;
+  color: var(--pp-text-muted);
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.summary {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  color: var(--pp-text);
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.actions {
+  display: grid;
+  gap: 10px;
+}
+
+.link {
+  font-size: 0.9rem;
+  color: var(--pp-text-muted);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.link:hover {
+  text-decoration: underline;
+  color: var(--pp-text);
+}
+
+.error {
+  margin: 0;
+  color: #991b1b;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.loading {
+  margin: 0;
+  color: var(--pp-text-muted);
+  font-size: 0.94rem;
+}

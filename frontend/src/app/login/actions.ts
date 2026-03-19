@@ -35,6 +35,20 @@ function safeNextPath(value: unknown) {
   }
 }
 
+function pathnameOnly(raw: string): string {
+  try {
+    return new URL(raw, "http://localhost").pathname;
+  } catch {
+    return "";
+  }
+}
+
+function isDemoAuthUser(metadata: Record<string, unknown> | undefined): boolean {
+  if (!metadata) return false;
+  if (metadata.auth_flow_origin === "demo") return true;
+  return metadata.demo_signup === true;
+}
+
 /**
  * Get client IP address for rate limiting.
  * Checks x-forwarded-for header first (for proxied requests),
@@ -101,6 +115,15 @@ export async function login(formData: FormData): Promise<LoginActionResult | voi
 
       const isActive = hasActiveEntitlement(entitlement);
       redirectPath = resolvePostAuthPath({ isPaid: isActive, requestedPath: nextPath });
+
+      const userMeta = data.user.user_metadata as Record<string, unknown> | undefined;
+      if (
+        !isActive &&
+        isDemoAuthUser(userMeta) &&
+        pathnameOnly(nextPath) === "/demo"
+      ) {
+        redirectPath = "/demo/review";
+      }
 
       const { data: profile, error: profileError } = await supabase
         .from("profiles")

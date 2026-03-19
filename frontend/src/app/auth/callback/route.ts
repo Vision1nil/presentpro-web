@@ -142,7 +142,7 @@ export async function GET(request: NextRequest) {
   const intentCookie = readOAuthIntentCookie(request);
   const flow = request.nextUrl.searchParams.get("flow") ?? intentCookie.flow;
   const returnFallback = flow === "demo" ? "/demo/auth" : flow === "signup" ? "/start-signup" : "/login";
-  const nextFallback = flow === "demo" ? "/demo" : flow === "signup" ? "/pricing" : "/demo";
+  const nextFallback = flow === "demo" ? "/demo/review" : flow === "signup" ? "/pricing" : "/demo";
   const returnPath = normalizeSafePath(
     request.nextUrl.searchParams.get("returnTo") ?? intentCookie.returnTo,
     returnFallback,

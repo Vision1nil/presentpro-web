@@ -20,8 +20,8 @@ const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_HINT = "Password must include uppercase, lowercase, and a number.";
 
 function nextDemoPath(raw: string | null): string {
-  if (!raw) return "/demo/session";
-  return raw.startsWith("/demo") ? raw : "/demo/session";
+  if (!raw) return "/demo/review";
+  return raw.startsWith("/demo") ? raw : "/demo/review";
 }
 
 export function DemoAuthClient() {

@@ -41,18 +41,11 @@ test("DemoCheckEmailClient handles missing pending email state gracefully", () =
   assert.match(checkEmailClientSource, /generic|fallback|check your email|didn't find/i);
 });
 
-// --- verified=1 success state ---
-test("DemoCheckEmailClient handles verified=1 query param for confirmed state", () => {
+// --- verified=1 bridges into the dedicated review route ---
+test("DemoCheckEmailClient handles verified=1 by routing into /demo/review when confirmed", () => {
   assert.match(checkEmailClientSource, /verified/);
-});
-
-test("DemoCheckEmailClient reuses stored nextPath after verification instead of hard-coding demo session", () => {
-  assert.match(checkEmailClientSource, /nextPath/);
-});
-
-test("DemoCheckEmailClient guards verified flow when it cannot restore a valid saved demo setup", () => {
-  assert.match(checkEmailClientSource, /restore|saved demo setup|set up your demo again/i);
-  assert.match(checkEmailClientSource, /disabled=\{[^}]*!/);
+  assert.match(checkEmailClientSource, /\/demo\/review/);
+  assert.match(checkEmailClientSource, /email_confirmed_at|confirmed_at/);
 });
 
 test("wizard storage exposes a null-returning read path for optional restore guards", () => {

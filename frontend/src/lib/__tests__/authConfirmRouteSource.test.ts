@@ -46,7 +46,7 @@ test("auth confirm route uses getPostConfirmationDestination for redirect", () =
 });
 
 test("auth confirm route delegates demo and paid redirects through authEmailRedirects helper", () => {
-  // The helper (tested separately) returns /demo/check-email?verified=1 and /verify-email?verified=1
+  // The helper (tested separately) returns /demo/review and /verify-email?verified=1
   assert.match(confirmRouteSource, /import.*getPostConfirmationDestination.*authEmailRedirects/);
 });
 

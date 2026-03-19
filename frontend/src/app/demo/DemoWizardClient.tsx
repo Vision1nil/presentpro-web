@@ -49,7 +49,7 @@ export function DemoWizardClient() {
         router.push("/demo/session");
         return;
       }
-      router.push("/demo/auth?next=/demo/session");
+      router.push("/demo/auth?next=/demo/review");
     });
   };
 

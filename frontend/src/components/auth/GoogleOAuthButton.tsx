@@ -93,7 +93,7 @@ export function GoogleOAuthButton({
 
     const safeNextPath = normalizePath(
       nextPath,
-      flow === "demo" ? "/demo" : flow === "signup" ? "/pricing" : "/demo"
+      flow === "demo" ? "/demo/review" : flow === "signup" ? "/pricing" : "/demo"
     );
     const currentPath = `${window.location.pathname}${window.location.search}`;
     const safeReturnPath = normalizePath(returnPath ?? currentPath, defaultReturnPath(flow));

@@ -26,7 +26,9 @@ export function LoginForm() {
   const errorQuery = searchParams.get('error');
   const successQuery = searchParams.get('success');
   const loggedOutQuery = searchParams.get('logged_out') === '1';
-  const next = searchParams.get('next') || '/demo';
+  const next =
+    searchParams.get("next") ||
+    (searchParams.get("success") === "email_confirmed" ? "/demo/review" : "/demo");
 
   const successMessage =
     successQuery === "email_confirmed"

@@ -14,7 +14,7 @@ export function getPostConfirmationDestination(authFlowOrigin: unknown): string 
   }
 
   if (authFlowOrigin === "demo") {
-    return "/demo/check-email?verified=1";
+    return "/demo/review";
   }
 
   if (authFlowOrigin === "paid_signup") {

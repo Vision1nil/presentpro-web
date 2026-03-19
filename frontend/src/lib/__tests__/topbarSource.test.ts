@@ -43,7 +43,7 @@ test("demo page topbar includes the terms link", () => {
 
 test("demo auth page keeps a signup-first entry with top-level sign in path", () => {
   assert.match(demoAuthPageSource, /Try PresentPro for free/);
-  assert.match(demoAuthPageSource, /href="\/login\?next=\/demo\/session"/);
+  assert.match(demoAuthPageSource, /href="\/login\?next=\/demo\/review"/);
   assert.doesNotMatch(demoAuthClientSource, /modeRow/);
 });
 
