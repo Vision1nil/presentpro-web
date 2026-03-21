@@ -110,6 +110,7 @@ export function DemoAuthClient() {
           savePendingDemoEmailState({
             email: result.pendingEmail,
             nextPath: result.nextPath ?? nextPath,
+            resendToken: result.pendingResendToken,
           });
           router.push("/demo/check-email");
           return;

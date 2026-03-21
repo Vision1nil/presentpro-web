@@ -13,18 +13,22 @@ import { resendDemoConfirmation } from "./actions";
 import styles from "./check-email.module.css";
 
 const COOLDOWN_SECONDS = 60;
+const ALREADY_CONFIRMED_LOGIN_ERROR =
+  "Email has already been confirmed. Please log in.";
 
 export function DemoCheckEmailClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const [email, setEmail] = useState<string | null>(null);
+  const [resendToken, setResendToken] = useState<string | null>(null);
   const [masked, setMasked] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [resendSuccess, setResendSuccess] = useState(false);
   const [cooldown, setCooldown] = useState(0);
 
   const isVerified = searchParams.get("verified") === "1";
+  const alreadyConfirmed = error === ALREADY_CONFIRMED_LOGIN_ERROR;
 
   useEffect(() => {
     if (!isVerified) return;
@@ -47,6 +51,7 @@ export function DemoCheckEmailClient() {
     const state = readPendingDemoEmailState();
     if (state) {
       setEmail(state.email);
+      setResendToken(state.resendToken ?? null);
       setMasked(maskEmail(state.email));
     }
   }, []);
@@ -65,7 +70,7 @@ export function DemoCheckEmailClient() {
     setResendSuccess(false);
 
     startTransition(async () => {
-      const result = await resendDemoConfirmation(email);
+      const result = await resendDemoConfirmation(email, resendToken);
       if (result.error) {
         setError(result.error);
         return;
@@ -73,7 +78,7 @@ export function DemoCheckEmailClient() {
       setResendSuccess(true);
       setCooldown(COOLDOWN_SECONDS);
     });
-  }, [email, cooldown, startTransition]);
+  }, [email, cooldown, resendToken, startTransition]);
 
   if (isVerified) {
     return (
@@ -104,32 +109,48 @@ export function DemoCheckEmailClient() {
       ) : null}
 
       <div className={styles.actions}>
-        {email ? (
+        {email && resendToken ? (
           <>
-            <Button
-              size="lg"
-              disabled={isPending || cooldown > 0}
-              onClick={handleResend}
-            >
-              {isPending
-                ? "Sending..."
-                : cooldown > 0
-                  ? `Resend in ${cooldown}s`
-                  : "Resend confirmation email"}
-            </Button>
-            {cooldown > 0 ? (
-              <p className={styles.cooldown}>
-                You can resend in {cooldown} seconds.
-              </p>
+            {!alreadyConfirmed ? (
+              <>
+                <Button
+                  size="lg"
+                  disabled={isPending || cooldown > 0}
+                  onClick={handleResend}
+                >
+                  {isPending
+                    ? "Sending..."
+                    : cooldown > 0
+                      ? `Resend in ${cooldown}s`
+                      : "Resend confirmation email"}
+                </Button>
+                {cooldown > 0 ? (
+                  <p className={styles.cooldown}>
+                    You can resend in {cooldown} seconds.
+                  </p>
+                ) : null}
+              </>
             ) : null}
           </>
+        ) : email ? (
+          <p className={styles.cooldown}>
+            Resend is only available from this browser session. Return to sign up if you need a new confirmation email.
+          </p>
         ) : null}
-        <Link href="/demo/auth" className={styles.link}>
-          {email ? "Change email address" : "Return to sign up"}
-        </Link>
-        <Link href="/forgot-password" className={styles.link}>
-          Forgot your password?
-        </Link>
+        <div className={styles.linkRow}>
+          {alreadyConfirmed ? (
+            <Link href="/login" className={styles.link}>
+              Go to sign in
+            </Link>
+          ) : (
+            <Link href="/demo/auth" className={styles.link}>
+              {email ? "Change email address" : "Return to sign up"}
+            </Link>
+          )}
+          <Link href="/forgot-password" className={styles.link}>
+            Forgot your password?
+          </Link>
+        </div>
       </div>
     </div>
   );

@@ -10,6 +10,8 @@ import { resendPaidConfirmation, resendPaidConfirmationFromCheckout } from "./ac
 import styles from "./verify-email.module.css";
 
 const COOLDOWN_SECONDS = 60;
+const ALREADY_CONFIRMED_LOGIN_ERROR =
+  "Email has already been confirmed. Please log in.";
 
 export function VerifyEmailClient() {
   const router = useRouter();
@@ -30,6 +32,7 @@ export function VerifyEmailClient() {
   const signupToken = searchParams.get("st");
   const emailHint = searchParams.get("email_hint");
   const emailFromUrl = searchParams.get("email");
+  const alreadyConfirmed = error === ALREADY_CONFIRMED_LOGIN_ERROR;
 
   useEffect(() => {
     const pendingEmail = readPendingPaidEmail();
@@ -120,30 +123,36 @@ export function VerifyEmailClient() {
       <div className={styles.actions}>
         {email || (sessionId && signupToken) ? (
           <>
-            <Button
-              size="lg"
-              disabled={isPending || cooldown > 0}
-              onClick={handleResend}
-            >
-              {isPending
-                ? "Sending..."
-                : cooldown > 0
-                  ? `Resend in ${cooldown}s`
-                  : "Resend confirmation email"}
-            </Button>
-            {cooldown > 0 ? (
-              <p className={styles.cooldown}>
-                You can resend in {cooldown} seconds.
-              </p>
+            {!alreadyConfirmed ? (
+              <>
+                <Button
+                  size="lg"
+                  disabled={isPending || cooldown > 0}
+                  onClick={handleResend}
+                >
+                  {isPending
+                    ? "Sending..."
+                    : cooldown > 0
+                      ? `Resend in ${cooldown}s`
+                      : "Resend confirmation email"}
+                </Button>
+                {cooldown > 0 ? (
+                  <p className={styles.cooldown}>
+                    You can resend in {cooldown} seconds.
+                  </p>
+                ) : null}
+              </>
             ) : null}
           </>
         ) : null}
-        <Link href="/login" className={styles.link}>
-          Go to sign in
-        </Link>
-        <Link href="/forgot-password" className={styles.link}>
-          Forgot your password?
-        </Link>
+        <div className={styles.linkRow}>
+          <Link href="/login" className={styles.link}>
+            Go to sign in
+          </Link>
+          <Link href="/forgot-password" className={styles.link}>
+            Forgot your password?
+          </Link>
+        </div>
       </div>
     </div>
   );

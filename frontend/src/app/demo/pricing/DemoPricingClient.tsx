@@ -7,83 +7,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { PlanCode } from "@/lib/types/billing";
 import { getCheckoutErrorMessage } from "@/lib/billing/checkoutErrors";
 import { getDisabledReason } from "@/lib/billing/planTransitions";
+import { PRICING_PLAN_CARDS } from "@/lib/billing/planCatalog";
 import pricingStyles from "../../pricing/pricing.module.css";
-
-type SubscriptionPlan =
-  | {
-      name: string;
-      description: string;
-      monthlyPrice: number;
-      annualPrice: number;
-      features: string[];
-      planCodes: { monthly: PlanCode; annual: PlanCode };
-      popular?: boolean;
-      badge?: string;
-      isLifetime?: false;
-    }
-  | {
-      name: string;
-      description: string;
-      price: number;
-      features: string[];
-      planCodes: { monthly: PlanCode; annual: PlanCode };
-      popular?: boolean;
-      badge: string;
-      isLifetime: true;
-    };
-
-const plans: SubscriptionPlan[] = [
-  {
-    name: "Base",
-    description: "Perfect for occasional practice",
-    monthlyPrice: 15,
-    annualPrice: 150,
-    features: [
-      "500 minutes/month",
-      "75 camera sessions/month",
-      "Access to more than 200 drills",
-      "10 chat messages/session",
-      "500 total chat messages/month",
-      "1 new improvement plan/week",
-      "Video playback",
-    ],
-    planCodes: { monthly: "base_monthly", annual: "base_annual" },
-  },
-  {
-    name: "Premium",
-    description: "For serious presenters",
-    monthlyPrice: 30,
-    annualPrice: 250,
-    features: [
-      "1,500 minutes/month",
-      "225 camera sessions/month",
-      "20 chat messages/session",
-      "1,500 total chat messages/month",
-      "3 new improvement plans/week",
-      "Custom practice topics",
-      "AI-generated scenarios",
-    ],
-    planCodes: { monthly: "premium_monthly", annual: "premium_annual" },
-    popular: true,
-  },
-  {
-    name: "Lifetime",
-    description: "One-time payment, forever access",
-    price: 150,
-    isLifetime: true,
-    features: [
-      "750 minutes/month",
-      "115 camera sessions/month",
-      "15 chat messages/session",
-      "750 total chat messages/month",
-      "2 new improvement plans/week",
-      "All Premium features",
-      "One-time payment",
-    ],
-    badge: "Limited: First 100 only",
-    planCodes: { monthly: "lifetime", annual: "lifetime" },
-  },
-];
 
 function formatMonthlyEquivalent(annualPrice: number, planName: string): string {
   const value = annualPrice / 12;
@@ -229,7 +154,7 @@ export function DemoPricingClientContent({ variant = "page" }: DemoPricingClient
       )}
 
       <section className={`${pricingStyles.plans} ${variant === "modal" ? pricingStyles.inlinePlans : ""}`}>
-        {plans.map((plan) => {
+        {PRICING_PLAN_CARDS.map((plan) => {
           const selectedPlanCode = isAnnual || plan.isLifetime ? plan.planCodes.annual : plan.planCodes.monthly;
           const disabledReason = getDisabledReason(currentPlanCode, selectedPlanCode);
           const isCurrentPlan = disabledReason === "Current plan";
@@ -254,11 +179,11 @@ export function DemoPricingClientContent({ variant = "page" }: DemoPricingClient
                 ) : (
                   <>
                     <span className={pricingStyles.amount}>
-                      ${isAnnual ? formatMonthlyEquivalent(plan.annualPrice, plan.name) : plan.monthlyPrice}
+                      ${isAnnual ? formatMonthlyEquivalent(plan.annualPrice!, plan.name) : plan.monthlyPrice!}
                     </span>
                     <span className={pricingStyles.period}>/month</span>
                     <p className={pricingStyles.annualPrice}>
-                      {isAnnual ? `$${plan.annualPrice}/year` : "Billed monthly"}
+                      {isAnnual ? `$${plan.annualPrice!}/year` : "Billed monthly"}
                     </p>
                   </>
                 )}

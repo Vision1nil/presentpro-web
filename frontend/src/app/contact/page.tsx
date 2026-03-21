@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { createPageMetadata } from '@/lib/seo/metadata';
 import ContactPageClient from './ContactPageClient';
 
@@ -8,5 +9,9 @@ export const metadata = createPageMetadata({
 });
 
 export default function ContactPage() {
-  return <ContactPageClient />;
+  return (
+    <Suspense>
+      <ContactPageClient />
+    </Suspense>
+  );
 }

@@ -13,6 +13,8 @@ export interface ResendConfirmationResult {
 }
 
 const EMAIL_ACTION_TIMEOUT_MS = 12000;
+const ALREADY_CONFIRMED_LOGIN_ERROR =
+  "Email has already been confirmed. Please log in.";
 
 function describeAuthError(error: unknown): string {
   if (!error) return "unknown";
@@ -33,6 +35,11 @@ function describeAuthError(error: unknown): string {
     }
   }
   return String(error);
+}
+
+function isAlreadyConfirmedAuthError(error: unknown): boolean {
+  const description = describeAuthError(error).toLowerCase();
+  return description.includes("already") && description.includes("confirm");
 }
 
 export async function resendPaidConfirmation(email: string): Promise<ResendConfirmationResult> {
@@ -76,6 +83,9 @@ export async function resendPaidConfirmation(email: string): Promise<ResendConfi
     );
 
     if (error) {
+      if (isAlreadyConfirmedAuthError(error)) {
+        return { error: ALREADY_CONFIRMED_LOGIN_ERROR };
+      }
       console.error("[ResendPaidConfirmation] Supabase auth.resend failed:", describeAuthError(error));
       return { error: "Email service is temporarily unavailable. Please try again in a few minutes." };
     }
@@ -122,12 +132,15 @@ export async function resendPaidConfirmationFromCheckout(
     );
     if (!response.ok) {
       const payload = await response.json().catch(() => ({ error: "Failed to resend confirmation email" }));
-      throw new Error(payload.error || "Failed to resend confirmation email");
+      return { error: payload.error || "Failed to resend confirmation email" };
     }
     return { success: true };
   } catch (err) {
     if (err instanceof TimeoutError) {
       return { error: "Request timed out. Please try again." };
+    }
+    if (err instanceof Error && err.message === ALREADY_CONFIRMED_LOGIN_ERROR) {
+      return { error: err.message };
     }
     console.error("[ResendPaidConfirmationCheckout] Unexpected error:", err);
     return { error: "Unable to resend confirmation email. Please try again." };

@@ -7,6 +7,7 @@ const MAX_AGE_MS = 60 * 60 * 1000; // 1 hour
 export type PendingDemoEmailState = {
   email: string;
   nextPath: string;
+  resendToken?: string;
   savedAt: number;
 };
 
@@ -20,6 +21,7 @@ export function parsePendingDemoEmailState(raw: string | null): PendingDemoEmail
       parsed === null ||
       typeof parsed.email !== "string" ||
       typeof parsed.nextPath !== "string" ||
+      ('resendToken' in parsed && parsed.resendToken != null && typeof parsed.resendToken !== "string") ||
       typeof parsed.savedAt !== "number"
     ) {
       return null;
@@ -32,6 +34,7 @@ export function parsePendingDemoEmailState(raw: string | null): PendingDemoEmail
     return {
       email: parsed.email,
       nextPath: parsed.nextPath,
+      resendToken: typeof parsed.resendToken === "string" ? parsed.resendToken : undefined,
       savedAt: parsed.savedAt,
     };
   } catch {

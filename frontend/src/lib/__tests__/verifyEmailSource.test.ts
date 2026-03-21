@@ -45,6 +45,10 @@ test("VerifyEmailClient can recover resend/display context from checkout query p
   assert.match(verifyEmailClientSource, /session_id|email_hint|signupToken|st/);
 });
 
+test("VerifyEmailClient hides resend once the email is already confirmed", () => {
+  assert.match(verifyEmailClientSource, /Email has already been confirmed\. Please log in\./);
+});
+
 // --- verify-email actions ---
 test("verify-email actions include resend confirmation for paid signup", () => {
   assert.match(verifyEmailActionsSource, /resendPaidConfirmation|resendConfirmation/);

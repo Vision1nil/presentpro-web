@@ -29,6 +29,7 @@ export interface DemoAuthActionResult {
   error?: string;
   notice?: string;
   pendingEmail?: string;
+  pendingResendToken?: string;
   nextPath?: string;
 }
 
@@ -76,7 +77,7 @@ export async function continueDemoAuth(formData: FormData): Promise<DemoAuthActi
 
     // Backend creates user with admin.createUser(email_confirm: false) + sends confirmation.
     // wizardState stored in user_metadata so it survives the email confirmation flow.
-    await signupDemoUser({
+    const result = await signupDemoUser({
       email,
       password,
       acceptedTerms: true,
@@ -93,14 +94,12 @@ export async function continueDemoAuth(formData: FormData): Promise<DemoAuthActi
 
     return {
       pendingEmail: email,
+      pendingResendToken: result.resendToken,
       nextPath,
     };
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
     const message = error instanceof Error ? error.message : "Unable to continue right now. Please try again.";
-    if (message.includes("already exists")) {
-      return { error: "An account with that email already exists. Try signing in or reset your password." };
-    }
     return { error: message };
   }
 }

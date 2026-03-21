@@ -30,6 +30,10 @@ test("resend action uses RESEND_CONFIRMATION_RATE_LIMIT", () => {
   assert.match(checkEmailActionsSource, /RESEND_CONFIRMATION_RATE_LIMIT/);
 });
 
+test("resend action surfaces invalid or expired resend tokens", () => {
+  assert.match(checkEmailActionsSource, /INVALID_OR_EXPIRED_TOKEN_ERROR/);
+});
+
 // --- change-email navigation ---
 test("DemoCheckEmailClient offers change-email navigation back to /demo/auth", () => {
   assert.match(checkEmailClientSource, /\/demo\/auth/);
@@ -46,6 +50,11 @@ test("DemoCheckEmailClient handles verified=1 by routing into /demo/review when 
   assert.match(checkEmailClientSource, /verified/);
   assert.match(checkEmailClientSource, /\/demo\/review/);
   assert.match(checkEmailClientSource, /email_confirmed_at|confirmed_at/);
+});
+
+test("DemoCheckEmailClient hides resend and sends confirmed users to login when email is already confirmed", () => {
+  assert.match(checkEmailClientSource, /Email has already been confirmed\. Please log in\./);
+  assert.match(checkEmailClientSource, /Go to sign in/);
 });
 
 test("wizard storage exposes a null-returning read path for optional restore guards", () => {

@@ -1307,7 +1307,7 @@ export async function signupDemoUser(payload: {
     interviewMode: 'prep-time' | 'real-time';
     savedAt?: number;
   };
-}): Promise<{ success: boolean }> {
+}): Promise<{ success: boolean; resendToken?: string }> {
   const response = await fetchWithTimeout(`${API_BASE_URL}/v1/billing/demo-signup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1323,11 +1323,14 @@ export async function signupDemoUser(payload: {
 /**
  * Resend demo signup confirmation email via backend.
  */
-export async function sendDemoConfirmation(email: string): Promise<{ success: boolean }> {
+export async function sendDemoConfirmation(
+  email: string,
+  resendToken: string
+): Promise<{ success: boolean }> {
   const response = await fetchWithTimeout(`${API_BASE_URL}/v1/billing/send-demo-confirmation`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ email, resendToken }),
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Failed to send confirmation email' }));

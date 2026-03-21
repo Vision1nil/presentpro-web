@@ -9,16 +9,8 @@ import {
 import { BillingStatusResponse, PlanCode } from '@/lib/types/billing';
 import { getDisabledReason } from '@/lib/billing/planTransitions';
 import { getCheckoutErrorMessage } from '@/lib/billing/checkoutErrors';
+import { PLAN_DISPLAY_NAMES, getBillingPlanSummary } from '@/lib/billing/planCatalog';
 import styles from './profile.module.css';
-
-const planDisplayNames: Record<string, string> = {
-  base_monthly: 'Base (Monthly)',
-  base_annual: 'Base (Annual)',
-  premium_monthly: 'Premium (Monthly)',
-  premium_annual: 'Premium (Annual)',
-  lifetime: 'Lifetime',
-  none: 'No Active Plan',
-};
 
 interface UsageMetric {
   label: string;
@@ -50,6 +42,7 @@ function formatWeekLabel(periodStart: string | null | undefined): string {
 export function BillingCard() {
   const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingError, setLoadingError] = useState<string | null>(null);
   const [isUsageModalOpen, setIsUsageModalOpen] = useState(false);
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState<PlanCode | null>(null);
@@ -61,11 +54,15 @@ export function BillingCard() {
   }, []);
 
   const loadBillingStatus = async () => {
+    setLoading(true);
+    setLoadingError(null);
     try {
       const status = await getBillingStatus();
       setBilling(status);
     } catch (error) {
       console.error('Failed to load billing status:', error);
+      setBilling(null);
+      setLoadingError('Billing details are temporarily unavailable. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -103,8 +100,22 @@ export function BillingCard() {
     );
   }
 
+  if (loadingError) {
+    return (
+      <div className={styles.card}>
+        <h2 className={styles.cardTitle}>Billing</h2>
+        <p className={styles.loadingText}>{loadingError}</p>
+        <div className={styles.billingActions}>
+          <button className={styles.primaryButton} onClick={() => void loadBillingStatus()}>
+            Retry billing status
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const isActive = billing?.entitlement.isActive;
-  const planName = planDisplayNames[billing?.entitlement.planCode || 'none'];
+  const planName = PLAN_DISPLAY_NAMES[billing?.entitlement.planCode || 'none'];
   const currentPlanCode: PlanCode = billing?.entitlement.planCode ?? 'none';
   const usageMonthLabel = formatMonthLabel(billing?.usage.periodStart);
   const usageWeekLabel = formatWeekLabel(billing?.featureUsage.aiScenarioPeriodStart);
@@ -154,7 +165,7 @@ export function BillingCard() {
       code: isAnnual ? 'base_annual' : 'base_monthly',
       name: 'Base',
       price: isAnnual ? '$150/year (~$12.50/mo)' : '$15/month',
-      detail: '500 minutes • 75 sessions • 10 msgs/session',
+      detail: getBillingPlanSummary(isAnnual ? 'base_annual' : 'base_monthly'),
     },
     {
       code: isAnnual ? 'premium_annual' : 'premium_monthly',
@@ -163,13 +174,13 @@ export function BillingCard() {
         currentPlanCode === 'lifetime'
           ? (isAnnual ? '$125/year (50% off)' : '$15/month (50% off)')
           : (isAnnual ? '$250/year' : '$30/month'),
-      detail: '1,500 minutes • 225 sessions • 20 msgs/session',
+      detail: getBillingPlanSummary(isAnnual ? 'premium_annual' : 'premium_monthly'),
     },
     {
       code: 'lifetime',
       name: 'Lifetime',
       price: '$150 one-time',
-      detail: '750 minutes • 115 sessions • 15 msgs/session',
+      detail: getBillingPlanSummary('lifetime'),
     },
   ];
 

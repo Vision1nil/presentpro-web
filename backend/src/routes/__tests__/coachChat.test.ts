@@ -232,7 +232,19 @@ describe('Coach Chat Routes', () => {
                       id: 'note-id',
                       notes: 'Initial notes',
                       messages: [],
-                      transcript_context: { summary: 'ready' },
+                      transcript_context: {
+                        scenario: 'Test presentation',
+                        summary: 'A test presentation summary',
+                        structure: 'Good structure',
+                        deliveryNotes: 'Good delivery',
+                        keyPoints: ['Point 1'],
+                        strengths: ['Strength 1'],
+                        identifiedIssues: [],
+                        notableQuotes: [],
+                        questionsAsked: null,
+                        keyTerminology: null,
+                        rubricGrading: null,
+                      },
                       scenario_text: null,
                       performance_indicators: [],
                     },
@@ -1220,6 +1232,120 @@ describe('Coach Chat Routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.limitReached).toBe(false);
       expect(mockChatSendMessage).toHaveBeenCalled();
+    });
+
+    it('re-checks monthly chat quota inside the serialized send path', async () => {
+      mockGetChatMessagesPerSessionLimit.mockResolvedValue(10);
+
+      mockGetBillingStatus
+        .mockResolvedValueOnce({
+          entitlement: { accessLevel: 'base', isActive: true },
+          limits: {
+            minutes: 500,
+            sessions: 75,
+            chatMessages: 500,
+            chatMessagesPerSession: 10,
+            chatMessagesMonthlyTotal: 500,
+            improvementPlansPerWeek: 1,
+            improvementAnalysisRefreshesPerDay: 1,
+          },
+          usage: {
+            minutesUsed: 0,
+            sessionsUsed: 0,
+            chatMessagesUsed: 498,
+          },
+        })
+        .mockResolvedValueOnce({
+          entitlement: { accessLevel: 'base', isActive: true },
+          limits: {
+            minutes: 500,
+            sessions: 75,
+            chatMessages: 500,
+            chatMessagesPerSession: 10,
+            chatMessagesMonthlyTotal: 500,
+            improvementPlansPerWeek: 1,
+            improvementAnalysisRefreshesPerDay: 1,
+          },
+          usage: {
+            minutesUsed: 0,
+            sessionsUsed: 0,
+            chatMessagesUsed: 500,
+          },
+        });
+
+      mockSupabaseFrom.mockImplementation((table: unknown) => {
+        const tableName = String(table);
+
+        if (tableName === 'llm_coach_notes') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      id: 'note-id',
+                      notes: 'Initial notes',
+                      messages: [],
+                      transcript_context: {
+                        scenario: 'Test presentation',
+                        summary: 'A test presentation summary',
+                        structure: 'Good structure',
+                        deliveryNotes: 'Good delivery',
+                        keyPoints: ['Point 1'],
+                        strengths: ['Strength 1'],
+                        identifiedIssues: [],
+                        notableQuotes: [],
+                        questionsAsked: null,
+                        keyTerminology: null,
+                        rubricGrading: null,
+                      },
+                      scenario_text: null,
+                      performance_indicators: [],
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+
+        if (tableName === 'practice_sessions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: {
+                      id: '123e4567-e89b-12d3-a456-426614174000',
+                      mode: 'deca',
+                      deca_cluster: 'marketing',
+                      interview_cluster: null,
+                      duration_seconds: 300,
+                      is_demo: false,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+
+        throw new Error(`Unexpected table: ${tableName}`);
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-chat')
+        .send({
+          sessionId: '123e4567-e89b-12d3-a456-426614174000',
+          message: 'Hello coach',
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body.upgradeRequired).toBe(true);
+      expect(mockGetBillingStatus).toHaveBeenCalledTimes(2);
+      expect(mockChatSendMessage).not.toHaveBeenCalled();
     });
 
     it('sends system prompt via systemInstruction and redacts prompt-reveal user messages', async () => {

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { Request } from 'express';
+import { Buffer } from 'node:buffer';
 import { z } from 'zod';
 import type { Stripe } from 'stripe';
 import { authMiddleware } from '../middleware/auth.js';
@@ -66,6 +67,7 @@ const ResendConfirmationSchema = z.object({
 
 const SendDemoConfirmationSchema = z.object({
   email: z.string().trim().email().max(320),
+  resendToken: z.string().min(1).max(2048),
 });
 
 const DemoWizardStateSchema = z.object({
@@ -82,6 +84,12 @@ const DemoSignupSchema = z.object({
   acceptedTerms: z.literal(true),
   wizardState: DemoWizardStateSchema.optional(),
 });
+
+const GENERIC_ACCOUNT_RECOVERY_ERROR =
+  'Unable to continue with that email. Please sign in or reset your password.';
+const ALREADY_CONFIRMED_LOGIN_ERROR =
+  'Email has already been confirmed. Please log in.';
+const DEMO_CONFIRMATION_TOKEN_TTL_MS = 60 * 60 * 1000;
 
 function isAuthenticatedCheckoutReady(session: Stripe.Checkout.Session): boolean {
   if (session.status !== 'complete') {
@@ -134,6 +142,43 @@ function validatePassword(password: string): string | null {
   if (!/[a-z]/.test(password)) return 'Password must contain at least one lowercase letter';
   if (!/[0-9]/.test(password)) return 'Password must contain at least one number';
   return null;
+}
+
+function createDemoConfirmationResendToken(email: string): string {
+  const encrypted = encryptSignupSecret(
+    JSON.stringify({
+      email: email.trim().toLowerCase(),
+      exp: Date.now() + DEMO_CONFIRMATION_TOKEN_TTL_MS,
+    })
+  );
+  return Buffer.from(JSON.stringify(encrypted), 'utf8').toString('base64url');
+}
+
+function verifyDemoConfirmationResendToken(email: string, resendToken: string): boolean {
+  try {
+    const decoded = Buffer.from(resendToken, 'base64url').toString('utf8');
+    const parsed = JSON.parse(decoded) as { ciphertext?: string; iv?: string };
+    if (!parsed.ciphertext || !parsed.iv) {
+      return false;
+    }
+
+    const decrypted = decryptSignupSecret({
+      ciphertext: parsed.ciphertext,
+      iv: parsed.iv,
+    });
+    const payload = JSON.parse(decrypted) as { email?: string; exp?: number };
+    if (
+      typeof payload.email !== 'string' ||
+      typeof payload.exp !== 'number' ||
+      payload.exp < Date.now()
+    ) {
+      return false;
+    }
+
+    return payload.email === email.trim().toLowerCase();
+  } catch {
+    return false;
+  }
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -368,6 +413,24 @@ async function sendSignupConfirmationEmail(
   }
 }
 
+function buildSignupIntentSecretClearFields() {
+  return {
+    password_ciphertext: null,
+    password_iv: null,
+  };
+}
+
+async function refreshUnconfirmedDemoUserPassword(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
+  userId: string,
+  password: string
+) {
+  const { error } = await supabase.auth.admin.updateUserById(userId, { password });
+  if (error) {
+    throw error;
+  }
+}
+
 async function hasLifetimeCapacity(supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>): Promise<boolean> {
   const maxClaims = env().STRIPE_LIFETIME_MAX_PURCHASES;
   const { count: directClaims } = await supabase
@@ -524,7 +587,7 @@ billingRouter.post('/start-signup', coachLimiter, async (req, res, next) => {
 
     const existingUser = await findAuthUserByEmail(supabase, normalizedEmail);
     if (existingUser) {
-      res.status(409).json({ error: 'This account already exists. Please sign in instead.' });
+      res.status(409).json({ error: GENERIC_ACCOUNT_RECOVERY_ERROR });
       return;
     }
 
@@ -680,7 +743,7 @@ billingRouter.get('/checkout-result/:sessionId', async (req, res, next) => {
     if (intent.status === 'error_duplicate') {
       res.json({
         ready: true,
-        redirectUrl: `${env().APP_BASE_URL}/login?success=Payment+received.+Sign+in+to+start+practice.`,
+        redirectUrl: `${env().APP_BASE_URL}/contact?topic=billing`,
       });
       return;
     }
@@ -831,7 +894,26 @@ billingRouter.post('/demo-signup', coachLimiter, async (req, res, next) => {
     const normalizedEmail = parsed.data.email.trim().toLowerCase();
     const existingUser = await findAuthUserByEmail(supabase, normalizedEmail);
     if (existingUser) {
-      res.status(409).json({ error: 'An account with that email already exists. Try signing in or reset your password.' });
+      if (!isEmailConfirmed(existingUser)) {
+        await refreshUnconfirmedDemoUserPassword(supabase, existingUser.id, parsed.data.password);
+        try {
+          await sendSignupConfirmationEmail(
+            supabase,
+            normalizedEmail,
+            env().APP_BASE_URL || 'http://localhost:3000'
+          );
+        } catch (emailErr) {
+          console.error('[Billing] Demo signup: failed to resend confirmation email:', emailErr);
+        }
+
+        res.json({
+          success: true,
+          resendToken: createDemoConfirmationResendToken(normalizedEmail),
+        });
+        return;
+      }
+
+      res.status(409).json({ error: GENERIC_ACCOUNT_RECOVERY_ERROR });
       return;
     }
 
@@ -854,7 +936,27 @@ billingRouter.post('/demo-signup', coachLimiter, async (req, res, next) => {
 
     if (createUserError || !createdUserData?.user) {
       if (isExistingAccountError(createUserError)) {
-        res.status(409).json({ error: 'An account with that email already exists. Try signing in or reset your password.' });
+        const raceExistingUser = await findAuthUserByEmail(supabase, normalizedEmail);
+        if (raceExistingUser && !isEmailConfirmed(raceExistingUser)) {
+          await refreshUnconfirmedDemoUserPassword(supabase, raceExistingUser.id, parsed.data.password);
+          try {
+            await sendSignupConfirmationEmail(
+              supabase,
+              normalizedEmail,
+              env().APP_BASE_URL || 'http://localhost:3000'
+            );
+          } catch (emailErr) {
+            console.error('[Billing] Demo signup: failed to resend confirmation email:', emailErr);
+          }
+
+          res.json({
+            success: true,
+            resendToken: createDemoConfirmationResendToken(normalizedEmail),
+          });
+          return;
+        }
+
+        res.status(409).json({ error: GENERIC_ACCOUNT_RECOVERY_ERROR });
         return;
       }
       throw createUserError ?? new Error('Failed to create user');
@@ -874,7 +976,10 @@ billingRouter.post('/demo-signup', coachLimiter, async (req, res, next) => {
       // Non-fatal: user can resend from /demo/check-email
     }
 
-    res.json({ success: true });
+    res.json({
+      success: true,
+      resendToken: createDemoConfirmationResendToken(normalizedEmail),
+    });
   } catch (error) {
     console.error('[Billing] Demo signup error:', error);
     next(error);
@@ -898,9 +1003,21 @@ billingRouter.post('/send-demo-confirmation', coachLimiter, async (req, res, nex
       return;
     }
 
+    const normalizedEmail = parsed.data.email.trim().toLowerCase();
+    if (!verifyDemoConfirmationResendToken(normalizedEmail, parsed.data.resendToken)) {
+      res.status(403).json({ error: 'Invalid or expired token' });
+      return;
+    }
+
+    const existingUser = await findAuthUserByEmail(supabase, normalizedEmail);
+    if (isEmailConfirmed(existingUser)) {
+      res.status(409).json({ error: ALREADY_CONFIRMED_LOGIN_ERROR });
+      return;
+    }
+
     await sendSignupConfirmationEmail(
       supabase,
-      parsed.data.email,
+      normalizedEmail,
       env().APP_BASE_URL || 'http://localhost:3000'
     );
 
@@ -988,13 +1105,16 @@ billingRouter.post('/resend-confirmation', coachLimiter, async (req, res, next) 
       throw authUserError;
     }
 
-    if (!isEmailConfirmed(authUserData.user)) {
-      await sendSignupConfirmationEmail(
-        supabase,
-        intent.email,
-        env().APP_BASE_URL || 'http://localhost:3000'
-      );
+    if (isEmailConfirmed(authUserData.user)) {
+      res.status(409).json({ error: ALREADY_CONFIRMED_LOGIN_ERROR });
+      return;
     }
+
+    await sendSignupConfirmationEmail(
+      supabase,
+      intent.email,
+      env().APP_BASE_URL || 'http://localhost:3000'
+    );
 
     res.json({ success: true });
   } catch (error) {
@@ -1358,7 +1478,11 @@ async function handleStartSignupCheckoutCompleted(
       if (!existingUser?.id) {
         await supabase
           .from('billing_signup_intents')
-          .update({ status: 'error_duplicate', updated_at: nowIso })
+          .update({
+            status: 'error_duplicate',
+            ...buildSignupIntentSecretClearFields(),
+            updated_at: nowIso,
+          })
           .eq('stripe_checkout_session_id', session.id);
         return;
       }
@@ -1377,7 +1501,11 @@ async function handleStartSignupCheckoutCompleted(
       if (!provisionResult.ok && provisionResult.reason === 'rejected_cap') {
         await supabase
           .from('billing_signup_intents')
-          .update({ status: 'rejected_cap', updated_at: nowIso })
+          .update({
+            status: 'rejected_cap',
+            ...buildSignupIntentSecretClearFields(),
+            updated_at: nowIso,
+          })
           .eq('stripe_checkout_session_id', session.id);
         return;
       }
@@ -1388,8 +1516,7 @@ async function handleStartSignupCheckoutCompleted(
           status: isEmailConfirmed(existingUser) ? 'existing_confirmed' : 'existing_unconfirmed',
           consumed_at: nowIso,
           created_user_id: existingUserId,
-          password_ciphertext: null,
-          password_iv: null,
+          ...buildSignupIntentSecretClearFields(),
           updated_at: nowIso,
         })
         .eq('stripe_checkout_session_id', session.id);
@@ -1430,7 +1557,11 @@ async function handleStartSignupCheckoutCompleted(
       }
       await supabase
         .from('billing_signup_intents')
-        .update({ status: 'rejected_cap', updated_at: nowIso })
+        .update({
+          status: 'rejected_cap',
+          ...buildSignupIntentSecretClearFields(),
+          updated_at: nowIso,
+        })
         .eq('stripe_checkout_session_id', session.id);
       return;
     }
@@ -1454,8 +1585,7 @@ async function handleStartSignupCheckoutCompleted(
         status: 'consumed',
         consumed_at: nowIso,
         created_user_id: userId,
-        password_ciphertext: null,
-        password_iv: null,
+        ...buildSignupIntentSecretClearFields(),
         updated_at: nowIso,
       })
       .eq('stripe_checkout_session_id', session.id);

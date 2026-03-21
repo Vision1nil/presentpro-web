@@ -411,6 +411,11 @@
   opacity: 0.9;
 }
 
+.learnMoreBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 @media (max-width: 768px) {
   .container {
     min-height: 440px;

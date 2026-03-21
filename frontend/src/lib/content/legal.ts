@@ -4,12 +4,16 @@ export type LegalSection = {
   paragraphs: string[];
 };
 
-export const legalLastUpdated = "March 2026";
+export const termsLastUpdated = "March 2026";
+export const privacyLastUpdated = "March 2026";
 
-export const legalIntro =
+export const termsIntro =
   "By creating an account or using PresentPro, you agree to these Terms and Conditions and the policies referenced on this page.";
 
-export const legalSections: LegalSection[] = [
+export const privacyIntro =
+  "PresentPro is designed to keep real-time coaching on-device and limit cloud processing to the parts of the product you explicitly use. This page explains what data we collect, why we collect it, and how billing, account, and support data are handled.";
+
+export const termsSections: LegalSection[] = [
   {
     id: "agreement",
     title: "Agreement to Use PresentPro",
@@ -98,3 +102,73 @@ export const legalSections: LegalSection[] = [
     ]
   }
 ];
+
+export const privacySections: LegalSection[] = [
+  {
+    id: "overview",
+    title: "What This Policy Covers",
+    paragraphs: [
+      "This Privacy Policy explains how PresentPro collects, uses, stores, and shares information when you browse the website, create an account, run practice sessions, make a purchase, or contact support.",
+      "If we materially change how we handle personal information, we may update this policy and change the published last-updated date on this page."
+    ]
+  },
+  {
+    id: "account-data",
+    title: "Account and Billing Information",
+    paragraphs: [
+      "When you create an account, we store the account information needed to authenticate you and operate the service, such as your email address and basic profile preferences.",
+      "If you purchase a paid plan, billing is processed by Stripe. We store subscription and entitlement records needed to activate access, enforce plan limits, respond to billing issues, and maintain purchase history. We do not store full payment card numbers on PresentPro servers."
+    ]
+  },
+  {
+    id: "practice-data",
+    title: "Practice Sessions, Uploads, and Recordings",
+    paragraphs: [
+      "Real-time coaching is designed to remain on-device. If you choose to upload audio, video, transcripts, or related content for post-session features, that content may be processed by our backend and selected service providers to generate transcripts, notes, insights, and playback features.",
+      "Temporary uploaded media may be retained for a limited time to support playback, transcription, and cleanup workflows. You are responsible for ensuring you have the rights and permissions necessary for any material you upload or record."
+    ]
+  },
+  {
+    id: "providers",
+    title: "Service Providers and Processing",
+    paragraphs: [
+      "PresentPro uses third-party providers to deliver parts of the service, including Supabase for authentication and data storage, Stripe for billing, and AI or transcription providers for optional post-session processing.",
+      "We share only the information reasonably necessary for those providers to perform the requested service. Their handling of data is subject to their own terms and privacy commitments."
+    ]
+  },
+  {
+    id: "analytics",
+    title: "Analytics and Product Improvement",
+    paragraphs: [
+      "We may collect product analytics and operational telemetry to understand feature usage, improve reliability, detect abuse, and support product decisions.",
+      "Where analytics controls are available inside the product, your settings may affect how that telemetry is collected."
+    ]
+  },
+  {
+    id: "retention",
+    title: "Retention and Security",
+    paragraphs: [
+      "We retain information only for as long as reasonably necessary to operate the service, meet legal obligations, resolve disputes, and enforce agreements.",
+      "We use administrative, technical, and organizational safeguards intended to protect account and product data, but no system can guarantee absolute security."
+    ]
+  },
+  {
+    id: "choices",
+    title: "Your Choices",
+    paragraphs: [
+      "You can manage billing from your account settings, update certain profile information inside the product, and contact us about support or account questions through the channels we make available.",
+      "If you want us to review or delete certain account data, contact support and we will review the request in light of our legal, security, and operational obligations."
+    ]
+  },
+  {
+    id: "contact",
+    title: "Contact",
+    paragraphs: [
+      "If you have questions about this Privacy Policy or how PresentPro handles your information, contact us through the website contact page or the support channel made available inside the product."
+    ]
+  }
+];
+
+export const legalLastUpdated = termsLastUpdated;
+export const legalIntro = termsIntro;
+export const legalSections = termsSections;

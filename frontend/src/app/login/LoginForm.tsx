@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { GoogleOAuthButton } from '@/components/auth/GoogleOAuthButton';
+import { resolveLoginFlashState, type LoginFlashState } from '@/lib/auth/loginFlashState';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
@@ -18,34 +19,36 @@ import { login } from './actions';
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [flashState, setFlashState] = useState<LoginFlashState>(() =>
+    resolveLoginFlashState(new URLSearchParams(searchParams.toString()))
+  );
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const envCheck = validateSupabaseClientEnv();
-  const errorQuery = searchParams.get('error');
-  const successQuery = searchParams.get('success');
-  const loggedOutQuery = searchParams.get('logged_out') === '1';
-  const next =
-    searchParams.get("next") ||
-    (searchParams.get("success") === "email_confirmed" ? "/demo/review" : "/demo");
-
-  const successMessage =
-    successQuery === "email_confirmed"
-      ? "Your email is confirmed now. Login to start!"
-      : successQuery === "password_updated"
-        ? "Your password has been updated. Sign in with your new password."
-        : successQuery;
+  const next = searchParams.get("next") || flashState.defaultNextPath;
 
   useEffect(() => {
-    if (errorQuery) setError(errorQuery);
-    if (successMessage || loggedOutQuery) {
-      setSuccess(successMessage || (loggedOutQuery ? "You've been signed out." : ""));
+    setFlashState(
+      resolveLoginFlashState(
+        new URLSearchParams(searchParams.toString()),
+        window.location.hash
+      )
+    );
+  }, [searchParams]);
+
+  useEffect(() => {
+    setError(flashState.error ?? "");
+    if (flashState.loggedOut) {
+      setSuccess("You've been signed out.");
+      return;
     }
-  }, [errorQuery, successMessage, loggedOutQuery]);
+    setSuccess(flashState.success ?? "");
+  }, [flashState.error, flashState.success, flashState.loggedOut]);
 
   useEffect(() => {
-    if (loggedOutQuery) {
+    if (flashState.loggedOut) {
       return;
     }
 
@@ -87,7 +90,7 @@ export function LoginForm() {
     return () => {
       active = false;
     };
-  }, [loggedOutQuery, next, router]);
+  }, [flashState.loggedOut, next, router]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -122,7 +125,7 @@ export function LoginForm() {
         <div className={styles.bannerError}>{envCheck.reason}</div>
       ) : null}
       {error ? <div className={styles.bannerError}>{error}</div> : null}
-      {(success || loggedOutQuery) ? (
+      {(success || flashState.loggedOut) ? (
         <div className={styles.bannerSuccess}>{success || "You've been signed out."}</div>
       ) : null}
       <GoogleOAuthButton

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Footer } from '@/components/site/Footer';
 import { Topbar } from '@/components/site/Topbar';
 import { ButtonLink } from '@/components/ui/button-link';
@@ -28,16 +29,31 @@ const pageOptions: Array<{ value: ContactPageContext; label: string }> = [
   { value: 'other', label: 'Other' },
 ];
 
+function isContactTopic(value: string | null): value is ContactTopic {
+  return !!value && topicOptions.some((option) => option.value === value);
+}
+
 export default function ContactPageClient() {
+  const searchParams = useSearchParams();
+  const topicParam = searchParams.get('topic');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [topic, setTopic] = useState<ContactTopic>('feedback');
+  const [topic, setTopic] = useState<ContactTopic>(() =>
+    isContactTopic(topicParam) ? topicParam : 'feedback'
+  );
   const [pageContext, setPageContext] = useState<ContactPageContext>('other');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const nextTopic = searchParams.get('topic');
+    if (isContactTopic(nextTopic)) {
+      setTopic(nextTopic);
+    }
+  }, [searchParams]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

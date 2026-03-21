@@ -4,7 +4,12 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
-import { legalIntro, legalSections } from "@/lib/content/legal";
+import {
+  privacyIntro,
+  privacySections,
+  termsIntro,
+  termsSections,
+} from "@/lib/content/legal";
 import styles from "./terms-modal.module.css";
 
 export interface TermsModalProps {
@@ -92,9 +97,29 @@ export function TermsModal({
             </div>
 
             <div className={styles.content}>
-              <p className={styles.subtitle}>{legalIntro}</p>
+              <p className={styles.subtitle}>{termsIntro}</p>
 
-              {legalSections.map((section) => (
+              {termsSections.map((section) => (
+                <div key={section.id} className={styles.section}>
+                  <h3 className={styles.sectionTitle}>{section.title}</h3>
+                  <div className={styles.sectionBody}>
+                    {section.paragraphs.map((paragraph) => (
+                      <p key={paragraph} className={styles.sectionText}>
+                        {paragraph}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              ))}
+
+              <div className={styles.section}>
+                <h3 className={styles.sectionTitle}>Privacy Policy</h3>
+                <div className={styles.sectionBody}>
+                  <p className={styles.sectionText}>{privacyIntro}</p>
+                </div>
+              </div>
+
+              {privacySections.map((section) => (
                 <div key={section.id} className={styles.section}>
                   <h3 className={styles.sectionTitle}>{section.title}</h3>
                   <div className={styles.sectionBody}>

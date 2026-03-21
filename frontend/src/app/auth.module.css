@@ -110,8 +110,9 @@
 
 .actionLinks {
   display: grid;
-  justify-items: start;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
 }
 
 .secondaryLink {

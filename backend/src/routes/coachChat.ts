@@ -16,6 +16,7 @@ import { getBillingStatus, getChatMessagesPerSessionLimit, recordUsage } from '.
 import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
 import { recordOpenAIUsageCost } from '../services/openaiUsageCost.js';
 import { isDemoMountedRoute } from '../services/demoAccess.js';
+import { runCoachChatSerialized } from '../utils/coachChatSessionQueue.js';
 
 const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
 const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
@@ -625,8 +626,8 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
       return;
     }
-    const monthlyChatMessageLimit = billing.limits.chatMessagesMonthlyTotal ?? billing.limits.chatMessages;
 
+    await runCoachChatSerialized(`${userId}:${sessionId}`, async () => {
     // Get Supabase client
     const supabase = createSupabaseAdminClient();
     if (!supabase) {
@@ -690,8 +691,14 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       return;
     }
 
+    const refreshedBilling = !isDemoSession
+      ? await getBillingStatus(userId)
+      : billing;
+    const monthlyChatMessageLimit =
+      refreshedBilling.limits.chatMessagesMonthlyTotal ?? refreshedBilling.limits.chatMessages;
+
     // Demo chat uses its own per-session cap and should not be blocked by paid monthly quotas.
-    if (!isDemoSession && billing.usage.chatMessagesUsed + 2 > monthlyChatMessageLimit) {
+    if (!isDemoSession && refreshedBilling.usage.chatMessagesUsed + 2 > monthlyChatMessageLimit) {
       res.status(403).json({
         error: 'Monthly coach chat message limit reached. Upgrade your plan to continue.',
         upgradeRequired: true,
@@ -936,6 +943,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       messageLimit: perSessionMessageLimit,
       limitReached: updatedMessages.length >= perSessionMessageLimit,
       persistenceError: !!updateError, // Let frontend know if save failed
+    });
     });
   } catch (error) {
     console.error('[CoachChat] Error:', error);

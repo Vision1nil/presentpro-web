@@ -136,9 +136,10 @@ test("login form self-heals signed-in users with a browser auth check and shared
   assert.match(loginFormSource, /router\.replace\(/);
 });
 
-test("login form defaults post-confirmation sign-in to /demo/review when next is missing", () => {
-  assert.match(loginFormSource, /email_confirmed/);
-  assert.match(loginFormSource, /\/demo\/review/);
+test("login form resolves post-confirmation messaging and next-path defaults through shared flash-state logic", () => {
+  assert.match(loginFormSource, /resolveLoginFlashState/);
+  assert.match(loginFormSource, /window\.location\.hash/);
+  assert.match(loginFormSource, /defaultNextPath/);
 });
 
 test("login server action steers unpaid demo accounts from wizard root to /demo/review", () => {
