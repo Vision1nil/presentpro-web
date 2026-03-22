@@ -248,6 +248,10 @@
   gap: 10px;
 }
 
+.demoSignInButton {
+  color: white !important;
+}
+
 @media (max-width: 900px) {
   .hero {
     grid-template-columns: 1fr;
