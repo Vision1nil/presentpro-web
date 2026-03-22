@@ -64,7 +64,7 @@ export default function DemoPage() {
                   href="/demo/auth"
                   size="lg"
                   prefetch={false}
-                  className="text-white"
+                  className={styles.demoSignInButton}
                 >
                   Sign In
                 </ButtonLink>
