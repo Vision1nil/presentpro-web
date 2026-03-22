@@ -8,9 +8,10 @@ import styles from "./profile.module.css";
 
 interface AccountSecurityCardProps {
   email: string | null;
+  canChangePassword: boolean;
 }
 
-export function AccountSecurityCard({ email }: AccountSecurityCardProps) {
+export function AccountSecurityCard({ email, canChangePassword }: AccountSecurityCardProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   return (
@@ -20,14 +21,21 @@ export function AccountSecurityCard({ email }: AccountSecurityCardProps) {
           <div className={styles.securityInfo}>
             <p className={styles.securityLabel}>Password</p>
             <p className={styles.securityValue}>••••••••</p>
+            {!canChangePassword && (
+              <p className={styles.preferenceHint}>
+                Google-authenticated accounts need password changes in Google account settings.
+              </p>
+            )}
           </div>
-          <Button variant="outline" size="sm" onClick={() => setIsModalOpen(true)}>
-            Change
-          </Button>
+          {canChangePassword && (
+            <Button variant="outline" size="sm" onClick={() => setIsModalOpen(true)}>
+              Change
+            </Button>
+          )}
         </div>
       </div>
 
-      {isModalOpen && (
+      {isModalOpen && canChangePassword && (
         <PasswordChangeModal 
           onClose={() => setIsModalOpen(false)} 
           email={email}

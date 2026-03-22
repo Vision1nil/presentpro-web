@@ -13,7 +13,8 @@ import { generateText, hasTextGenerationProvider } from '../services/aiProvider.
 import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
 import { recordOpenAIUsageCost } from '../services/openaiUsageCost.js';
 import { extractDecaRubricFromScenarioText, DEFAULT_DECA_21ST_CENTURY_SKILLS } from '../services/decaRubricExtraction.js';
-import { getChatMessagesPerSessionLimit } from '../services/billingUsage.js';
+import { getBillingStatus, getChatMessagesPerSessionLimit } from '../services/billingUsage.js';
+import { buildDemoRetentionExpiryIso, isDemoMountedRoute } from '../services/demoAccess.js';
 
 const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
 const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
@@ -40,6 +41,11 @@ const GENERIC_INTAKE_QUESTION_PATTERNS: RegExp[] = [
   /\b(?:what|which)\s+role(?:\s+or\s+internship)?\s+are\s+you\s+targeting\b/i,
   /\b(?:are|r)\s+you\s+targeting\s+(?:for\s+)?this\s+interview\b/i,
 ];
+
+function isPaidAccessActive(accessLevel: string | null | undefined, isActive: boolean): boolean {
+  if (!isActive) return false;
+  return accessLevel !== 'none';
+}
 
 function logGenerationDiagnostics(scope: string, result: { candidates?: Array<{ finishReason?: unknown }>; usageMetadata?: unknown }): void {
   const finishReason = result.candidates?.[0]?.finishReason;
@@ -315,7 +321,17 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats: _postureStats, subject, mode, decaCluster, interviewCluster, interviewerRole, interviewingFor, performanceIndicators, questionTimings, origin } = parsed.data;
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
-    const perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId);
+    const demoMounted = isDemoMountedRoute(req.baseUrl, '/demo/coach-notes');
+    if (demoMounted) {
+      const billing = await getBillingStatus(userId);
+      if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+        res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+        return;
+      }
+    }
+    let perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId);
+    let isDemoSession = false;
+    let demoRetentionExpiresAt: string | null = null;
 
     // SECURITY: Verify the authenticated user owns this session before generating coach notes
     // This prevents users from requesting AI feedback for other users' sessions
@@ -323,7 +339,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     if (supabase) {
       const { data: session, error: sessionError } = await supabase
         .from('practice_sessions')
-        .select('id')
+        .select('id, is_demo, demo_retention_expires_at')
         .eq('id', sessionId)
         .eq('user_id', userId)
         .single();
@@ -332,6 +348,13 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
         res.status(403).json({ error: 'You do not have access to this session' });
         return;
       }
+      isDemoSession = session.is_demo === true;
+      if (demoMounted !== isDemoSession) {
+        res.status(404).json({ error: 'Session not found' });
+        return;
+      }
+      demoRetentionExpiresAt = session.demo_retention_expires_at ?? (isDemoSession ? buildDemoRetentionExpiryIso() : null);
+      perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId, undefined, isDemoSession);
 
       // Store transcript for chat tool retrieval
       const { error: transcriptError } = await supabase
@@ -514,6 +537,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
         .insert({
           session_id: sessionId,
           user_id: userId,
+          is_demo: isDemoSession,
           notes: feedback,
           expandable_sentences: expandableSentences,
           suggested_questions: suggestedQuestions,
@@ -521,7 +545,9 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
           scenario_text: mode === 'deca' ? (subject || null) : null,
           performance_indicators: mode === 'deca' && extractedPIs.length > 0 ? extractedPIs : null,
           messages: [],
-          expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+          expires_at: (isDemoSession ? demoRetentionExpiresAt : null)
+            ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+          demo_retention_expires_at: isDemoSession ? demoRetentionExpiresAt : null,
         });
 
       if (insertError) {

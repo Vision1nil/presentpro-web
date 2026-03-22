@@ -2,8 +2,14 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
-import { useEffect } from "react";
-import { legalIntro, legalSections } from "@/lib/content/legal";
+import { createPortal } from "react-dom";
+import { useEffect, useState } from "react";
+import {
+  privacyIntro,
+  privacySections,
+  termsIntro,
+  termsSections,
+} from "@/lib/content/legal";
 import styles from "./terms-modal.module.css";
 
 export interface TermsModalProps {
@@ -15,6 +21,12 @@ export function TermsModal({
   isVisible,
   onDismiss,
 }: TermsModalProps) {
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
   // Prevent background scrolling when modal is open
   useEffect(() => {
     if (isVisible) {
@@ -51,7 +63,11 @@ export function TermsModal({
     onDismiss();
   };
 
-  return (
+  if (!isMounted) {
+    return null;
+  }
+
+  const modal = (
     <AnimatePresence>
       {isVisible && (
         <motion.div
@@ -79,11 +95,31 @@ export function TermsModal({
                 <X size={20} />
               </button>
             </div>
-            
-            <div className={styles.content}>
-              <p className={styles.subtitle}>{legalIntro}</p>
 
-              {legalSections.map((section) => (
+            <div className={styles.content}>
+              <p className={styles.subtitle}>{termsIntro}</p>
+
+              {termsSections.map((section) => (
+                <div key={section.id} className={styles.section}>
+                  <h3 className={styles.sectionTitle}>{section.title}</h3>
+                  <div className={styles.sectionBody}>
+                    {section.paragraphs.map((paragraph) => (
+                      <p key={paragraph} className={styles.sectionText}>
+                        {paragraph}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              ))}
+
+              <div className={styles.section}>
+                <h3 className={styles.sectionTitle}>Privacy Policy</h3>
+                <div className={styles.sectionBody}>
+                  <p className={styles.sectionText}>{privacyIntro}</p>
+                </div>
+              </div>
+
+              {privacySections.map((section) => (
                 <div key={section.id} className={styles.section}>
                   <h3 className={styles.sectionTitle}>{section.title}</h3>
                   <div className={styles.sectionBody}>
@@ -109,6 +145,10 @@ export function TermsModal({
         </motion.div>
       )}
     </AnimatePresence>
+  );
+
+  return (
+    createPortal(modal, document.body)
   );
 }
 

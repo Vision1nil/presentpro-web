@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { motion, type MotionValue, type Transition } from "framer-motion";
-import { WaitlistButtonLink } from "@/components/waitlist/WaitlistButtonLink";
+import { ButtonLink } from "@/components/ui/button-link";
 
 const transition: Transition = {
   duration: 0,
@@ -41,13 +41,13 @@ export function GoogleGeminiEffect({
       </div>
 
       <div className="absolute left-0 w-full h-[890px] -top-20 md:-top-40 flex items-center justify-center bg-transparent pointer-events-none">
-        <WaitlistButtonLink
-          source="google_gemini_effect"
+        <ButtonLink
+          href="/demo"
           size="lg"
-          className="pointer-events-auto md:mt-24 mt-8 z-30"
+          className="pointer-events-auto md:mt-24 mt-8 z-30 !text-white"
         >
-          {ctaLabel ?? "Waitlist"}
-        </WaitlistButtonLink>
+          {ctaLabel ?? "Try PresentPro"}
+        </ButtonLink>
       </div>
 
       <svg

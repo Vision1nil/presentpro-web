@@ -123,24 +123,12 @@ PORT=4000
 
 **3. Apply database migrations:**
 
-Run in Supabase Dashboard → SQL Editor (in order):
+Run the SQL files in `backend/supabase/migrations/` in filename order in the Supabase Dashboard SQL Editor.
 
-1. `20260114075958_profiles_add_fields_and_trigger.sql`
-2. `20260117162300_practice_sessions_stats.sql`
-3. `20260117175500_practice_sessions_add_speech_stats.sql`
-4. `20260129120000_practice_sessions_add_deca_cluster.sql`
-5. `20260130120000_llm_coach_notes.sql`
-6. `20260130200000_profiles_update_policy.sql`
-7. `20260131120000_practice_sessions_update_policy_and_insights.sql`
-8. `20260131140000_practice_sessions_add_title.sql`
-9. `20260131230000_practice_sessions_add_interview_cluster.sql`
-10. `20260201120000_coach_chat_expansion.sql`
-11. `20260201130000_coach_notes_cleanup_cron.sql`
-12. `20260201200000_profiles_insert_policy.sql`
-13. `20260201210000_performance_optimizations.sql`
-14. `20260201220000_additional_indexes.sql`
+For a fresh production Supabase project, use the authoritative step-by-step runbook:
+[docs/runbooks/production-auth-and-infra-setup.md](docs/runbooks/production-auth-and-infra-setup.md)
 
-Migrations located in `backend/supabase/migrations/`.
+That runbook also includes the post-migration verification checklist and any setup-specific notes.
 
 **Tip:** In Supabase Dashboard → Authentication → URL Configuration:
 - Site URL: `http://localhost:3000`

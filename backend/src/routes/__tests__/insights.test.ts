@@ -33,7 +33,6 @@ jest.unstable_mockModule('../improvements.js', () => ({ improvementsRouter: empt
 jest.unstable_mockModule('../profile.js', () => ({ profileRouter: emptyRouter() }));
 jest.unstable_mockModule('../billing.js', () => ({ billingRouter: emptyRouter() }));
 jest.unstable_mockModule('../admin.js', () => ({ adminRouter: emptyRouter() }));
-jest.unstable_mockModule('../waitlist.js', () => ({ waitlistRouter: emptyRouter() }));
 
 // Mock supabase
 const mockSelect = jest.fn() as MockFn;
@@ -44,16 +43,15 @@ const mockGte = jest.fn() as MockFn;
 const mockLt = jest.fn() as MockFn;
 const mockFrom = jest.fn() as MockFn;
 const mockSupabaseClient = { from: mockFrom };
+const mockCreateSupabaseAdminClient = jest.fn() as MockFn;
 
 jest.unstable_mockModule('../../supabase.js', () => ({
-  createSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
+  createSupabaseAdminClient: mockCreateSupabaseAdminClient,
+  getSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
 }));
 
 const { v1Router } = await import('../index.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
-const { createSupabaseAdminClient } = await import('../../supabase.js');
-
-const mockedCreateSupabaseAdminClient = createSupabaseAdminClient as jest.MockedFunction<typeof createSupabaseAdminClient>;
 
 describe('Insights Routes', () => {
   let app: Application;
@@ -74,7 +72,7 @@ describe('Insights Routes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient as any);
+    mockCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient as any);
     mockFrom.mockReturnValue({ select: mockSelect });
     mockSelect.mockReturnValue({ eq: mockEq });
     mockEq.mockReturnValue({ order: mockOrder });
@@ -89,7 +87,7 @@ describe('Insights Routes', () => {
      */
 
     it('returns 501 when Supabase is not configured', async () => {
-      mockedCreateSupabaseAdminClient.mockReturnValue(null);
+      mockCreateSupabaseAdminClient.mockReturnValue(null);
 
       const res = await request(app)
         .get('/v1/insights')
@@ -209,7 +207,7 @@ describe('Insights Routes', () => {
 
   describe('GET /v1/insights/activity', () => {
     it('returns 501 when Supabase is not configured', async () => {
-      mockedCreateSupabaseAdminClient.mockReturnValue(null);
+      mockCreateSupabaseAdminClient.mockReturnValue(null);
 
       const res = await request(app)
         .get('/v1/insights/activity')

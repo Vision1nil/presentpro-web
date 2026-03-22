@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import type { ChatMessage, ExpandableSentence } from "@/lib/types/coach";
-import { sendCoachMessage, getCoachChatStatus } from "@/lib/services/api";
+import { sendCoachMessage, getCoachChatStatus, type RouteScope } from "@/lib/services/api";
 import { CHAT_LIMITS } from "@/lib/types/coach";
 import { normalizeAiMarkdown, normalizeInlineAiText } from "@/lib/ai/formatAiText";
 import { AiRichText } from "@/components/content/AiRichText";
@@ -28,6 +28,7 @@ interface ChatInterfaceProps {
   transcriptContextPending?: boolean;
   /** Render without own border/background to sit flush inside a parent card */
   embedded?: boolean;
+  routeScope?: RouteScope;
 }
 
 export function ChatInterface({
@@ -43,6 +44,7 @@ export function ChatInterface({
   expandableSentences = [],
   transcriptContextPending = false,
   embedded = false,
+  routeScope = "default",
 }: ChatInterfaceProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [currentSuggestedQuestions, setCurrentSuggestedQuestions] = useState<string[]>(suggestedQuestions || []);
@@ -56,6 +58,8 @@ export function ChatInterface({
   const [activeSentence, setActiveSentence] = useState<ExpandableSentence | null>(null);
   const [contextReady, setContextReady] = useState(!transcriptContextPending);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  /** Synchronous guard so two sends in the same tick (e.g. Send + Learn more) cannot both run. */
+  const sendInFlightRef = useRef(false);
 
   // Character count tracking
   const charCount = inputValue.length;
@@ -100,7 +104,7 @@ export function ChatInterface({
       attempts += 1;
 
       try {
-        const status = await getCoachChatStatus(sessionId);
+        const status = await getCoachChatStatus(sessionId, routeScope);
         if (!cancelled && status.ready) {
           setContextReady(true);
           setError(null);
@@ -129,13 +133,18 @@ export function ChatInterface({
         clearTimeout(timeoutId);
       }
     };
-  }, [sessionId, transcriptContextPending]);
+  }, [routeScope, sessionId, transcriptContextPending]);
 
   // Core message submission logic
   const submitMessage = useCallback(async (textToSend: string) => {
-    if (!textToSend || !contextReady) return;
+    const trimmed = textToSend.trim();
+    if (!trimmed || !contextReady || limitReached) return;
 
-    if (textToSend.length > CHAT_LIMITS.MAX_MESSAGE_CHARS) {
+    if (sendInFlightRef.current) return;
+    sendInFlightRef.current = true;
+
+    if (trimmed.length > CHAT_LIMITS.MAX_MESSAGE_CHARS) {
+      sendInFlightRef.current = false;
       setError(`Message must be under ${CHAT_LIMITS.MAX_MESSAGE_CHARS} characters`);
       return;
     }
@@ -147,13 +156,13 @@ export function ChatInterface({
     // Optimistically add user message
     const tempUserMessage: ChatMessage = {
       role: "user",
-      content: textToSend,
+      content: trimmed,
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, tempUserMessage]);
 
     try {
-      const response = await sendCoachMessage(sessionId, textToSend);
+      const response = await sendCoachMessage(sessionId, trimmed, routeScope);
 
       const assistantMessage: ChatMessage = {
         role: "assistant",
@@ -193,19 +202,21 @@ export function ChatInterface({
       setError(err instanceof Error ? err.message : "Failed to send message");
       posthog.captureException(err);
     } finally {
+      sendInFlightRef.current = false;
       setIsLoading(false);
     }
-  }, [contextReady, sessionId, messages, onMessageSent, initialMessageLimit]);
+  }, [contextReady, limitReached, routeScope, sessionId, messages, onMessageSent, initialMessageLimit]);
 
   // Handle "learn more" by sending a message to the chat
   // Include both the topic AND the full sentence text so the LLM knows exactly what was clicked
   const handleLearnMore = useCallback((sentence: ExpandableSentence) => {
+    if (!contextReady || limitReached || sendInFlightRef.current) return;
     setActiveSentence(null);
     const learnMoreMessage = `Explain more about: "${sentence.text}"
 
 (Topic: ${sentence.topic})`;
-    submitMessage(learnMoreMessage);
-  }, [submitMessage]);
+    void submitMessage(learnMoreMessage);
+  }, [contextReady, limitReached, submitMessage]);
 
   // Simple inline markdown: convert *text* to <em>, **text** to <strong>, and
   // normalized formulas to inline code for the expandable note surface.
@@ -329,6 +340,7 @@ export function ChatInterface({
                 <button
                   type="button"
                   className={styles.learnMoreBtn}
+                  disabled={isLoading || limitReached || !contextReady}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleLearnMore(sentence);
@@ -355,7 +367,7 @@ export function ChatInterface({
         {parts}
       </div>
     );
-  }, [initialNotes, expandableSentences, activeSentence, handleLearnMore, renderInlineMarkdown, formatInitialFeedbackText]);
+  }, [initialNotes, expandableSentences, activeSentence, contextReady, handleLearnMore, isLoading, limitReached, renderInlineMarkdown, formatInitialFeedbackText]);
 
   const handleSubmit = async (e?: React.FormEvent, messageText?: string) => {
     if (e) e.preventDefault();

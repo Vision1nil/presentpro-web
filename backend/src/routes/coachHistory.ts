@@ -4,7 +4,7 @@ import { createSupabaseAdminClient } from '../supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { defaultLimiter, readLimiter } from '../middleware/rateLimit.js';
 import type { AuthenticatedRequest } from '../types/api.js';
-import { getChatMessagesPerSessionLimit } from '../services/billingUsage.js';
+import { getBillingStatus, getChatMessagesPerSessionLimit } from '../services/billingUsage.js';
 
 /**
  * Coach History Router
@@ -18,6 +18,15 @@ import { getChatMessagesPerSessionLimit } from '../services/billingUsage.js';
  *   is enforced entirely at the application layer via user_id filtering
  */
 export const coachHistoryRouter = Router();
+
+function isDemoMountedRoute(baseUrl: string | undefined): boolean {
+  return typeof baseUrl === 'string' && baseUrl.includes('/demo/coach-history');
+}
+
+function isPaidAccessActive(accessLevel: string | null | undefined, isActive: boolean): boolean {
+  if (!isActive) return false;
+  return accessLevel !== 'none';
+}
 
 const HistoryQuerySchema = z.object({
   limit: z.coerce.number().min(1).max(50).default(20),
@@ -36,7 +45,16 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
   try {
     // SECURITY: User ID from authenticated token, not from request params
     const userId = (req as AuthenticatedRequest).user.id;
-    const perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId);
+    const demoMounted = isDemoMountedRoute(req.baseUrl);
+    if (demoMounted) {
+      const billing = await getBillingStatus(userId);
+      if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+        res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+        return;
+      }
+    }
+
+    const perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId, undefined, demoMounted);
 
     const parsed = HistoryQuerySchema.safeParse(req.query);
     if (!parsed.success) {
@@ -45,6 +63,7 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
     }
 
     const { limit, offset } = parsed.data;
+    const nowIso = new Date().toISOString();
 
     const supabase = createSupabaseAdminClient();
     if (!supabase) {
@@ -52,12 +71,18 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
       return;
     }
 
-    // Get total count
-    const { count } = await supabase
+    const { count, error: countError } = await supabase
       .from('llm_coach_notes')
       .select('*', { count: 'exact', head: true })
       .eq('user_id', userId)
-      .gt('expires_at', new Date().toISOString());
+      .eq('is_demo', demoMounted)
+      .gt('expires_at', nowIso);
+
+    if (countError) {
+      console.error('[CoachHistory] Error fetching total count:', countError);
+      res.status(500).json({ error: 'Failed to fetch history' });
+      return;
+    }
 
     // Get conversations with session info
     const { data: notes, error } = await supabase
@@ -65,6 +90,7 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
       .select(`
         id,
         session_id,
+        is_demo,
         notes,
         messages,
         expires_at,
@@ -78,11 +104,13 @@ coachHistoryRouter.get('/', authMiddleware, defaultLimiter, async (req, res, nex
           duration_seconds,
           video_upload_status,
           video_upload_error,
-          video_uploaded_at
+          video_uploaded_at,
+          is_demo
         )
       `)
       .eq('user_id', userId)
-      .gt('expires_at', new Date().toISOString())
+      .eq('is_demo', demoMounted)
+      .gt('expires_at', nowIso)
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
 
@@ -144,6 +172,15 @@ coachHistoryRouter.delete('/note/:noteId', authMiddleware, defaultLimiter, async
     }
 
     const userId = (req as AuthenticatedRequest).user.id;
+    const demoMounted = isDemoMountedRoute(req.baseUrl);
+    if (demoMounted) {
+      const billing = await getBillingStatus(userId);
+      if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+        res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+        return;
+      }
+    }
+
     const supabase = createSupabaseAdminClient();
     if (!supabase) {
       res.status(500).json({ error: 'Database service unavailable' });
@@ -151,6 +188,23 @@ coachHistoryRouter.delete('/note/:noteId', authMiddleware, defaultLimiter, async
     }
 
     const { noteId } = parsed.data;
+    const { data: note, error: noteLookupError } = await supabase
+      .from('llm_coach_notes')
+      .select('id, is_demo')
+      .eq('id', noteId)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (noteLookupError || !note) {
+      res.status(404).json({ error: 'Conversation not found' });
+      return;
+    }
+
+    if (demoMounted !== (note.is_demo === true)) {
+      res.status(404).json({ error: 'Conversation not found' });
+      return;
+    }
+
     const { error } = await supabase
       .from('llm_coach_notes')
       .delete()
@@ -179,7 +233,16 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
   try {
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
-    const perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId);
+    const demoMounted = isDemoMountedRoute(req.baseUrl);
+    if (demoMounted) {
+      const billing = await getBillingStatus(userId);
+      if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+        res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+        return;
+      }
+    }
+
+    const perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId, undefined, demoMounted);
     const { sessionId } = req.params;
 
     if (!sessionId || !z.string().uuid().safeParse(sessionId).success) {
@@ -200,6 +263,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
       .select(`
         id,
         session_id,
+        is_demo,
         notes,
         expandable_sentences,
         suggested_questions,
@@ -216,7 +280,8 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
           duration_seconds,
           video_upload_status,
           video_upload_error,
-          video_uploaded_at
+          video_uploaded_at,
+          is_demo
         )
       `)
       .eq('session_id', sessionId)
@@ -246,6 +311,7 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
       video_upload_status?: string | null;
       video_upload_error?: string | null;
       video_uploaded_at?: string | null;
+      is_demo?: boolean;
     };
 
     let session = (note?.practice_sessions as ConversationSession | null) ?? null;
@@ -263,7 +329,8 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
           created_at,
           video_upload_status,
           video_upload_error,
-          video_uploaded_at
+          video_uploaded_at,
+          is_demo
         `)
         .eq('id', sessionId)
         .eq('user_id', userId)
@@ -281,6 +348,15 @@ coachHistoryRouter.get('/:sessionId', authMiddleware, readLimiter, async (req, r
       }
 
       session = practiceSession as ConversationSession;
+    }
+
+    const noteIsDemo = note?.is_demo === true;
+    const sessionIsDemo = session?.is_demo === true;
+    const resourceIsDemo = noteIsDemo || sessionIsDemo;
+
+    if (demoMounted !== resourceIsDemo) {
+      res.status(404).json({ error: 'Conversation not found' });
+      return;
     }
 
     const messages = (note?.messages as Array<{ role: string; content: string; created_at: string }>) || [];
@@ -338,6 +414,15 @@ coachHistoryRouter.delete('/:sessionId', authMiddleware, defaultLimiter, async (
   try {
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
+    const demoMounted = isDemoMountedRoute(req.baseUrl);
+    if (demoMounted) {
+      const billing = await getBillingStatus(userId);
+      if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+        res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+        return;
+      }
+    }
+
     const { sessionId } = req.params;
 
     if (!sessionId || !z.string().uuid().safeParse(sessionId).success) {
@@ -354,12 +439,17 @@ coachHistoryRouter.delete('/:sessionId', authMiddleware, defaultLimiter, async (
     // SECURITY: Verify ownership before deletion by checking user_id
     const { data: existingNote, error: checkError } = await supabase
       .from('llm_coach_notes')
-      .select('id')
+      .select('id, is_demo')
       .eq('session_id', sessionId)
       .eq('user_id', userId)
       .single();
 
     if (checkError || !existingNote) {
+      res.status(404).json({ error: 'Session not found' });
+      return;
+    }
+
+    if (demoMounted !== (existingNote.is_demo === true)) {
       res.status(404).json({ error: 'Session not found' });
       return;
     }

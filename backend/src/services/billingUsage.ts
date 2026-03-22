@@ -1,5 +1,6 @@
 import { getSupabaseAdminClient } from '../supabase.js';
 import { getPlanByCode, PlanCode, PlanLimits } from './billingPlans.js';
+import { DEMO_CHAT_MESSAGES_PER_SESSION } from './demoAccess.js';
 
 /**
  * BILLING USAGE INVARIANTS (DO NOT VIOLATE)
@@ -41,9 +42,15 @@ export interface BillingStatus {
   };
 }
 
+export interface AIScenarioWeeklyUsage {
+  used: number;
+  periodStart: string;
+}
+
 export const DEFAULT_CHAT_MESSAGES_PER_SESSION = 30;
 
 export type FeatureUsageKey =
+  | 'ai_scenario_generate'
   | 'improvement_analysis_refresh'
   | 'improvement_analysis_refresh_deca'
   | 'improvement_analysis_refresh_interview'
@@ -175,8 +182,13 @@ export async function getBillingStatus(userId: string): Promise<BillingStatus> {
 
 export async function getChatMessagesPerSessionLimit(
   userId: string,
-  fallback = DEFAULT_CHAT_MESSAGES_PER_SESSION
+  fallback = DEFAULT_CHAT_MESSAGES_PER_SESSION,
+  isDemoSession = false
 ): Promise<number> {
+  if (isDemoSession) {
+    return DEMO_CHAT_MESSAGES_PER_SESSION;
+  }
+
   try {
     const billing = await getBillingStatus(userId);
     return billing.limits.chatMessagesPerSession ?? fallback;
@@ -184,6 +196,15 @@ export async function getChatMessagesPerSessionLimit(
     console.warn('[BillingUsage] Falling back to default per-session chat limit:', error);
     return fallback;
   }
+}
+
+export async function getAIScenarioWeeklyUsage(userId: string): Promise<AIScenarioWeeklyUsage> {
+  const periodStart = getFeaturePeriodStart('week');
+  const used = await getFeatureUsageCount(userId, 'ai_scenario_generate', 'week');
+  return {
+    used,
+    periodStart,
+  };
 }
 
 export async function recordUsage(

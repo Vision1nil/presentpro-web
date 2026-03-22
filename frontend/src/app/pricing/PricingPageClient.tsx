@@ -1,96 +1,19 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
 import { ButtonLink } from '@/components/ui/button-link';
-import { useWaitlistModal } from '@/components/waitlist/WaitlistProvider';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { createCheckoutSession, getBillingStatus } from '@/lib/services/api';
-import { isSignupsAndBillingEnabled } from '@/lib/featureFlags';
 import type { PlanCode } from '@/lib/types/billing';
 import { getDisabledReason } from '@/lib/billing/planTransitions';
 import { getCheckoutErrorMessage } from '@/lib/billing/checkoutErrors';
+import { PRICING_PLAN_CARDS } from '@/lib/billing/planCatalog';
 import styles from './pricing.module.css';
 
-type SubscriptionPlan =
-  | {
-      name: string;
-      description: string;
-      monthlyPrice: number;
-      annualPrice: number;
-      features: string[];
-      planCodes: { monthly: PlanCode; annual: PlanCode };
-      popular?: boolean;
-      badge?: string;
-      isLifetime?: false;
-    }
-  | {
-      name: string;
-      description: string;
-      price: number;
-      features: string[];
-      planCodes: { monthly: PlanCode; annual: PlanCode };
-      popular?: boolean;
-      badge: string;
-      isLifetime: true;
-    };
-
-const plans: SubscriptionPlan[] = [
-  {
-    name: 'Base',
-    description: 'Perfect for occasional practice',
-    monthlyPrice: 15,
-    annualPrice: 150,
-    features: [
-      '500 minutes/month',
-      '75 camera sessions/month',
-      'Access to more than 200 drills',
-      '10 chat messages/session',
-      '500 total chat messages/month',
-      '1 new improvement plan/week',
-      'Video playback',
-    ],
-    planCodes: { monthly: 'base_monthly', annual: 'base_annual' },
-  },
-  {
-    name: 'Premium',
-    description: 'For serious presenters',
-    monthlyPrice: 30,
-    annualPrice: 250,
-    features: [
-      '1,500 minutes/month',
-      '225 camera sessions/month',
-      '20 chat messages/session',
-      '1,500 total chat messages/month',
-      '3 new improvement plans/week',
-      'Custom practice topics',
-      'AI-generated scenarios',
-    ],
-    planCodes: { monthly: 'premium_monthly', annual: 'premium_annual' },
-    popular: true,
-  },
-  {
-    name: 'Lifetime',
-    description: 'One-time payment, forever access',
-    price: 150,
-    isLifetime: true,
-    features: [
-      '750 minutes/month',
-      '115 camera sessions/month',
-      '15 chat messages/session',
-      '750 total chat messages/month',
-      '2 new improvement plans/week',
-      'All Premium features',
-      'One-time payment',
-    ],
-    badge: 'Limited: First 100 only',
-    planCodes: { monthly: 'lifetime', annual: 'lifetime' },
-  },
-];
-
-const waitlistPlanCodes = new Set<Exclude<PlanCode, 'none'>>([
+const validPlanCodes = new Set<PlanCode>([
   'base_monthly',
   'base_annual',
   'premium_monthly',
@@ -108,33 +31,14 @@ function formatMonthlyEquivalent(annualPrice: number, planName: string): string 
 
 export default function PricingPageClient() {
   const router = useRouter();
-  const { openWaitlist } = useWaitlistModal();
-  const signupsAndBillingEnabled = isSignupsAndBillingEnabled();
-  const waitlistAutoOpenedRef = useRef(false);
+  const searchParams = useSearchParams();
   const [isAnnual, setIsAnnual] = useState(true);
   const [loading, setLoading] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const [billingReady, setBillingReady] = useState(false);
   const [currentPlanCode, setCurrentPlanCode] = useState<PlanCode>('none');
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (signupsAndBillingEnabled) return;
-    if (waitlistAutoOpenedRef.current) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('waitlist') !== '1') return;
-
-    waitlistAutoOpenedRef.current = true;
-    const planParam = params.get('plan');
-    const selectedPlanCode = planParam && waitlistPlanCodes.has(planParam as Exclude<PlanCode, 'none'>)
-      ? (planParam as Exclude<PlanCode, 'none'>)
-      : undefined;
-
-    openWaitlist({
-      source: 'pricing_query_param',
-      selectedPlanCode,
-    });
-  }, [openWaitlist, signupsAndBillingEnabled]);
+  const autoStartAttemptRef = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,12 +63,6 @@ export default function PricingPageClient() {
         return;
       }
 
-      if (!signupsAndBillingEnabled) {
-        setCurrentPlanCode('none');
-        setBillingReady(true);
-        return;
-      }
-
       try {
         const status = await getBillingStatus();
         if (cancelled) return;
@@ -184,19 +82,24 @@ export default function PricingPageClient() {
     return () => {
       cancelled = true;
     };
-  }, [signupsAndBillingEnabled]);
+  }, []);
 
-  const handleSubscribe = async (planCode: PlanCode) => {
-    if (!signupsAndBillingEnabled) {
-      openWaitlist({
-        source: signedIn ? 'pricing_signed_in' : 'pricing_public',
-        selectedPlanCode: waitlistPlanCodes.has(planCode as Exclude<PlanCode, 'none'>)
-          ? (planCode as Exclude<PlanCode, 'none'>)
-          : undefined,
-      });
+  useEffect(() => {
+    const queryPlan = searchParams.get('plan');
+    if (queryPlan === 'base_monthly' || queryPlan === 'premium_monthly') {
+      setIsAnnual(false);
       return;
     }
+    if (
+      queryPlan === 'base_annual' ||
+      queryPlan === 'premium_annual' ||
+      queryPlan === 'lifetime'
+    ) {
+      setIsAnnual(true);
+    }
+  }, [searchParams]);
 
+  const handleSubscribe = useCallback(async (planCode: PlanCode) => {
     if (signedIn) {
       const disabledReason = getDisabledReason(currentPlanCode, planCode);
       if (billingReady && disabledReason) {
@@ -219,7 +122,23 @@ export default function PricingPageClient() {
     } else {
       router.push(`/start-signup?plan=${encodeURIComponent(planCode)}`);
     }
-  };
+  }, [billingReady, currentPlanCode, router, signedIn]);
+
+  useEffect(() => {
+    const queryPlan = searchParams.get('plan');
+    const autoStart = searchParams.get('autostart') === '1';
+
+    if (!autoStart || !signedIn || !billingReady || !queryPlan || !validPlanCodes.has(queryPlan as PlanCode)) {
+      return;
+    }
+
+    if (autoStartAttemptRef.current === queryPlan) {
+      return;
+    }
+
+    autoStartAttemptRef.current = queryPlan;
+    void handleSubscribe(queryPlan as PlanCode);
+  }, [billingReady, handleSubscribe, searchParams, signedIn]);
 
   return (
     <main className={styles.container}>
@@ -250,21 +169,19 @@ export default function PricingPageClient() {
             onClick={() => setIsAnnual(true)}
           >
             Annual
-            <span className={styles.saveBadge}>Annual billing</span>
+            <span className={styles.saveBadge}>Save 30%</span>
           </button>
         </div>
       </section>
 
       <section className={styles.plans}>
-        {plans.map((plan) => {
+        {PRICING_PLAN_CARDS.map((plan) => {
           const selectedPlanCode = isAnnual || plan.isLifetime ? plan.planCodes.annual : plan.planCodes.monthly;
           const isCheckingPlan = signedIn && !billingReady;
           const disabledReason = signedIn && billingReady
             ? getDisabledReason(currentPlanCode, selectedPlanCode)
             : null;
-          const isDisabled = signupsAndBillingEnabled
-            ? loading !== null || isCheckingPlan || disabledReason !== null
-            : false;
+          const isDisabled = loading !== null || isCheckingPlan || disabledReason !== null;
           const isCurrentPlan = disabledReason === 'Current plan';
 
           return (
@@ -287,11 +204,11 @@ export default function PricingPageClient() {
                 ) : (
                   <>
                     <span className={styles.amount}>
-                      ${isAnnual ? formatMonthlyEquivalent(plan.annualPrice, plan.name) : plan.monthlyPrice}
+                      ${isAnnual ? formatMonthlyEquivalent(plan.annualPrice!, plan.name) : plan.monthlyPrice!}
                     </span>
                     <span className={styles.period}>/month</span>
                     {isAnnual && !plan.isLifetime && (
-                      <p className={styles.annualPrice}>${plan.annualPrice}/year</p>
+                      <p className={styles.annualPrice}>${plan.annualPrice!}/year</p>
                     )}
                   </>
                 )}
@@ -308,9 +225,7 @@ export default function PricingPageClient() {
                 onClick={() => handleSubscribe(selectedPlanCode)}
                 disabled={isDisabled}
               >
-                {!signupsAndBillingEnabled
-                  ? 'Waitlist'
-                  : loading === selectedPlanCode
+                {loading === selectedPlanCode
                   ? 'Loading...'
                   : isCheckingPlan
                   ? 'Checking...'
@@ -318,11 +233,9 @@ export default function PricingPageClient() {
                   ? 'Current Plan'
                   : disabledReason
                   ? 'Unavailable'
-                  : signedIn
-                  ? 'Subscribe'
-                  : 'Get Started'}
+                  : 'Buy Now'}
               </button>
-              {signupsAndBillingEnabled && signedIn && disabledReason && !isCurrentPlan ? (
+              {signedIn && disabledReason && !isCurrentPlan ? (
                 <p className={styles.planRestriction}>{disabledReason}</p>
               ) : null}
             </div>
@@ -332,9 +245,7 @@ export default function PricingPageClient() {
 
       <section className={styles.promo}>
         <p>
-          {signupsAndBillingEnabled
-            ? 'Have a promo code? Enter it during checkout.'
-            : 'Signup and billing are paused during private beta. Join the waitlist for access.'}
+          Have a promo code? Enter it during checkout.
         </p>
       </section>
 

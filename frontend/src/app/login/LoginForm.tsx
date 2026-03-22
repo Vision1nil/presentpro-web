@@ -1,13 +1,17 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { GoogleOAuthButton } from '@/components/auth/GoogleOAuthButton';
+import { resolveLoginFlashState, type LoginFlashState } from '@/lib/auth/loginFlashState';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
-import { WaitlistOpenButton } from '@/components/waitlist/WaitlistOpenButton';
-import { validateSupabaseClientEnv } from '@/lib/supabase/config';
+import { resolvePostAuthPath } from '@/lib/auth/resolvePostAuthPath';
+import { getBillingStatus } from '@/lib/services/api';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { validateSupabaseClientEnv } from '@/lib/supabase/config';
 import { isNextRedirectError } from '@/lib/utils/isNextRedirectError';
 import styles from '../auth.module.css';
 import { login } from './actions';
@@ -15,60 +19,83 @@ import { login } from './actions';
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [flashState, setFlashState] = useState<LoginFlashState>(() =>
+    resolveLoginFlashState(new URLSearchParams(searchParams.toString()))
+  );
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [planRequiredState, setPlanRequiredState] = useState(false);
 
   const envCheck = validateSupabaseClientEnv();
-  const errorQuery = searchParams.get('error');
-  const successQuery = searchParams.get('success');
-  const loggedOutQuery = searchParams.get('logged_out') === '1';
-  const planRequired = searchParams.get('planRequired') === '1';
-  const next = searchParams.get('next') || '/app';
+  const next = searchParams.get("next") || flashState.defaultNextPath;
 
   useEffect(() => {
-    if (loggedOutQuery) return;
+    setFlashState(
+      resolveLoginFlashState(
+        new URLSearchParams(searchParams.toString()),
+        window.location.hash
+      )
+    );
+  }, [searchParams]);
 
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) return;
+  useEffect(() => {
+    setError(flashState.error ?? "");
+    if (flashState.loggedOut) {
+      setSuccess("You've been signed out.");
+      return;
+    }
+    setSuccess(flashState.success ?? "");
+  }, [flashState.error, flashState.success, flashState.loggedOut]);
+
+  useEffect(() => {
+    if (flashState.loggedOut) {
+      return;
+    }
 
     let active = true;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      return;
+    }
 
-    const redirectIfAuthenticated = async () => {
-      const { data } = await supabase.auth.getSession();
-      if (!active || !data.session?.access_token) return;
-      router.replace(next.startsWith('/app') ? next : '/app');
+    const redirectSignedInUser = async () => {
+      const { data } = await supabase.auth.getUser();
+      if (!active || !data.user) {
+        return;
+      }
+
+      const isVerified = Boolean(data.user.email_confirmed_at ?? data.user.confirmed_at);
+      if (!isVerified) {
+        return;
+      }
+
+      let isPaid = false;
+      try {
+        const billing = await getBillingStatus();
+        if (!active) {
+          return;
+        }
+        isPaid = billing.entitlement.isActive;
+      } catch {
+        if (!active) {
+          return;
+        }
+      }
+
+      router.replace(resolvePostAuthPath({ isPaid, requestedPath: next }));
     };
 
-    void redirectIfAuthenticated();
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!active || !session?.access_token) return;
-      router.replace(next.startsWith('/app') ? next : '/app');
-    });
+    void redirectSignedInUser();
 
     return () => {
       active = false;
-      subscription.unsubscribe();
     };
-  }, [loggedOutQuery, next, router]);
-
-  useEffect(() => {
-    if (errorQuery) setError(errorQuery);
-    if (successQuery || loggedOutQuery) {
-      setSuccess(successQuery || (loggedOutQuery ? "You've been signed out." : ''));
-    }
-    setPlanRequiredState(planRequired);
-  }, [errorQuery, successQuery, loggedOutQuery, planRequired]);
+  }, [flashState.loggedOut, next, router]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
     setSuccess('');
-    setPlanRequiredState(false);
     setIsSubmitting(true);
 
     const formData = new FormData(event.currentTarget);
@@ -78,7 +105,6 @@ export function LoginForm() {
       const result = await login(formData);
       if (result?.error) {
         setError(result.error);
-        setPlanRequiredState(Boolean(result.planRequired));
         setIsSubmitting(false);
       }
     } catch (err) {
@@ -99,18 +125,15 @@ export function LoginForm() {
         <div className={styles.bannerError}>{envCheck.reason}</div>
       ) : null}
       {error ? <div className={styles.bannerError}>{error}</div> : null}
-      {success ? (
-        <div className={styles.bannerSuccess}>{success}</div>
+      {(success || flashState.loggedOut) ? (
+        <div className={styles.bannerSuccess}>{success || "You've been signed out."}</div>
       ) : null}
-      {planRequiredState ? (
-        <div className={styles.bannerPlanRequired}>
-          <p>No active plan found. Access is currently invite-only during beta.</p>
-          <WaitlistOpenButton className={styles.planRequiredLink} source="login_plan_required">
-            Join waitlist
-          </WaitlistOpenButton>
-        </div>
-      ) : null}
-      
+      <GoogleOAuthButton
+        flow="login"
+        nextPath={next}
+        disabled={!envCheck.ok || isSubmitting}
+        onError={setError}
+      />
       <div className={styles.row}>
         <Label htmlFor="email">Email</Label>
         <Input
@@ -133,12 +156,17 @@ export function LoginForm() {
         />
       </div>
       <div className={styles.actions}>
-        <Button type="submit" size="lg" disabled={isSubmitting}>
+        <Button type="submit" size="lg" disabled={isSubmitting} className={styles.submitButton}>
           {isSubmitting ? 'Signing in...' : 'Sign in'}
         </Button>
-        <WaitlistOpenButton style={{ fontWeight: 650 }} source="login_form_footer">
-          New here? Join waitlist →
-        </WaitlistOpenButton>
+        <div className={styles.actionLinks}>
+          <Link href="/demo" className={styles.secondaryLink}>
+            New here? Try PresentPro →
+          </Link>
+          <Link href="/forgot-password" className={styles.secondaryLinkMuted}>
+            Forgot your password?
+          </Link>
+        </div>
       </div>
     </form>
   );

@@ -10,6 +10,49 @@ const VIDEO_RETENTION_DAYS = 7.5;
 const CLEANUP_BATCH_SIZE = 100;
 const MAX_CONSECUTIVE_ERRORS = 10; // Circuit breaker for persistent failures
 
+async function cleanupExpiredDemoArtifacts(
+  supabase: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
+  nowIso: string
+): Promise<void> {
+  // Delete demo coach notes/messages once retention expires.
+  const { error: demoNoteDeleteError } = await supabase
+    .from('llm_coach_notes')
+    .delete()
+    .eq('is_demo', true)
+    .lte('demo_retention_expires_at', nowIso);
+
+  if (demoNoteDeleteError) {
+    console.error('[VideoCleanup] Failed deleting expired demo coach notes:', demoNoteDeleteError);
+  }
+
+  // Clear persisted session artifacts for expired demo sessions.
+  const { error: demoSessionUpdateError } = await supabase
+    .from('practice_sessions')
+    .update({
+      transcript: null,
+      video_upload_status: 'none',
+      video_upload_error: null,
+      video_uploaded_at: null,
+    })
+    .eq('is_demo', true)
+    .lte('demo_retention_expires_at', nowIso);
+
+  if (demoSessionUpdateError) {
+    console.error('[VideoCleanup] Failed clearing expired demo session artifacts:', demoSessionUpdateError);
+  }
+
+  const { error: demoProfileExpiryError } = await supabase
+    .from('profiles')
+    .update({
+      demo_status: 'expired',
+    })
+    .lte('demo_expires_at', nowIso);
+
+  if (demoProfileExpiryError) {
+    console.error('[VideoCleanup] Failed updating expired demo profile state:', demoProfileExpiryError);
+  }
+}
+
 export async function cleanupExpiredVideos(): Promise<void> {
   // Only run on designated instance to prevent duplicate cleanup in scaled deployments
   const runCleanup = process.env.RUN_VIDEO_CLEANUP !== 'false';
@@ -26,6 +69,9 @@ export async function cleanupExpiredVideos(): Promise<void> {
   }
 
   try {
+    const nowIso = new Date().toISOString();
+    await cleanupExpiredDemoArtifacts(supabase, nowIso);
+
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - VIDEO_RETENTION_DAYS);
 

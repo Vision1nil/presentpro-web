@@ -4,7 +4,6 @@ import { z } from 'zod';
 import { env } from '../env.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { transcriptionLimiter, streamTokenLimiter } from '../middleware/rateLimit.js';
-import { requireActivePaidAccess } from '../middleware/billingAccess.js';
 import { getGeminiClient } from '../gemini.js';
 import { isMatchingAudioMimeType } from '../security/fileSignatures.js';
 import { getSupabaseAdminClient } from '../supabase.js';
@@ -61,6 +60,10 @@ export const TranscriptResponseSchema = z.object({
 
 export type TranscriptToken = z.infer<typeof TranscriptTokenSchema>;
 export type TranscriptResponse = z.infer<typeof TranscriptResponseSchema>;
+
+function isDemoMountedRoute(baseUrl: string | undefined): boolean {
+  return typeof baseUrl === 'string' && baseUrl.includes('/demo/transcribe');
+}
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
@@ -119,6 +122,7 @@ transcribeRouter.post(
   async (req, res, next) => {
     try {
       const userId = (req as AuthenticatedRequest).user.id;
+      const demoMounted = isDemoMountedRoute(req.baseUrl);
       if (!req.file) {
         res.status(400).json({ error: 'No audio file provided' });
         return;
@@ -146,6 +150,32 @@ transcribeRouter.post(
       const assemblyApiKey = e.ASSEMBLY_AI_API_KEY;
       const fallbackEnabled = e.TRANSCRIPTION_GEMINI_FALLBACK_ENABLED;
       const geminiConfigured = Boolean(getGeminiClient());
+      const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId.trim() : '';
+
+      if (demoMounted) {
+        if (!z.string().uuid().safeParse(sessionId).success) {
+          res.status(400).json({ error: 'Invalid sessionId' });
+          return;
+        }
+
+        const supabase = getSupabaseAdminClient();
+        if (!supabase) {
+          res.status(500).json({ error: 'Database connection failed' });
+          return;
+        }
+
+        const { data: session, error: sessionError } = await supabase
+          .from('practice_sessions')
+          .select('id, user_id, is_demo')
+          .eq('id', sessionId)
+          .eq('user_id', userId)
+          .single();
+
+        if (sessionError || !session || session.is_demo !== true) {
+          res.status(403).json({ error: 'Access denied' });
+          return;
+        }
+      }
 
       if (!assemblyApiKey && (!fallbackEnabled || !geminiConfigured)) {
         res.status(501).json({
@@ -335,7 +365,6 @@ const StreamTokenRequestSchema = z.object({
 transcribeRouter.post(
   '/stream-token',
   authMiddleware,
-  requireActivePaidAccess,
   streamTokenLimiter,
   async (req, res, next) => {
     try {
@@ -357,6 +386,7 @@ transcribeRouter.post(
 
       const { sessionId, requestedMaxDurationSeconds } = parsed.data;
       const userId = (req as AuthenticatedRequest).user.id;
+      const demoMounted = isDemoMountedRoute(req.baseUrl);
       const e = env();
 
       // Check AssemblyAI configuration
@@ -375,12 +405,12 @@ transcribeRouter.post(
 
       const { data: session, error: sessionError } = await supabase
         .from('practice_sessions')
-        .select('id, user_id, duration_seconds')
+        .select('id, user_id, duration_seconds, is_demo')
         .eq('id', sessionId)
         .eq('user_id', userId)
         .single();
 
-      if (sessionError || !session) {
+      if (sessionError || !session || demoMounted !== (session.is_demo === true)) {
         res.status(403).json({ error: 'Access denied' });
         return;
       }

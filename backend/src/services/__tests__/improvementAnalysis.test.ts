@@ -33,7 +33,7 @@ jest.unstable_mockModule('../openaiUsageCost.js', () => ({
   recordOpenAIUsageCost: mockRecordOpenAIUsageCost,
 }));
 
-const { generateImprovementAnalysis } = await import('../improvementAnalysis.js');
+const { generateImprovementAnalysis, getLatestSessionTimestamp, getSessionCount } = await import('../improvementAnalysis.js');
 
 function buildPracticeSessionsQuery(result: { data: any; error: any }) {
   const query: any = {};
@@ -146,6 +146,7 @@ describe('generateImprovementAnalysis usage-cost instrumentation', () => {
         model: 'gemini-2.5-flash-lite',
       })
     );
+    expect(sessionsQuery.eq).toHaveBeenCalledWith('is_demo', false);
   });
 
   it('records repair Gemini usage event when aggregation output is malformed', async () => {
@@ -295,5 +296,40 @@ describe('generateImprovementAnalysis usage-cost instrumentation', () => {
         ],
       }),
     ]);
+  });
+
+  it('excludes demo sessions from latest-session and count lookups', async () => {
+    const latestQuery: any = {};
+    latestQuery.select = jest.fn().mockReturnValue(latestQuery);
+    latestQuery.eq = jest.fn().mockReturnValue(latestQuery);
+    latestQuery.order = jest.fn().mockReturnValue(latestQuery);
+    latestQuery.in = jest.fn().mockReturnValue(latestQuery);
+    latestQuery.limit = jest.fn().mockReturnValue(latestQuery);
+    latestQuery.single = jest.fn().mockImplementation(async () => ({
+      data: { created_at: '2026-01-03T00:00:00.000Z' },
+      error: null,
+    }));
+
+    const countQuery: any = {};
+    countQuery.select = jest.fn().mockReturnValue(countQuery);
+    countQuery.eq = jest.fn().mockReturnValue(countQuery);
+    countQuery.not = jest.fn().mockReturnValue(countQuery);
+    countQuery.in = jest.fn().mockImplementation(async () => ({
+      count: 4,
+      error: null,
+    }));
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table !== 'practice_sessions') return {};
+      return mockFrom.mock.calls.length === 1 ? latestQuery : countQuery;
+    });
+
+    const latest = await getLatestSessionTimestamp('user-4', 'interview');
+    const count = await getSessionCount('user-4', 'interview');
+
+    expect(latest).toBe('2026-01-03T00:00:00.000Z');
+    expect(count).toBe(4);
+    expect(latestQuery.eq).toHaveBeenCalledWith('is_demo', false);
+    expect(countQuery.eq).toHaveBeenCalledWith('is_demo', false);
   });
 });

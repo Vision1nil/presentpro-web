@@ -3,6 +3,8 @@ import type { SetAllCookies } from "@supabase/ssr";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { hasActiveEntitlement } from "./src/lib/billing/entitlement";
+import { resolveDemoLifecyclePageRedirect } from "./src/lib/demo/demoLifecycleRoute";
+import { sessionHasRecoveryAuthentication } from "./src/lib/auth/recoverySession";
 import { validateSupabaseClientEnv } from "./src/lib/supabase/config";
 
 function supabasePublicKey() {
@@ -15,9 +17,49 @@ function supabasePublicKey() {
   );
 }
 
+function normalizeRequestedPath(rawValue: string | null): string {
+  const raw = typeof rawValue === "string" ? rawValue.trim() : "";
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
+    return "";
+  }
+
+  try {
+    const parsed = new URL(raw, "http://localhost");
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return "";
+  }
+}
+
+function isSafeDemoPath(path: string): boolean {
+  try {
+    const parsed = new URL(path, "http://localhost");
+    return parsed.pathname === "/demo" || parsed.pathname.startsWith("/demo/");
+  } catch {
+    return false;
+  }
+}
+
+function isSafeAppPath(path: string): boolean {
+  try {
+    const parsed = new URL(path, "http://localhost");
+    return parsed.pathname === "/app" || parsed.pathname.startsWith("/app/");
+  } catch {
+    return false;
+  }
+}
+
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isAdminRoute = pathname === "/app/admin" || pathname.startsWith("/app/admin/");
+  const isDemoRoot = pathname === "/demo";
+  const isDemoAuth = pathname === "/demo/auth";
+  const isProtectedDemoRoute =
+    pathname === "/demo/session" ||
+    pathname === "/demo/results" ||
+    pathname === "/demo/pricing" ||
+    pathname === "/demo/review";
+  const isDemoRoute = isDemoRoot || isDemoAuth || pathname.startsWith("/demo/");
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-pp-pathname", pathname);
 
@@ -62,11 +104,29 @@ export async function middleware(request: NextRequest) {
     data: { user }
   } = await supabase.auth.getUser();
 
+  if (user && pathname === "/reset-password") {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    if (!token || !sessionHasRecoveryAuthentication(token)) {
+      const billingForReset = await supabase
+        .from("billing_entitlements")
+        .select("access_level, billing_status, current_period_end, lifetime_granted_at")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      const paid = hasActiveEntitlement(billingForReset.data);
+      const dest = paid ? "/app/profile" : "/demo";
+      return redirectWithCookies(new URL(dest, request.url));
+    }
+  }
+
   const isApp = pathname.startsWith("/app");
   const isAuth = pathname === "/login" || pathname === "/signup";
   const isPricing = pathname === "/pricing";
   const hasLoggedOutQuery = request.nextUrl.searchParams.get("logged_out") === "1";
   const skipAuthRedirect = hasLoggedOutQuery;
+  const authRequestedPath = normalizeRequestedPath(request.nextUrl.searchParams.get("next"));
 
   if (!user && isApp) {
     const loginUrl = new URL("/login", request.url);
@@ -74,24 +134,146 @@ export async function middleware(request: NextRequest) {
     return redirectWithCookies(loginUrl);
   }
 
-  if (user && isAuth && !skipAuthRedirect) {
-    return redirectWithCookies(new URL("/app", request.url));
+  if (!user && isProtectedDemoRoute) {
+    const demoAuthUrl = new URL("/demo/auth", request.url);
+    demoAuthUrl.searchParams.set("next", pathname);
+    return redirectWithCookies(demoAuthUrl);
   }
 
-  if (user && isPricing) {
+  // Email verification gating
+  const isEmailVerified = Boolean(
+    user?.email_confirmed_at || user?.confirmed_at
+  );
+  const authFlowOrigin =
+    user && typeof user.user_metadata?.auth_flow_origin === "string"
+      ? user.user_metadata.auth_flow_origin
+      : user?.user_metadata?.demo_signup
+        ? "demo"
+        : null;
+
+  const isVerificationSafeRoute =
+    pathname === "/verify-email" ||
+    pathname === "/demo/check-email" ||
+    pathname === "/demo/auth" ||
+    pathname === "/forgot-password" ||
+    pathname === "/reset-password" ||
+    pathname === "/login" ||
+    pathname === "/signup" ||
+    pathname === "/pricing" ||
+    pathname === "/terms" ||
+    pathname === "/privacy" ||
+    pathname === "/contact" ||
+    pathname.startsWith("/auth/");
+
+  if (user && !isEmailVerified && !isVerificationSafeRoute) {
+    // Unverified user trying to access protected routes
+    if (isApp) {
+      return redirectWithCookies(new URL("/verify-email", request.url));
+    }
+    if (isProtectedDemoRoute || pathname === "/demo") {
+      const verificationPath = authFlowOrigin === "paid_signup" ? "/verify-email" : "/demo/check-email";
+      return redirectWithCookies(new URL(verificationPath, request.url));
+    }
+  }
+
+  let billingState:
+    | { isActive: boolean; accessLevel: string }
+    | null = null;
+  let profileRole: string | null = null;
+  let profileDemoStatus: string | null = null;
+  let profileDemoExpiresAt: string | null = null;
+  let requiresProfileCompletion = false;
+
+  if (user) {
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('role, demo_status, demo_expires_at, first_name, last_name, date_of_birth')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    profileRole = !profileError ? profile?.role ?? null : null;
+    profileDemoStatus = !profileError ? profile?.demo_status ?? null : null;
+    profileDemoExpiresAt = !profileError ? profile?.demo_expires_at ?? null : null;
+
+    const { data: entitlement } = await supabase
+      .from('billing_entitlements')
+      .select('access_level, billing_status, current_period_end, lifetime_granted_at')
+      .eq('user_id', user.id)
+      .single();
+
+    billingState = {
+      isActive: hasActiveEntitlement(entitlement),
+      accessLevel: entitlement?.access_level ?? 'none',
+    };
+    requiresProfileCompletion = Boolean(
+      billingState.isActive &&
+      (!profile?.first_name || !profile?.last_name || !profile?.date_of_birth)
+    );
+  }
+
+  if (user && isAuth && !skipAuthRedirect) {
+    if (billingState?.isActive) {
+      return redirectWithCookies(
+        new URL(isSafeAppPath(authRequestedPath) ? authRequestedPath : "/app", request.url)
+      );
+    }
+
+    if (isSafeDemoPath(authRequestedPath)) {
+      let targetPath = authRequestedPath;
+      if (authFlowOrigin === "demo") {
+        try {
+          if (new URL(authRequestedPath, "http://localhost").pathname === "/demo") {
+            targetPath = "/demo/review";
+          }
+        } catch {
+          /* keep requested path */
+        }
+      }
+      return redirectWithCookies(new URL(targetPath, request.url));
+    }
+
+    // Demo users who land on /login while signed in should continue into the demo funnel
+    if (authFlowOrigin === "demo") {
+      return redirectWithCookies(new URL("/demo/review", request.url));
+    }
+
+    // Unpaid users default to demo (not pricing) when no specific destination
+    return redirectWithCookies(new URL("/demo", request.url));
+  }
+
+  if (user && isPricing && billingState?.isActive) {
     return redirectWithCookies(new URL("/app/profile", request.url));
+  }
+
+  if (user && isDemoRoute) {
+    if (billingState?.isActive) {
+      return redirectWithCookies(new URL("/app", request.url));
+    }
+
+    const demoLifecycleRedirectPath = resolveDemoLifecyclePageRedirect({
+      pathname,
+      status: profileDemoStatus,
+      expiresAt: profileDemoExpiresAt,
+    });
+    if (demoLifecycleRedirectPath) {
+      return redirectWithCookies(new URL(demoLifecycleRedirectPath, request.url));
+    }
+  }
+
+  if (user && billingState?.isActive && requiresProfileCompletion) {
+    const isProfileCompletionSafeRoute =
+      pathname === '/app' ||
+      pathname === '/app/profile' ||
+      pathname === '/app/billing';
+
+    if (isApp && !isProfileCompletionSafeRoute) {
+      return redirectWithCookies(new URL('/app', request.url));
+    }
   }
 
   // Billing paywall check for all /app/* routes (except platform admins)
   if (isApp && user) {
-    // Check if user is platform admin - they bypass billing requirement
-    const { data: profile, error: profileError } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .maybeSingle();
-
-    const isPlatformAdmin = !profileError && profile?.role === 'platform_admin';
+    const isPlatformAdmin = profileRole === 'platform_admin';
 
     // Platform admin check for /app/admin
     if (isAdminRoute && !isPlatformAdmin) {
@@ -104,16 +286,10 @@ export async function middleware(request: NextRequest) {
     }
 
     // Check billing entitlement for regular users
-    const { data: entitlement } = await supabase
-      .from('billing_entitlements')
-      .select('access_level, billing_status, current_period_end, lifetime_granted_at')
-      .eq('user_id', user.id)
-      .single();
+    const isActive = billingState?.isActive ?? false;
 
-    const isActive = hasActiveEntitlement(entitlement);
-
-    if (!isActive && pathname !== '/app/profile') {
-      return redirectWithCookies(new URL('/app/profile', request.url));
+    if (!isActive) {
+      return redirectWithCookies(new URL("/pricing", request.url));
     }
   }
 
@@ -121,5 +297,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/app/:path*", "/login", "/signup", "/pricing"]
+  matcher: ["/app/:path*", "/login", "/signup", "/pricing", "/demo/:path*", "/demo", "/verify-email", "/forgot-password", "/reset-password"]
 };

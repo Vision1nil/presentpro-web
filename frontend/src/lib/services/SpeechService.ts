@@ -14,6 +14,7 @@ export class SpeechServiceImpl implements ISpeechService {
   private _mediaRecorder: MediaRecorder | null = null;
   private _audioChunks: Blob[] = [];
   private _audioStream: MediaStream | null = null;
+  private _recordingMimeType = "audio/webm";
 
   onAvailabilityChange: ((available: boolean) => void) | null = null;
 
@@ -31,7 +32,7 @@ export class SpeechServiceImpl implements ISpeechService {
 
   get audioBlob(): Blob | null {
     if (this._audioChunks.length === 0) return null;
-    return new Blob(this._audioChunks, { type: 'audio/webm' });
+    return new Blob(this._audioChunks, { type: this._recordingMimeType });
   }
 
   /**
@@ -75,6 +76,7 @@ export class SpeechServiceImpl implements ISpeechService {
       mimeType,
       audioBitsPerSecond: 128000,
     });
+    this._recordingMimeType = this._normalizeAudioMimeType(recorder.mimeType || mimeType);
 
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) {
@@ -269,6 +271,7 @@ export class SpeechServiceImpl implements ISpeechService {
     this.stopRecording();
     this._cleanup();
     this._audioChunks = [];
+    this._recordingMimeType = 'audio/webm';
   }
 
   /**
@@ -293,6 +296,27 @@ export class SpeechServiceImpl implements ISpeechService {
     }
 
     return 'audio/webm'; // Default fallback
+  }
+
+  private _normalizeAudioMimeType(mimeType: string): string {
+    const normalized = mimeType.toLowerCase().split(';', 1)[0]?.trim();
+
+    switch (normalized) {
+      case 'audio/webm':
+      case 'audio/mp4':
+      case 'audio/ogg':
+      case 'audio/wav':
+      case 'audio/wave':
+      case 'audio/x-wav':
+      case 'audio/mp3':
+      case 'audio/mpeg':
+      case 'audio/flac':
+      case 'audio/aac':
+      case 'audio/x-m4a':
+        return normalized;
+      default:
+        return 'audio/webm';
+    }
   }
 
   private _cleanup(): void {

@@ -25,6 +25,23 @@ function validatePassword(password: string): { valid: boolean; message: string }
   return { valid: true, message: "" };
 }
 
+function isEmailPasswordUser(user: { app_metadata?: unknown }): boolean {
+  const metadata =
+    user.app_metadata && typeof user.app_metadata === "object"
+      ? (user.app_metadata as Record<string, unknown>)
+      : null;
+  const provider = typeof metadata?.provider === "string" ? metadata.provider : null;
+  const providers = Array.isArray(metadata?.providers)
+    ? metadata.providers.filter((item): item is string => typeof item === "string")
+    : [];
+
+  if (providers.length > 0) {
+    return providers.includes("email");
+  }
+
+  return provider === "email";
+}
+
 export async function updateProfile(formData: FormData) {
   const supabase = await createSupabaseServerClient();
 
@@ -92,6 +109,10 @@ export async function changePassword(currentPassword: string, newPassword: strin
 
   if (!user.email) {
     return { error: "User email not found" };
+  }
+
+  if (!isEmailPasswordUser(user)) {
+    return { error: "Password changes are only available for email/password accounts." };
   }
 
   // SECURITY: Server-side password validation (client-side can be bypassed)

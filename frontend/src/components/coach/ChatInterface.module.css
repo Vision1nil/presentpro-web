@@ -352,7 +352,7 @@
 
 .tooltip {
   position: absolute;
-  bottom: calc(100% + 8px);
+  top: calc(100% + 8px);
   left: 50%;
   transform: translateX(-50%);
   background: var(--pp-surface);
@@ -371,21 +371,21 @@
 .tooltip::before {
   content: '';
   position: absolute;
-  bottom: -6px;
+  top: -6px;
   left: 50%;
   transform: translateX(-50%);
   border: 6px solid transparent;
-  border-top-color: var(--pp-border);
+  border-bottom-color: var(--pp-border);
 }
 
 .tooltip::after {
   content: '';
   position: absolute;
-  bottom: -5px;
+  top: -5px;
   left: 50%;
   transform: translateX(-50%);
   border: 5px solid transparent;
-  border-top-color: var(--pp-surface);
+  border-bottom-color: var(--pp-surface);
 }
 
 .tooltipTopic {
@@ -409,6 +409,11 @@
 
 .learnMoreBtn:hover {
   opacity: 0.9;
+}
+
+.learnMoreBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 @media (max-width: 768px) {

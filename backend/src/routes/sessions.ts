@@ -11,6 +11,11 @@ import {
   releaseMonthlyUsageReservation,
 } from '../services/billingUsage.js';
 import {
+  buildDemoRetentionExpiryIso,
+  getDemoProfileState,
+  isDemoStatusTerminal,
+} from '../services/demoAccess.js';
+import {
   ASSEMBLY_AI_STREAMING_USD_PER_HOUR,
   estimateCostUsd,
   estimateCoveredDurationFromTokens,
@@ -42,6 +47,15 @@ const SessionsQuerySchema = z.object({
   startDate: z.string().regex(isoDateRegex, 'Invalid date format. Use ISO 8601 format (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)').optional(),
   endDate: z.string().regex(isoDateRegex, 'Invalid date format. Use ISO 8601 format (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)').optional(),
 });
+
+function isDemoMountedRoute(baseUrl: string | undefined): boolean {
+  return typeof baseUrl === 'string' && baseUrl.includes('/demo/sessions');
+}
+
+function isPaidAccessActive(accessLevel: string | null | undefined, isActive: boolean): boolean {
+  if (!isActive) return false;
+  return accessLevel !== 'none';
+}
 
 const QuestionTimingSchema = z.object({
   questionNumber: z.number().min(1),
@@ -84,6 +98,7 @@ const SessionModeSchema = z.enum(['jobInterviewPrep', 'deca', 'generalPresentati
 
 const FinalizeSessionSchema = z.object({
   mode: SessionModeSchema,
+  isDemo: z.boolean().optional(),
   sessionStartProof: z.string().min(1).max(2000),
   durationSeconds: z.number().min(0).max(1500).optional(),
   subject: z.string().optional(),
@@ -100,6 +115,7 @@ const FinalizeSessionSchema = z.object({
 
 const StartSessionSchema = z.object({
   mode: SessionModeSchema,
+  isDemo: z.boolean().optional(),
   subject: z.string().optional(),
   decaCluster: z.string().optional(),
   interviewCluster: z.string().optional(),
@@ -344,6 +360,15 @@ sessionsRouter.get('/', authMiddleware, async (req, res, next) => {
     const { limit, offset, startDate, endDate } = parsed.data;
     // SECURITY: User ID from authenticated token, not from request params
     const userId = (req as AuthenticatedRequest).user.id;
+    const demoMounted = isDemoMountedRoute(req.baseUrl);
+    if (demoMounted) {
+      const billing = await getBillingStatus(userId);
+      if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+        res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+        return;
+      }
+    }
+
     const supabase = createSupabaseAdminClient();
 
     if (!supabase) {
@@ -355,11 +380,13 @@ sessionsRouter.get('/', authMiddleware, async (req, res, next) => {
       .from('practice_sessions')
       .select('*', { count: 'exact' })
       .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .range(offset, offset + limit - 1);
+      .eq('is_demo', demoMounted);
 
     if (startDate) query = query.gte('created_at', startDate);
     if (endDate) query = query.lte('created_at', endDate);
+    query = query
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit - 1);
 
     const { data, error, count } = await query;
 
@@ -369,9 +396,11 @@ sessionsRouter.get('/', authMiddleware, async (req, res, next) => {
       return;
     }
 
+    const sessions = data ?? [];
+
     res.json({
-      sessions: data ?? [],
-      total: count ?? 0,
+      sessions,
+      total: count ?? sessions.length,
       limit,
       offset,
     });
@@ -393,8 +422,24 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
     }
 
     const userId = (req as AuthenticatedRequest).user.id;
-    const { mode, subject, decaCluster, interviewCluster } = parsed.data;
+    const userEmail = (req as AuthenticatedRequest).user.email ?? null;
+    const { mode, isDemo, subject, decaCluster, interviewCluster } = parsed.data;
+    const demoViaMount = isDemoMountedRoute(req.baseUrl);
+    const isDemoSession = isDemo === true || demoViaMount;
     const billing = await getBillingStatus(userId);
+
+    if (isDemoSession && billing.entitlement.isActive) {
+      res.status(403).json({
+        error: 'Demo access is only available for unpaid accounts',
+        upgradeRequired: false,
+      });
+      return;
+    }
+
+    if (isDemoSession && mode === 'generalPresentation') {
+      res.status(400).json({ error: 'Demo mode does not support general presentation sessions' });
+      return;
+    }
 
     if (mode === 'generalPresentation') {
       const isPremium = ['premium', 'lifetime'].includes(billing.entitlement.accessLevel);
@@ -421,6 +466,176 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
       return;
     }
 
+    const demoRetentionExpiresAt = isDemoSession ? buildDemoRetentionExpiryIso() : null;
+    let demoClaimedAt: string | null = null;
+
+    if (isDemoSession) {
+      const demoState = await getDemoProfileState(supabase, userId);
+      if (demoState.status === 'in_progress') {
+        if (demoState.sessionId) {
+          const { data: existingSession, error: existingSessionError } = await supabase
+            .from('practice_sessions')
+            .select('id, is_demo, mode')
+            .eq('id', demoState.sessionId)
+            .eq('user_id', userId)
+            .single();
+
+          if (!existingSessionError && existingSession?.is_demo === true && existingSession.mode === mode) {
+            const startedAtMs = Date.now();
+            const sessionStartProof = createSessionStartProof({
+              userId,
+              mode,
+              startedAtMs,
+              sessionId: existingSession.id,
+              secret,
+            });
+
+            res.json({
+              sessionId: existingSession.id,
+              sessionStartProof,
+              startedAt: new Date(startedAtMs).toISOString(),
+              resumed: true,
+            });
+            return;
+          }
+
+          if (!existingSessionError && existingSession?.is_demo === true) {
+            res.status(409).json({
+              error: 'Demo session already in progress for this account',
+              demoStatus: demoState.status,
+              existingSessionId: existingSession.id,
+            });
+            return;
+          }
+        }
+
+        const { error: resetDemoStateError } = await supabase
+          .from('profiles')
+          .update({
+            demo_status: 'eligible',
+            demo_session_id: null,
+            demo_started_at: null,
+          })
+          .eq('id', userId);
+
+        if (resetDemoStateError) {
+          res.status(409).json({
+            error: 'Demo session already in progress for this account',
+            demoStatus: demoState.status,
+            existingSessionId: demoState.sessionId,
+          });
+          return;
+        }
+      }
+
+      if (isDemoStatusTerminal(demoState.status)) {
+        res.status(409).json({
+          error: demoState.status === 'completed'
+            ? demoViaMount
+              ? 'Demo already used'
+              : 'Demo session has already been completed for this account'
+            : demoState.status === 'expired'
+            ? 'Demo session is no longer available for this account'
+            : 'Demo session has already been completed for this account',
+          demoStatus: demoState.status,
+          existingSessionId: demoState.sessionId,
+        });
+        return;
+      }
+
+      const { data: existingDemoSessions, error: existingDemoSessionsError } = await supabase
+        .from('practice_sessions')
+        .select('id, is_demo, mode')
+        .eq('user_id', userId)
+        .eq('is_demo', true)
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      if (existingDemoSessionsError) {
+        console.error('[Sessions/start] Failed to inspect existing demo session:', existingDemoSessionsError);
+        res.status(500).json({ error: 'Failed to start session lifecycle' });
+        return;
+      }
+
+      const existingDemoSession = Array.isArray(existingDemoSessions) ? existingDemoSessions[0] : null;
+      if (existingDemoSession?.is_demo === true) {
+        res.status(409).json({
+          error: 'Demo session already in progress for this account',
+          demoStatus: demoState.status,
+          existingSessionId: existingDemoSession.id,
+        });
+        return;
+      }
+
+      const claimDemoSlot = async (claimAt: string) => {
+        let claim = await supabase
+          .from('profiles')
+          .update({
+            demo_status: 'in_progress',
+            demo_started_at: claimAt,
+            demo_expires_at: demoRetentionExpiresAt,
+            demo_session_id: null,
+          })
+          .eq('id', userId)
+          .eq('demo_status', 'eligible')
+          .select('id')
+          .maybeSingle();
+
+        if (!claim.error && claim.data) {
+          return claim;
+        }
+
+        const { error: insertProfileError } = await supabase
+          .from('profiles')
+          .insert({
+            id: userId,
+            email: userEmail,
+            demo_status: 'eligible',
+          });
+
+        if (insertProfileError && (insertProfileError as { code?: string }).code !== '23505') {
+          return { data: null, error: insertProfileError };
+        }
+
+        claim = await supabase
+          .from('profiles')
+          .update({
+            demo_status: 'in_progress',
+            demo_started_at: claimAt,
+            demo_expires_at: demoRetentionExpiresAt,
+            demo_session_id: null,
+          })
+          .eq('id', userId)
+          .eq('demo_status', 'eligible')
+          .select('id')
+          .maybeSingle();
+
+        return claim;
+      };
+
+      demoClaimedAt = new Date().toISOString();
+      const { data: claimedProfile, error: claimError } = await claimDemoSlot(demoClaimedAt);
+      if (claimError) {
+        console.error('[Sessions/start] Failed to claim demo lifecycle:', claimError);
+        res.status(500).json({ error: 'Failed to start session lifecycle' });
+        return;
+      }
+
+      if (!claimedProfile) {
+        const refreshedDemoState = await getDemoProfileState(supabase, userId);
+        res.status(409).json({
+          error: refreshedDemoState.status === 'completed'
+            ? 'Demo session has already been completed for this account'
+            : refreshedDemoState.status === 'expired'
+            ? 'Demo session is no longer available for this account'
+            : 'Demo session already in progress for this account',
+          demoStatus: refreshedDemoState.status,
+          existingSessionId: refreshedDemoState.sessionId,
+        });
+        return;
+      }
+    }
+
     const { data: provisionalSession, error: provisionalSessionError } = await supabase
       .from('practice_sessions')
       .insert({
@@ -430,14 +645,67 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
         subject,
         deca_cluster: decaCluster,
         interview_cluster: interviewCluster,
+        is_demo: isDemoSession,
+        demo_retention_expires_at: demoRetentionExpiresAt,
       })
       .select('id, created_at')
       .single();
 
     if (provisionalSessionError || !provisionalSession) {
+      if (isDemoSession && demoClaimedAt) {
+        await supabase
+          .from('profiles')
+          .update({
+            demo_status: 'eligible',
+            demo_session_id: null,
+            demo_started_at: null,
+            demo_expires_at: null,
+          })
+          .eq('id', userId)
+          .eq('demo_status', 'in_progress')
+          .is('demo_session_id', null)
+          .eq('demo_started_at', demoClaimedAt);
+      }
       console.error('[Sessions/start] Failed to create provisional session:', provisionalSessionError);
       res.status(500).json({ error: 'Failed to start session lifecycle' });
       return;
+    }
+
+    if (isDemoSession) {
+      const { data: claimedSessionProfile, error: profileUpdateError } = await supabase
+        .from('profiles')
+        .update({
+          demo_session_id: provisionalSession.id,
+        })
+        .eq('id', userId)
+        .eq('demo_status', 'in_progress')
+        .is('demo_session_id', null)
+        .eq('demo_started_at', demoClaimedAt)
+        .select('id')
+        .maybeSingle();
+
+      if (profileUpdateError || !claimedSessionProfile) {
+        await supabase
+          .from('practice_sessions')
+          .delete()
+          .eq('id', provisionalSession.id)
+          .eq('user_id', userId);
+        await supabase
+          .from('profiles')
+          .update({
+            demo_status: 'eligible',
+            demo_session_id: null,
+            demo_started_at: null,
+            demo_expires_at: null,
+          })
+          .eq('id', userId)
+          .eq('demo_status', 'in_progress')
+          .is('demo_session_id', null)
+          .eq('demo_started_at', demoClaimedAt);
+        console.error('[Sessions/start] Failed to update demo profile state:', profileUpdateError);
+        res.status(409).json({ error: 'Demo session already in progress for this account' });
+        return;
+      }
     }
 
     const startedAtMs = Date.now();
@@ -482,6 +750,7 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
 
     const {
       mode,
+      isDemo,
       sessionStartProof,
       durationSeconds,
       subject,
@@ -491,6 +760,7 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       speechStats,
       questionTimings,
     } = parsed.data;
+    let isDemoSession = isDemo === true || isDemoMountedRoute(req.baseUrl);
 
     const secret = getSessionProofSecret();
     if (!secret) {
@@ -522,8 +792,70 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       });
     }
 
+    let demoRetentionExpiresAt: string | null = null;
+    const sessionIdFromProof = claims.sid;
+
     // Premium feature: generalPresentation mode requires premium or lifetime access
     const billing = await getBillingStatus(userId);
+    if (isDemoSession && billing.entitlement.isActive) {
+      res.status(403).json({
+        error: 'Demo access is only available for unpaid accounts',
+      });
+      return;
+    }
+
+    const shouldResolveDemoLifecycle = isDemoSession || !billing.entitlement.isActive;
+    if (sessionIdFromProof && shouldResolveDemoLifecycle) {
+      const { data: lifecycleSession, error: lifecycleSessionLookupError } = await supabase
+        .from('practice_sessions')
+        .select('id, is_demo, demo_retention_expires_at')
+        .eq('id', sessionIdFromProof)
+        .eq('user_id', userId)
+        .single();
+
+      if (lifecycleSessionLookupError || !lifecycleSession) {
+        res.status(404).json({ error: 'Session not found' });
+        return;
+      }
+
+      const lifecycleIsDemo = lifecycleSession.is_demo === true;
+      if (isDemoSession && !lifecycleIsDemo) {
+        res.status(400).json({ error: 'Invalid demo session lifecycle' });
+        return;
+      }
+
+      if (lifecycleIsDemo) {
+        const demoState = await getDemoProfileState(supabase, userId);
+        const demoSessionStillClaimed = demoState.sessionId === sessionIdFromProof
+          && (demoState.status === 'in_progress' || demoState.status === 'completed');
+
+        if (!demoSessionStillClaimed) {
+          res.status(409).json({
+            error: demoState.status === 'expired'
+              ? 'Demo session is no longer available for this account'
+              : 'Invalid demo session lifecycle',
+          });
+          return;
+        }
+
+        isDemoSession = true;
+        demoRetentionExpiresAt = lifecycleSession.demo_retention_expires_at ?? buildDemoRetentionExpiryIso();
+      }
+    }
+
+    if (isDemoSession && !sessionIdFromProof) {
+      res.status(400).json({ error: 'Invalid demo session lifecycle' });
+      return;
+    }
+    if (isDemoSession && mode === 'generalPresentation') {
+      res.status(400).json({ error: 'Demo mode does not support general presentation sessions' });
+      return;
+    }
+
+    if (isDemoSession && !demoRetentionExpiresAt) {
+      demoRetentionExpiresAt = buildDemoRetentionExpiryIso();
+    }
+
     if (mode === 'generalPresentation') {
       const isPremium = ['premium', 'lifetime'].includes(billing.entitlement.accessLevel);
 
@@ -537,25 +869,26 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       }
     }
 
-    const usageReservation = await reserveMonthlyUsageWithinLimits(
-      userId,
-      billedMinutes,
-      1,
-      billing.limits.minutes,
-      billing.limits.sessions
-    );
-    if (!usageReservation.reserved) {
-      res.status(403).json({
-        error: 'Monthly practice limit reached. Upgrade your plan to continue.',
-        upgradeRequired: true,
-        redirectTo: '/app/profile',
-      });
-      return;
+    let usageReservation: { reserved: boolean; periodStart: string } | null = null;
+    if (!isDemoSession) {
+      usageReservation = await reserveMonthlyUsageWithinLimits(
+        userId,
+        billedMinutes,
+        1,
+        billing.limits.minutes,
+        billing.limits.sessions
+      );
+      if (!usageReservation.reserved) {
+        res.status(403).json({
+          error: 'Monthly practice limit reached. Upgrade your plan to continue.',
+          upgradeRequired: true,
+          redirectTo: '/app/profile',
+        });
+        return;
+      }
     }
 
-    const sessionIdFromProof = claims.sid;
-
-    const sessionUpdatePayload = {
+    const sessionUpdatePayload: Record<string, unknown> = {
       mode,
       duration_seconds: trustedDurationSeconds,
       subject,
@@ -567,6 +900,10 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       avg_wpm: speechStats?.avgWpm,
       question_timings: questionTimings ?? [],
     };
+    if (isDemoSession) {
+      sessionUpdatePayload.is_demo = true;
+      sessionUpdatePayload.demo_retention_expires_at = demoRetentionExpiresAt;
+    }
 
     const { data, error } = sessionIdFromProof
       ? await supabase
@@ -586,14 +923,32 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
           .single();
 
     if (error) {
-      try {
-        await releaseMonthlyUsageReservation(userId, billedMinutes, 1, usageReservation.periodStart);
-      } catch (releaseError) {
-        console.error('[Sessions] Failed to release usage reservation after insert error:', releaseError);
+      if (usageReservation?.reserved) {
+        try {
+          await releaseMonthlyUsageReservation(userId, billedMinutes, 1, usageReservation.periodStart);
+        } catch (releaseError) {
+          console.error('[Sessions] Failed to release usage reservation after insert error:', releaseError);
+        }
       }
       console.error('[Sessions] Session finalize persistence error:', error);
       res.status(500).json({ error: 'Failed to create session' });
       return;
+    }
+
+    if (isDemoSession && sessionIdFromProof) {
+      const { error: profileUpdateError } = await supabase
+        .from('profiles')
+        .update({
+          demo_status: 'completed',
+          demo_session_id: sessionIdFromProof,
+          demo_completed_at: new Date().toISOString(),
+          demo_expires_at: demoRetentionExpiresAt,
+        })
+        .eq('id', userId);
+
+      if (profileUpdateError) {
+        console.error('[Sessions] Failed to update demo completion state:', profileUpdateError);
+      }
     }
 
     res.status(201).json({
@@ -618,6 +973,15 @@ sessionsRouter.get('/:sessionId', authMiddleware, async (req, res, next) => {
     }
 
     const userId = (req as AuthenticatedRequest).user.id;
+    const demoMounted = isDemoMountedRoute(req.baseUrl);
+    if (demoMounted) {
+      const billing = await getBillingStatus(userId);
+      if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+        res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+        return;
+      }
+    }
+
     const supabase = createSupabaseAdminClient();
     if (!supabase) {
       res.status(500).json({ error: 'Database unavailable' });
@@ -633,6 +997,12 @@ sessionsRouter.get('/:sessionId', authMiddleware, async (req, res, next) => {
       .single();
 
     if (error || !data) {
+      res.status(404).json({ error: 'Session not found' });
+      return;
+    }
+
+    const isDemoSession = ((data as { is_demo?: boolean }).is_demo ?? false) === true;
+    if (demoMounted !== isDemoSession) {
       res.status(404).json({ error: 'Session not found' });
       return;
     }
@@ -662,6 +1032,14 @@ sessionsRouter.patch('/:sessionId/speech-stats', authMiddleware, async (req, res
     }
 
     const userId = (req as AuthenticatedRequest).user.id;
+    const demoMounted = isDemoMountedRoute(req.baseUrl);
+    if (demoMounted) {
+      const billing = await getBillingStatus(userId);
+      if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+        res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+        return;
+      }
+    }
     const supabase = createSupabaseAdminClient();
     if (!supabase) {
       res.status(500).json({ error: 'Database unavailable' });
@@ -679,6 +1057,18 @@ sessionsRouter.patch('/:sessionId/speech-stats', authMiddleware, async (req, res
       weakLanguageEvents = [],
       wpmSeries = [],
     } = parsedBody.data;
+
+    const { data: session, error: sessionError } = await supabase
+      .from('practice_sessions')
+      .select('id, is_demo')
+      .eq('id', sessionId)
+      .eq('user_id', userId)
+      .single();
+
+    if (sessionError || !session || demoMounted !== (session.is_demo === true)) {
+      res.status(404).json({ error: 'Session not found' });
+      return;
+    }
 
     const updatePayload: Record<string, unknown> = {
       word_count: wordCount,
@@ -745,13 +1135,18 @@ sessionsRouter.post(
 
       const { data: session, error: sessionError } = await supabase
         .from('practice_sessions')
-        .select('id')
+        .select('id, is_demo')
         .eq('id', sessionId)
         .eq('user_id', userId)
         .single();
 
       if (sessionError || !session) {
         res.status(404).json({ error: 'Session not found' });
+        return;
+      }
+
+      if (session.is_demo) {
+        res.status(403).json({ error: 'Video uploads are disabled for demo sessions' });
         return;
       }
 
@@ -842,13 +1237,18 @@ sessionsRouter.post(
       // Verify session ownership
       const { data: session, error: sessionError } = await supabase
         .from('practice_sessions')
-        .select('id')
+        .select('id, is_demo')
         .eq('id', sessionId)
         .eq('user_id', userId)
         .single();
 
       if (sessionError || !session) {
         res.status(404).json({ error: 'Session not found' });
+        return;
+      }
+
+      if (session.is_demo) {
+        res.status(403).json({ error: 'Video uploads are disabled for demo sessions' });
         return;
       }
 
@@ -943,13 +1343,18 @@ sessionsRouter.post(
       // Verify session ownership
       const { data: session, error: sessionError } = await supabase
         .from('practice_sessions')
-        .select('id')
+        .select('id, is_demo')
         .eq('id', sessionId)
         .eq('user_id', userId)
         .single();
 
       if (sessionError || !session) {
         res.status(404).json({ error: 'Session not found' });
+        return;
+      }
+
+      if (session.is_demo) {
+        res.status(403).json({ error: 'Video uploads are disabled for demo sessions' });
         return;
       }
 
@@ -1065,6 +1470,7 @@ sessionsRouter.post(
       }
 
       const userId = (req as AuthenticatedRequest).user.id;
+      const demoMounted = isDemoMountedRoute(req.baseUrl);
       const supabase = createSupabaseAdminClient();
       if (!supabase) {
         res.status(500).json({ error: 'Database unavailable' });
@@ -1074,15 +1480,23 @@ sessionsRouter.post(
       const { sessionId } = parsedParams.data;
       const { sequence, baseOffset, deltaText, deltaTokens, isFinalFlush } = parsedBody.data;
 
+      if (demoMounted) {
+        const billing = await getBillingStatus(userId);
+        if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+          res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+          return;
+        }
+      }
+
       // Verify session ownership
       const { data: session, error: sessionError } = await supabase
         .from('practice_sessions')
-        .select('id')
+        .select('id, is_demo')
         .eq('id', sessionId)
         .eq('user_id', userId)
         .single();
 
-      if (sessionError || !session) {
+      if (sessionError || !session || demoMounted !== (session.is_demo === true)) {
         res.status(404).json({ error: 'Session not found' });
         return;
       }
@@ -1261,6 +1675,7 @@ sessionsRouter.get(
       }
 
       const userId = (req as AuthenticatedRequest).user.id;
+      const demoMounted = isDemoMountedRoute(req.baseUrl);
       const supabase = createSupabaseAdminClient();
       if (!supabase) {
         res.status(500).json({ error: 'Database unavailable' });
@@ -1269,15 +1684,23 @@ sessionsRouter.get(
 
       const { sessionId } = parsedParams.data;
 
+      if (demoMounted) {
+        const billing = await getBillingStatus(userId);
+        if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+          res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+          return;
+        }
+      }
+
       // Verify session ownership
       const { data: session, error: sessionError } = await supabase
         .from('practice_sessions')
-        .select('id')
+        .select('id, is_demo')
         .eq('id', sessionId)
         .eq('user_id', userId)
         .single();
 
-      if (sessionError || !session) {
+      if (sessionError || !session || demoMounted !== (session.is_demo === true)) {
         res.status(404).json({ error: 'Session not found' });
         return;
       }
@@ -1335,6 +1758,7 @@ sessionsRouter.post(
       }
 
       const userId = (req as AuthenticatedRequest).user.id;
+      const demoMounted = isDemoMountedRoute(req.baseUrl);
       const supabase = createSupabaseAdminClient();
       if (!supabase) {
         res.status(500).json({ error: 'Database unavailable' });
@@ -1344,15 +1768,23 @@ sessionsRouter.post(
       const { sessionId } = parsedParams.data;
       const { finalSequence, expectedDurationSeconds, clientStreamElapsedSeconds } = parsedBody.data;
 
+      if (demoMounted) {
+        const billing = await getBillingStatus(userId);
+        if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+          res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+          return;
+        }
+      }
+
       // Verify session ownership
       const { data: session, error: sessionError } = await supabase
         .from('practice_sessions')
-        .select('id, duration_seconds')
+        .select('id, duration_seconds, is_demo')
         .eq('id', sessionId)
         .eq('user_id', userId)
         .single();
 
-      if (sessionError || !session) {
+      if (sessionError || !session || demoMounted !== (session.is_demo === true)) {
         res.status(404).json({ error: 'Session not found' });
         return;
       }

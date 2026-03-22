@@ -9,22 +9,14 @@ import {
 import { BillingStatusResponse, PlanCode } from '@/lib/types/billing';
 import { getDisabledReason } from '@/lib/billing/planTransitions';
 import { getCheckoutErrorMessage } from '@/lib/billing/checkoutErrors';
-import { isSignupsAndBillingEnabled } from '@/lib/featureFlags';
+import { PLAN_DISPLAY_NAMES, getBillingPlanSummary } from '@/lib/billing/planCatalog';
 import styles from './profile.module.css';
-
-const planDisplayNames: Record<string, string> = {
-  base_monthly: 'Base (Monthly)',
-  base_annual: 'Base (Annual)',
-  premium_monthly: 'Premium (Monthly)',
-  premium_annual: 'Premium (Annual)',
-  lifetime: 'Lifetime',
-  none: 'No Active Plan',
-};
 
 interface UsageMetric {
   label: string;
   used: number;
   limit: number;
+  periodLabel?: string;
 }
 
 function getUsagePercentage(used: number, limit: number): number {
@@ -40,10 +32,17 @@ function formatMonthLabel(periodStart: string | null | undefined): string {
   return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 }
 
+function formatWeekLabel(periodStart: string | null | undefined): string {
+  if (!periodStart) return 'This week';
+  const date = new Date(`${periodStart}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return 'This week';
+  return `Week of ${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+}
+
 export function BillingCard() {
-  const signupsAndBillingEnabled = isSignupsAndBillingEnabled();
   const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingError, setLoadingError] = useState<string | null>(null);
   const [isUsageModalOpen, setIsUsageModalOpen] = useState(false);
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState<PlanCode | null>(null);
@@ -55,22 +54,21 @@ export function BillingCard() {
   }, []);
 
   const loadBillingStatus = async () => {
+    setLoading(true);
+    setLoadingError(null);
     try {
       const status = await getBillingStatus();
       setBilling(status);
     } catch (error) {
       console.error('Failed to load billing status:', error);
+      setBilling(null);
+      setLoadingError('Billing details are temporarily unavailable. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   const handleManageBilling = async () => {
-    if (!signupsAndBillingEnabled) {
-      setModalError('Billing changes are currently unavailable during beta.');
-      return;
-    }
-
     try {
       const { url } = await createBillingPortalSession();
       window.location.href = url;
@@ -81,11 +79,6 @@ export function BillingCard() {
   };
 
   const handleUpgradeCheckout = async (planCode: PlanCode) => {
-    if (!signupsAndBillingEnabled) {
-      setModalError('Checkout is currently unavailable during beta.');
-      return;
-    }
-
     setCheckoutLoading(planCode);
     setModalError(null);
     try {
@@ -107,26 +100,50 @@ export function BillingCard() {
     );
   }
 
+  if (loadingError) {
+    return (
+      <div className={styles.card}>
+        <h2 className={styles.cardTitle}>Billing</h2>
+        <p className={styles.loadingText}>{loadingError}</p>
+        <div className={styles.billingActions}>
+          <button className={styles.primaryButton} onClick={() => void loadBillingStatus()}>
+            Retry billing status
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const isActive = billing?.entitlement.isActive;
-  const planName = planDisplayNames[billing?.entitlement.planCode || 'none'];
+  const planName = PLAN_DISPLAY_NAMES[billing?.entitlement.planCode || 'none'];
   const currentPlanCode: PlanCode = billing?.entitlement.planCode ?? 'none';
   const usageMonthLabel = formatMonthLabel(billing?.usage.periodStart);
+  const usageWeekLabel = formatWeekLabel(billing?.featureUsage.aiScenarioPeriodStart);
   const usageMetrics: UsageMetric[] = billing
     ? [
         {
           label: 'Minutes',
           used: billing.usage.minutesUsed,
           limit: billing.limits.minutes,
+          periodLabel: usageMonthLabel,
         },
         {
           label: 'Sessions',
           used: billing.usage.sessionsUsed,
           limit: billing.limits.sessions,
+          periodLabel: usageMonthLabel,
         },
         {
           label: 'Coach Messages',
           used: billing.usage.chatMessagesUsed,
           limit: billing.limits.chatMessagesMonthlyTotal || billing.limits.chatMessages,
+          periodLabel: usageMonthLabel,
+        },
+        {
+          label: 'AI Scenario Units',
+          used: billing.featureUsage.aiScenarioUnitsUsed,
+          limit: billing.limits.aiScenarioUnitsPerWeek,
+          periodLabel: usageWeekLabel,
         },
       ]
     : [];
@@ -148,7 +165,7 @@ export function BillingCard() {
       code: isAnnual ? 'base_annual' : 'base_monthly',
       name: 'Base',
       price: isAnnual ? '$150/year (~$12.50/mo)' : '$15/month',
-      detail: '500 minutes • 75 sessions • 10 msgs/session',
+      detail: getBillingPlanSummary(isAnnual ? 'base_annual' : 'base_monthly'),
     },
     {
       code: isAnnual ? 'premium_annual' : 'premium_monthly',
@@ -157,13 +174,13 @@ export function BillingCard() {
         currentPlanCode === 'lifetime'
           ? (isAnnual ? '$125/year (50% off)' : '$15/month (50% off)')
           : (isAnnual ? '$250/year' : '$30/month'),
-      detail: '1,500 minutes • 225 sessions • 20 msgs/session',
+      detail: getBillingPlanSummary(isAnnual ? 'premium_annual' : 'premium_monthly'),
     },
     {
       code: 'lifetime',
       name: 'Lifetime',
       price: '$150 one-time',
-      detail: '750 minutes • 115 sessions • 15 msgs/session',
+      detail: getBillingPlanSummary('lifetime'),
     },
   ];
 
@@ -214,26 +231,21 @@ export function BillingCard() {
             <button
               className={styles.secondaryButton}
               onClick={handleManageBilling}
-              disabled={!signupsAndBillingEnabled}
             >
               Manage Billing
             </button>
           ) : null}
           <button
             className={styles.primaryButton}
-            disabled={!signupsAndBillingEnabled}
             onClick={() => {
               setIsUsageModalOpen(false);
               setModalError(null);
               setIsUpgradeModalOpen(true);
             }}
           >
-            {signupsAndBillingEnabled ? 'View Plans' : 'Billing paused'}
+            View Plans
           </button>
-          {!signupsAndBillingEnabled ? (
-            <p className={styles.loadingText}>Checkout and plan changes are paused during private beta.</p>
-          ) : null}
-          {modalError && !signupsAndBillingEnabled ? (
+          {modalError ? (
             <p className={styles.upgradeModalError}>{modalError}</p>
           ) : null}
         </div>
@@ -253,7 +265,7 @@ export function BillingCard() {
               </button>
             </div>
 
-            <p className={styles.usageModalSubtitle}>{usageMonthLabel}</p>
+            <p className={styles.usageModalSubtitle}>Monthly and weekly plan usage</p>
 
             {usageMetricsWithLimit.length > 0 ? (
               <div className={styles.usageGrid}>
@@ -268,7 +280,10 @@ export function BillingCard() {
                   return (
                     <div key={metric.label} className={styles.usageItem}>
                       <div className={styles.usageHeader}>
-                        <span className={styles.usageLabel}>{metric.label}</span>
+                        <span className={styles.usageLabel}>
+                          {metric.label}
+                          {metric.periodLabel ? ` • ${metric.periodLabel}` : ''}
+                        </span>
                         <span className={styles.usageValue}>
                           {metric.used.toLocaleString()} / {metric.limit.toLocaleString()} ({percentage}%)
                         </span>
@@ -295,7 +310,7 @@ export function BillingCard() {
         </div>
       ) : null}
 
-      {signupsAndBillingEnabled && isUpgradeModalOpen ? (
+      {isUpgradeModalOpen ? (
         <div className={styles.upgradeModalOverlay} role="dialog" aria-modal="true" aria-label="Upgrade plan">
           <div className={styles.upgradeModal}>
             <div className={styles.upgradeModalHeader}>

@@ -1,0 +1,8 @@
+.page {
+  min-height: 100vh;
+  background: var(--pp-bg);
+}
+
+.content {
+  padding: 26px 0 60px;
+}

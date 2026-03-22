@@ -1,0 +1,144 @@
+.authShell {
+  width: min(460px, 100%);
+}
+
+.header {
+  padding-bottom: 4px;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-weight: 700;
+  font-size: 0.78rem;
+  color: var(--pp-primary);
+}
+
+.title {
+  font-family: var(--pp-font-display), ui-sans-serif, system-ui, sans-serif;
+}
+
+.subtitle {
+  max-width: 34ch;
+}
+
+.loading {
+  margin: 0;
+  color: var(--pp-text-muted);
+}
+
+.panel {
+  display: grid;
+  gap: 14px;
+}
+
+.topRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.kicker {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pp-text-muted);
+}
+
+.signInLink {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--pp-text);
+  text-decoration: none;
+}
+
+.signInLink:hover {
+  text-decoration: underline;
+}
+
+.error {
+  margin: 0;
+  color: #991b1b;
+  font-weight: 600;
+}
+
+.notice {
+  margin: 0;
+  color: #14532d;
+  font-weight: 600;
+}
+
+.form {
+  display: grid;
+  gap: 14px;
+}
+
+.row {
+  display: grid;
+  gap: 7px;
+}
+
+.checkbox {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 0.94rem;
+  color: var(--pp-text-muted);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  padding: 10px 12px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.checkbox input {
+  margin-top: 4px;
+}
+
+.checkboxError {
+  border-color: rgba(180, 35, 24, 0.3);
+  background: rgba(180, 35, 24, 0.06);
+}
+
+.termsLink {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.termsLink:hover {
+  color: var(--pp-text);
+}
+
+.actions {
+  display: grid;
+  gap: 8px;
+}
+
+.muted {
+  margin: 0;
+  color: var(--pp-text-muted);
+  font-size: 0.9rem;
+}
+
+.forgotLink {
+  font-size: 0.9rem;
+  color: var(--pp-text-muted);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.forgotLink:hover {
+  text-decoration: underline;
+  color: var(--pp-text);
+}

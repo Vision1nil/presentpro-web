@@ -1,10 +1,11 @@
 "use server";
 
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
-import { isSignupsAndBillingEnabled } from "@/lib/featureFlags";
+import { getConfirmationRedirectUrl } from "@/lib/auth/authEmailRedirects";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
 import { checkRateLimit, SIGNUP_RATE_LIMIT } from "@/lib/utils/rateLimit";
+import { getAppBaseUrl } from "@/lib/utils/serverHelpers";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -62,10 +63,6 @@ const ALLOWED_PLAN_CODES = new Set([
 ]);
 
 export async function signup(formData: FormData) {
-  if (!isSignupsAndBillingEnabled()) {
-    redirect("/pricing?waitlist=1");
-  }
-
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const firstName = String(formData.get("firstName") ?? "").trim();
@@ -97,12 +94,12 @@ export async function signup(formData: FormData) {
 
   try {
     const supabase = await createSupabaseServerClient();
-    const origin = (await headers()).get("origin") ?? "http://localhost:3000";
+    const emailRedirectTo = getConfirmationRedirectUrl(getAppBaseUrl());
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        emailRedirectTo: `${origin}/login`,
+        emailRedirectTo,
         data: {
           first_name: firstName || undefined,
           last_name: lastName || undefined,

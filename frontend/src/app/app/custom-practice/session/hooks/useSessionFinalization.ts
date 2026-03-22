@@ -42,6 +42,10 @@ interface UseSessionFinalizationResult {
   handleEndSession: () => Promise<void>;
 }
 
+function demoSessionTitle(draft: SelfPracticeDraft): string {
+  return draft.mode === "deca" ? "DECA Demo" : "Interview Demo";
+}
+
 export function useSessionFinalization({
   phase,
   draft,
@@ -97,18 +101,26 @@ export function useSessionFinalization({
         ? Math.floor((Date.now() - sessionStartTimeRef.current) / 1000)
         : 0;
 
-      sessionRecorderRef.current.endSession();
+      // Only end session if it was actually started (sessionStartTimeRef is set in same block as startSession).
+      // Phase can be "running" before lifecyclePromise resolves, so user can click End before startSession runs.
+      if (sessionStartTimeRef.current) {
+        sessionRecorderRef.current.endSession();
+      }
       const actualDurationSeconds = Math.max(0, actualDuration);
 
-      const sessionTitle = draft.subject
-        ? await generateSessionLabel(draft.subject)
-        : "Practice Session";
+      const sessionTitle =
+        draft.origin === "demo"
+          ? demoSessionTitle(draft)
+          : draft.subject
+            ? await generateSessionLabel(draft.subject)
+            : "Practice Session";
 
       const resolvedSessionStartProof = sessionStartProofRef.current
         ?? (sessionStartProofPromiseRef.current
           ? await sessionStartProofPromiseRef.current
           : null);
       sessionStartProofPromiseRef.current = null;
+      const routeScope = draft.origin === "demo" ? "demo" : "default";
 
       const persistedSessionId =
         (resolvedSessionStartProof
@@ -121,6 +133,7 @@ export function useSessionFinalization({
             interviewCluster: draft.interviewCluster,
             title: sessionTitle,
             questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
+            routeScope,
           })
           : null) ?? null;
 
@@ -186,18 +199,19 @@ export function useSessionFinalization({
         console.warn("[Session] No audio blob available - speech service may not have recorded");
       }
 
-      if (persistedSessionId && videoBlob && videoBlob.size > 0) {
+      if (draft.origin !== "demo" && persistedSessionId && videoBlob && videoBlob.size > 0) {
         console.log("[Session] Dispatching background video upload", {
           persistedSessionId,
           sizeBytes: videoBlob.size,
           type: videoBlob.type,
         });
-        void uploadVideoInBackground(persistedSessionId, videoBlob, actualDurationSeconds);
+        void uploadVideoInBackground(persistedSessionId, videoBlob, actualDurationSeconds, routeScope);
       } else {
         console.warn("[Session] Skipping background video upload", {
           hasPersistedSessionId: !!persistedSessionId,
           hasVideoBlob: !!videoBlob,
           videoBlobSizeBytes: videoBlob?.size ?? 0,
+          isDemo: draft.origin === "demo",
         });
       }
 

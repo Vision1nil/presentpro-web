@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback, useReducer } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { SessionPhase, SelfPracticeDraft } from "@/lib/types/practice";
 import { getDraft } from "@/lib/storage/draftStorage";
 import { CameraServiceImpl } from "@/lib/services/CameraService";
@@ -17,7 +17,7 @@ import { useSessionFinalization } from "./hooks/useSessionFinalization";
 import { useQuestionFlow } from "./hooks/useQuestionFlow";
 import { useSessionFlow } from "./hooks/useSessionFlow";
 import { useLiveTranscription } from "./hooks/useLiveTranscription";
-import { isPermissionErrorMessage } from "./sessionErrors";
+import { getSessionErrorMessage, isPermissionErrorMessage } from "./sessionErrors";
 import { sessionPhaseReducer } from "./sessionPhaseMachine";
 
 const COUNTDOWN_SECONDS = 5;
@@ -25,6 +25,10 @@ const SECONDS_PER_QUESTION_DEFAULT = 180; // 3 minutes per question for real-tim
 
 function getSessionDisplayLabel(draft: SelfPracticeDraft | null): string | null {
   if (!draft) return null;
+
+  if (draft.generatedDrill?.title) {
+    return draft.generatedDrill.title;
+  }
 
   const modeLabels: Record<string, string> = {
     deca: "DECA",
@@ -64,8 +68,11 @@ function getSessionDisplayLabel(draft: SelfPracticeDraft | null): string | null 
 
 export default function SessionPage() {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const draftIdParam = searchParams.get("draftId");
+  const isDemoRoute = pathname.startsWith("/demo");
+  const routeScope = isDemoRoute ? "demo" : "default";
 
   // Refs
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -159,6 +166,7 @@ export default function SessionPage() {
         expiresAt: now + 24 * 60 * 60 * 1000, // 24 hours from now
         origin: 'drills',
       };
+      setIsRealTimeMode(true);
       setInterviewQuestions(personalizedQuestions);
       setDraft(realtimeDraft);
       setPhase({ type: "initializing" });
@@ -181,17 +189,21 @@ export default function SessionPage() {
 
     const loadedDraft = getDraft();
 
-    if (!loadedDraft || (draftIdParam && loadedDraft.draftId !== draftIdParam)) {
+    if (
+      !loadedDraft ||
+      (draftIdParam && loadedDraft.draftId !== draftIdParam) ||
+      (isDemoRoute && loadedDraft.origin !== "demo")
+    ) {
       // No valid draft - redirect to setup
-      router.replace("/app/custom-practice/setup");
+      router.replace(isDemoRoute ? "/demo" : "/app/custom-practice/setup");
       return;
     }
 
-    setIsRealTimeMode(false);
+    setIsRealTimeMode(loadedDraft.interviewScenarioMode === "real-time");
     setDraft(loadedDraft);
     setInterviewQuestions(loadedDraft.interviewQuestions ?? []);
     setPhase({ type: "initializing" });
-  }, [draftIdParam, router, isRealTimeMode, searchParams, setPhase]);
+  }, [draftIdParam, router, isDemoRoute, isRealTimeMode, searchParams, setPhase]);
 
   // Resolve interview questions for prep-time drafts that don't already have them
   useEffect(() => {
@@ -301,6 +313,7 @@ export default function SessionPage() {
   } = useLiveTranscription({
     sessionId: streamingSessionId,
     targetDurationSeconds: draft?.targetDurationSeconds ?? 300,
+    routeScope,
     isActive: phase.type === "running",
     onError: (error) => {
       console.error("[Session] Live transcription error:", error);
@@ -334,37 +347,80 @@ export default function SessionPage() {
       sessionStartProofRef.current = null;
       streamingSessionIdRef.current = null;
       setStreamingSessionId("");
-      const lifecyclePromise = startPracticeSession({
-        mode: draft.mode,
-        subject: draft.subject,
-        decaCluster: draft.decaCluster,
-        interviewCluster: draft.interviewCluster,
-      })
-        .then((result) => {
-          sessionStartProofRef.current = result.sessionStartProof;
-          streamingSessionIdRef.current = result.sessionId;
-          setStreamingSessionId(result.sessionId);
-          return result;
-        })
-        .catch((error) => {
-          console.error("[Session] Failed to start server session lifecycle:", error);
-          return null;
+      const startLifecycle = async () => {
+        const lifecycle = await startPracticeSession({
+          mode: draft.mode,
+          subject: draft.subject,
+          decaCluster: draft.decaCluster,
+          interviewCluster: draft.interviewCluster,
+        }, routeScope);
+
+        sessionStartProofRef.current = lifecycle.sessionStartProof;
+        streamingSessionIdRef.current = lifecycle.sessionId;
+        setStreamingSessionId(lifecycle.sessionId);
+        sessionStartProofPromiseRef.current = Promise.resolve(lifecycle.sessionStartProof);
+        return lifecycle;
+      };
+
+      const startLocalRecording = async (sessionIdForStreaming?: string | null) => {
+        sessionRecorderRef.current.startSession({
+          subject: draft.mode,
+          prompt: draft.subject || "",
+          durationSeconds: draft.targetDurationSeconds,
+          decaCluster: draft.decaCluster,
         });
+
+        const sourceStream = saveVideos ? (cameraRef.current?.stream ?? undefined) : undefined;
+        if (speechRef.current) {
+          await speechRef.current.startRecording(sourceStream);
+        }
+
+        if (!sessionIdForStreaming) return;
+        const audioStream = speechRef.current?.getAudioStream();
+        if (!audioStream) return;
+        await startStreaming(audioStream, sessionIdForStreaming);
+      };
+
+      if (draft.origin === "demo") {
+        const lifecyclePromise = startLifecycle();
+        sessionStartProofPromiseRef.current = lifecyclePromise.then((result) => result.sessionStartProof);
+
+        void lifecyclePromise
+          .then(async (lifecycle) => {
+            sessionStartTimeRef.current = Date.now();
+            await startLocalRecording(lifecycle.sessionId);
+          })
+          .catch((error) => {
+            console.error("[Session] Failed to start demo session lifecycle:", error);
+            sessionStartProofPromiseRef.current = null;
+            sessionStartProofRef.current = null;
+            streamingSessionIdRef.current = null;
+            setStreamingSessionId("");
+            sessionStartTimeRef.current = null;
+            speechRef.current?.reset();
+            videoRecorderRef.current?.reset();
+            cameraRef.current?.stop();
+            setPhase({
+              type: "error",
+              message: getSessionErrorMessage(
+                error,
+                "Unable to start the demo session. Return to the demo page and try again."
+              ),
+            });
+          });
+        return;
+      }
+
+      const lifecyclePromise = startLifecycle().catch((error) => {
+        console.error("[Session] Failed to start server session lifecycle:", error);
+        return null;
+      });
       sessionStartProofPromiseRef.current = lifecyclePromise.then((result) => result?.sessionStartProof ?? null);
 
-      sessionRecorderRef.current.startSession({
-        subject: draft.mode,
-        prompt: draft.subject || "",
-        durationSeconds: draft.targetDurationSeconds,
-        decaCluster: draft.decaCluster,
-      });
-
-      const sourceStream = saveVideos ? (cameraRef.current?.stream ?? undefined) : undefined;
-      const startRecordingPromise = speechRef.current
-        ? speechRef.current.startRecording(sourceStream)
-        : Promise.resolve();
-
-      void Promise.all([lifecyclePromise, startRecordingPromise])
+      void Promise.all([
+        lifecyclePromise,
+        startLocalRecording(),
+      ])
         .then(([lifecycle]) => {
           if (!lifecycle?.sessionId) return;
           const audioStream = speechRef.current?.getAudioStream();
@@ -375,7 +431,18 @@ export default function SessionPage() {
           console.error("[Session] Failed to initialize live transcription:", error);
         });
     }
-  }, [startQuestionFlow, draft, saveVideos, cameraRef, startStreaming]);
+  }, [
+    startQuestionFlow,
+    draft,
+    saveVideos,
+    cameraRef,
+    routeScope,
+    sessionStartTimeRef,
+    setPhase,
+    speechRef,
+    startStreaming,
+    videoRecorderRef,
+  ]);
 
   useEffect(() => {
     if (phase.type !== "running") return;
@@ -519,8 +586,11 @@ export default function SessionPage() {
   }, [phase.type, isStreaming, replaceStreamingStream]);
 
   const pushToTranscript = useCallback((sessionId: string) => {
-    router.push(`/app/custom-practice/transcript?sessionId=${sessionId}`);
-  }, [router]);
+    const target = isDemoRoute
+      ? `/demo/results?sessionId=${sessionId}`
+      : `/app/custom-practice/transcript?sessionId=${sessionId}`;
+    router.push(target);
+  }, [isDemoRoute, router]);
 
   const { handleEndSession } = useSessionFinalization({
     phase,
@@ -569,12 +639,19 @@ export default function SessionPage() {
   const isError = phase.type === "error";
   const showSession = !isLoading && !isError && !isFinalizing;
   const sessionDisplayLabel = getSessionDisplayLabel(draft);
+  const generatedInterviewContext = draft?.generatedDrill?.type === "interview"
+    ? draft.generatedDrill.interviewerContext
+    : null;
 
   return (
     <SessionView
+      layoutScope={isDemoRoute ? "embedded" : "app-shell"}
       phase={phase}
       videoRef={videoRef}
       sessionDisplayLabel={sessionDisplayLabel}
+      interviewOverlayEyebrow={generatedInterviewContext?.role}
+      interviewOverlayContext={generatedInterviewContext?.setting}
+      interviewOpeningLine={generatedInterviewContext?.openingLine}
       isLoading={isLoading}
       isFinalizing={isFinalizing}
       isError={isError}

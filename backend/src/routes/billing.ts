@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { Request } from 'express';
+import { Buffer } from 'node:buffer';
 import { z } from 'zod';
 import type { Stripe } from 'stripe';
 import { authMiddleware } from '../middleware/auth.js';
@@ -8,7 +9,7 @@ import { stripe, isStripeEnabled, getPriceIdForPlan, isOneTimePlan } from '../se
 import { getSupabaseAdminClient } from '../supabase.js';
 import { env } from '../env.js';
 import { coachLimiter } from '../middleware/rateLimit.js';
-import { getBillingStatus } from '../services/billingUsage.js';
+import { getAIScenarioWeeklyUsage, getBillingStatus } from '../services/billingUsage.js';
 import { getPlanByCode } from '../services/billingPlans.js';
 import {
   encryptSignupSecret,
@@ -47,9 +48,6 @@ const CheckoutSchema = z.object({
 const StartSignupSchema = z.object({
   planCode: CheckoutPlanEnum,
   email: z.string().trim().email().max(320),
-  firstName: z.string().trim().min(1).max(100),
-  lastName: z.string().trim().min(1).max(100),
-  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   password: z.string().min(8).max(200),
   acceptedLegal: z.literal(true),
 });
@@ -62,11 +60,125 @@ const CheckoutResultQuerySchema = z.object({
   st: z.string().min(1).max(255),
 });
 
+const ResendConfirmationSchema = z.object({
+  sessionId: z.string().min(1).max(255),
+  signupToken: z.string().min(1).max(255),
+});
+
+const SendDemoConfirmationSchema = z.object({
+  email: z.string().trim().email().max(320),
+  resendToken: z.string().min(1).max(2048),
+});
+
+const DemoWizardStateSchema = z.object({
+  track: z.enum(['deca', 'interview']),
+  decaEventCode: z.string().min(1).max(50),
+  interviewCluster: z.string().min(1).max(50),
+  interviewMode: z.enum(['prep-time', 'real-time']),
+  savedAt: z.number().optional(),
+});
+
+const DemoSignupSchema = z.object({
+  email: z.string().trim().email().max(320),
+  password: z.string().min(8).max(200),
+  acceptedTerms: z.literal(true),
+  wizardState: DemoWizardStateSchema.optional(),
+});
+
+const GENERIC_ACCOUNT_RECOVERY_ERROR =
+  'Unable to continue with that email. Please sign in or reset your password.';
+const ALREADY_CONFIRMED_LOGIN_ERROR =
+  'Email has already been confirmed. Please log in.';
+const DEMO_CONFIRMATION_TOKEN_TTL_MS = 60 * 60 * 1000;
+
+function isAuthenticatedCheckoutReady(session: Stripe.Checkout.Session): boolean {
+  if (session.status !== 'complete') {
+    return false;
+  }
+
+  if (session.payment_status === 'paid' || session.payment_status === 'no_payment_required') {
+    return true;
+  }
+
+  return false;
+}
+
+function isEmailConfirmed(user: {
+  email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
+} | null | undefined): boolean {
+  return Boolean(user?.email_confirmed_at || user?.confirmed_at);
+}
+
+function maskEmailHint(email: string | null | undefined): string {
+  if (!email || !email.includes('@')) {
+    return '';
+  }
+  const [local, domain] = email.split('@');
+  if (!local || !domain) {
+    return '';
+  }
+  return `${local[0]}***@${domain}`;
+}
+
+function buildVerifyEmailRedirect(
+  baseUrl: string,
+  sessionId: string,
+  rawToken: string,
+  email: string | null | undefined
+): string {
+  const target = new URL('/verify-email', baseUrl);
+  target.searchParams.set('session_id', sessionId);
+  target.searchParams.set('st', rawToken);
+  const emailHint = maskEmailHint(email);
+  if (emailHint) {
+    target.searchParams.set('email_hint', emailHint);
+  }
+  return target.toString();
+}
+
 function validatePassword(password: string): string | null {
   if (!/[A-Z]/.test(password)) return 'Password must contain at least one uppercase letter';
   if (!/[a-z]/.test(password)) return 'Password must contain at least one lowercase letter';
   if (!/[0-9]/.test(password)) return 'Password must contain at least one number';
   return null;
+}
+
+function createDemoConfirmationResendToken(email: string): string {
+  const encrypted = encryptSignupSecret(
+    JSON.stringify({
+      email: email.trim().toLowerCase(),
+      exp: Date.now() + DEMO_CONFIRMATION_TOKEN_TTL_MS,
+    })
+  );
+  return Buffer.from(JSON.stringify(encrypted), 'utf8').toString('base64url');
+}
+
+function verifyDemoConfirmationResendToken(email: string, resendToken: string): boolean {
+  try {
+    const decoded = Buffer.from(resendToken, 'base64url').toString('utf8');
+    const parsed = JSON.parse(decoded) as { ciphertext?: string; iv?: string };
+    if (!parsed.ciphertext || !parsed.iv) {
+      return false;
+    }
+
+    const decrypted = decryptSignupSecret({
+      ciphertext: parsed.ciphertext,
+      iv: parsed.iv,
+    });
+    const payload = JSON.parse(decrypted) as { email?: string; exp?: number };
+    if (
+      typeof payload.email !== 'string' ||
+      typeof payload.exp !== 'number' ||
+      payload.exp < Date.now()
+    ) {
+      return false;
+    }
+
+    return payload.email === email.trim().toLowerCase();
+  } catch {
+    return false;
+  }
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -203,14 +315,120 @@ function getAppBaseUrl(req: Request): string {
   return configured;
 }
 
-function isSignupsAndBillingEnabled(): boolean {
-  const rawValue = process.env.SIGNUPS_AND_BILLING_ENABLED;
-  if (!rawValue) {
-    return false;
+async function findAuthUserByEmail(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
+  email: string
+): Promise<{
+  id: string;
+  email?: string | null;
+  email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
+} | null> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const { data, error } = await supabase.rpc('get_auth_user_by_email', {
+    p_email: normalizedEmail,
+  });
+  if (error) {
+    throw error;
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.id) {
+    return null;
+  }
+  return {
+    id: row.id,
+    email: row.email ?? null,
+    email_confirmed_at: row.email_confirmed_at ?? null,
+    confirmed_at: row.confirmed_at ?? null,
+  };
+}
+
+async function ensureProfileForUser(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
+  userId: string,
+  email: string,
+  nowIso: string
+) {
+  const { data: existing, error: selectError } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (selectError) {
+    throw selectError;
   }
 
-  const normalizedValue = rawValue.trim().toLowerCase();
-  return ['1', 'true', 'yes', 'on'].includes(normalizedValue);
+  if (existing) {
+    const { error } = await supabase
+      .from('profiles')
+      .update({ email, updated_at: nowIso })
+      .eq('id', userId);
+    if (error) {
+      throw error;
+    }
+    return;
+  }
+
+  const { error: insertError } = await supabase.from('profiles').insert({
+    id: userId,
+    email,
+    first_name: null,
+    last_name: null,
+    date_of_birth: null,
+    updated_at: nowIso,
+  });
+
+  if (insertError) {
+    if (insertError.code === '23505') {
+      const { error: retryError } = await supabase
+        .from('profiles')
+        .update({ email, updated_at: nowIso })
+        .eq('id', userId);
+      if (retryError) {
+        throw retryError;
+      }
+      return;
+    }
+    throw insertError;
+  }
+}
+
+async function sendSignupConfirmationEmail(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
+  email: string,
+  appBaseUrl: string
+) {
+  const { error } = await supabase.auth.resend({
+    type: 'signup',
+    email,
+    options: {
+      emailRedirectTo: `${appBaseUrl}/auth/confirm`,
+    },
+  });
+
+  if (error) {
+    console.error('[Billing] Failed to send confirmation email:', error.message);
+    throw error;
+  }
+}
+
+function buildSignupIntentSecretClearFields() {
+  return {
+    password_ciphertext: null,
+    password_iv: null,
+  };
+}
+
+async function refreshUnconfirmedDemoUserPassword(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
+  userId: string,
+  password: string
+) {
+  const { error } = await supabase.auth.admin.updateUserById(userId, { password });
+  if (error) {
+    throw error;
+  }
 }
 
 async function hasLifetimeCapacity(supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>): Promise<boolean> {
@@ -228,11 +446,6 @@ export const billingRouter = Router();
 // ============================================================================
 billingRouter.post('/checkout', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
-    if (!isSignupsAndBillingEnabled()) {
-      res.status(403).json({ error: 'Checkout is currently unavailable during beta' });
-      return;
-    }
-
     if (!isStripeEnabled()) {
       res.status(503).json({ error: 'Billing is not configured' });
       return;
@@ -305,7 +518,7 @@ billingRouter.post('/checkout', authMiddleware, coachLimiter, async (req, res, n
 
     const mode = isOneTimePlan(planCode) ? 'payment' : 'subscription';
     const appBaseUrl = getAppBaseUrl(req);
-    const successUrl = `${appBaseUrl}/app`;
+    const successUrl = `${appBaseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
     const cancelUrl = `${appBaseUrl}/app/profile?checkout=cancel`;
 
     const session = await stripe!.checkout.sessions.create({
@@ -335,11 +548,6 @@ billingRouter.post('/checkout', authMiddleware, coachLimiter, async (req, res, n
 // ============================================================================
 billingRouter.post('/start-signup', coachLimiter, async (req, res, next) => {
   try {
-    if (!isSignupsAndBillingEnabled()) {
-      res.status(403).json({ error: 'Signup is currently unavailable during beta' });
-      return;
-    }
-
     if (!isStripeEnabled()) {
       res.status(503).json({ error: 'Billing is not configured' });
       return;
@@ -357,24 +565,12 @@ billingRouter.post('/start-signup', coachLimiter, async (req, res, next) => {
       return;
     }
 
-    const { planCode, email, firstName, lastName, dateOfBirth, password } = parsed.data;
+    const { planCode, email, password } = parsed.data;
     const normalizedEmail = email.trim().toLowerCase();
 
     const supabase = getSupabaseAdminClient();
     if (!supabase) {
       res.status(500).json({ error: 'Database unavailable' });
-      return;
-    }
-
-    // Check if email is already registered
-    const { data: existingProfile } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('email', normalizedEmail)
-      .maybeSingle();
-
-    if (existingProfile) {
-      res.status(409).json({ error: 'An account already exists for this email' });
       return;
     }
 
@@ -386,6 +582,12 @@ billingRouter.post('/start-signup', coachLimiter, async (req, res, next) => {
 
     if (planCode === 'lifetime' && !(await hasLifetimeCapacity(supabase))) {
       res.status(409).json({ error: 'Lifetime plan is no longer available' });
+      return;
+    }
+
+    const existingUser = await findAuthUserByEmail(supabase, normalizedEmail);
+    if (existingUser) {
+      res.status(409).json({ error: GENERIC_ACCOUNT_RECOVERY_ERROR });
       return;
     }
 
@@ -430,9 +632,9 @@ billingRouter.post('/start-signup', coachLimiter, async (req, res, next) => {
         email: normalizedEmail,
         plan_code: planCode,
         status: 'pending_checkout',
-        first_name: firstName.trim(),
-        last_name: lastName.trim(),
-        date_of_birth: dateOfBirth,
+        first_name: null,
+        last_name: null,
+        date_of_birth: null,
         password_ciphertext: encryptedPassword.ciphertext,
         password_iv: encryptedPassword.iv,
         signup_token_hash: signupToken.hash,
@@ -481,9 +683,9 @@ billingRouter.get('/checkout-result/:sessionId', async (req, res, next) => {
     const { sessionId } = paramsParsed.data;
     const { st: rawToken } = queryParsed.data;
 
-    const { data: intent, error: intentError } = await supabase
+    let { data: intent, error: intentError } = await supabase
       .from('billing_signup_intents')
-      .select('status, signup_token_hash, signup_token_expires_at, created_user_id, consumed_at')
+      .select('status, email, signup_token_hash, signup_token_expires_at, created_user_id, consumed_at')
       .eq('stripe_checkout_session_id', sessionId)
       .maybeSingle();
 
@@ -508,10 +710,61 @@ billingRouter.get('/checkout-result/:sessionId', async (req, res, next) => {
       return;
     }
 
+    // Webhook-independent fallback: if checkout is complete but intent is still pending,
+    // process provisioning inline so /checkout/success does not poll forever.
+    if (intent.status === 'pending_checkout' && isStripeEnabled()) {
+      try {
+        const stripeSession = await stripe!.checkout.sessions.retrieve(sessionId);
+        if (stripeSession && typeof stripeSession === 'object') {
+          const isStartSignupFlow = stripeSession.metadata?.signupFlow === 'start_signup';
+          const planCode = toCheckoutPlanCode(stripeSession.metadata?.planCode ?? null);
+          if (isStartSignupFlow && planCode && isAuthenticatedCheckoutReady(stripeSession)) {
+            await handleStartSignupCheckoutCompleted(stripeSession, supabase, planCode);
+
+            const { data: refreshedIntent, error: refreshedIntentError } = await supabase
+              .from('billing_signup_intents')
+              .select('status, email, signup_token_hash, signup_token_expires_at, created_user_id, consumed_at')
+              .eq('stripe_checkout_session_id', sessionId)
+              .maybeSingle();
+
+            if (refreshedIntentError) {
+              throw refreshedIntentError;
+            }
+            if (refreshedIntent) {
+              intent = refreshedIntent;
+            }
+          }
+        }
+      } catch (stripeLookupError) {
+        console.warn('[Billing] Checkout result fallback skipped due to Stripe lookup error:', stripeLookupError);
+      }
+    }
+
     if (intent.status === 'error_duplicate') {
       res.json({
         ready: true,
-        redirectUrl: `${env().APP_BASE_URL}/login?success=Payment+received.+Sign+in+to+your+existing+account.`,
+        redirectUrl: `${env().APP_BASE_URL}/contact?topic=billing`,
+      });
+      return;
+    }
+
+    if (intent.status === 'existing_confirmed') {
+      res.json({
+        ready: true,
+        redirectUrl: `${env().APP_BASE_URL}/login?success=Payment+received.+Sign+in+to+start+practice.`,
+      });
+      return;
+    }
+
+    if (intent.status === 'existing_unconfirmed') {
+      res.json({
+        ready: true,
+        redirectUrl: buildVerifyEmailRedirect(
+          env().APP_BASE_URL || 'http://localhost:3000',
+          sessionId,
+          rawToken,
+          intent.email
+        ),
       });
       return;
     }
@@ -530,15 +783,342 @@ billingRouter.get('/checkout-result/:sessionId', async (req, res, next) => {
       return;
     }
 
-    // Mark token as consumed so it can't be reused
-    await supabase
-      .from('billing_signup_intents')
-      .update({ signup_token_expires_at: new Date().toISOString() })
-      .eq('stripe_checkout_session_id', sessionId);
+    if (intent.created_user_id) {
+      const { data: authUserData, error: authUserError } = await supabase.auth.admin.getUserById(
+        intent.created_user_id
+      );
+      if (authUserError) {
+        throw authUserError;
+      }
 
-    res.json({ ready: true, redirectUrl: `${env().APP_BASE_URL}/login?success=Account+created.+Please+sign+in.` });
+      if (isEmailConfirmed(authUserData.user)) {
+        await supabase
+          .from('billing_signup_intents')
+          .update({ signup_token_expires_at: new Date().toISOString() })
+          .eq('stripe_checkout_session_id', sessionId);
+
+        res.json({
+          ready: true,
+          redirectUrl: `${env().APP_BASE_URL || 'http://localhost:3000'}/login?success=Account+created.+Please+sign+in.`,
+        });
+        return;
+      }
+    }
+
+    res.json({
+      ready: true,
+      redirectUrl: buildVerifyEmailRedirect(
+        env().APP_BASE_URL || 'http://localhost:3000',
+        sessionId,
+        rawToken,
+        intent.email
+      ),
+    });
   } catch (error) {
     console.error('[Billing] Checkout result error:', error);
+    next(error);
+  }
+});
+
+// ============================================================================
+// GET /v1/billing/checkout-status/:sessionId - Authenticated checkout bridge
+// ============================================================================
+billingRouter.get('/checkout-status/:sessionId', authMiddleware, async (req, res, next) => {
+  try {
+    if (!isStripeEnabled()) {
+      res.status(503).json({ error: 'Billing is not configured' });
+      return;
+    }
+
+    const paramsParsed = CheckoutResultParamsSchema.safeParse(req.params);
+    if (!paramsParsed.success) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
+    const userId = (req as AuthenticatedRequest).user.id;
+    const supabase = getSupabaseAdminClient();
+    if (!supabase) {
+      res.status(500).json({ error: 'Database unavailable' });
+      return;
+    }
+
+    const session = await stripe!.checkout.sessions.retrieve(paramsParsed.data.sessionId);
+    const planCode = toCheckoutPlanCode(session.metadata?.planCode ?? null);
+    if (!planCode || session.metadata?.userId !== userId) {
+      res.status(404).json({ error: 'Checkout session not found' });
+      return;
+    }
+
+    if (!isAuthenticatedCheckoutReady(session)) {
+      res.json({ ready: false });
+      return;
+    }
+
+    await handleAuthenticatedCheckoutCompleted(session, supabase, userId, planCode);
+
+    res.json({
+      ready: true,
+      redirectUrl: `${env().APP_BASE_URL || 'http://localhost:3000'}/app`,
+    });
+  } catch (error) {
+    console.error('[Billing] Authenticated checkout status error:', error);
+    next(error);
+  }
+});
+
+// ============================================================================
+// POST /v1/billing/demo-signup - Create demo user (admin.createUser, email_confirm: false) + send confirmation
+// Same pattern as pricing flow: unconfirmed user so auth.resend actually delivers.
+// ============================================================================
+billingRouter.post('/demo-signup', coachLimiter, async (req, res, next) => {
+  try {
+    const parsed = DemoSignupSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
+    const passwordError = validatePassword(parsed.data.password);
+    if (passwordError) {
+      res.status(400).json({ error: passwordError });
+      return;
+    }
+
+    const supabase = getSupabaseAdminClient();
+    if (!supabase) {
+      res.status(500).json({ error: 'Database unavailable' });
+      return;
+    }
+
+    const normalizedEmail = parsed.data.email.trim().toLowerCase();
+    const existingUser = await findAuthUserByEmail(supabase, normalizedEmail);
+    if (existingUser) {
+      if (!isEmailConfirmed(existingUser)) {
+        await refreshUnconfirmedDemoUserPassword(supabase, existingUser.id, parsed.data.password);
+        try {
+          await sendSignupConfirmationEmail(
+            supabase,
+            normalizedEmail,
+            env().APP_BASE_URL || 'http://localhost:3000'
+          );
+        } catch (emailErr) {
+          console.error('[Billing] Demo signup: failed to resend confirmation email:', emailErr);
+        }
+
+        res.json({
+          success: true,
+          resendToken: createDemoConfirmationResendToken(normalizedEmail),
+        });
+        return;
+      }
+
+      res.status(409).json({ error: GENERIC_ACCOUNT_RECOVERY_ERROR });
+      return;
+    }
+
+    const acceptedAt = new Date().toISOString();
+    const userMetadata: Record<string, unknown> = {
+      demo_signup: true,
+      auth_flow_origin: 'demo',
+      terms_privacy_accepted_at: acceptedAt,
+    };
+    if (parsed.data.wizardState) {
+      userMetadata.demo_wizard_state = parsed.data.wizardState;
+    }
+
+    const { data: createdUserData, error: createUserError } = await supabase.auth.admin.createUser({
+      email: normalizedEmail,
+      password: parsed.data.password,
+      email_confirm: false,
+      user_metadata: userMetadata,
+    });
+
+    if (createUserError || !createdUserData?.user) {
+      if (isExistingAccountError(createUserError)) {
+        const raceExistingUser = await findAuthUserByEmail(supabase, normalizedEmail);
+        if (raceExistingUser && !isEmailConfirmed(raceExistingUser)) {
+          await refreshUnconfirmedDemoUserPassword(supabase, raceExistingUser.id, parsed.data.password);
+          try {
+            await sendSignupConfirmationEmail(
+              supabase,
+              normalizedEmail,
+              env().APP_BASE_URL || 'http://localhost:3000'
+            );
+          } catch (emailErr) {
+            console.error('[Billing] Demo signup: failed to resend confirmation email:', emailErr);
+          }
+
+          res.json({
+            success: true,
+            resendToken: createDemoConfirmationResendToken(normalizedEmail),
+          });
+          return;
+        }
+
+        res.status(409).json({ error: GENERIC_ACCOUNT_RECOVERY_ERROR });
+        return;
+      }
+      throw createUserError ?? new Error('Failed to create user');
+    }
+
+    const nowIso = new Date().toISOString();
+    await ensureProfileForUser(supabase, createdUserData.user.id, normalizedEmail, nowIso);
+
+    try {
+      await sendSignupConfirmationEmail(
+        supabase,
+        normalizedEmail,
+        env().APP_BASE_URL || 'http://localhost:3000'
+      );
+    } catch (emailErr) {
+      console.error('[Billing] Demo signup: failed to send confirmation email:', emailErr);
+      // Non-fatal: user can resend from /demo/check-email
+    }
+
+    res.json({
+      success: true,
+      resendToken: createDemoConfirmationResendToken(normalizedEmail),
+    });
+  } catch (error) {
+    console.error('[Billing] Demo signup error:', error);
+    next(error);
+  }
+});
+
+// ============================================================================
+// POST /v1/billing/send-demo-confirmation - Resend demo signup confirmation (uses admin client)
+// ============================================================================
+billingRouter.post('/send-demo-confirmation', coachLimiter, async (req, res, next) => {
+  try {
+    const parsed = SendDemoConfirmationSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
+    const supabase = getSupabaseAdminClient();
+    if (!supabase) {
+      res.status(500).json({ error: 'Database unavailable' });
+      return;
+    }
+
+    const normalizedEmail = parsed.data.email.trim().toLowerCase();
+    if (!verifyDemoConfirmationResendToken(normalizedEmail, parsed.data.resendToken)) {
+      res.status(403).json({ error: 'Invalid or expired token' });
+      return;
+    }
+
+    const existingUser = await findAuthUserByEmail(supabase, normalizedEmail);
+    if (isEmailConfirmed(existingUser)) {
+      res.status(409).json({ error: ALREADY_CONFIRMED_LOGIN_ERROR });
+      return;
+    }
+
+    await sendSignupConfirmationEmail(
+      supabase,
+      normalizedEmail,
+      env().APP_BASE_URL || 'http://localhost:3000'
+    );
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('[Billing] Send demo confirmation error:', error);
+    next(error);
+  }
+});
+
+// ============================================================================
+// POST /v1/billing/resend-confirmation - Resend signup confirmation from checkout bridge
+// ============================================================================
+billingRouter.post('/resend-confirmation', coachLimiter, async (req, res, next) => {
+  try {
+    const parsed = ResendConfirmationSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
+    const supabase = getSupabaseAdminClient();
+    if (!supabase) {
+      res.status(500).json({ error: 'Database unavailable' });
+      return;
+    }
+
+    const { sessionId, signupToken } = parsed.data;
+    let { data: intent, error: intentError } = await supabase
+      .from('billing_signup_intents')
+      .select('email, status, signup_token_hash, signup_token_expires_at, created_user_id')
+      .eq('stripe_checkout_session_id', sessionId)
+      .maybeSingle();
+
+    if (intentError) {
+      throw intentError;
+    }
+
+    if (!intent || !intent.signup_token_hash) {
+      res.status(404).json({ error: 'Checkout session not found' });
+      return;
+    }
+
+    if (!verifySignupToken(signupToken, intent.signup_token_hash)) {
+      res.status(403).json({ error: 'Invalid token' });
+      return;
+    }
+
+    if (intent.signup_token_expires_at && new Date(intent.signup_token_expires_at) < new Date()) {
+      res.status(410).json({ error: 'Token expired' });
+      return;
+    }
+
+    if (!intent.created_user_id && isStripeEnabled()) {
+      try {
+        const stripeSession = await stripe!.checkout.sessions.retrieve(sessionId);
+        if (stripeSession && typeof stripeSession === 'object') {
+          const isStartSignupFlow = stripeSession.metadata?.signupFlow === 'start_signup';
+          const planCode = toCheckoutPlanCode(stripeSession.metadata?.planCode ?? null);
+          if (isStartSignupFlow && planCode && isAuthenticatedCheckoutReady(stripeSession)) {
+            await handleStartSignupCheckoutCompleted(stripeSession, supabase, planCode);
+            const { data: refreshedIntent, error: refreshedIntentError } = await supabase
+              .from('billing_signup_intents')
+              .select('email, status, signup_token_hash, signup_token_expires_at, created_user_id')
+              .eq('stripe_checkout_session_id', sessionId)
+              .maybeSingle();
+            if (refreshedIntentError) throw refreshedIntentError;
+            if (refreshedIntent) intent = refreshedIntent;
+          }
+        }
+      } catch (stripeLookupError) {
+        console.warn('[Billing] Resend confirmation fallback skipped due to Stripe lookup error:', stripeLookupError);
+      }
+    }
+
+    if (!intent.email || !intent.created_user_id) {
+      res.status(409).json({ error: 'Account setup is still in progress. Please wait a moment and try again.' });
+      return;
+    }
+
+    const { data: authUserData, error: authUserError } = await supabase.auth.admin.getUserById(
+      intent.created_user_id
+    );
+    if (authUserError) {
+      throw authUserError;
+    }
+
+    if (isEmailConfirmed(authUserData.user)) {
+      res.status(409).json({ error: ALREADY_CONFIRMED_LOGIN_ERROR });
+      return;
+    }
+
+    await sendSignupConfirmationEmail(
+      supabase,
+      intent.email,
+      env().APP_BASE_URL || 'http://localhost:3000'
+    );
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('[Billing] Resend confirmation error:', error);
     next(error);
   }
 });
@@ -548,11 +1128,6 @@ billingRouter.get('/checkout-result/:sessionId', async (req, res, next) => {
 // ============================================================================
 billingRouter.post('/portal', authMiddleware, coachLimiter, async (req, res, next) => {
   try {
-    if (!isSignupsAndBillingEnabled()) {
-      res.status(403).json({ error: 'Billing changes are currently unavailable during beta' });
-      return;
-    }
-
     if (!isStripeEnabled()) {
       res.status(503).json({ error: 'Billing is not configured' });
       return;
@@ -598,7 +1173,14 @@ billingRouter.get('/status', authMiddleware, async (req, res, next) => {
   try {
     const userId = (req as AuthenticatedRequest).user.id;
     const status = await getBillingStatus(userId);
-    res.json(status);
+    const aiScenarioUsage = await getAIScenarioWeeklyUsage(userId);
+    res.json({
+      ...status,
+      featureUsage: {
+        aiScenarioUnitsUsed: aiScenarioUsage.used,
+        aiScenarioPeriodStart: aiScenarioUsage.periodStart,
+      },
+    });
   } catch (error) {
     console.error('[Billing] Status error:', error);
     next(error);
@@ -878,15 +1460,13 @@ async function handleStartSignupCheckoutCompleted(
     throw new Error('Failed to decrypt signup credentials');
   }
 
-  // Create Supabase auth user
+  // Create Supabase auth user (unconfirmed - requires email verification)
   const { data: createdUserData, error: createUserError } = await supabase.auth.admin.createUser({
     email: intent.email,
     password,
-    email_confirm: true,
+    email_confirm: false,
     user_metadata: {
-      first_name: intent.first_name,
-      last_name: intent.last_name,
-      date_of_birth: intent.date_of_birth,
+      auth_flow_origin: 'paid_signup',
     },
   });
 
@@ -894,24 +1474,21 @@ async function handleStartSignupCheckoutCompleted(
     if (isExistingAccountError(createUserError)) {
       console.warn(`[Billing] User already exists for ${intent.email}, provisioning entitlement on existing account`);
 
-      const { data: existingProfile, error: existingProfileError } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('email', intent.email)
-        .maybeSingle();
-
-      if (existingProfileError) {
-        throw existingProfileError;
-      }
-
-      const existingUserId = existingProfile?.id;
-      if (!existingUserId) {
+      const existingUser = await findAuthUserByEmail(supabase, intent.email);
+      if (!existingUser?.id) {
         await supabase
           .from('billing_signup_intents')
-          .update({ status: 'error_duplicate', updated_at: nowIso })
+          .update({
+            status: 'error_duplicate',
+            ...buildSignupIntentSecretClearFields(),
+            updated_at: nowIso,
+          })
           .eq('stripe_checkout_session_id', session.id);
         return;
       }
+
+      const existingUserId = existingUser.id;
+      await ensureProfileForUser(supabase, existingUserId, intent.email, nowIso);
 
       const provisionResult = await provisionEntitlementForUser(
         session,
@@ -924,7 +1501,11 @@ async function handleStartSignupCheckoutCompleted(
       if (!provisionResult.ok && provisionResult.reason === 'rejected_cap') {
         await supabase
           .from('billing_signup_intents')
-          .update({ status: 'rejected_cap', updated_at: nowIso })
+          .update({
+            status: 'rejected_cap',
+            ...buildSignupIntentSecretClearFields(),
+            updated_at: nowIso,
+          })
           .eq('stripe_checkout_session_id', session.id);
         return;
       }
@@ -932,14 +1513,25 @@ async function handleStartSignupCheckoutCompleted(
       await supabase
         .from('billing_signup_intents')
         .update({
-          status: 'consumed',
+          status: isEmailConfirmed(existingUser) ? 'existing_confirmed' : 'existing_unconfirmed',
           consumed_at: nowIso,
           created_user_id: existingUserId,
-          password_ciphertext: null,
-          password_iv: null,
+          ...buildSignupIntentSecretClearFields(),
           updated_at: nowIso,
         })
         .eq('stripe_checkout_session_id', session.id);
+
+      if (!isEmailConfirmed(existingUser)) {
+        try {
+          await sendSignupConfirmationEmail(
+            supabase,
+            intent.email,
+            env().APP_BASE_URL || 'http://localhost:3000'
+          );
+        } catch (emailErr) {
+          console.error('[Billing] Failed to resend confirmation email for existing account:', emailErr);
+        }
+      }
       return;
     }
     throw createUserError ?? new Error('Failed to create user');
@@ -948,24 +1540,7 @@ async function handleStartSignupCheckoutCompleted(
   const userId = createdUserData.user.id;
 
   try {
-    // Upsert profile
-    const { error: profileError } = await supabase
-      .from('profiles')
-      .upsert(
-        {
-          id: userId,
-          email: intent.email,
-          first_name: intent.first_name,
-          last_name: intent.last_name,
-          date_of_birth: intent.date_of_birth,
-          updated_at: nowIso,
-        },
-        { onConflict: 'id' }
-      );
-
-    if (profileError) {
-      throw profileError;
-    }
+    await ensureProfileForUser(supabase, userId, intent.email, nowIso);
 
     const provisionResult = await provisionEntitlementForUser(
       session,
@@ -982,9 +1557,25 @@ async function handleStartSignupCheckoutCompleted(
       }
       await supabase
         .from('billing_signup_intents')
-        .update({ status: 'rejected_cap', updated_at: nowIso })
+        .update({
+          status: 'rejected_cap',
+          ...buildSignupIntentSecretClearFields(),
+          updated_at: nowIso,
+        })
         .eq('stripe_checkout_session_id', session.id);
       return;
+    }
+
+    // Send confirmation email via auth.resend (triggers SMTP delivery)
+    try {
+      await sendSignupConfirmationEmail(
+        supabase,
+        intent.email,
+        env().APP_BASE_URL || 'http://localhost:3000'
+      );
+    } catch (emailErr) {
+      console.error('[Billing] Failed to send confirmation email:', emailErr);
+      // Non-fatal: user can resend from /verify-email
     }
 
     // Mark intent consumed + clear encrypted password
@@ -994,8 +1585,7 @@ async function handleStartSignupCheckoutCompleted(
         status: 'consumed',
         consumed_at: nowIso,
         created_user_id: userId,
-        password_ciphertext: null,
-        password_iv: null,
+        ...buildSignupIntentSecretClearFields(),
         updated_at: nowIso,
       })
       .eq('stripe_checkout_session_id', session.id);

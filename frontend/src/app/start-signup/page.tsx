@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { GoogleOAuthButton } from '@/components/auth/GoogleOAuthButton';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
 import { AnimatedGridPattern } from '@/components/ui/animated-grid-pattern';
@@ -10,8 +11,7 @@ import { ButtonLink } from '@/components/ui/button-link';
 import { Input, Label } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { TermsModal } from '@/components/ui/terms-modal';
-import { WaitlistButtonLink } from '@/components/waitlist/WaitlistButtonLink';
-import { isSignupsAndBillingEnabled } from '@/lib/featureFlags';
+import { savePendingPaidEmail } from '@/lib/auth/paidPendingEmailStorage';
 import { startSignupCheckout } from '@/lib/services/api';
 import type { PlanCode } from '@/lib/types/billing';
 import styles from '../auth.module.css';
@@ -33,7 +33,6 @@ const validPlanCodes = new Set([
 ]);
 
 export default function StartSignupPage() {
-  const signupsAndBillingEnabled = isSignupsAndBillingEnabled();
   const [planCode, setPlanCode] = useState('');
   const [queryReady, setQueryReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -49,7 +48,11 @@ export default function StartSignupPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const plan = params.get('plan') ?? '';
+    const errorMessage = params.get('error');
     setPlanCode(plan);
+    if (errorMessage) {
+      setError(errorMessage);
+    }
     setQueryReady(true);
   }, []);
 
@@ -64,9 +67,6 @@ export default function StartSignupPage() {
 
     const formData = new FormData(event.currentTarget);
     const email = String(formData.get('email') ?? '').trim().toLowerCase();
-    const firstName = String(formData.get('firstName') ?? '').trim();
-    const lastName = String(formData.get('lastName') ?? '').trim();
-    const dateOfBirth = String(formData.get('dateOfBirth') ?? '').trim();
     const password = String(formData.get('password') ?? '');
     const confirmPassword = String(formData.get('confirmPassword') ?? '');
 
@@ -75,18 +75,13 @@ export default function StartSignupPage() {
       return;
     }
 
-    if (!firstName || !lastName) {
-      setError('Please enter your first and last name.');
-      return;
-    }
-
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
-      setError('Please enter your date of birth.');
-      return;
-    }
-
     if (password.length < 8) {
       setError('Password must be at least 8 characters.');
+      return;
+    }
+
+    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+      setError('Password must include uppercase, lowercase, and a number.');
       return;
     }
 
@@ -106,12 +101,10 @@ export default function StartSignupPage() {
       const { url } = await startSignupCheckout({
         planCode: planCode as PlanCode,
         email,
-        firstName,
-        lastName,
-        dateOfBirth,
         password,
         acceptedLegal: true,
       });
+      savePendingPaidEmail(email);
       window.location.href = url;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to start checkout. Please try again.');
@@ -120,71 +113,10 @@ export default function StartSignupPage() {
   };
 
   const invalidPlan = queryReady && (!planCode || !validPlanCodes.has(planCode));
-  const selectedPlanForWaitlist = validPlanCodes.has(planCode)
-    ? (planCode as Exclude<PlanCode, 'none'>)
-    : undefined;
-
-  if (!signupsAndBillingEnabled) {
-    return (
-      <div className="pp-grid-bg">
-        <Topbar
-          links={[
-            { href: '/terms', label: 'Terms' },
-            { href: '/pricing', label: 'Pricing' },
-            { href: '/contact', label: 'Contact' },
-          ]}
-          right={
-            <ButtonLink href="/login" size="sm" prefetch={false}>
-              Sign in
-            </ButtonLink>
-          }
-        />
-        <main className="pp-container">
-          <div className={`${styles.wrap} ${styles.wrapWithGrid}`}>
-            <div className={styles.gridBackdrop} aria-hidden>
-              <AnimatedGridPattern
-                numSquares={30}
-                maxOpacity={0.08}
-                duration={3}
-                repeatDelay={1}
-                className={styles.gridPattern}
-              />
-              <div className={styles.gridGlow} />
-            </div>
-
-            <section className={`${styles.panel} ${styles.panelLayer}`} aria-label="Signup paused">
-              <div className={styles.header}>
-                <h1 className={styles.title}>Signup is paused</h1>
-                <p className={styles.subtitle}>
-                  Private beta is active right now. Join the waitlist and we&apos;ll notify you when signup opens.
-                </p>
-              </div>
-
-              <div className={styles.body}>
-                <div className={styles.actions}>
-                  <WaitlistButtonLink source="start_signup_page" selectedPlanCode={selectedPlanForWaitlist}>
-                    Join waitlist
-                  </WaitlistButtonLink>
-                </div>
-                <p className={styles.note}>
-                  Return to{' '}
-                  <Link href="/pricing" style={{ fontWeight: 650 }}>
-                    pricing
-                  </Link>{' '}
-                  or{' '}
-                  <Link href="/login" style={{ fontWeight: 650 }}>
-                    sign in
-                  </Link>
-                  .
-                </p>
-              </div>
-            </section>
-          </div>
-        </main>
-        <Footer className={styles.footerOffset} />
-      </div>
-    );
-  }
+  const googleNextPath =
+    planCode && validPlanCodes.has(planCode)
+      ? `/pricing?plan=${encodeURIComponent(planCode)}`
+      : '/pricing';
 
   return (
     <div className="pp-grid-bg">
@@ -250,31 +182,6 @@ export default function StartSignupPage() {
                     />
                   </div>
                   <div className={styles.row}>
-                    <Label htmlFor="firstName">
-                      First Name<span className={styles.requiredMark} aria-hidden="true">*</span>
-                    </Label>
-                    <Input id="firstName" name="firstName" autoComplete="given-name" required />
-                  </div>
-                  <div className={styles.row}>
-                    <Label htmlFor="lastName">
-                      Last Name<span className={styles.requiredMark} aria-hidden="true">*</span>
-                    </Label>
-                    <Input id="lastName" name="lastName" autoComplete="family-name" required />
-                  </div>
-                  <div className={styles.row}>
-                    <Label htmlFor="dateOfBirth">
-                      Date of Birth<span className={styles.requiredMark} aria-hidden="true">*</span>
-                    </Label>
-                    <Input
-                      id="dateOfBirth"
-                      name="dateOfBirth"
-                      type="date"
-                      autoComplete="bday"
-                      required
-                      className={styles.dateInput}
-                    />
-                  </div>
-                  <div className={styles.row}>
                     <Label htmlFor="password">
                       Password<span className={styles.requiredMark} aria-hidden="true">*</span>
                     </Label>
@@ -321,10 +228,22 @@ export default function StartSignupPage() {
                     </span>
                   </label>
                   <div className={styles.actions}>
+                    <GoogleOAuthButton
+                      flow="signup"
+                      nextPath={googleNextPath}
+                      disabled={submitting}
+                      fullWidth={false}
+                      label="Continue with Google"
+                      onError={setError}
+                    />
                     <Button type="submit" size="lg" disabled={submitting || !acceptedLegal}>
                       {submitting ? 'Redirecting to payment...' : 'Continue to payment'}
                     </Button>
                   </div>
+                  <p className={styles.note}>
+                    Google uses your Google name for account setup, sends you to secure checkout,
+                    and asks for any missing details after you sign in.
+                  </p>
                   <p className={styles.note}>
                     Already have an account?{' '}
                     <Link href="/login" prefetch={false} style={{ fontWeight: 650 }}>

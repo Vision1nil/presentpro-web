@@ -210,3 +210,13 @@ export const SIGNUP_RATE_LIMIT: RateLimitConfig = {
   maxAttempts: 5,
   windowMs: 60 * 1000, // 1 minute
 };
+
+export const RESEND_CONFIRMATION_RATE_LIMIT: RateLimitConfig = {
+  maxAttempts: 3,
+  windowMs: 60 * 1000, // 1 minute
+};
+
+export const FORGOT_PASSWORD_RATE_LIMIT: RateLimitConfig = {
+  maxAttempts: 3,
+  windowMs: 60 * 1000, // 1 minute
+};

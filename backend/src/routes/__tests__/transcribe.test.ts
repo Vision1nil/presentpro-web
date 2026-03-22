@@ -133,6 +133,7 @@ describe('Transcribe Routes', () => {
     app = express();
     app.use(express.json());
     app.use('/v1/transcribe', transcribeRouter);
+    app.use('/v1/demo/transcribe', transcribeRouter);
     app.use(errorHandler);
   });
 
@@ -387,7 +388,7 @@ describe('Transcribe Routes', () => {
 
     beforeEach(() => {
       mockSupabaseSingle.mockResolvedValue({
-        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 300 },
+        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 300, is_demo: false },
         error: null,
       });
       mockMintStreamingToken.mockResolvedValue({
@@ -409,7 +410,7 @@ describe('Transcribe Routes', () => {
         maxSessionDurationSeconds: 300,
       });
       expect(mockSupabaseFrom).toHaveBeenCalledWith('practice_sessions');
-      expect(mockSupabaseSelect).toHaveBeenCalledWith('id, user_id, duration_seconds');
+      expect(mockSupabaseSelect).toHaveBeenCalledWith('id, user_id, duration_seconds, is_demo');
       expect(mockMintStreamingToken).toHaveBeenCalledWith({
         apiKey: 'assembly-test-key',
         expiresInSeconds: 60,
@@ -462,7 +463,7 @@ describe('Transcribe Routes', () => {
 
     it('clamps max duration to min(requested, session duration, 1500)', async () => {
       mockSupabaseSingle.mockResolvedValue({
-        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 600 },
+        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 600, is_demo: false },
         error: null,
       });
 
@@ -477,7 +478,7 @@ describe('Transcribe Routes', () => {
 
     it('clamps max duration to requested when it is the smallest', async () => {
       mockSupabaseSingle.mockResolvedValue({
-        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 1200 },
+        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 1200, is_demo: false },
         error: null,
       });
 
@@ -492,7 +493,7 @@ describe('Transcribe Routes', () => {
 
     it('clamps max duration to global max (1500) when session duration is larger', async () => {
       mockSupabaseSingle.mockResolvedValue({
-        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 2000 },
+        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 2000, is_demo: false },
         error: null,
       });
 
@@ -507,7 +508,7 @@ describe('Transcribe Routes', () => {
 
     it('uses session duration_seconds when no requestedMaxDurationSeconds provided', async () => {
       mockSupabaseSingle.mockResolvedValue({
-        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 600 },
+        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 600, is_demo: false },
         error: null,
       });
 
@@ -521,7 +522,7 @@ describe('Transcribe Routes', () => {
 
     it('falls back to global max when stored session duration is 0', async () => {
       mockSupabaseSingle.mockResolvedValue({
-        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 0 },
+        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 0, is_demo: false },
         error: null,
       });
 
@@ -570,6 +571,54 @@ describe('Transcribe Routes', () => {
 
       expect(res.status).toBe(500);
       expect(res.body.error).toContain('Database connection failed');
+    });
+
+    it('allows stream tokens on the demo mount only for demo sessions', async () => {
+      mockSupabaseSingle.mockResolvedValue({
+        data: { id: validSessionId, user_id: 'test-user-id', duration_seconds: 300, is_demo: true },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post('/v1/demo/transcribe/stream-token')
+        .send({ sessionId: validSessionId });
+
+      expect(res.status).toBe(200);
+      expect(res.body.maxSessionDurationSeconds).toBe(300);
+    });
+  });
+
+  describe('POST /v1/demo/transcribe', () => {
+    const validSessionId = '123e4567-e89b-12d3-a456-426614174000';
+
+    it('requires a demo session id on the demo mount', async () => {
+      const res = await request(app)
+        .post('/v1/demo/transcribe')
+        .attach('audio', validWebmBuffer, {
+          filename: 'test.webm',
+          contentType: 'audio/webm',
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Invalid sessionId');
+    });
+
+    it('rejects non-demo sessions on the demo mount', async () => {
+      mockSupabaseSingle.mockResolvedValue({
+        data: { id: validSessionId, user_id: 'test-user-id', is_demo: false },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post('/v1/demo/transcribe')
+        .field('sessionId', validSessionId)
+        .attach('audio', validWebmBuffer, {
+          filename: 'test.webm',
+          contentType: 'audio/webm',
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toContain('Access denied');
     });
   });
 });

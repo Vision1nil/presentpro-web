@@ -3,22 +3,50 @@
 import { validateSupabaseClientEnv } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasActiveEntitlement } from "@/lib/billing/entitlement";
+import { resolvePostAuthPath } from "@/lib/auth/resolvePostAuthPath";
 import { isNextRedirectError } from "@/lib/utils/isNextRedirectError";
 import { checkRateLimit, AUTH_RATE_LIMIT } from "@/lib/utils/rateLimit";
 import { getPostHogClient } from "@/lib/posthog-server";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 export interface LoginActionResult {
   error?: string;
-  planRequired?: boolean;
 }
 
 function safeNextPath(value: unknown) {
-  const raw = typeof value === "string" ? value : "";
-  if (!raw) return "/app";
-  if (!raw.startsWith("/app")) return "/app";
-  return raw;
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/app";
+
+  try {
+    const parsed = new URL(raw, "http://localhost");
+    const pathname = parsed.pathname;
+    if (
+      !pathname.startsWith("/app") &&
+      pathname !== "/pricing" &&
+      pathname !== "/demo" &&
+      !pathname.startsWith("/demo/")
+    ) {
+      return "/app";
+    }
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return "/app";
+  }
+}
+
+function pathnameOnly(raw: string): string {
+  try {
+    return new URL(raw, "http://localhost").pathname;
+  } catch {
+    return "";
+  }
+}
+
+function isDemoAuthUser(metadata: Record<string, unknown> | undefined): boolean {
+  if (!metadata) return false;
+  if (metadata.auth_flow_origin === "demo") return true;
+  return metadata.demo_signup === true;
 }
 
 /**
@@ -64,14 +92,15 @@ export async function login(formData: FormData): Promise<LoginActionResult | voi
 
   let userId: string | undefined;
   let posthogAnalyticsEnabled = false;
+  let redirectPath = resolvePostAuthPath({ isPaid: false, requestedPath: nextPath });
 
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
-      // SECURITY: Use generic error message to prevent account enumeration
-      // Don't expose whether email exists or password is wrong
+      // SECURITY: Same generic error for all credential failures (including unconfirmed email)
+      // to avoid account enumeration. Unverified users can open /verify-email and resend from there.
       return { error: "Invalid email or password" };
     }
 
@@ -85,12 +114,15 @@ export async function login(formData: FormData): Promise<LoginActionResult | voi
         .maybeSingle();
 
       const isActive = hasActiveEntitlement(entitlement);
-      if (!isActive) {
-        await supabase.auth.signOut();
-        return {
-          error: "No active plan found for this account. Please choose a plan to continue.",
-          planRequired: true,
-        };
+      redirectPath = resolvePostAuthPath({ isPaid: isActive, requestedPath: nextPath });
+
+      const userMeta = data.user.user_metadata as Record<string, unknown> | undefined;
+      if (
+        !isActive &&
+        isDemoAuthUser(userMeta) &&
+        pathnameOnly(nextPath) === "/demo"
+      ) {
+        redirectPath = "/demo/review";
       }
 
       const { data: profile, error: profileError } = await supabase
@@ -136,5 +168,5 @@ export async function login(formData: FormData): Promise<LoginActionResult | voi
     }
   }
 
-  redirect(nextPath);
+  redirect(redirectPath);
 }

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Topbar } from '@/components/site/Topbar';
 import { Footer } from '@/components/site/Footer';
-import { getCheckoutResult } from '@/lib/services/api';
+import { getAuthenticatedCheckoutResult, getCheckoutResult } from '@/lib/services/api';
 import authStyles from '../../auth.module.css';
 import localStyles from './checkout-success.module.css';
 
@@ -22,7 +22,7 @@ export default function CheckoutSuccessPage() {
     const sessionId = params.get('session_id') ?? '';
     const signupToken = params.get('st') ?? '';
 
-    if (!sessionId || !signupToken) {
+    if (!sessionId) {
       setStatus('error');
       setErrorMessage('Missing checkout information. Please start again from pricing.');
       return;
@@ -39,7 +39,9 @@ export default function CheckoutSuccessPage() {
       }
 
       try {
-        const result = await getCheckoutResult(sessionId, signupToken);
+        const result = signupToken
+          ? await getCheckoutResult(sessionId, signupToken)
+          : await getAuthenticatedCheckoutResult(sessionId);
 
         if (cancelled) return;
 
@@ -50,9 +52,11 @@ export default function CheckoutSuccessPage() {
         }
 
         if (result.ready && !result.redirectUrl) {
-          // Provisioned but no magic link - fallback to login
+          // Provisioned but no explicit redirect - fallback by flow.
           setStatus('redirecting');
-          window.location.href = '/login?success=Account+created.+Please+sign+in.';
+          window.location.href = signupToken
+            ? '/login?success=Account+created.+Please+sign+in.'
+            : '/app';
           return;
         }
 
@@ -62,7 +66,7 @@ export default function CheckoutSuccessPage() {
         if (cancelled) return;
         const msg = err instanceof Error ? err.message : 'Something went wrong';
         // Token expired or invalid - show error
-        if (msg.includes('expired') || msg.includes('Invalid token')) {
+        if (signupToken && (msg.includes('expired') || msg.includes('Invalid token'))) {
           setStatus('error');
           setErrorMessage('Your session has expired. Please sign in to access your account.');
           return;

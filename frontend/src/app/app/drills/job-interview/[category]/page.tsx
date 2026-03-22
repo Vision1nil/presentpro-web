@@ -6,13 +6,19 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { getScenariosByCategoryAndMode, getScenarioCountsByMode, searchScenarios } from "@/lib/data/interview-scenarios";
-import { getInterviewCategory, InterviewScenario, InterviewCategory, ScenarioMode } from "@/lib/types/drills";
+import {
+  type CuratedInterviewQuestionCount,
+  getInterviewCategory,
+  type InterviewScenario,
+  type InterviewCategory,
+  type ScenarioMode,
+} from "@/lib/types/drills";
 import { HoverEffect, HoverEffectItem } from "@/components/ui/card-hover-effect";
 import DrillModal from "@/components/ui/drill-modal";
 import SearchInput from "@/components/ui/search-input";
 import styles from "./scenarioList.module.css";
 
-type QuestionCountGroup = 3 | 5 | 7;
+type QuestionCountGroup = CuratedInterviewQuestionCount;
 
 const QUESTION_GROUP_LABELS: Record<QuestionCountGroup, string> = {
   3: "Quick Practice (3 questions)",

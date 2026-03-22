@@ -99,12 +99,33 @@
 }
 
 .actions {
-  display: flex;
+  display: grid;
   gap: 12px;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
   margin-top: 4px;
+}
+
+.submitButton {
+  width: 100%;
+}
+
+.actionLinks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.secondaryLink {
+  font-weight: 650;
+  color: var(--pp-text);
+  text-decoration: none;
+}
+
+.secondaryLinkMuted {
+  font-weight: 650;
+  font-size: 0.9rem;
+  color: var(--pp-text-muted);
+  text-decoration: none;
 }
 
 .requiredMark {
@@ -261,6 +282,10 @@
   .gridGlow {
     width: min(92vw, 520px);
     height: min(92vw, 520px);
+  }
+
+  .actions {
+    gap: 10px;
   }
 
   .footerOffset {

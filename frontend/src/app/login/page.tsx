@@ -1,7 +1,7 @@
 import { Footer } from "@/components/site/Footer";
 import { Topbar } from "@/components/site/Topbar";
 import { AnimatedGridPattern } from "@/components/ui/animated-grid-pattern";
-import { WaitlistButtonLink } from "@/components/waitlist/WaitlistButtonLink";
+import { ButtonLink } from "@/components/ui/button-link";
 import { Suspense } from "react";
 import styles from "../auth.module.css";
 import { LoginForm } from "./LoginForm";
@@ -15,9 +15,9 @@ export default function LoginPage() {
           { href: "/contact", label: "Contact" },
         ]}
         right={
-          <WaitlistButtonLink size="sm" source="login_topbar">
-            Waitlist
-          </WaitlistButtonLink>
+          <ButtonLink href="/demo" size="sm" prefetch={false}>
+            Try PresentPro
+          </ButtonLink>
         }
       />
       <main className="pp-container">
@@ -37,7 +37,7 @@ export default function LoginPage() {
             <div className={styles.header}>
               <h1 className={styles.title}>Welcome back</h1>
               <p className={styles.subtitle}>
-                Sign in to practice!
+                Sign in to practice. Demo accounts continue through here too.
               </p>
             </div>
             <div className={styles.body}>

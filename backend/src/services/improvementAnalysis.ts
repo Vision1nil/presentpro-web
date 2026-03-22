@@ -259,6 +259,7 @@ export async function generateImprovementAnalysis(
     .from('practice_sessions')
     .select('id, created_at, transcript, duration_seconds, word_count, filler_word_count, avg_wpm, mode, deca_cluster, interview_cluster')
     .eq('user_id', userId)
+    .eq('is_demo', false)
     .not('transcript', 'is', null)
     .order('created_at', { ascending: false });
 
@@ -381,6 +382,7 @@ export async function getLatestSessionTimestamp(
     .from('practice_sessions')
     .select('created_at')
     .eq('user_id', userId)
+    .eq('is_demo', false)
     .order('created_at', { ascending: false });
 
   latestSessionQuery = mode === 'interview'
@@ -403,6 +405,7 @@ export async function getSessionCount(
     .from('practice_sessions')
     .select('*', { count: 'exact', head: true })
     .eq('user_id', userId)
+    .eq('is_demo', false)
     .not('transcript', 'is', null);
 
   countQuery = mode === 'interview'

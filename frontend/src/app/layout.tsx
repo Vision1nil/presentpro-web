@@ -4,7 +4,6 @@ import localFont from "next/font/local";
 import { AuthBoundarySync } from "@/components/auth/AuthBoundarySync";
 import { ThemeProvider } from "@/components/theme-provider";
 import { InstantPage } from "@/components/InstantPage";
-import { WaitlistProvider } from "@/components/waitlist/WaitlistProvider";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
 import { rootMetadata } from "@/lib/seo/metadata";
@@ -39,9 +38,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={`${inter.variable} ${satoshi.variable}`}>
       <body>
-        <ThemeProvider>
-          <WaitlistProvider>{children}</WaitlistProvider>
-        </ThemeProvider>
+        <ThemeProvider>{children}</ThemeProvider>
         <AuthBoundarySync />
         <InstantPage />
         <SpeedInsights />

@@ -12,9 +12,11 @@ import { CHAT_LIMITS, type ChatMessage, type CoachNoteRow } from '../types/coach
 import { CHAT_TOOL_DEFINITIONS, executeToolCall, ToolCall } from '../services/chatTools.js';
 import { generateText, hasTextGenerationProvider } from '../services/aiProvider.js';
 import { NON_DISCLOSURE_SYSTEM_RULE, buildDelimitedDataBlock, guardOutputAgainstPromptLeak, sanitizeUntrustedUserText } from '../security/promptSafety.js';
-import { getBillingStatus, recordUsage } from '../services/billingUsage.js';
+import { getBillingStatus, getChatMessagesPerSessionLimit, recordUsage } from '../services/billingUsage.js';
 import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
 import { recordOpenAIUsageCost } from '../services/openaiUsageCost.js';
+import { isDemoMountedRoute } from '../services/demoAccess.js';
+import { runCoachChatSerialized } from '../utils/coachChatSessionQueue.js';
 
 const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
 const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
@@ -25,6 +27,11 @@ const ROLLING_SUMMARY_MAX_OUTPUT_TOKENS = 2000;
 const INTERNAL_ANALYSIS_THINKING_BUDGET = 512;
 const SUGGESTED_QUESTION_MAX_CHARS = 100;
 const SUGGESTED_QUESTIONS_MAX_OUTPUT_TOKENS = 1024;
+
+function isPaidAccessActive(accessLevel: string | null | undefined, isActive: boolean): boolean {
+  if (!isActive) return false;
+  return accessLevel !== 'none';
+}
 
 function logGenerationDiagnostics(scope: string, result: { candidates?: Array<{ finishReason?: unknown }>; usageMetadata?: unknown }): void {
   const finishReason = result.candidates?.[0]?.finishReason;
@@ -546,6 +553,15 @@ coachChatRouter.get('/status/:sessionId', authMiddleware, readLimiter, async (re
   try {
     const userId = (req as AuthenticatedRequest).user.id;
     const { sessionId } = req.params;
+    const demoMounted = isDemoMountedRoute(req.baseUrl, '/demo/coach-chat');
+
+    if (demoMounted) {
+      const billing = await getBillingStatus(userId);
+      if (isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+        res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+        return;
+      }
+    }
 
     if (!sessionId || !z.string().uuid().safeParse(sessionId).success) {
       res.status(400).json({ error: 'Invalid session ID' });
@@ -560,12 +576,12 @@ coachChatRouter.get('/status/:sessionId', authMiddleware, readLimiter, async (re
 
     const { data: noteRow, error: fetchError } = await supabase
       .from('llm_coach_notes')
-      .select('transcript_context')
+      .select('transcript_context, is_demo')
       .eq('session_id', sessionId)
       .eq('user_id', userId)
       .single();
 
-    if (fetchError || !noteRow) {
+    if (fetchError || !noteRow || demoMounted !== (noteRow.is_demo === true)) {
       res.status(404).json({ error: 'Coach notes not found for this session' });
       return;
     }
@@ -604,10 +620,14 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
     const sanitizedIncomingMessage = sanitizeUntrustedUserText(message);
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
+    const demoMounted = isDemoMountedRoute(req.baseUrl, '/demo/coach-chat');
     const billing = await getBillingStatus(userId);
-    const perSessionMessageLimit = billing.limits.chatMessagesPerSession ?? CHAT_LIMITS.MAX_MESSAGES;
-    const monthlyChatMessageLimit = billing.limits.chatMessagesMonthlyTotal ?? billing.limits.chatMessages;
+    if (demoMounted && isPaidAccessActive(billing.entitlement.accessLevel, billing.entitlement.isActive)) {
+      res.status(403).json({ error: 'Demo access is only available for unpaid accounts' });
+      return;
+    }
 
+    await runCoachChatSerialized(`${userId}:${sessionId}`, async () => {
     // Get Supabase client
     const supabase = createSupabaseAdminClient();
     if (!supabase) {
@@ -629,16 +649,30 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       return;
     }
 
-    const coachNote = noteRow as CoachNoteRow;
+    const coachNote = noteRow as CoachNoteRow & { is_demo?: boolean };
+    if (demoMounted !== (coachNote.is_demo === true)) {
+      res.status(404).json({ error: 'Coach notes not found for this session' });
+      return;
+    }
 
     // Fetch practice session to get mode/cluster for coaching guidelines
     const { data: sessionRow } = await supabase
       .from('practice_sessions')
-      .select('mode, deca_cluster, interview_cluster, duration_seconds')
+      .select('mode, deca_cluster, interview_cluster, duration_seconds, is_demo')
       .eq('id', sessionId)
       .eq('user_id', userId)
       .single();
 
+    const isDemoSession = sessionRow?.is_demo === true;
+    if (demoMounted !== isDemoSession) {
+      res.status(404).json({ error: 'Coach notes not found for this session' });
+      return;
+    }
+    const perSessionMessageLimit = await getChatMessagesPerSessionLimit(
+      userId,
+      CHAT_LIMITS.MAX_MESSAGES,
+      isDemoSession
+    );
     const sessionMode = sessionRow?.mode as 'deca' | 'jobInterviewPrep' | undefined;
     const sessionDecaCluster = sessionRow?.deca_cluster as 'marketing' | 'finance' | 'hospitalityTourism' | 'businessManagementAdmin' | 'entrepreneurship' | undefined;
     const sessionInterviewCluster = sessionRow?.interview_cluster as 'general' | 'finance' | 'consulting' | 'technical' | undefined;
@@ -657,8 +691,14 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       return;
     }
 
-    // Check monthly chat budget before any expensive model calls.
-    if (billing.usage.chatMessagesUsed + 2 > monthlyChatMessageLimit) {
+    const refreshedBilling = !isDemoSession
+      ? await getBillingStatus(userId)
+      : billing;
+    const monthlyChatMessageLimit =
+      refreshedBilling.limits.chatMessagesMonthlyTotal ?? refreshedBilling.limits.chatMessages;
+
+    // Demo chat uses its own per-session cap and should not be blocked by paid monthly quotas.
+    if (!isDemoSession && refreshedBilling.usage.chatMessagesUsed + 2 > monthlyChatMessageLimit) {
       res.status(403).json({
         error: 'Monthly coach chat message limit reached. Upgrade your plan to continue.',
         upgradeRequired: true,
@@ -903,6 +943,7 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       messageLimit: perSessionMessageLimit,
       limitReached: updatedMessages.length >= perSessionMessageLimit,
       persistenceError: !!updateError, // Let frontend know if save failed
+    });
     });
   } catch (error) {
     console.error('[CoachChat] Error:', error);

@@ -10,6 +10,9 @@ export interface QuestionModalProps {
   isVisible: boolean;
   onDismiss: () => void;
   autoHideDuration?: number;
+  eyebrow?: string;
+  context?: string;
+  openingLine?: string;
 }
 
 function calculateAutoHideDuration(questionLength: number): number {
@@ -23,6 +26,9 @@ export function QuestionModal({
   isVisible,
   onDismiss,
   autoHideDuration,
+  eyebrow,
+  context,
+  openingLine,
 }: QuestionModalProps) {
   const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
   const onDismissRef = useRef(onDismiss);
@@ -88,6 +94,13 @@ export function QuestionModal({
           transition={{ duration: 0.2 }}
         >
           <div className={styles.content}>
+            {(eyebrow || context) && (
+              <div className={styles.header}>
+                {eyebrow && <span className={styles.eyebrow}>{eyebrow}</span>}
+                {context && <p className={styles.context}>{context}</p>}
+              </div>
+            )}
+            {openingLine && <p className={styles.openingLine}>{openingLine}</p>}
             <p className={styles.questionText}>&ldquo;{question}&rdquo;</p>
             <div className={styles.footer}>
               {timeRemaining !== null && (

@@ -72,6 +72,7 @@ describe('Sessions Routes', () => {
     app = express();
     app.use(express.json());
     app.use('/v1/sessions', sessionsRouter);
+    app.use('/v1/demo/sessions', sessionsRouter);
     app.use(errorHandler);
   });
 
@@ -174,7 +175,9 @@ describe('Sessions Routes', () => {
       // Setup the full chain for GET
       mockFrom.mockReturnValue({ select: mockSelect });
       mockSelect.mockReturnValue({ eq: mockEq });
-      mockEq.mockReturnValue({ order: mockOrder });
+      mockEq
+        .mockReturnValueOnce({ eq: mockEq })
+        .mockReturnValueOnce({ order: mockOrder });
       mockOrder.mockReturnValue({ range: mockRange });
       mockRange.mockResolvedValue({
         data: [{ id: 'session-1', mode: 'deca' }],
@@ -186,6 +189,36 @@ describe('Sessions Routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.sessions).toHaveLength(1);
       expect(res.body.total).toBe(1);
+      expect(mockEq).toHaveBeenNthCalledWith(1, 'user_id', 'test-user-id');
+      expect(mockEq).toHaveBeenNthCalledWith(2, 'is_demo', false);
+    });
+
+    it('filters demo sessions out of the regular sessions history list', async () => {
+      mockFrom.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ eq: mockEq });
+      mockEq
+        .mockReturnValueOnce({ eq: mockEq })
+        .mockReturnValueOnce({ order: mockOrder });
+      mockOrder.mockReturnValue({ range: mockRange });
+      mockRange.mockResolvedValue({
+        data: [{ id: 'session-paid', mode: 'deca', is_demo: false }],
+        error: null,
+        count: 1,
+      });
+
+      const res = await request(app).get('/v1/sessions');
+      expect(res.status).toBe(200);
+      expect(res.body.sessions).toEqual([
+        expect.objectContaining({ id: 'session-paid', is_demo: false }),
+      ]);
+      expect(res.body.total).toBe(1);
+      expect(mockEq).toHaveBeenNthCalledWith(2, 'is_demo', false);
+    });
+
+    it('blocks paid users from the demo sessions list route', async () => {
+      const res = await request(app).get('/v1/demo/sessions');
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe('Demo access is only available for unpaid accounts');
     });
 
     it('validates query parameters - invalid limit', async () => {
@@ -210,7 +243,9 @@ describe('Sessions Routes', () => {
     it('returns 500 when query fails', async () => {
       mockFrom.mockReturnValue({ select: mockSelect });
       mockSelect.mockReturnValue({ eq: mockEq });
-      mockEq.mockReturnValue({ order: mockOrder });
+      mockEq
+        .mockReturnValueOnce({ eq: mockEq })
+        .mockReturnValueOnce({ order: mockOrder });
       mockOrder.mockReturnValue({ range: mockRange });
       mockRange.mockResolvedValue({
         data: null,
@@ -237,6 +272,56 @@ describe('Sessions Routes', () => {
       const res = await request(app).get(`/v1/sessions/${sessionId}`);
       expect(res.status).toBe(200);
       expect(res.body.session.id).toBe(sessionId);
+    });
+
+    it('returns 404 for a demo session on the regular session detail route', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+      mockFrom.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValue({
+        data: { id: sessionId, user_id: 'test-user-id', mode: 'deca', is_demo: true },
+        error: null,
+      });
+
+      const res = await request(app).get(`/v1/sessions/${sessionId}`);
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe('Session not found');
+    });
+
+    it('returns 404 for a non-demo session on the demo session detail route', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 0,
+          chatMessagesMonthlyTotal: 0,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+      mockFrom.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValue({
+        data: { id: sessionId, user_id: 'test-user-id', mode: 'deca', is_demo: false },
+        error: null,
+      });
+
+      const res = await request(app).get(`/v1/demo/sessions/${sessionId}`);
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe('Session not found');
     });
 
     it('validates session id for GET /:sessionId', async () => {
@@ -290,6 +375,338 @@ describe('Sessions Routes', () => {
       expect(res.body.upgradeRequired).toBe(true);
       expect(res.body.redirectTo).toBe('/app/profile');
     });
+
+    it('rejects demo session start for paid users', async () => {
+      const res = await request(app)
+        .post('/v1/sessions/start')
+        .send({ mode: 'deca', isDemo: true });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe('Demo access is only available for unpaid accounts');
+    });
+
+    it('rejects demo session start when demo was already completed', async () => {
+      mockGetBillingStatus.mockResolvedValueOnce({
+        entitlement: { accessLevel: 'none', isActive: false },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 0,
+          chatMessagesMonthlyTotal: 0,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      // Mock profile demo state lookup.
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ maybeSingle: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: {
+          demo_status: 'completed',
+          demo_session_id: '123e4567-e89b-12d3-a456-426614174000',
+        },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post('/v1/sessions/start')
+        .send({ mode: 'deca', isDemo: true });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('Demo session has already been completed for this account');
+    });
+
+    it('allows an unpaid eligible user to start a demo session from the demo mount', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false, planCode: 'none' },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 0,
+          chatMessagesMonthlyTotal: 0,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      const profileSelect = jest.fn() as MockFn;
+      const profileEq = jest.fn() as MockFn;
+      const profileMaybeSingle = jest.fn() as MockFn;
+      profileMaybeSingle.mockResolvedValue({
+        data: {
+          id: 'test-user-id',
+          demo_status: 'eligible',
+          demo_session_id: null,
+        },
+        error: null,
+      });
+      profileEq.mockReturnValue({ maybeSingle: profileMaybeSingle });
+      profileSelect.mockReturnValue({ eq: profileEq });
+
+      const existingDemoSessionsSelect = jest.fn() as MockFn;
+      const existingDemoSessionsEqUser = jest.fn() as MockFn;
+      const existingDemoSessionsEqDemo = jest.fn() as MockFn;
+      const existingDemoSessionsOrder = jest.fn() as MockFn;
+      const existingDemoSessionsLimit = jest.fn() as MockFn;
+      existingDemoSessionsLimit.mockResolvedValue({
+        data: [],
+        error: null,
+      });
+      existingDemoSessionsOrder.mockReturnValue({ limit: existingDemoSessionsLimit });
+      existingDemoSessionsEqDemo.mockReturnValue({ order: existingDemoSessionsOrder });
+      existingDemoSessionsEqUser.mockReturnValue({ eq: existingDemoSessionsEqDemo });
+      existingDemoSessionsSelect.mockReturnValue({ eq: existingDemoSessionsEqUser });
+
+      const claimSelect = jest.fn() as MockFn;
+      const claimMaybeSingle = jest.fn() as MockFn;
+      const claimEqDemoStatus = jest.fn() as MockFn;
+      const claimEqId = jest.fn() as MockFn;
+      claimMaybeSingle.mockResolvedValue({
+        data: { id: 'test-user-id' },
+        error: null,
+      });
+      claimSelect.mockReturnValue({ maybeSingle: claimMaybeSingle });
+      claimEqDemoStatus.mockReturnValue({ select: claimSelect });
+      claimEqId.mockReturnValue({ eq: claimEqDemoStatus });
+      const claimUpdate = jest.fn() as MockFn;
+      claimUpdate.mockReturnValue({ eq: claimEqId });
+
+      const startInsert = jest.fn() as MockFn;
+      const startSelect = jest.fn() as MockFn;
+      const startSingle = jest.fn() as MockFn;
+      startSingle.mockResolvedValue({
+        data: { id: '550e8400-e29b-41d4-a716-446655440000', created_at: '2026-01-30T12:00:00Z' },
+        error: null,
+      });
+      startSelect.mockReturnValue({ single: startSingle });
+      startInsert.mockReturnValue({ select: startSelect });
+
+      const profileAttachSelect = jest.fn() as MockFn;
+      const profileAttachMaybeSingle = jest.fn() as MockFn;
+      const profileAttachEqStartedAt = jest.fn() as MockFn;
+      const profileAttachIsSessionId = jest.fn() as MockFn;
+      const profileAttachEqDemoStatus = jest.fn() as MockFn;
+      const profileAttachEqId = jest.fn() as MockFn;
+      profileAttachMaybeSingle.mockResolvedValue({
+        data: { id: 'test-user-id' },
+        error: null,
+      });
+      profileAttachSelect.mockReturnValue({ maybeSingle: profileAttachMaybeSingle });
+      profileAttachEqStartedAt.mockReturnValue({ select: profileAttachSelect });
+      profileAttachIsSessionId.mockReturnValue({ eq: profileAttachEqStartedAt });
+      profileAttachEqDemoStatus.mockReturnValue({ is: profileAttachIsSessionId });
+      profileAttachEqId.mockReturnValue({ eq: profileAttachEqDemoStatus });
+      const profileAttachUpdate = jest.fn() as MockFn;
+      profileAttachUpdate.mockReturnValue({ eq: profileAttachEqId });
+
+      mockFrom
+        .mockReturnValueOnce({ select: profileSelect })
+        .mockReturnValueOnce({ select: existingDemoSessionsSelect })
+        .mockReturnValueOnce({ update: claimUpdate })
+        .mockReturnValueOnce({ insert: startInsert })
+        .mockReturnValueOnce({ update: profileAttachUpdate });
+
+      const res = await request(app)
+        .post('/v1/demo/sessions/start')
+        .send({ mode: 'deca', origin: 'demo' });
+
+      expect(res.status).toBe(201);
+      expect(typeof res.body.sessionStartProof).toBe('string');
+      expect(startInsert).toHaveBeenCalledWith(expect.objectContaining({
+        user_id: 'test-user-id',
+        mode: 'deca',
+        is_demo: true,
+      }));
+      expect(claimUpdate).toHaveBeenCalled();
+      expect(profileAttachUpdate).toHaveBeenCalled();
+    });
+
+    it('rejects starting a demo session when a demo row already exists even if profile state looks eligible', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false, planCode: 'none' },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 0,
+          chatMessagesMonthlyTotal: 0,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      const profileSelect = jest.fn() as MockFn;
+      const profileEq = jest.fn() as MockFn;
+      const profileMaybeSingle = jest.fn() as MockFn;
+      profileMaybeSingle.mockResolvedValue({
+        data: {
+          id: 'test-user-id',
+          demo_status: 'eligible',
+          demo_session_id: null,
+        },
+        error: null,
+      });
+      profileEq.mockReturnValue({ maybeSingle: profileMaybeSingle });
+      profileSelect.mockReturnValue({ eq: profileEq });
+
+      const existingSessionSelect = jest.fn() as MockFn;
+      const existingSessionEqUser = jest.fn() as MockFn;
+      const existingSessionEqDemo = jest.fn() as MockFn;
+      const existingSessionOrder = jest.fn() as MockFn;
+      const existingSessionLimit = jest.fn() as MockFn;
+      existingSessionLimit.mockResolvedValue({
+        data: [
+          {
+            id: '550e8400-e29b-41d4-a716-446655440000',
+            is_demo: true,
+            mode: 'deca',
+          },
+        ],
+        error: null,
+      });
+      existingSessionOrder.mockReturnValue({ limit: existingSessionLimit });
+      existingSessionEqDemo.mockReturnValue({ order: existingSessionOrder });
+      existingSessionEqUser.mockReturnValue({ eq: existingSessionEqDemo });
+      existingSessionSelect.mockReturnValue({ eq: existingSessionEqUser });
+
+      mockFrom
+        .mockReturnValueOnce({ select: profileSelect })
+        .mockReturnValueOnce({ select: existingSessionSelect });
+
+      const res = await request(app)
+        .post('/v1/demo/sessions/start')
+        .send({ mode: 'deca', origin: 'demo' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('Demo session already in progress for this account');
+      expect(res.body.existingSessionId).toBe('550e8400-e29b-41d4-a716-446655440000');
+      expect(mockInsert).not.toHaveBeenCalled();
+    });
+
+    it('rejects starting a second demo session once one has already been completed', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false, planCode: 'none' },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 0,
+          chatMessagesMonthlyTotal: 0,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      const profileSelect = jest.fn() as MockFn;
+      const profileEq = jest.fn() as MockFn;
+      const profileMaybeSingle = jest.fn() as MockFn;
+      profileMaybeSingle.mockResolvedValue({
+        data: {
+          id: 'test-user-id',
+          demo_status: 'completed',
+          demo_session_id: '550e8400-e29b-41d4-a716-446655440000',
+        },
+        error: null,
+      });
+      profileEq.mockReturnValue({ maybeSingle: profileMaybeSingle });
+      profileSelect.mockReturnValue({ eq: profileEq });
+      mockFrom.mockReturnValueOnce({ select: profileSelect });
+
+      const res = await request(app)
+        .post('/v1/demo/sessions/start')
+        .send({ mode: 'deca', origin: 'demo' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('Demo already used');
+      expect(res.body.demoStatus).toBe('completed');
+    });
+
+    it('does not reset an in-progress demo when the requested mode does not match the existing demo session', async () => {
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false, planCode: 'none' },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 0,
+          chatMessagesMonthlyTotal: 0,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      const profileSelect = jest.fn() as MockFn;
+      const profileEq = jest.fn() as MockFn;
+      const profileMaybeSingle = jest.fn() as MockFn;
+      profileMaybeSingle.mockResolvedValue({
+        data: {
+          id: 'test-user-id',
+          demo_status: 'in_progress',
+          demo_session_id: '550e8400-e29b-41d4-a716-446655440000',
+        },
+        error: null,
+      });
+      profileEq.mockReturnValue({ maybeSingle: profileMaybeSingle });
+      profileSelect.mockReturnValue({ eq: profileEq });
+
+      const sessionSelect = jest.fn() as MockFn;
+      const sessionEqId = jest.fn() as MockFn;
+      const sessionEqUser = jest.fn() as MockFn;
+      const sessionSingle = jest.fn() as MockFn;
+      sessionSingle.mockResolvedValue({
+        data: {
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          is_demo: true,
+          mode: 'jobInterviewPrep',
+        },
+        error: null,
+      });
+      sessionEqUser.mockReturnValue({ single: sessionSingle });
+      sessionEqId.mockReturnValue({ eq: sessionEqUser });
+      sessionSelect.mockReturnValue({ eq: sessionEqId });
+
+      mockFrom
+        .mockReturnValueOnce({ select: profileSelect })
+        .mockReturnValueOnce({ select: sessionSelect });
+
+      const res = await request(app)
+        .post('/v1/demo/sessions/start')
+        .send({ mode: 'deca', origin: 'demo' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('Demo session already in progress for this account');
+      expect(res.body.demoStatus).toBe('in_progress');
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
   });
 
   describe('POST /v1/sessions', () => {
@@ -323,6 +740,159 @@ describe('Sessions Routes', () => {
         duration_seconds: 300,
       }));
       expect(mockReleaseMonthlyUsageReservation).not.toHaveBeenCalled();
+    });
+
+    it('treats finalize as demo when lifecycle session is marked demo even without isDemo flag', async () => {
+      const startMs = Date.parse('2026-01-30T12:00:00Z');
+      dateNowSpy = jest.spyOn(Date, 'now');
+      dateNowSpy.mockReturnValue(startMs);
+      const sessionStartProof = await issueSessionStartProof('deca');
+
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false, planCode: 'none' },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 0,
+          chatMessagesMonthlyTotal: 0,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      const lifecycleSelect = jest.fn() as MockFn;
+      const lifecycleEq = jest.fn() as MockFn;
+      const lifecycleSingle = jest.fn() as MockFn;
+      lifecycleSingle.mockResolvedValue({
+        data: {
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          is_demo: true,
+          demo_retention_expires_at: '2026-05-30T12:00:00.000Z',
+        },
+        error: null,
+      });
+      lifecycleEq.mockReturnValueOnce({ eq: lifecycleEq });
+      lifecycleEq.mockReturnValueOnce({ single: lifecycleSingle });
+      lifecycleSelect.mockReturnValue({ eq: lifecycleEq });
+
+      const profileSelect = jest.fn() as MockFn;
+      const profileEq = jest.fn() as MockFn;
+      const profileMaybeSingle = jest.fn() as MockFn;
+      profileMaybeSingle.mockResolvedValue({
+        data: {
+          demo_status: 'in_progress',
+          demo_session_id: '550e8400-e29b-41d4-a716-446655440000',
+          demo_started_at: '2026-01-30T12:00:00.000Z',
+          demo_completed_at: null,
+          demo_expires_at: '2026-05-30T12:00:00.000Z',
+        },
+        error: null,
+      });
+      profileEq.mockReturnValue({ maybeSingle: profileMaybeSingle });
+      profileSelect.mockReturnValue({ eq: profileEq });
+
+      mockFrom
+        .mockReturnValueOnce({ select: lifecycleSelect })
+        .mockReturnValueOnce({ select: profileSelect });
+      mockSessionFinalizeUpdate({
+        data: { id: 'new-id', created_at: '2026-01-30T12:00:00Z' },
+        error: null,
+      });
+
+      const profileUpdate = jest.fn() as MockFn;
+      const profileUpdateEq = jest.fn() as MockFn;
+      profileUpdateEq.mockResolvedValue({ error: null });
+      profileUpdate.mockReturnValue({ eq: profileUpdateEq });
+      mockFrom.mockReturnValueOnce({ update: profileUpdate });
+
+      dateNowSpy.mockReturnValue(startMs + 60_000);
+
+      const res = await request(app)
+        .post('/v1/sessions')
+        .send({ mode: 'deca', sessionStartProof, durationSeconds: 60 });
+
+      expect(res.status).toBe(201);
+      expect(mockReserveMonthlyUsageWithinLimits).not.toHaveBeenCalled();
+      expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        is_demo: true,
+      }));
+      expect(profileUpdate).toHaveBeenCalled();
+    });
+
+    it('rejects demo finalize when the proof session is no longer the active demo session', async () => {
+      const startMs = Date.parse('2026-01-30T12:00:00Z');
+      dateNowSpy = jest.spyOn(Date, 'now');
+      dateNowSpy.mockReturnValue(startMs);
+      const sessionStartProof = await issueSessionStartProof('deca');
+
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false, planCode: 'none' },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 0,
+          chatMessagesMonthlyTotal: 0,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      const lifecycleSelect = jest.fn() as MockFn;
+      const lifecycleEq = jest.fn() as MockFn;
+      const lifecycleSingle = jest.fn() as MockFn;
+      lifecycleSingle.mockResolvedValue({
+        data: {
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          is_demo: true,
+          demo_retention_expires_at: '2026-05-30T12:00:00.000Z',
+        },
+        error: null,
+      });
+      lifecycleEq.mockReturnValueOnce({ eq: lifecycleEq });
+      lifecycleEq.mockReturnValueOnce({ single: lifecycleSingle });
+      lifecycleSelect.mockReturnValue({ eq: lifecycleEq });
+
+      const profileSelect = jest.fn() as MockFn;
+      const profileEq = jest.fn() as MockFn;
+      const profileMaybeSingle = jest.fn() as MockFn;
+      profileMaybeSingle.mockResolvedValue({
+        data: {
+          demo_status: 'in_progress',
+          demo_session_id: '11111111-1111-4111-8111-111111111111',
+          demo_started_at: '2026-01-30T12:00:00.000Z',
+          demo_completed_at: null,
+          demo_expires_at: '2026-05-30T12:00:00.000Z',
+        },
+        error: null,
+      });
+      profileEq.mockReturnValue({ maybeSingle: profileMaybeSingle });
+      profileSelect.mockReturnValue({ eq: profileEq });
+
+      mockFrom
+        .mockReturnValueOnce({ select: lifecycleSelect })
+        .mockReturnValueOnce({ select: profileSelect });
+
+      dateNowSpy.mockReturnValue(startMs + 60_000);
+
+      const res = await request(app)
+        .post('/v1/sessions')
+        .send({ mode: 'deca', isDemo: true, sessionStartProof, durationSeconds: 60 });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('Invalid demo session lifecycle');
+      expect(mockUpdate).not.toHaveBeenCalled();
     });
 
     it('validates required fields - missing mode', async () => {
@@ -584,7 +1154,16 @@ describe('Sessions Routes', () => {
   describe('PATCH /v1/sessions/:sessionId/speech-stats', () => {
     it('updates session speech stats', async () => {
       const sessionId = '550e8400-e29b-41d4-a716-446655440000';
-      mockFrom.mockReturnValue({ update: mockUpdate });
+      mockFrom
+        .mockReturnValueOnce({ select: mockSelect })
+        .mockReturnValueOnce({ update: mockUpdate });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, is_demo: false },
+        error: null,
+      });
       mockUpdate.mockReturnValue({ eq: mockEq });
       mockEq.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockResolvedValueOnce({ error: null });
@@ -607,7 +1186,16 @@ describe('Sessions Routes', () => {
 
     it('stores transcript when provided in speech stats patch', async () => {
       const sessionId = '550e8400-e29b-41d4-a716-446655440000';
-      mockFrom.mockReturnValue({ update: mockUpdate });
+      mockFrom
+        .mockReturnValueOnce({ select: mockSelect })
+        .mockReturnValueOnce({ update: mockUpdate });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, is_demo: false },
+        error: null,
+      });
       mockUpdate.mockReturnValue({ eq: mockEq });
       mockEq.mockReturnValueOnce({ eq: mockEq });
       mockEq.mockResolvedValueOnce({ error: null });
@@ -639,6 +1227,51 @@ describe('Sessions Routes', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('Invalid request body');
+    });
+
+    it('rejects non-demo sessions on the demo speech stats route', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 0,
+          chatMessagesMonthlyTotal: 0,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, user_id: 'test-user-id', is_demo: false },
+        error: null,
+      });
+
+      const res = await request(app)
+        .patch(`/v1/demo/sessions/${sessionId}/speech-stats`)
+        .send({
+          wordCount: 100,
+          fillerWordCount: 3,
+          weakLanguageCount: 2,
+          averageWPM: 110,
+          fillerEvents: [],
+          weakLanguageEvents: [],
+          wpmSeries: [],
+        });
+
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe('Session not found');
     });
   });
 
@@ -1066,6 +1699,41 @@ describe('Sessions Routes', () => {
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('Invalid session ID');
     });
+
+    it('rejects non-demo sessions on the demo latest-checkpoint route', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+      mockGetBillingStatus.mockResolvedValue({
+        entitlement: { accessLevel: 'none', isActive: false },
+        limits: {
+          minutes: 0,
+          sessions: 0,
+          chatMessages: 0,
+          chatMessagesPerSession: 0,
+          chatMessagesMonthlyTotal: 0,
+          improvementPlansPerWeek: 0,
+          improvementAnalysisRefreshesPerDay: 0,
+        },
+        usage: {
+          minutesUsed: 0,
+          sessionsUsed: 0,
+          chatMessagesUsed: 0,
+        },
+      });
+
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, user_id: 'test-user-id', is_demo: false },
+        error: null,
+      });
+
+      const res = await request(app).get(`/v1/demo/sessions/${sessionId}/transcript-checkpoint/latest`);
+
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe('Session not found');
+    });
   });
 
   describe('POST /v1/sessions/:sessionId/transcript-finalize', () => {
@@ -1433,6 +2101,25 @@ describe('Sessions Routes', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('Invalid session ID');
+    });
+
+    it('rejects upload intent for demo sessions', async () => {
+      // Mock session ownership check with demo marker.
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, user_id: 'test-user-id', is_demo: true },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post(`/v1/sessions/${sessionId}/video/upload-intent`)
+        .send({ mimeType: 'video/webm', fileSizeBytes: 1024 * 1024 });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe('Video uploads are disabled for demo sessions');
     });
   });
 

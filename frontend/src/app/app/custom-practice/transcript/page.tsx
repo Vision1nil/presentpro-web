@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AiRichText } from "@/components/content/AiRichText";
 import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats, SpeechLocationEvent, WPMBucket } from "@/lib/types/practice";
@@ -17,18 +17,22 @@ import {
   getCoachNotes,
   checkHealth,
   getCoachConversation,
+  getDemoState,
   getPracticeSession,
   patchPracticeSessionSpeechStats,
   deleteCoachNoteById,
   getLatestTranscriptCheckpoint,
+  type RouteScope,
 } from "@/lib/services/api";
 import {
   COACH_NOTE_SAVE_VERIFICATION_ERROR,
   resolveCoachSaveResult,
 } from "@/lib/coachNotePersistence";
+import { resolveDemoResultsRecovery } from "@/lib/demo/demoResultsRecovery";
 import { isUuid } from "@/lib/utils/isUuid";
 import { analyzeTranscript } from "@/lib/utils/speechAnalysis";
 import { ChatInterface } from "@/components/coach/ChatInterface";
+import { DemoPricingClient } from "@/app/demo/pricing/DemoPricingClient";
 import type { CoachFeedbackResponse, FullConversation } from "@/lib/types/coach";
 import posthog from "posthog-js";
 import styles from "./transcript.module.css";
@@ -74,7 +78,8 @@ const cachedTranscriptFetchBySession = new Map<
 async function tryUpdatePracticeSessionSpeechStats(
   sessionId: string,
   stats: PracticeSpeechStats,
-  transcript: string
+  transcript: string,
+  routeScope: RouteScope
 ): Promise<boolean> {
   try {
     await patchPracticeSessionSpeechStats(sessionId, {
@@ -86,7 +91,7 @@ async function tryUpdatePracticeSessionSpeechStats(
       fillerEvents: stats.fillerEvents,
       weakLanguageEvents: stats.weakLanguageEvents,
       wpmSeries: stats.wpmSeries,
-    });
+    }, routeScope);
     return true;
   } catch (error) {
     console.warn("[Transcript] Failed to update practice_sessions speech stats:", error);
@@ -105,9 +110,12 @@ interface SavedSessionData {
   wpmSeries: WPMBucket[] | null;
 }
 
-async function tryLoadSavedSessionData(sessionId: string): Promise<SavedSessionData | null> {
+async function tryLoadSavedSessionData(
+  sessionId: string,
+  routeScope: RouteScope
+): Promise<SavedSessionData | null> {
   try {
-    const { session } = await getPracticeSession(sessionId);
+    const { session } = await getPracticeSession(sessionId, routeScope);
     if (!session) return null;
 
     return {
@@ -125,9 +133,12 @@ async function tryLoadSavedSessionData(sessionId: string): Promise<SavedSessionD
   }
 }
 
-async function tryLoadQuestionTimings(sessionId: string): Promise<QuestionTiming[] | null> {
+async function tryLoadQuestionTimings(
+  sessionId: string,
+  routeScope: RouteScope
+): Promise<QuestionTiming[] | null> {
   try {
-    const { session } = await getPracticeSession(sessionId);
+    const { session } = await getPracticeSession(sessionId, routeScope);
     return session.question_timings ?? null;
   } catch {
     return null;
@@ -142,7 +153,8 @@ async function tryLoadQuestionTimings(sessionId: string): Promise<QuestionTiming
  */
 async function fetchTranscriptWithPriority(
   session: CompletedSessionContext,
-  audioBlob: Blob | null
+  audioBlob: Blob | null,
+  routeScope: RouteScope
 ): Promise<{ transcript: TranscriptResult; source: TranscriptSource }> {
   // 1. Check if streaming was attempted and succeeded
   if (
@@ -151,7 +163,7 @@ async function fetchTranscriptWithPriority(
     session.streaming.coveragePercent >= 85
   ) {
     try {
-      const streamed = await getLatestTranscriptCheckpoint(session.sessionId);
+      const streamed = await getLatestTranscriptCheckpoint(session.sessionId, routeScope);
       console.log("[Transcript] Using streamed transcript from server");
       return { transcript: streamed, source: "streamed" };
     } catch (e) {
@@ -176,7 +188,7 @@ async function fetchTranscriptWithPriority(
   // 3. Fallback to audio transcription
   if (audioBlob) {
     console.log("[Transcript] Using audio transcription fallback");
-    const fallback = await transcribeAudio(audioBlob);
+    const fallback = await transcribeAudio(audioBlob, routeScope, session.sessionId);
     return { transcript: fallback, source: "fallback" };
   }
 
@@ -192,7 +204,8 @@ async function fetchTranscriptWithPriority(
 
 async function getTranscriptWithPriority(
   session: CompletedSessionContext,
-  audioBlob: Blob | null
+  audioBlob: Blob | null,
+  routeScope: RouteScope
 ): Promise<{ transcript: TranscriptResult; source: TranscriptSource }> {
   const now = Date.now();
   const cached = cachedTranscriptFetchBySession.get(session.sessionId);
@@ -205,7 +218,7 @@ async function getTranscriptWithPriority(
     return existing;
   }
 
-  const fetchPromise = fetchTranscriptWithPriority(session, audioBlob)
+  const fetchPromise = fetchTranscriptWithPriority(session, audioBlob, routeScope)
     .then((result) => {
       cachedTranscriptFetchBySession.set(session.sessionId, {
         expiresAtMs: Date.now() + TRANSCRIPT_FETCH_CACHE_TTL_MS,
@@ -242,14 +255,20 @@ async function cleanupSessionStorage(sessionId: string): Promise<void> {
   }
 }
 
-async function tryDeleteCoachNote(noteId: string): Promise<void> {
-  await deleteCoachNoteById(noteId);
+async function tryDeleteCoachNote(
+  noteId: string,
+  routeScope: RouteScope
+): Promise<void> {
+  await deleteCoachNoteById(noteId, routeScope);
 }
 
 export default function TranscriptPage() {
+  const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
   const sessionIdParam = searchParams.get("sessionId");
+  const isDemoRoute = pathname.startsWith("/demo");
+  const routeScope: RouteScope = isDemoRoute ? "demo" : "default";
 
   const [session, setSession] = useState<CompletedSessionContext | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -265,16 +284,65 @@ export default function TranscriptPage() {
   const [expandedTimingIndex, setExpandedTimingIndex] = useState<number | null>(null);
   const [loadedConversation, setLoadedConversation] = useState<FullConversation | null>(null);
   const [transcriptSource, setTranscriptSource] = useState<TranscriptSource | null>(null);
+  const [showDemoUpgradeModal, setShowDemoUpgradeModal] = useState(false);
+  const [demoUpgradePanelDismissed, setDemoUpgradePanelDismissed] = useState(false);
 
   // Validate session context on mount and auto-transcribe
   useEffect(() => {
     let cancelled = false;
 
     const loadSessionAndTranscribe = async () => {
-      const loadedSession = getCompletedSession();
+      let loadedSession = getCompletedSession();
 
-      if (!loadedSession || (sessionIdParam && loadedSession.sessionId !== sessionIdParam)) {
-        router.replace("/app/custom-practice/setup");
+      if (isDemoRoute) {
+        let demoSessionId: string | null = null;
+
+        try {
+          const demoState = await getDemoState();
+          demoSessionId = demoState.demo.sessionId;
+        } catch (error) {
+          console.warn("[Transcript] Failed to fetch demo state for results recovery:", error);
+        }
+
+        const recovery = resolveDemoResultsRecovery({
+          localSession: loadedSession,
+          sessionIdParam,
+          demoSessionId,
+        });
+
+        if (recovery.shouldHydrateFromServer && recovery.targetSessionId) {
+          try {
+            const practiceSessionResponse = await getPracticeSession(recovery.targetSessionId, "demo");
+            const conversation = await getCoachConversation(recovery.targetSessionId, "demo").catch(() => null);
+
+            loadedSession = {
+              sessionId: recovery.targetSessionId,
+              draftId: `demo-${recovery.targetSessionId}`,
+              actualDurationSeconds:
+                practiceSessionResponse.session.duration_seconds ?? conversation?.durationSeconds ?? 0,
+              targetDurationSeconds: 300,
+              completedAt: conversation?.date ? new Date(conversation.date).getTime() : Date.now(),
+              mode: practiceSessionResponse.session.mode ?? undefined,
+              subject: practiceSessionResponse.session.subject ?? undefined,
+              title: practiceSessionResponse.session.title ?? conversation?.title ?? undefined,
+              decaCluster:
+                (practiceSessionResponse.session.deca_cluster as CompletedSessionContext["decaCluster"]) ?? undefined,
+              interviewCluster:
+                (practiceSessionResponse.session.interview_cluster as CompletedSessionContext["interviewCluster"]) ?? undefined,
+              origin: "demo",
+            };
+          } catch (error) {
+            console.warn("[Transcript] Failed to reconstruct demo session context:", error);
+          }
+        }
+      }
+
+      if (
+        !loadedSession ||
+        (isDemoRoute && loadedSession.origin !== "demo") ||
+        (sessionIdParam && loadedSession.sessionId !== sessionIdParam)
+      ) {
+        router.replace(isDemoRoute ? "/demo" : "/app/custom-practice/setup");
         return;
       }
       if (cancelled) return;
@@ -339,7 +407,7 @@ export default function TranscriptPage() {
           }
 
           // Use priority-based transcript retrieval
-          const { transcript, source } = await getTranscriptWithPriority(loadedSession, audioBlob);
+          const { transcript, source } = await getTranscriptWithPriority(loadedSession, audioBlob, routeScope);
           if (cancelled) return;
           setTranscriptSource(source);
           setTranscriptState({ status: "analyzing", source });
@@ -352,7 +420,8 @@ export default function TranscriptPage() {
             const saved = await tryUpdatePracticeSessionSpeechStats(
               loadedSession.sessionId,
               stats,
-              transcript.fullText
+              transcript.fullText,
+              routeScope
             );
             if (cancelled) return;
             setCloudStatsSaved(saved);
@@ -373,7 +442,7 @@ export default function TranscriptPage() {
       } else if (isUuid(loadedSession.sessionId)) {
         // No audio available - try to load saved transcript and stats from database
         console.log("[Transcript] No audio, attempting to load saved data from database");
-        const savedData = await tryLoadSavedSessionData(loadedSession.sessionId);
+        const savedData = await tryLoadSavedSessionData(loadedSession.sessionId, routeScope);
         if (cancelled) return;
 
         if (savedData?.transcript && savedData.wordCount !== null) {
@@ -406,14 +475,14 @@ export default function TranscriptPage() {
     return () => {
       cancelled = true;
     };
-  }, [sessionIdParam, router]);
+  }, [isDemoRoute, routeScope, sessionIdParam, router]);
 
   useEffect(() => {
     const loadSavedCoachNote = async () => {
       if (!session) return;
       if (!isUuid(session.sessionId)) return;
       try {
-        const conversation = await getCoachConversation(session.sessionId);
+        const conversation = await getCoachConversation(session.sessionId, routeScope);
         if (!conversation.noteId) {
           return;
         }
@@ -440,7 +509,7 @@ export default function TranscriptPage() {
       }
     };
     loadSavedCoachNote();
-  }, [session]);
+  }, [routeScope, session]);
 
   useEffect(() => {
     const loadQuestionTimings = async () => {
@@ -453,13 +522,13 @@ export default function TranscriptPage() {
 
       if (!isUuid(session.sessionId)) return;
 
-      const timings = await tryLoadQuestionTimings(session.sessionId);
+      const timings = await tryLoadQuestionTimings(session.sessionId, routeScope);
       if (timings && timings.length > 0) {
         setQuestionTimings(timings);
       }
     };
     loadQuestionTimings();
-  }, [session]);
+  }, [routeScope, session]);
 
   // Request coach notes
   const handleOpenCoachReview = useCallback(() => {
@@ -509,8 +578,8 @@ export default function TranscriptPage() {
             }
           : undefined,
         questionTimings: questionTimings ?? undefined,
-        origin: session.origin
-      });
+        origin: session.origin === "demo" ? "drills" : session.origin
+      }, routeScope);
 
       setCoachNotesState({ status: "complete", response });
 
@@ -528,7 +597,7 @@ export default function TranscriptPage() {
       // Backend already saves coach notes - just update UI state
       if (isUuid(session.sessionId)) {
         try {
-          const conversation = await getCoachConversation(session.sessionId);
+          const conversation = await getCoachConversation(session.sessionId, routeScope);
           const saveResult = resolveCoachSaveResult(conversation);
           if (saveResult.status === "error") {
             setCoachSaveState({
@@ -557,7 +626,19 @@ export default function TranscriptPage() {
         message: error instanceof Error ? error.message : "Failed to get coach notes"
       });
     }
-  }, [session, transcriptState, questionTimings, coachNotesState.status]);
+  }, [session, transcriptState, questionTimings, coachNotesState.status, routeScope]);
+
+  useEffect(() => {
+    if (session?.origin === "demo" && coachNotesState.status === "complete") {
+      setShowDemoUpgradeModal(true);
+      setDemoUpgradePanelDismissed(false);
+    }
+  }, [coachNotesState.status, session?.origin]);
+
+  const dismissDemoUpgradeModal = useCallback(() => {
+    setShowDemoUpgradeModal(false);
+    setDemoUpgradePanelDismissed(true);
+  }, []);
 
   const handleDeleteSavedCoachNotes = useCallback(async () => {
     if (!savedCoachNote) return;
@@ -573,7 +654,7 @@ export default function TranscriptPage() {
     setCoachSaveState({ status: "idle" });
 
     try {
-      await tryDeleteCoachNote(noteToDelete.id);
+      await tryDeleteCoachNote(noteToDelete.id, routeScope);
       // Success - UI already updated
     } catch (error) {
       // Revert on error - restore the note
@@ -583,7 +664,7 @@ export default function TranscriptPage() {
         message: error instanceof Error ? error.message : "Failed to delete coach notes"
       });
     }
-  }, [savedCoachNote]);
+  }, [routeScope, savedCoachNote]);
 
   const handleNewSession = async () => {
     clearCompletedSession();
@@ -597,7 +678,9 @@ export default function TranscriptPage() {
       }
     }
 
-    const destination = session?.origin === 'drills'
+    const destination = session?.origin === 'demo'
+      ? '/demo/pricing'
+      : session?.origin === 'drills'
       ? '/app/drills'
       : '/app/custom-practice';
     router.push(destination);
@@ -648,6 +731,7 @@ export default function TranscriptPage() {
   if (!session) return null;
 
   const isCloudSession = isUuid(session.sessionId);
+  const isDemoSession = session.origin === "demo";
   const hasTranscript = transcriptState.status === "complete";
   const stats = hasTranscript ? transcriptState.stats : null;
   const transcriptPreview =
@@ -669,6 +753,11 @@ export default function TranscriptPage() {
             ? "Here's your transcript and speech analysis."
             : "Review your session and get AI-powered feedback."}
         </p>
+        {isDemoSession && (
+          <p className={styles.cloudNote}>
+            Demo sessions use shortened practice time, limited coach chat, no saved video, and demo data expires after 3 months.
+          </p>
+        )}
         {!isCloudSession && (
           <p className={styles.cloudNote}>
             This session is saved locally only (not synced to your account).
@@ -995,6 +1084,7 @@ export default function TranscriptPage() {
               {isCloudSession && (
                 <ChatInterface
                   sessionId={session.sessionId}
+                  routeScope={isDemoSession ? "demo" : "default"}
                   initialNotes={coachNotesState.response.feedback}
                   initialMessages={loadedConversation?.messages ?? []}
                   initialMessageCount={loadedConversation?.messageCount ?? 0}
@@ -1112,12 +1202,59 @@ export default function TranscriptPage() {
       {/* Actions */}
       <div className={styles.actions}>
         <button className={styles.primaryBtn} onClick={handleNewSession}>
-          Practice Again
+          {isDemoSession ? "Upgrade For Full Access" : "Practice Again"}
         </button>
-        <Link href="/app" prefetch={false} className={styles.secondaryBtn}>
-          Back to Dashboard
+        <Link
+          href={isDemoSession ? "/" : "/app"}
+          prefetch={false}
+          className={styles.secondaryBtn}
+        >
+          {isDemoSession ? "Explore Features" : "Back to Dashboard"}
         </Link>
       </div>
+
+      {isDemoSession && coachNotesState.status === "complete" && showDemoUpgradeModal && (
+        <div className={styles.modalOverlay} role="dialog" aria-modal="true" aria-label="Upgrade to continue">
+          <div className={`${styles.modal} ${styles.pricingModal}`}>
+            <div className={styles.modalHeader}>
+              <h2 className={styles.modalTitle}>Unlock the full PresentPro workflow</h2>
+                  <button
+                    type="button"
+                    className={styles.modalClose}
+                    onClick={dismissDemoUpgradeModal}
+                    aria-label="Dismiss upgrade prompt"
+                  >
+                    ×
+              </button>
+            </div>
+            <div className={`${styles.modalBody} ${styles.pricingModalBody}`}>
+              <p className={styles.modalText}>
+                Your demo is complete. Upgrade to run full-length sessions, keep practicing beyond the demo cap, and continue with unlimited coach follow-up.
+              </p>
+              <DemoPricingClient variant="modal" />
+            </div>
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={dismissDemoUpgradeModal}
+              >
+                Continue Demo View
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isDemoSession && coachNotesState.status === "complete" && demoUpgradePanelDismissed && (
+        <aside className={styles.demoUpgradePanel} aria-label="Demo upgrade panel">
+          <h3>Ready for full access?</h3>
+          <p>Move from the shortened demo into the paid app and unlock full practice time.</p>
+          <Link href="/demo/pricing" prefetch={false} className={styles.primaryBtn}>
+            View Plans
+          </Link>
+        </aside>
+      )}
     </div>
   );
 }
