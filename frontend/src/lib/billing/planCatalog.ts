@@ -31,11 +31,9 @@ export const BILLING_PLAN_CATALOG: BillingPlanCatalogEntry[] = [
     annualPrice: 150,
     features: [
       '500 minutes/month',
-      '75 camera sessions/month',
       '10 chat messages/session',
       '500 total chat messages/month',
       'Access to more than 200 drills',
-      '1 new improvement plan/week',
       'Video playback',
     ],
   },
@@ -47,10 +45,8 @@ export const BILLING_PLAN_CATALOG: BillingPlanCatalogEntry[] = [
     annualPrice: 250,
     features: [
       '1,500 minutes/month',
-      '225 camera sessions/month',
       '20 chat messages/session',
       '1,500 total chat messages/month',
-      '3 new improvement plans/week',
       'Custom practice topics',
       'AI-generated scenarios',
     ],
@@ -63,10 +59,8 @@ export const BILLING_PLAN_CATALOG: BillingPlanCatalogEntry[] = [
     oneTimePrice: 150,
     features: [
       '750 minutes/month',
-      '115 camera sessions/month',
       '15 chat messages/session',
       '750 total chat messages/month',
-      '2 new improvement plans/week',
       'All Premium features',
       'One-time payment',
     ],
@@ -117,11 +111,11 @@ export const PRICING_PLAN_CARDS: PricingPlanCard[] = BILLING_PLAN_CATALOG.map((p
 type BillingSummaryPlanCode = Exclude<PlanCode, 'none'>;
 
 const BILLING_SUMMARY_BY_CODE: Record<BillingSummaryPlanCode, string> = {
-  base_monthly: '500 minutes • 75 sessions • 10 msgs/session • 1 plan/week',
-  base_annual: '500 minutes • 75 sessions • 10 msgs/session • 1 plan/week',
-  premium_monthly: '1,500 minutes • 225 sessions • 20 msgs/session • 3 plans/week',
-  premium_annual: '1,500 minutes • 225 sessions • 20 msgs/session • 3 plans/week',
-  lifetime: '750 minutes • 115 sessions • 15 msgs/session • 2 plans/week',
+  base_monthly: '500 minutes • 10 msgs/session',
+  base_annual: '500 minutes • 10 msgs/session',
+  premium_monthly: '1,500 minutes • 20 msgs/session',
+  premium_annual: '1,500 minutes • 20 msgs/session',
+  lifetime: '750 minutes • 15 msgs/session',
 };
 
 export function getBillingPlanSummary(planCode: BillingSummaryPlanCode): string {

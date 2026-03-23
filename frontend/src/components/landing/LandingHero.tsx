@@ -23,9 +23,16 @@ export function LandingHero() {
             </p>
 
             <div className={styles.ctaRow}>
-              <ButtonLink href="/demo" size="lg" className={styles.ctaPrimary}>
-                Try PresentPro
-              </ButtonLink>
+              <div className={styles.ctaPrimaryGroup}>
+                <ButtonLink
+                  href="/demo"
+                  size="lg"
+                  className={styles.ctaPrimary}
+                >
+                  Try PresentPro
+                </ButtonLink>
+                <div className={styles.ctaHint}>NO PAYMENT REQUIRED</div>
+              </div>
               <ButtonLink
                 href="#improvement-plan"
                 size="lg"
