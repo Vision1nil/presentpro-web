@@ -23,7 +23,10 @@ jest.unstable_mockModule('../../supabase.js', () => ({
 
 const { v1Router } = await import('../index.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
-const { listPublicDecaCatalogEntries } = await import('../../services/decaCatalogRead.js');
+const {
+  getPublicDecaCatalogScenario,
+  listPublicDecaCatalogEntries,
+} = await import('../../services/decaCatalogRead.js');
 
 function createQueryBuilder(rows: unknown[]): any {
   const queryBuilder = {
@@ -149,6 +152,66 @@ describe('public deca catalog route', () => {
     expect(res.body.total).toBe(0);
     expect(res.body.scenarios).toEqual([]);
   });
+
+  it('returns a published scenario payload by catalog scenario id', async () => {
+    const mockMaybeSingle = jest.fn<any>().mockResolvedValue({
+      data: {
+        id: '11111111-1111-4111-8111-111111111111',
+        payload: {
+          type: 'deca',
+          title: 'Quick Service Upsell',
+          eventCode: TEST_EVENT_CODE,
+          eventName: TEST_EVENT_NAME,
+          cluster: TEST_CLUSTER,
+          participantInstructions: ['Review the event and prepare your response.'],
+          twentyFirstCenturySkills: [
+            'Reason effectively and use systems thinking.',
+            'Make judgments and decisions, and solve problems.',
+            'Communicate clearly.',
+            'Show evidence of creativity.',
+          ],
+          performanceIndicators: ['Apply customer service techniques.'],
+          eventSituation: {
+            role: 'Assistant manager',
+            organization: 'Northside Auto',
+            context: ['Guest satisfaction scores dropped after a menu change.'],
+            task: 'Recommend a service-recovery plan.',
+            presentationSetup: 'Present your recommendation to the store manager.',
+          },
+          judgeRolePlay: {
+            role: 'Store manager',
+            motivation: 'You need a plan that recovers trust quickly.',
+            openingLine: 'Walk me through what you would do first.',
+            followUpQuestions: ['How would you measure success?', 'How would you train the team?'],
+            closingLine: 'Thank you for your recommendation.',
+          },
+        },
+        is_published: true,
+      },
+      error: null,
+    });
+
+    mockFrom.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        eq: jest.fn().mockReturnValue({
+          eq: jest.fn().mockReturnValue({
+            maybeSingle: mockMaybeSingle,
+          }),
+        }),
+      }),
+    });
+
+    const res = await request(app).get('/v1/deca-catalog/scenarios/11111111-1111-4111-8111-111111111111');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(
+      expect.objectContaining({
+        type: 'deca',
+        title: 'Quick Service Upsell',
+        eventCode: TEST_EVENT_CODE,
+      })
+    );
+  });
 });
 
 describe('decaCatalogRead service', () => {
@@ -198,5 +261,66 @@ describe('decaCatalogRead service', () => {
         createdAt: '2026-03-24T10:00:00.000Z',
       }),
     ]);
+  });
+
+  it('returns the full payload for a published catalog scenario', async () => {
+    const mockMaybeSingle = jest.fn<any>().mockResolvedValue({
+      data: {
+        id: '11111111-1111-4111-8111-111111111111',
+        payload: {
+          type: 'deca',
+          title: 'Quick Service Upsell',
+          eventCode: TEST_EVENT_CODE,
+          eventName: TEST_EVENT_NAME,
+          cluster: TEST_CLUSTER,
+          participantInstructions: ['Review the event and prepare your response.'],
+          twentyFirstCenturySkills: [
+            'Reason effectively and use systems thinking.',
+            'Make judgments and decisions, and solve problems.',
+            'Communicate clearly.',
+            'Show evidence of creativity.',
+          ],
+          performanceIndicators: ['Apply customer service techniques.'],
+          eventSituation: {
+            role: 'Assistant manager',
+            organization: 'Northside Auto',
+            context: ['Guest satisfaction scores dropped after a menu change.'],
+            task: 'Recommend a service-recovery plan.',
+            presentationSetup: 'Present your recommendation to the store manager.',
+          },
+          judgeRolePlay: {
+            role: 'Store manager',
+            motivation: 'You need a plan that recovers trust quickly.',
+            openingLine: 'Walk me through what you would do first.',
+            followUpQuestions: ['How would you measure success?', 'How would you train the team?'],
+            closingLine: 'Thank you for your recommendation.',
+          },
+        },
+        is_published: true,
+      },
+      error: null,
+    });
+
+    mockFrom.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        eq: jest.fn().mockReturnValue({
+          eq: jest.fn().mockReturnValue({
+            maybeSingle: mockMaybeSingle,
+          }),
+        }),
+      }),
+    });
+
+    const scenario = await getPublicDecaCatalogScenario({
+      catalogScenarioId: '11111111-1111-4111-8111-111111111111',
+    });
+
+    expect(scenario).toEqual(
+      expect.objectContaining({
+        type: 'deca',
+        title: 'Quick Service Upsell',
+        eventCode: TEST_EVENT_CODE,
+      })
+    );
   });
 });

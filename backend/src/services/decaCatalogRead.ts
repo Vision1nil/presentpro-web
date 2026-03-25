@@ -1,6 +1,7 @@
 import { DECA_EVENT_METADATA, type DecaEvent } from '../config/decaRoleplaySeeds.js';
 import type { DecaCluster } from '../prompts/types.js';
 import { createSupabaseAdminClient } from '../supabase.js';
+import { DecaGenerationResponseSchema } from './aiScenarioGeneration.js';
 
 export interface PublicDecaCatalogScenario {
   id: string;
@@ -24,6 +25,12 @@ interface PublicDecaCatalogRow {
   title: string;
   source_topic: string | null;
   created_at: string;
+  is_published: boolean;
+}
+
+interface PublicDecaCatalogScenarioRow {
+  id: string;
+  payload: unknown;
   is_published: boolean;
 }
 
@@ -85,4 +92,35 @@ export async function listPublicDecaCatalogEntries(params: {
     total: scenarios.length,
     scenarios,
   };
+}
+
+export async function getPublicDecaCatalogScenario(params: {
+  catalogScenarioId: string;
+}) {
+  const supabase = createSupabaseAdminClient();
+  if (!supabase) {
+    throw new Error('Database unavailable');
+  }
+
+  const { data, error } = await supabase
+    .from('generated_deca_catalog')
+    .select('id, payload, is_published')
+    .eq('id', params.catalogScenarioId)
+    .eq('is_published', true)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error('Failed to load DECA catalog scenario');
+  }
+
+  if (!data) {
+    throw new Error('DECA catalog scenario not found');
+  }
+
+  const row = data as PublicDecaCatalogScenarioRow;
+  if (!row.is_published) {
+    throw new Error('DECA catalog scenario not found');
+  }
+
+  return DecaGenerationResponseSchema.parse(row.payload);
 }

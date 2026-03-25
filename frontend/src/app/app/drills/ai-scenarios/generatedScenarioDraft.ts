@@ -1,6 +1,7 @@
 "use client";
 
 import { saveDraft } from "@/lib/storage/draftStorage";
+import type { PublicDecaCatalogScenario } from "@/lib/types/publicDecaCatalog";
 import {
   DECA_CLUSTERS,
   type GeneratedAIScenario,
@@ -109,19 +110,26 @@ export function createGeneratedScenarioDraft(scenario: GeneratedAIScenario) {
   });
 }
 
+export function createGeneratedScenarioDraftFromPublicCatalogScenario(
+  scenario: PublicDecaCatalogScenario
+) {
+  return createGeneratedScenarioDraft(scenario);
+}
+
 export function getGeneratedScenarioLaunchPath(params: {
   scenario: GeneratedAIScenario;
   draftId: string;
+  prepTimeMinutes?: number;
 }): string {
-  const { scenario, draftId } = params;
+  const { scenario, draftId, prepTimeMinutes = DEFAULT_PREP_MINUTES } = params;
 
   if (scenario.type === "interview") {
     if (scenario.mode === "prep-time") {
-      return `/app/drills/prepare?draftId=${draftId}&prepTime=${DEFAULT_PREP_MINUTES}`;
+      return `/app/drills/prepare?draftId=${draftId}&prepTime=${prepTimeMinutes}`;
     }
 
     return `/app/custom-practice/session?draftId=${draftId}`;
   }
 
-  return `/app/drills/prepare?draftId=${draftId}&prepTime=${DEFAULT_PREP_MINUTES}`;
+  return `/app/drills/prepare?draftId=${draftId}&prepTime=${prepTimeMinutes}`;
 }

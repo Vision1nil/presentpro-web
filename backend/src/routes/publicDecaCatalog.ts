@@ -2,14 +2,44 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { readLimiter } from '../middleware/rateLimit.js';
 import { DECA_EVENT_METADATA, type DecaEvent } from '../config/decaRoleplaySeeds.js';
-import { listPublicDecaCatalogEntries } from '../services/decaCatalogRead.js';
+import {
+  getPublicDecaCatalogScenario,
+  listPublicDecaCatalogEntries,
+} from '../services/decaCatalogRead.js';
 
 export const publicDecaCatalogRouter = Router();
 
 const DecaEventSchema = z.enum(Object.keys(DECA_EVENT_METADATA) as [DecaEvent, ...DecaEvent[]]);
+const CatalogScenarioIdParamsSchema = z.object({
+  catalogScenarioId: z.string().uuid(),
+});
 const PublicDecaCatalogQuerySchema = z.object({
   q: z.string().trim().min(1).max(200).optional(),
   search: z.string().trim().min(1).max(200).optional(),
+});
+
+publicDecaCatalogRouter.get('/scenarios/:catalogScenarioId', readLimiter, async (req, res, next) => {
+  try {
+    const paramsResult = CatalogScenarioIdParamsSchema.safeParse(req.params);
+    if (!paramsResult.success) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
+    const scenario = await getPublicDecaCatalogScenario({
+      catalogScenarioId: paramsResult.data.catalogScenarioId,
+    });
+
+    res.json(scenario);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'DECA catalog scenario not found') {
+      res.status(404).json({ error: 'DECA catalog scenario not found' });
+      return;
+    }
+
+    console.error('[PublicDecaCatalog] Error loading scenario:', error);
+    next(error);
+  }
 });
 
 publicDecaCatalogRouter.get('/:eventCode', readLimiter, async (req, res, next) => {

@@ -1,0 +1,19 @@
+import type { DecaDrillCluster, DecaEvent, GeneratedDecaScenario } from "./drills";
+
+export interface PublicDecaCatalogScenarioSummary {
+  id: string;
+  title: string;
+  topic: string;
+  createdAt: string;
+  batchId: string;
+}
+
+export interface PublicDecaCatalogResponse {
+  eventCode: DecaEvent;
+  eventName: string;
+  cluster: DecaDrillCluster;
+  total: number;
+  scenarios: PublicDecaCatalogScenarioSummary[];
+}
+
+export type PublicDecaCatalogScenario = GeneratedDecaScenario;

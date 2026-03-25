@@ -13,6 +13,12 @@ import type {
   QuestionTiming,
 } from '../types/drills';
 import type {
+  AdminDecaCatalogBatchProgress,
+  AdminDecaCatalogStartRequest,
+  AdminDecaCatalogStartResponse,
+  AdminDecaCatalogSummaryResponse,
+} from '../types/adminDecaCatalog';
+import type {
   ChatResponse,
   ConversationListItem,
   FullConversation,
@@ -33,6 +39,10 @@ import type {
   CheckoutResultResponse,
 } from '../types/billing.js';
 import type { PublicContactSubmissionRequest, PublicContactSubmissionResponse } from '../types/contact.js';
+import type {
+  PublicDecaCatalogResponse,
+  PublicDecaCatalogScenario,
+} from '../types/publicDecaCatalog';
 import { getSupabaseBrowserClient } from '../supabase/client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -914,6 +924,45 @@ export async function markGeneratedDrillOpened(generatedDrillId: string): Promis
   }
 }
 
+export async function getPublicDecaCatalog(
+  eventCode: string,
+  searchQuery?: string
+): Promise<PublicDecaCatalogResponse> {
+  const params = new URLSearchParams();
+  if (searchQuery?.trim()) {
+    params.set('q', searchQuery.trim());
+  }
+
+  const query = params.toString();
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}/v1/deca-catalog/${eventCode}${query ? `?${query}` : ''}`,
+    { method: 'GET', cache: 'no-store' }
+  );
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to load published DECA catalog' }));
+    throw new Error(error.error || 'Failed to load published DECA catalog');
+  }
+
+  return response.json();
+}
+
+export async function getPublicDecaCatalogScenario(
+  catalogScenarioId: string
+): Promise<PublicDecaCatalogScenario> {
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}/v1/deca-catalog/scenarios/${catalogScenarioId}`,
+    { method: 'GET', cache: 'no-store' }
+  );
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to load published DECA scenario' }));
+    throw new Error(error.error || 'Failed to load published DECA scenario');
+  }
+
+  return response.json();
+}
+
 /**
  * Send a chat message to the coach
  */
@@ -1647,6 +1696,59 @@ export async function getUsageSummary(
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Failed to fetch usage summary' }));
     throw new Error(error.error || 'Failed to fetch usage summary');
+  }
+
+  return response.json();
+}
+
+export async function getAdminDecaCatalogSummary(): Promise<AdminDecaCatalogSummaryResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/admin/deca-catalog/summary`, {
+    method: 'GET',
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to load DECA catalog summary' }));
+    throw new Error(error.error || 'Failed to load DECA catalog summary');
+  }
+
+  return response.json();
+}
+
+export async function startAdminDecaCatalogBatch(
+  request: AdminDecaCatalogStartRequest
+): Promise<AdminDecaCatalogStartResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/admin/deca-catalog/batches`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify(request),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to start DECA catalog batch' }));
+    throw new Error(error.error || 'Failed to start DECA catalog batch');
+  }
+
+  return response.json();
+}
+
+export async function getAdminDecaCatalogBatch(
+  batchId: string
+): Promise<AdminDecaCatalogBatchProgress> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/admin/deca-catalog/batches/${batchId}`, {
+    method: 'GET',
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to load DECA catalog batch' }));
+    throw new Error(error.error || 'Failed to load DECA catalog batch');
   }
 
   return response.json();

@@ -1,13 +1,17 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { getRoleplaysByEvent, searchRoleplays } from "@/lib/data/deca-roleplays";
-import { getDecaEvent, getDecaCluster, DecaRoleplay, DecaEvent } from "@/lib/types/drills";
-import { HoverEffect, HoverEffectItem } from "@/components/ui/card-hover-effect";
+import { getPublicDecaCatalog } from "@/lib/services/api";
+import {
+  type PublicDecaCatalogResponse,
+  type PublicDecaCatalogScenarioSummary,
+} from "@/lib/types/publicDecaCatalog";
+import { getDecaEvent, getDecaCluster, type DecaEvent } from "@/lib/types/drills";
+import { HoverEffect, type HoverEffectItem } from "@/components/ui/card-hover-effect";
 import DrillModal from "@/components/ui/drill-modal";
 import SearchInput from "@/components/ui/search-input";
 import styles from "./roleplayList.module.css";
@@ -16,61 +20,96 @@ export default function DecaRoleplayListPage() {
   const params = useParams();
   const router = useRouter();
 
-  // Get event code from URL (lowercase in URL, uppercase for lookup)
   const eventCode = (params.eventCode as string).toUpperCase() as DecaEvent;
-
-  // State
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedRoleplay, setSelectedRoleplay] = useState<DecaRoleplay | null>(null);
+  const [selectedScenario, setSelectedScenario] =
+    useState<PublicDecaCatalogScenarioSummary | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [catalog, setCatalog] = useState<PublicDecaCatalogResponse | null>(null);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [refreshNonce, setRefreshNonce] = useState(0);
 
-  // Get event info
   const eventInfo = getDecaEvent(eventCode);
   const clusterInfo = eventInfo ? getDecaCluster(eventInfo.cluster) : undefined;
+  const normalizedSearchQuery = searchQuery.trim();
 
-  // Get roleplays, optionally filtered by search
-  const roleplays = useMemo(() => {
-    if (searchQuery.trim()) {
-      return searchRoleplays(searchQuery, eventCode);
-    }
-    return getRoleplaysByEvent(eventCode);
-  }, [eventCode, searchQuery]);
+  useEffect(() => {
+    let isCancelled = false;
+    const timer = window.setTimeout(() => {
+      const loadCatalog = async () => {
+        setCatalogLoading(true);
+        setCatalogError(null);
 
-  // Convert roleplays to HoverEffect items
+        try {
+          const response = await getPublicDecaCatalog(eventCode, normalizedSearchQuery);
+          if (isCancelled) {
+            return;
+          }
+
+          setCatalog(response);
+        } catch (error) {
+          if (isCancelled) {
+            return;
+          }
+
+          setCatalog(null);
+          setCatalogError(
+            error instanceof Error
+              ? error.message
+              : "Failed to load published DECA catalog"
+          );
+        } finally {
+          if (!isCancelled) {
+            setCatalogLoading(false);
+          }
+        }
+      };
+
+      void loadCatalog();
+    }, 150);
+
+    return () => {
+      isCancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [eventCode, normalizedSearchQuery, refreshNonce]);
+
+  const scenarios = useMemo(() => catalog?.scenarios ?? [], [catalog]);
+
   const hoverEffectItems: HoverEffectItem[] = useMemo(() => {
-    return roleplays.map((roleplay) => ({
-      id: roleplay.id,
-      title: roleplay.title,
-      description: roleplay.description,
-      badges: [{ label: roleplay.topic }],
+    return scenarios.map((scenario) => ({
+      id: scenario.id,
+      title: scenario.title,
+      description: scenario.topic,
+      badges: [{ label: scenario.topic }],
       onClick: () => {
-        setSelectedRoleplay(roleplay);
+        setSelectedScenario(scenario);
         setIsModalOpen(true);
       },
     }));
-  }, [roleplays]);
+  }, [scenarios]);
 
-  // Handle modal start
   const handleStart = (prepTimeMinutes: number) => {
-    if (!selectedRoleplay) return;
+    if (!selectedScenario) {
+      return;
+    }
 
-    // Navigate to prepare page with drill config
+    setIsModalOpen(false);
+
     const params = new URLSearchParams({
-      type: "deca",
-      id: selectedRoleplay.id,
+      catalogScenarioId: selectedScenario.id,
       prepTime: prepTimeMinutes.toString(),
     });
 
     router.push(`/app/drills/prepare?${params.toString()}`);
   };
 
-  // Handle modal close
   const handleCloseModal = () => {
     setIsModalOpen(false);
-    setSelectedRoleplay(null);
+    setSelectedScenario(null);
   };
 
-  // If event not found, show error state
   if (!eventInfo) {
     return (
       <div className={styles.container}>
@@ -88,6 +127,13 @@ export default function DecaRoleplayListPage() {
     );
   }
 
+  const isSearchActive = normalizedSearchQuery.length > 0;
+  const hasCatalog = catalog !== null;
+  const isEmptyCatalog = hasCatalog && scenarios.length === 0;
+  const emptyMessage = isSearchActive
+    ? `No scenarios match "${normalizedSearchQuery}".`
+    : "No scenarios are available.";
+
   return (
     <div className={styles.container}>
       <Link href="/app/drills/deca" prefetch={false} className={styles.backLink}>
@@ -103,7 +149,8 @@ export default function DecaRoleplayListPage() {
         >
           <h1 className={styles.title}>{eventInfo.name}</h1>
           <p className={styles.subtitle}>
-            Select a roleplay scenario to practice. You&apos;ll have time to prepare before the simulation begins.
+            Select a published scenario for this event. You&apos;ll still land in the
+            familiar DECA prep shell before starting the session.
           </p>
         </motion.div>
       </header>
@@ -112,15 +159,67 @@ export default function DecaRoleplayListPage() {
         <SearchInput
           value={searchQuery}
           onChange={setSearchQuery}
-          placeholder="Search roleplays by topic or title..."
+          placeholder="Search published scenarios by topic or title..."
           className={styles.searchInput}
         />
         <span className={styles.resultCount}>
-          {roleplays.length} roleplay{roleplays.length !== 1 ? "s" : ""} available
+          {catalogLoading
+            ? "Loading scenarios..."
+            : `${scenarios.length} scenario${scenarios.length === 1 ? "" : "s"} visible`}
         </span>
       </div>
 
-      {roleplays.length > 0 ? (
+      {catalogLoading ? (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className={styles.loadingState}
+        >
+          <Loader2 className={styles.loadingSpinner} size={22} />
+          <p className={styles.loadingTitle}>Loading published scenarios</p>
+          <p className={styles.loadingMessage}>
+            Fetching the catalog for {eventInfo.shortName}.
+          </p>
+        </motion.div>
+      ) : catalogError && !hasCatalog ? (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className={styles.errorState}
+        >
+          <h2 className={styles.errorTitle}>Unable to load scenarios</h2>
+          <p className={styles.errorMessage}>{catalogError}</p>
+          <button
+            type="button"
+            onClick={() => setRefreshNonce((value) => value + 1)}
+            className={styles.clearSearchBtn}
+          >
+            Retry
+          </button>
+        </motion.div>
+      ) : isEmptyCatalog ? (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className={styles.emptyState}
+        >
+          <h2 className={styles.emptyTitle}>{emptyMessage}</h2>
+          <p className={styles.emptyMessage}>
+            {isSearchActive
+              ? "Try a different keyword or clear the search to view the full event."
+              : "Published scenarios for this event will appear here once they are available."}
+          </p>
+          {isSearchActive && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className={styles.clearSearchBtn}
+            >
+              Clear search
+            </button>
+          )}
+        </motion.div>
+      ) : (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -128,38 +227,27 @@ export default function DecaRoleplayListPage() {
         >
           <HoverEffect items={hoverEffectItems} />
         </motion.div>
-      ) : (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className={styles.noResults}
-        >
-          <p>No roleplays found matching &quot;{searchQuery}&quot;</p>
-          <button
-            onClick={() => setSearchQuery("")}
-            className={styles.clearSearchBtn}
-          >
-            Clear search
-          </button>
-        </motion.div>
       )}
 
-      {/* Drill Modal */}
       <DrillModal
         isOpen={isModalOpen}
         onClose={handleCloseModal}
         onStart={handleStart}
-        title={selectedRoleplay?.title ?? ""}
+        title={selectedScenario?.title ?? ""}
         subtitle={eventInfo.shortName}
         badges={
-          selectedRoleplay
+          selectedScenario
             ? [
-                { label: selectedRoleplay.topic },
+                { label: selectedScenario.topic },
                 { label: clusterInfo?.name ?? "" },
               ]
             : []
         }
-        description={selectedRoleplay?.description ?? ""}
+        description={
+          selectedScenario
+            ? `Published DECA scenario for ${eventInfo.shortName}. Topic: ${selectedScenario.topic}.`
+            : ""
+        }
       />
     </div>
   );

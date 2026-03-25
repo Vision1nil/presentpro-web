@@ -7,7 +7,11 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { DECA_ROLEPLAYS } from "@/lib/data/deca-roleplays";
 import { INTERVIEW_SCENARIOS } from "@/lib/data/interview-scenarios";
-import { extractPdfFromUrl, tweakInterviewQuestions } from "@/lib/services/api";
+import {
+  extractPdfFromUrl,
+  getPublicDecaCatalogScenario,
+  tweakInterviewQuestions,
+} from "@/lib/services/api";
 import { getDraft, saveDraft } from "@/lib/storage/draftStorage";
 import type {
   DecaRoleplay,
@@ -16,6 +20,10 @@ import type {
 } from "@/lib/types/drills";
 import { getDecaEvent } from "@/lib/types/drills";
 import type { SelfPracticeDraft } from "@/lib/types/practice";
+import {
+  createGeneratedScenarioDraftFromPublicCatalogScenario,
+  getGeneratedScenarioLaunchPath,
+} from "@/app/app/drills/ai-scenarios/generatedScenarioDraft";
 import styles from "./prepare.module.css";
 
 type DrillType = "deca" | "interview";
@@ -54,6 +62,7 @@ export default function PreparePage() {
   const type = searchParams.get("type") as DrillType | null;
   const id = searchParams.get("id");
   const draftId = searchParams.get("draftId");
+  const catalogScenarioId = searchParams.get("catalogScenarioId");
   const prepTimeParam = searchParams.get("prepTime");
   const prepTimeMinutes = prepTimeParam ? parseInt(prepTimeParam, 10) : 10;
   const interviewerRole = searchParams.get("interviewerRole") || undefined;
@@ -79,6 +88,9 @@ export default function PreparePage() {
 
   // Load drill data based on type
   useEffect(() => {
+    setError(null);
+    setInitialLoading(true);
+
     if (draftId) {
       const storedDraft = getDraft();
       if (!storedDraft || storedDraft.draftId !== draftId || !storedDraft.generatedDrill) {
@@ -106,6 +118,42 @@ export default function PreparePage() {
 
       setInitialLoading(false);
       return;
+    }
+
+    if (catalogScenarioId) {
+      let cancelled = false;
+
+      const loadPublishedScenario = async () => {
+        try {
+          const publishedScenario = await getPublicDecaCatalogScenario(catalogScenarioId);
+          if (cancelled) {
+            return;
+          }
+
+          const draft = createGeneratedScenarioDraftFromPublicCatalogScenario(publishedScenario);
+          router.replace(
+            getGeneratedScenarioLaunchPath({
+              scenario: publishedScenario,
+              draftId: draft.draftId,
+              prepTimeMinutes,
+            })
+          );
+        } catch (error) {
+          if (cancelled) {
+            return;
+          }
+
+          console.error("[PreparePage] Failed to load published DECA scenario:", error);
+          setError("Published DECA scenario not found");
+          setInitialLoading(false);
+        }
+      };
+
+      void loadPublishedScenario();
+
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (!type || !id) {
@@ -136,7 +184,7 @@ export default function PreparePage() {
       setError(`Unknown drill type: ${type}`);
       setInitialLoading(false);
     }
-  }, [type, id, draftId]);
+  }, [type, id, draftId, catalogScenarioId, prepTimeMinutes, router]);
 
   // Tweak questions based on context
   useEffect(() => {
