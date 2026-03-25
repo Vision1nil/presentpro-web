@@ -11,6 +11,7 @@ import { coachHistoryRouter } from './coachHistory.js';
 import { interviewQuestionsRouter } from './interviewQuestions.js';
 import { aiScenariosRouter } from './aiScenarios.js';
 import { generatedDrillsRouter } from './generatedDrills.js';
+import { publicDecaCatalogRouter } from './publicDecaCatalog.js';
 import { improvementsRouter } from './improvements.js';
 import { profileRouter } from './profile.js';
 import { billingRouter } from './billing.js';
@@ -45,6 +46,7 @@ v1Router.use('/coach-conversation', authMiddleware, requireActivePaidAccess, pri
 v1Router.use('/interview-questions', authMiddleware, requireActivePaidAccess, privateNoStore, interviewQuestionsRouter);
 v1Router.use('/ai-scenarios', authMiddleware, requireActivePaidAccess, privateNoStore, aiScenariosRouter);
 v1Router.use('/generated-drills', authMiddleware, requireActivePaidAccess, privateNoStore, generatedDrillsRouter);
+v1Router.use('/deca-catalog', publicDecaCatalogRouter);
 v1Router.use('/improvements', authMiddleware, requireActivePaidAccess, privateNoStore, improvementsRouter);
 v1Router.use('/billing', privateNoStore, billingRouter);
 v1Router.use('/demo', authMiddleware, privateNoStore, demoRouter);

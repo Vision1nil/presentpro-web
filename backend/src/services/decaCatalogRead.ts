@@ -1,0 +1,88 @@
+import { DECA_EVENT_METADATA, type DecaEvent } from '../config/decaRoleplaySeeds.js';
+import type { DecaCluster } from '../prompts/types.js';
+import { createSupabaseAdminClient } from '../supabase.js';
+
+export interface PublicDecaCatalogScenario {
+  id: string;
+  title: string;
+  topic: string;
+  createdAt: string;
+  batchId: string;
+}
+
+export interface PublicDecaCatalogResponse {
+  eventCode: DecaEvent;
+  eventName: string;
+  cluster: DecaCluster;
+  total: number;
+  scenarios: PublicDecaCatalogScenario[];
+}
+
+interface PublicDecaCatalogRow {
+  id: string;
+  batch_id: string;
+  title: string;
+  source_topic: string | null;
+  created_at: string;
+  is_published: boolean;
+}
+
+function normalizeSearchQuery(searchQuery?: string): string {
+  return searchQuery?.trim().toLowerCase() ?? '';
+}
+
+function matchesSearch(row: PublicDecaCatalogRow, searchQuery: string): boolean {
+  if (!searchQuery) {
+    return true;
+  }
+
+  const title = row.title.toLowerCase();
+  const topic = (row.source_topic ?? '').toLowerCase();
+  return title.includes(searchQuery) || topic.includes(searchQuery);
+}
+
+export async function listPublicDecaCatalogEntries(params: {
+  eventCode: DecaEvent;
+  searchQuery?: string;
+}): Promise<PublicDecaCatalogResponse> {
+  const supabase = createSupabaseAdminClient();
+  if (!supabase) {
+    throw new Error('Database unavailable');
+  }
+
+  const event = DECA_EVENT_METADATA[params.eventCode];
+  if (!event) {
+    throw new Error('Unsupported DECA event code');
+  }
+
+  const { data, error } = await supabase
+    .from('generated_deca_catalog')
+    .select('id, batch_id, title, source_topic, created_at, is_published')
+    .eq('event_code', params.eventCode)
+    .eq('is_published', true)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error('Failed to load public DECA catalog');
+  }
+
+  const searchQuery = normalizeSearchQuery(params.searchQuery);
+  const scenarios = ((data ?? []) as PublicDecaCatalogRow[])
+    .filter((row) => row.is_published)
+    .filter((row) => matchesSearch(row, searchQuery))
+    .map((row) => ({
+      id: row.id,
+      title: row.title,
+      topic: row.source_topic ?? '',
+      createdAt: row.created_at,
+      batchId: row.batch_id,
+    }));
+
+  return {
+    eventCode: params.eventCode,
+    eventName: event.eventName,
+    cluster: event.cluster,
+    total: scenarios.length,
+    scenarios,
+  };
+}
