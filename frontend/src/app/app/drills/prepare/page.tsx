@@ -13,6 +13,7 @@ import {
   tweakInterviewQuestions,
 } from "@/lib/services/api";
 import { getDraft, saveDraft } from "@/lib/storage/draftStorage";
+import { getPrepareBackPath } from "@/lib/drillNavigation";
 import type {
   DecaRoleplay,
   GeneratedInterviewQuestionCount,
@@ -321,13 +322,14 @@ export default function PreparePage() {
   }, [isFinished, handleContinue]);
 
   // Get back link based on drill type
-  const backLink = type === "deca" && roleplay
-    ? `/app/drills/deca/${roleplay.eventCode.toLowerCase()}`
-    : type === "interview" && scenario
-    ? `/app/drills/job-interview/${scenario.category}`
-    : generatedDraft
-    ? "/app/drills/ai-scenarios"
-    : "/app/drills";
+  const backLink = getPrepareBackPath({
+    type,
+    roleplayEventCode: roleplay?.eventCode,
+    interviewCategory: scenario?.category,
+    generatedDrill: generatedDraft?.generatedDrill,
+    decaCluster: generatedDraft?.decaCluster,
+    interviewCluster: generatedDraft?.interviewCluster,
+  });
 
   // Get title
   const title = generatedDraft?.generatedDrill?.title ?? roleplay?.title ?? scenario?.title ?? "Preparation";
