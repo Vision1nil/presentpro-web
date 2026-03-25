@@ -22,9 +22,9 @@ test("demo DECA session launch uses a built-in scenario instead of runtime PDF e
   assert.match(sessionBuilderSource, /export function buildDemoDecaScenarioText/);
 });
 
-test("demo DECA roleplay selection prefers the latest official district scenario for the chosen event", () => {
+test("demo DECA roleplay selection prefers the oldest official district scenario for the chosen event", () => {
   assert.match(sessionBuilderSource, /const officialDistrictRoleplays = roleplays/);
-  assert.match(sessionBuilderSource, /sort\(\(left, right\) => right\.year - left\.year\)/);
+  assert.match(sessionBuilderSource, /sort\(\(left, right\) => left\.year - right\.year\)/);
 });
 
 test("demo interview real-time path launches immediately after entering the starting step", () => {

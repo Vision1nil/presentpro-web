@@ -17,7 +17,7 @@ export function findDemoRoleplay(eventCode: DemoWizardState["decaEventCode"]) {
       };
     })
     .filter((entry) => entry.isOfficialDistrict)
-    .sort((left, right) => right.year - left.year);
+    .sort((left, right) => left.year - right.year);
 
   return officialDistrictRoleplays[0]?.roleplay ?? roleplays[0] ?? null;
 }
