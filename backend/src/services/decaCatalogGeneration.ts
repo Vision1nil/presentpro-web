@@ -3,6 +3,7 @@ import { generateAIScenario } from './aiScenarioGeneration.js';
 import {
   getDecaEventMetadata,
   listDecaSeedsByEvent,
+  listSupportedDecaSeedEvents,
   type DecaEvent,
   type DecaRoleplaySeed,
 } from '../config/decaRoleplaySeeds.js';
@@ -36,6 +37,60 @@ export interface DecaCatalogBatchRunResult {
   }>;
 }
 
+export interface DecaCatalogBatchRecord {
+  batchId: string;
+  createdByUserId: string;
+  modelKey: DecaGenerationModelKey;
+  requestedCountPerEvent: number;
+  selectedEventCodes: DecaEvent[];
+  status: DecaCatalogBatchStatus;
+  totalRequested: number;
+  totalSucceeded: number;
+  totalFailed: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+  lastHeartbeatAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DecaCatalogBatchEventRecord {
+  batchEventId: string;
+  batchId: string;
+  eventCode: DecaEvent;
+  eventName: string;
+  cluster: string;
+  requestedCount: number;
+  succeededCount: number;
+  failedCount: number;
+  status: DecaCatalogBatchEventStatus;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DecaCatalogProgressResponse extends DecaCatalogBatchRecord {
+  events: DecaCatalogBatchEventRecord[];
+}
+
+export interface DecaCatalogSummaryEvent {
+  eventCode: DecaEvent;
+  eventName: string;
+  cluster: string;
+  seedCount: number;
+  publishedCount: number;
+}
+
+export interface DecaCatalogSummaryResponse {
+  supportedEvents: DecaCatalogSummaryEvent[];
+  totals: {
+    published: number;
+    supportedEvents: number;
+    emptyEvents: number;
+  };
+}
+
 interface DecaCatalogStore {
   createBatch(input: {
     createdByUserId: string;
@@ -49,6 +104,8 @@ interface DecaCatalogStore {
     createdAt: string;
     updatedAt: string;
   }): Promise<{ id: string }>;
+  getBatch?(batchId: string): Promise<DecaCatalogBatchRecord | null>;
+  listBatchEvents?(batchId: string): Promise<DecaCatalogBatchEventRecord[]>;
   updateBatch(batchId: string, input: Partial<{
     status: DecaCatalogBatchStatus;
     totalRequested: number;
@@ -99,6 +156,7 @@ interface DecaCatalogStore {
     updatedAt: string;
   }): Promise<{ id: string }>;
   publishBatchEventScenarios(batchEventId: string, publishedAt: string): Promise<void>;
+  listPublishedCatalogEventCodes?(): Promise<Array<{ eventCode: DecaEvent }>>;
 }
 
 interface DecaCatalogGenerationDependencies {
@@ -117,6 +175,43 @@ interface DecaCatalogScenarioInput {
   modelKey: DecaGenerationModelKey;
   userId: string;
   generateScenario: typeof generateAIScenario;
+}
+
+interface BatchRow {
+  id: string;
+  created_by_user_id: string;
+  model_key: DecaGenerationModelKey;
+  requested_count_per_event: number;
+  selected_event_codes: DecaEvent[];
+  status: DecaCatalogBatchStatus;
+  total_requested: number;
+  total_succeeded: number;
+  total_failed: number;
+  started_at: string | null;
+  finished_at: string | null;
+  last_heartbeat_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface BatchEventRow {
+  id: string;
+  batch_id: string;
+  event_code: DecaEvent;
+  event_name: string;
+  cluster: string;
+  requested_count: number;
+  succeeded_count: number;
+  failed_count: number;
+  status: DecaCatalogBatchEventStatus;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface PublishedCatalogEventRow {
+  event_code: DecaEvent;
 }
 
 function requireDefaultStore(): DecaCatalogStore {
@@ -149,6 +244,66 @@ function requireDefaultStore(): DecaCatalogStore {
       }
 
       return { id: data.id as string };
+    },
+    async getBatch(batchId) {
+      const { data, error } = await supabase
+        .from('generated_deca_catalog_batches')
+        .select('id, created_by_user_id, model_key, requested_count_per_event, selected_event_codes, status, total_requested, total_succeeded, total_failed, started_at, finished_at, last_heartbeat_at, created_at, updated_at')
+        .eq('id', batchId)
+        .maybeSingle();
+
+      if (error) {
+        throw new Error('Failed to load DECA catalog batch');
+      }
+
+      if (!data) {
+        return null;
+      }
+
+      const row = data as BatchRow;
+      return {
+        batchId: row.id,
+        createdByUserId: row.created_by_user_id,
+        modelKey: row.model_key,
+        requestedCountPerEvent: row.requested_count_per_event,
+        selectedEventCodes: row.selected_event_codes,
+        status: row.status,
+        totalRequested: row.total_requested,
+        totalSucceeded: row.total_succeeded,
+        totalFailed: row.total_failed,
+        startedAt: row.started_at,
+        finishedAt: row.finished_at,
+        lastHeartbeatAt: row.last_heartbeat_at,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+    },
+    async listBatchEvents(batchId) {
+      const { data, error } = await supabase
+        .from('generated_deca_catalog_batch_events')
+        .select('id, batch_id, event_code, event_name, cluster, requested_count, succeeded_count, failed_count, status, started_at, finished_at, created_at, updated_at')
+        .eq('batch_id', batchId)
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        throw new Error('Failed to load DECA catalog batch events');
+      }
+
+      return ((data ?? []) as BatchEventRow[]).map((row) => ({
+        batchEventId: row.id,
+        batchId: row.batch_id,
+        eventCode: row.event_code,
+        eventName: row.event_name,
+        cluster: row.cluster,
+        requestedCount: row.requested_count,
+        succeededCount: row.succeeded_count,
+        failedCount: row.failed_count,
+        status: row.status,
+        startedAt: row.started_at,
+        finishedAt: row.finished_at,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      }));
     },
     async updateBatch(batchId, input) {
       const { error } = await supabase
@@ -256,7 +411,91 @@ function requireDefaultStore(): DecaCatalogStore {
         throw new Error('Failed to publish DECA catalog scenarios');
       }
     },
+    async listPublishedCatalogEventCodes() {
+      const { data, error } = await supabase
+        .from('generated_deca_catalog')
+        .select('event_code')
+        .eq('is_published', true);
+
+      if (error) {
+        throw new Error('Failed to load DECA catalog summary');
+      }
+
+      return ((data ?? []) as PublishedCatalogEventRow[]).map((row) => ({ eventCode: row.event_code }));
+    },
   };
+}
+
+function getBatchReader(store: DecaCatalogStore): NonNullable<DecaCatalogStore['getBatch']> {
+  return store.getBatch ?? requireDefaultStore().getBatch!;
+}
+
+function getBatchEventsReader(store: DecaCatalogStore): NonNullable<DecaCatalogStore['listBatchEvents']> {
+  return store.listBatchEvents ?? requireDefaultStore().listBatchEvents!;
+}
+
+function getPublishedCatalogEventCodesReader(
+  store: DecaCatalogStore
+): NonNullable<DecaCatalogStore['listPublishedCatalogEventCodes']> {
+  return store.listPublishedCatalogEventCodes ?? requireDefaultStore().listPublishedCatalogEventCodes!;
+}
+
+function mapBatchRecord(row: DecaCatalogBatchRecord): DecaCatalogBatchRecord {
+  return row;
+}
+
+function mapBatchEventRecord(row: DecaCatalogBatchEventRecord): DecaCatalogBatchEventRecord {
+  return row;
+}
+
+export async function createDecaCatalogBatch(params: {
+  createdByUserId: string;
+  selectedEventCodes: DecaEvent[];
+  countPerEvent: number;
+  modelKey: DecaGenerationModelKey;
+}, dependencies: DecaCatalogGenerationDependencies = {}): Promise<{ batchId: string }> {
+  if (params.selectedEventCodes.length === 0) {
+    throw new Error('At least one DECA event code is required');
+  }
+
+  if (params.countPerEvent <= 0) {
+    throw new Error('requestedCountPerEvent must be greater than zero');
+  }
+
+  const now = dependencies.now ?? (() => new Date());
+  const store = dependencies.store ?? requireDefaultStore();
+  const timestamp = now().toISOString();
+
+  const batch = await store.createBatch({
+    createdByUserId: params.createdByUserId,
+    modelKey: params.modelKey,
+    requestedCountPerEvent: params.countPerEvent,
+    selectedEventCodes: params.selectedEventCodes,
+    status: 'queued',
+    totalRequested: 0,
+    totalSucceeded: 0,
+    totalFailed: 0,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  });
+
+  for (const eventCode of params.selectedEventCodes) {
+    const eventMetadata = getDecaEventMetadata(eventCode);
+    await store.createBatchEvent({
+      batchId: batch.id,
+      eventCode,
+      eventName: eventMetadata.eventName,
+      cluster: eventMetadata.cluster,
+      requestedCount: params.countPerEvent,
+      succeededCount: 0,
+      failedCount: 0,
+      status: 'queued',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    });
+  }
+
+  return { batchId: batch.id };
 }
 
 function stableHash(input: string): number {
@@ -339,6 +578,232 @@ async function generateCatalogScenario(params: DecaCatalogScenarioInput): Promis
   });
 }
 
+async function runDecaCatalogGenerationBatchFromLoadedBatch(params: {
+  batch: DecaCatalogBatchRecord;
+  events: DecaCatalogBatchEventRecord[];
+}, dependencies: DecaCatalogGenerationDependencies = {}): Promise<DecaCatalogBatchRunResult> {
+  const now = dependencies.now ?? (() => new Date());
+  const store = dependencies.store ?? requireDefaultStore();
+  const generateScenario = dependencies.generateScenario ?? generateAIScenario;
+  const batch = mapBatchRecord(params.batch);
+  const selectedEventCodes = batch.selectedEventCodes;
+  const eventByCode = new Map(params.events.map((event) => [event.eventCode, mapBatchEventRecord(event)]));
+  const eventSummaries: DecaCatalogBatchRunResult['events'] = [];
+  let totalSucceeded = 0;
+  let totalFailed = 0;
+  let totalRequested = 0;
+
+  await store.updateBatch(batch.batchId, {
+    status: 'running',
+    startedAt: batch.startedAt ?? now().toISOString(),
+    lastHeartbeatAt: now().toISOString(),
+    updatedAt: now().toISOString(),
+  });
+
+  for (const eventCode of selectedEventCodes) {
+    const eventMetadata = getDecaEventMetadata(eventCode);
+    const batchEvent = eventByCode.get(eventCode);
+    if (!batchEvent) {
+      throw new Error(`Missing batch event for ${eventCode}`);
+    }
+
+    await store.updateBatchEvent(batchEvent.batchEventId, {
+      status: 'running',
+      startedAt: batchEvent.startedAt ?? now().toISOString(),
+      lastHeartbeatAt: now().toISOString(),
+      updatedAt: now().toISOString(),
+    });
+
+    const selectedSeeds = selectTopicAwareSeeds({
+      eventCode,
+      requestedCount: batch.requestedCountPerEvent,
+      modelKey: batch.modelKey,
+      batchId: batch.batchId,
+    });
+
+    let succeededCount = 0;
+    let failedCount = 0;
+
+    for (const seed of selectedSeeds) {
+      const attemptStartedAt = now().toISOString();
+      try {
+        const scenario = await generateCatalogScenario({
+          batchId: batch.batchId,
+          batchEventId: batchEvent.batchEventId,
+          eventCode,
+          eventName: eventMetadata.eventName,
+          cluster: eventMetadata.cluster,
+          seed,
+          modelKey: batch.modelKey,
+          userId: batch.createdByUserId,
+          generateScenario,
+        });
+
+        await store.createCatalogScenario({
+          batchId: batch.batchId,
+          batchEventId: batchEvent.batchEventId,
+          eventCode,
+          eventName: eventMetadata.eventName,
+          cluster: eventMetadata.cluster,
+          sourceTopic: seed.topic,
+          sourceSeedTitle: seed.title,
+          sourceSeedPdfUrl: seed.pdfUrl,
+          title: (scenario as { title?: string }).title ?? seed.title,
+          payload: scenario,
+          modelKey: batch.modelKey,
+          isPublished: false,
+          publishedAt: null,
+          createdAt: attemptStartedAt,
+          updatedAt: attemptStartedAt,
+        });
+
+        succeededCount += 1;
+        totalSucceeded += 1;
+      } catch {
+        failedCount += 1;
+        totalFailed += 1;
+      }
+
+      totalRequested += 1;
+      const heartbeatAt = now().toISOString();
+      await store.updateBatchEvent(batchEvent.batchEventId, {
+        succeededCount,
+        failedCount,
+        lastHeartbeatAt: heartbeatAt,
+        updatedAt: heartbeatAt,
+      });
+      await store.updateBatch(batch.batchId, {
+        totalRequested,
+        totalSucceeded,
+        totalFailed,
+        lastHeartbeatAt: heartbeatAt,
+        updatedAt: heartbeatAt,
+      });
+    }
+
+    const finishedAt = now().toISOString();
+    const eventStatus: DecaCatalogBatchEventStatus = succeededCount > 0
+      ? (failedCount > 0 ? 'published_partial' : 'published')
+      : 'failed';
+
+    if (succeededCount > 0) {
+      await store.publishBatchEventScenarios(batchEvent.batchEventId, finishedAt);
+    }
+
+    await store.updateBatchEvent(batchEvent.batchEventId, {
+      status: eventStatus,
+      succeededCount,
+      failedCount,
+      finishedAt,
+      lastHeartbeatAt: finishedAt,
+      updatedAt: finishedAt,
+    });
+
+    eventSummaries.push({
+      batchEventId: batchEvent.batchEventId,
+      eventCode,
+      eventName: eventMetadata.eventName,
+      cluster: eventMetadata.cluster,
+      requestedCount: batch.requestedCountPerEvent,
+      succeededCount,
+      failedCount,
+      status: eventStatus,
+    });
+  }
+
+  const finishedAt = now().toISOString();
+  const batchStatus: DecaCatalogBatchStatus = totalSucceeded === 0
+    ? 'failed'
+    : totalFailed > 0
+      ? 'completed_partial'
+      : 'completed';
+
+  await store.updateBatch(batch.batchId, {
+    status: batchStatus,
+    totalRequested,
+    totalSucceeded,
+    totalFailed,
+    finishedAt,
+    lastHeartbeatAt: finishedAt,
+    updatedAt: finishedAt,
+  });
+
+  return {
+    batchId: batch.batchId,
+    status: batchStatus,
+    totalRequested,
+    totalSucceeded,
+    totalFailed,
+    events: eventSummaries,
+  };
+}
+
+export async function enqueueDecaCatalogBatchGeneration(params: {
+  batchId: string;
+}, dependencies: DecaCatalogGenerationDependencies = {}): Promise<DecaCatalogBatchRunResult> {
+  const store = dependencies.store ?? requireDefaultStore();
+  const batchReader = getBatchReader(store);
+  const eventsReader = getBatchEventsReader(store);
+  const batch = await batchReader(params.batchId);
+  if (!batch) {
+    throw new Error('DECA catalog batch not found');
+  }
+
+  const events = await eventsReader(params.batchId);
+  return runDecaCatalogGenerationBatchFromLoadedBatch({
+    batch,
+    events,
+  }, dependencies);
+}
+
+export async function getDecaCatalogBatch(params: {
+  batchId: string;
+}, dependencies: DecaCatalogGenerationDependencies = {}): Promise<DecaCatalogProgressResponse | null> {
+  const store = dependencies.store ?? requireDefaultStore();
+  const batchReader = getBatchReader(store);
+  const eventsReader = getBatchEventsReader(store);
+  const batch = await batchReader(params.batchId);
+  if (!batch) {
+    return null;
+  }
+
+  const events = await eventsReader(params.batchId);
+  return {
+    ...batch,
+    events,
+  };
+}
+
+export async function getDecaCatalogSummary(
+  dependencies: DecaCatalogGenerationDependencies = {}
+): Promise<DecaCatalogSummaryResponse> {
+  const store = dependencies.store ?? requireDefaultStore();
+  const supportedEvents = listSupportedDecaSeedEvents();
+  const publishedRows = await getPublishedCatalogEventCodesReader(store)();
+  const publishedCountByEvent = new Map<DecaEvent, number>();
+
+  for (const row of publishedRows) {
+    publishedCountByEvent.set(row.eventCode, (publishedCountByEvent.get(row.eventCode) ?? 0) + 1);
+  }
+
+  const enrichedSupportedEvents = supportedEvents.map((event) => ({
+    eventCode: event.eventCode as DecaEvent,
+    eventName: event.eventName,
+    cluster: event.cluster,
+    seedCount: event.seedCount,
+    publishedCount: publishedCountByEvent.get(event.eventCode as DecaEvent) ?? 0,
+  })) as DecaCatalogSummaryEvent[];
+
+  return {
+    supportedEvents: enrichedSupportedEvents,
+    totals: {
+      published: enrichedSupportedEvents.reduce((sum, event) => sum + event.publishedCount, 0),
+      supportedEvents: enrichedSupportedEvents.length,
+      emptyEvents: enrichedSupportedEvents.filter((event) => event.publishedCount === 0).length,
+    },
+  };
+}
+
 export async function runDecaCatalogGenerationBatch(params: {
   createdByUserId: string;
   selectedEventCodes: DecaEvent[];
@@ -355,7 +820,6 @@ export async function runDecaCatalogGenerationBatch(params: {
 
   const now = dependencies.now ?? (() => new Date());
   const store = dependencies.store ?? requireDefaultStore();
-  const generateScenario = dependencies.generateScenario ?? generateAIScenario;
   const startedAt = now().toISOString();
 
   const batch = await store.createBatch({
@@ -428,7 +892,7 @@ export async function runDecaCatalogGenerationBatch(params: {
           seed,
           modelKey: params.modelKey,
           userId: params.createdByUserId,
-          generateScenario,
+          generateScenario: dependencies.generateScenario ?? generateAIScenario,
         });
 
         await store.createCatalogScenario({
