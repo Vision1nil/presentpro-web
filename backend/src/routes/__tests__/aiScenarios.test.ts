@@ -44,6 +44,12 @@ const mockGenerateAIScenarioRequestSchema = z.discriminatedUnion('type', [
     cluster: z.enum(['marketing', 'finance', 'hospitalityTourism', 'businessManagementAdmin', 'entrepreneurship']),
     eventCode: z.string().min(2).max(10),
     eventName: z.string().min(2).max(120),
+    selectedExamples: z.array(z.object({
+      title: z.string().min(1),
+      topic: z.string().min(1),
+      description: z.string().min(1),
+      pdfUrl: z.string().url(),
+    })).min(1).max(3).optional(),
     requestedPerformanceIndicators: z.array(z.string().min(1).max(200)).max(5).optional(),
   }),
 ]);
@@ -262,6 +268,14 @@ describe('AI Scenarios Routes', () => {
         cluster: 'businessManagementAdmin',
         eventCode: 'HRM',
         eventName: 'Human Resources Management',
+        selectedExamples: [
+          {
+            title: 'Client-supplied example',
+            topic: 'Employee Relations',
+            description: 'This should be ignored by the public route.',
+            pdfUrl: 'https://example.com/client-seed.pdf',
+          },
+        ],
         requestedPerformanceIndicators: ['Assess company learning needs.'],
       });
 

@@ -761,9 +761,47 @@ async function runDecaCatalogGenerationBatchFromLoadedBatch(params: {
   };
 }
 
+async function markBatchExecutionFailed(params: {
+  batchId: string;
+  store: DecaCatalogStore;
+  now: () => Date;
+}): Promise<void> {
+  const timestamp = params.now().toISOString();
+
+  try {
+    const currentEvents = await getBatchEventsReader(params.store)(params.batchId);
+    for (const event of currentEvents) {
+      if (event.status !== 'queued' && event.status !== 'running') {
+        continue;
+      }
+
+      await params.store.updateBatchEvent(event.batchEventId, {
+        status: 'failed',
+        finishedAt: timestamp,
+        lastHeartbeatAt: timestamp,
+        updatedAt: timestamp,
+      });
+    }
+  } catch (error) {
+    console.error('[DecaCatalogGeneration] Failed to mark batch events as failed:', error);
+  }
+
+  try {
+    await params.store.updateBatch(params.batchId, {
+      status: 'failed',
+      finishedAt: timestamp,
+      lastHeartbeatAt: timestamp,
+      updatedAt: timestamp,
+    });
+  } catch (error) {
+    console.error('[DecaCatalogGeneration] Failed to mark batch as failed:', error);
+  }
+}
+
 export async function enqueueDecaCatalogBatchGeneration(params: {
   batchId: string;
 }, dependencies: DecaCatalogGenerationDependencies = {}): Promise<DecaCatalogBatchRunResult> {
+  const now = dependencies.now ?? (() => new Date());
   const store = dependencies.store ?? requireDefaultStore();
   const batchReader = getBatchReader(store);
   const eventsReader = getBatchEventsReader(store);
@@ -773,10 +811,19 @@ export async function enqueueDecaCatalogBatchGeneration(params: {
   }
 
   const events = await eventsReader(params.batchId);
-  return runDecaCatalogGenerationBatchFromLoadedBatch({
-    batch,
-    events,
-  }, dependencies);
+  try {
+    return await runDecaCatalogGenerationBatchFromLoadedBatch({
+      batch,
+      events,
+    }, dependencies);
+  } catch (error) {
+    await markBatchExecutionFailed({
+      batchId: params.batchId,
+      store,
+      now,
+    });
+    throw error;
+  }
 }
 
 export async function getDecaCatalogBatch(params: {

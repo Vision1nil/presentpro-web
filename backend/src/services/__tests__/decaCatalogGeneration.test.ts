@@ -93,6 +93,7 @@ jest.unstable_mockModule('../../config/decaRoleplaySeeds.js', () => {
 const {
   ADMIN_DECA_GENERATION_MODELS,
   createDecaCatalogBatch,
+  enqueueDecaCatalogBatchGeneration,
   runDecaCatalogGenerationBatch,
 } = await import('../decaCatalogGeneration.js');
 
@@ -355,5 +356,115 @@ describe('decaCatalogGeneration', () => {
       'event:update:hrm-event:published_partial',
       'batch:update:completed_partial',
     ]);
+  });
+
+  it('marks the batch failed if background execution aborts outside per-seed retries', async () => {
+    const updateBatch: any = jest.fn(async () => {});
+    const updateBatchEvent: any = jest.fn(async () => {});
+    const listBatchEvents: any = jest.fn()
+      .mockImplementationOnce(async () => ([
+        {
+          batchEventId: 'asm-event',
+          batchId: 'batch-existing',
+          eventCode: 'ASM',
+          eventName: 'Automotive Services Marketing',
+          cluster: 'marketing',
+          requestedCount: 1,
+          succeededCount: 0,
+          failedCount: 0,
+          status: 'queued',
+          startedAt: null,
+          finishedAt: null,
+          createdAt: '2026-03-24T12:00:00.000Z',
+          updatedAt: '2026-03-24T12:00:00.000Z',
+        },
+      ]))
+      .mockImplementationOnce(async () => ([
+        {
+          batchEventId: 'asm-event',
+          batchId: 'batch-existing',
+          eventCode: 'ASM',
+          eventName: 'Automotive Services Marketing',
+          cluster: 'marketing',
+          requestedCount: 1,
+          succeededCount: 1,
+          failedCount: 0,
+          status: 'running',
+          startedAt: '2026-03-24T12:00:00.000Z',
+          finishedAt: null,
+          createdAt: '2026-03-24T12:00:00.000Z',
+          updatedAt: '2026-03-24T12:00:00.000Z',
+        },
+      ]));
+
+    mockGenerateAIScenario.mockResolvedValue({
+      type: 'deca',
+      title: 'ASM Scenario 1',
+      eventCode: 'ASM',
+      eventName: 'Automotive Services Marketing',
+      cluster: 'marketing',
+      participantInstructions: ['PI 1'],
+      twentyFirstCenturySkills: ['Skill 1', 'Skill 2', 'Skill 3', 'Skill 4'],
+      performanceIndicators: ['Selling PI'],
+      eventSituation: {
+        role: 'Role',
+        organization: 'Org',
+        context: ['Context 1'],
+        task: 'Task 1',
+        presentationSetup: 'Presentation 1',
+      },
+      judgeRolePlay: {
+        role: 'Judge',
+        motivation: 'Motivation',
+        openingLine: 'Opening',
+        followUpQuestions: ['Q1', 'Q2'],
+        closingLine: 'Closing',
+      },
+    });
+
+    await expect(enqueueDecaCatalogBatchGeneration({
+      batchId: 'batch-existing',
+    }, {
+      now: () => new Date('2026-03-24T12:00:00.000Z'),
+      store: {
+        getBatch: async () => ({
+          batchId: 'batch-existing',
+          createdByUserId: 'user-123',
+          modelKey: 'gpt-5.4-mini',
+          requestedCountPerEvent: 1,
+          selectedEventCodes: ['ASM'],
+          status: 'queued',
+          totalRequested: 0,
+          totalSucceeded: 0,
+          totalFailed: 0,
+          startedAt: null,
+          finishedAt: null,
+          lastHeartbeatAt: null,
+          createdAt: '2026-03-24T12:00:00.000Z',
+          updatedAt: '2026-03-24T12:00:00.000Z',
+        }),
+        listBatchEvents,
+        updateBatch,
+        updateBatchEvent,
+        createBatch: async () => ({ id: 'unused' }),
+        createBatchEvent: async () => ({ id: 'unused' }),
+        createCatalogScenario: async () => ({ id: 'scenario-1' }),
+        publishBatchEventScenarios: async () => {
+          throw new Error('publish failed');
+        },
+      } as any,
+    })).rejects.toThrow('publish failed');
+
+    expect(updateBatch).toHaveBeenCalledWith('batch-existing', expect.objectContaining({
+      status: 'running',
+    }));
+    expect(updateBatch).toHaveBeenCalledWith('batch-existing', expect.objectContaining({
+      status: 'failed',
+      finishedAt: '2026-03-24T12:00:00.000Z',
+    }));
+    expect(updateBatchEvent).toHaveBeenCalledWith('asm-event', expect.objectContaining({
+      status: 'failed',
+      finishedAt: '2026-03-24T12:00:00.000Z',
+    }));
   });
 });

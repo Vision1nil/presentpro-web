@@ -160,6 +160,61 @@ describe('generateAIScenario runtime normalization', () => {
     });
   });
 
+  it('uses caller-provided DECA examples when they are supplied', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify({
+        title: 'Service Recovery Reset',
+        performanceIndicators: ['Requested PI'],
+        eventSituation: {
+          role: 'Store manager',
+          organization: 'Summit Hospitality Group',
+          context: ['Guest satisfaction has declined after a service change.'],
+          task: 'Prepare a recovery plan for frontline teams.',
+          presentationSetup: 'Present your recommendations to the regional director.',
+        },
+        judgeRolePlay: {
+          role: 'Regional director',
+          motivation: 'You need a role-play response that is practical and specific.',
+          openingLine: 'Walk me through your recovery plan.',
+          followUpQuestions: [
+            'How would you reinforce the change with staff?',
+            'What would you measure after the first month?',
+          ],
+          closingLine: 'Thank you for your work today.',
+        },
+      }),
+      usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 6 },
+    });
+
+    await generateAIScenario({
+      userId: 'user-seed-override',
+      request: {
+        type: 'deca',
+        cluster: 'marketing',
+        eventCode: 'ASM',
+        eventName: 'Automotive Services Marketing',
+        requestedPerformanceIndicators: ['Requested PI'],
+        selectedExamples: [
+          {
+            title: 'Custom Seed Title',
+            topic: 'Custom Topic',
+            description: 'Custom example description.',
+            pdfUrl: 'https://example.com/custom-seed.pdf',
+          },
+        ],
+      },
+    });
+
+    expect(mockGenerateText).toHaveBeenCalledWith(expect.objectContaining({
+      contents: expect.stringContaining('Custom Seed Title'),
+    }));
+    expect(mockGenerateText).toHaveBeenCalledWith(expect.objectContaining({
+      contents: expect.stringContaining('Custom Topic'),
+    }));
+  });
+
   it('does not require the model to return DECA fixed sections that the server already owns', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',

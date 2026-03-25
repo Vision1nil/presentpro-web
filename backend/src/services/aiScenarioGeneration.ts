@@ -504,8 +504,10 @@ export async function generateAIScenario(params: {
     return scenario;
   }
 
-  const internalExamples = selectInternalDecaExamples(request.eventCode);
-  const exampleSignals = await resolveDecaExampleSignals(internalExamples);
+  const selectedExamples = request.selectedExamples && request.selectedExamples.length > 0
+    ? request.selectedExamples
+    : selectInternalDecaExamples(request.eventCode);
+  const exampleSignals = await resolveDecaExampleSignals(selectedExamples);
   const hintedPerformanceIndicators = Array.from(
     new Set(exampleSignals.flatMap((example) => example.performanceIndicators).map((value) => value.trim()).filter(Boolean))
   ).slice(0, 5);
