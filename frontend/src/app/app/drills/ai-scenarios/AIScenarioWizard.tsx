@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SearchInput from "@/components/ui/search-input";
 import { INTERVIEW_SCENARIOS, searchScenarios } from "@/lib/data/interview-scenarios";
-import { DECA_ROLEPLAYS, searchRoleplays } from "@/lib/data/deca-roleplays";
+import { getInternalDecaSeedExamples } from "@/lib/data/deca-roleplays";
 import { generateAIScenario } from "@/lib/services/api";
 import {
   DECA_CLUSTERS,
@@ -62,7 +62,6 @@ export default function AIScenarioWizard() {
   const [decaEventCode, setDecaEventCode] = useState<DecaEvent>("HRM");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedInterviewExamples, setSelectedInterviewExamples] = useState<string[]>([]);
-  const [selectedDecaExamples, setSelectedDecaExamples] = useState<string[]>([]);
   const [interviewUserContext, setInterviewUserContext] = useState("");
   const [piText, setPiText] = useState("");
   const [generatedScenario, setGeneratedScenario] = useState<GeneratedAIScenario | null>(null);
@@ -78,19 +77,14 @@ export default function AIScenarioWizard() {
       );
   }, [searchQuery, interviewCluster, interviewMode]);
 
-  const availableDecaExamples = useMemo(() => {
-    return searchQuery.trim()
-      ? searchRoleplays(searchQuery, decaEventCode)
-      : DECA_ROLEPLAYS.filter((roleplay) => roleplay.eventCode === decaEventCode);
-  }, [searchQuery, decaEventCode]);
-
   const selectedInterviewScenarioObjects = useMemo(() => INTERVIEW_SCENARIOS.filter((scenario) => (
     selectedInterviewExamples.includes(scenario.id)
   )), [selectedInterviewExamples]);
 
-  const selectedDecaRoleplayObjects = useMemo(() => DECA_ROLEPLAYS.filter((roleplay) => (
-    selectedDecaExamples.includes(roleplay.id)
-  )), [selectedDecaExamples]);
+  const hiddenDecaSeedExamples = useMemo(
+    () => getInternalDecaSeedExamples(decaEventCode, 3),
+    [decaEventCode]
+  );
 
   const selectedEventOptions = useMemo(() => getEventsForCluster(decaCluster), [decaCluster]);
 
@@ -114,20 +108,6 @@ export default function AIScenarioWizard() {
     });
   };
 
-  const toggleDecaExample = (roleplayId: string) => {
-    setGeneratedScenario(null);
-    setError(null);
-    setSelectedDecaExamples((previous) => {
-      if (previous.includes(roleplayId)) {
-        return previous.filter((value) => value !== roleplayId);
-      }
-      if (previous.length >= 3) {
-        return previous;
-      }
-      return [...previous, roleplayId];
-    });
-  };
-
   const handleGenerate = () => {
     const payload: GenerateAIScenarioRequest = branch === "interview"
       ? {
@@ -147,7 +127,7 @@ export default function AIScenarioWizard() {
         cluster: decaCluster,
         eventCode: decaEventCode,
         eventName: selectedEventOptions.find((event) => event.code === decaEventCode)?.name ?? decaEventCode,
-        selectedExamples: selectedDecaRoleplayObjects.map((roleplay) => ({
+        selectedExamples: hiddenDecaSeedExamples.map((roleplay) => ({
           title: roleplay.title,
           topic: roleplay.topic,
           description: roleplay.description,
@@ -187,7 +167,7 @@ export default function AIScenarioWizard() {
 
   const canGenerate = branch === "interview"
     ? selectedInterviewExamples.length > 0
-    : selectedDecaExamples.length > 0;
+    : hiddenDecaSeedExamples.length > 0;
 
   return (
     <div className={styles.container}>
@@ -396,7 +376,6 @@ export default function AIScenarioWizard() {
                   onClick={() => {
                     setDecaCluster(cluster.id);
                     setDecaEventCode(getEventsForCluster(cluster.id)[0]?.code ?? "HRM");
-                    setSelectedDecaExamples([]);
                     setGeneratedScenario(null);
                     setError(null);
                     setSearchQuery("");
@@ -413,7 +392,6 @@ export default function AIScenarioWizard() {
                   className={`${styles.eventChip} ${decaEventCode === event.code ? styles.eventChipActive : ""}`}
                   onClick={() => {
                     setDecaEventCode(event.code);
-                    setSelectedDecaExamples([]);
                     setGeneratedScenario(null);
                     setSearchQuery("");
                   }}
@@ -444,7 +422,7 @@ export default function AIScenarioWizard() {
               className={styles.piInput}
             />
             <p className={styles.helperText}>
-              {requestedPerformanceIndicators.length} of 5 PI lines will be used. Leave this blank if you want the generator to infer similar PIs from the examples you picked.
+              {requestedPerformanceIndicators.length} of 5 PI lines will be used. Leave this blank if you want the generator to infer similar PIs from the hidden internal examples for this event.
             </p>
           </section>
 
@@ -452,44 +430,13 @@ export default function AIScenarioWizard() {
             <div className={styles.sectionHeader}>
               <span className={styles.stepNumber}>4</span>
               <div>
-                <h2 className={styles.sectionTitle}>Choose up to 3 example roleplays</h2>
-                <p className={styles.sectionDescription}>Examples are filtered to the selected event so the roleplay stays close to the event you actually want to practice.</p>
+                <h2 className={styles.sectionTitle}>Internal seed selection</h2>
+                <p className={styles.sectionDescription}>The wizard now selects internal seed examples automatically for the event. You no longer need to browse or choose them here.</p>
               </div>
             </div>
-
-            <SearchInput
-              value={searchQuery}
-              onChange={setSearchQuery}
-              placeholder="Search DECA roleplays by title or topic..."
-              className={styles.search}
-            />
-
             <div className={styles.selectionMeta}>
-              <span>{selectedDecaExamples.length} of 3 selected</span>
-              <span>{availableDecaExamples.length} roleplays available</span>
-            </div>
-
-            <div className={styles.exampleList}>
-              {availableDecaExamples.map((roleplay) => {
-                const selected = selectedDecaExamples.includes(roleplay.id);
-                const limitReached = !selected && selectedDecaExamples.length >= 3;
-
-                return (
-                  <button
-                    key={roleplay.id}
-                    type="button"
-                    disabled={limitReached}
-                    onClick={() => toggleDecaExample(roleplay.id)}
-                    className={`${styles.exampleCard} ${selected ? styles.exampleCardSelected : ""}`}
-                  >
-                    <div className={styles.exampleHeader}>
-                      <span className={styles.exampleTitle}>{roleplay.title}</span>
-                      <span className={styles.exampleBadge}>{roleplay.eventCode}</span>
-                    </div>
-                    <p className={styles.exampleDescription}>{roleplay.topic}</p>
-                  </button>
-                );
-              })}
+              <span>{hiddenDecaSeedExamples.length} internal examples selected</span>
+              <span>{selectedEventOptions.find((event) => event.code === decaEventCode)?.name ?? decaEventCode}</span>
             </div>
           </section>
         </>
@@ -498,7 +445,11 @@ export default function AIScenarioWizard() {
       <section className={styles.actionBar}>
         <div>
           {error && <p className={styles.error}>{error}</p>}
-          {!error && <p className={styles.helperText}>The generator uses your selected examples and instructions to generate an accurate set of new questions.</p>}
+          {!error && (
+            <p className={styles.helperText}>
+              The generator uses your selected interview examples or the hidden DECA seed set for the current event.
+            </p>
+          )}
         </div>
         <button
           type="button"

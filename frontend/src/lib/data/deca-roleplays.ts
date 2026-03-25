@@ -1733,6 +1733,14 @@ export function getRoleplaysByEvent(eventCode: DecaEvent): DecaRoleplay[] {
 }
 
 /**
+ * Internal seed examples for DECA generation flows.
+ * Keep this hidden from user-facing selection UIs.
+ */
+export function getInternalDecaSeedExamples(eventCode: DecaEvent, limit = 3): DecaRoleplay[] {
+  return getRoleplaysByEvent(eventCode).slice(0, limit);
+}
+
+/**
  * Get all roleplays for a specific cluster
  */
 export function getRoleplaysByCluster(cluster: DecaDrillCluster): DecaRoleplay[] {
