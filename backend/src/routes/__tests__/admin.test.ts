@@ -1,15 +1,16 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import type { Request, Response, NextFunction } from 'express';
+import type { Application, Request, Response, NextFunction } from 'express';
 import type { AuthenticatedRequest } from '../../types/api.js';
+import request from 'supertest';
+import express from 'express';
 
 const mockAdminCreateUser = jest.fn() as any;
 const mockAdminListUsers = jest.fn() as any;
 const mockAdminUpdateUser = jest.fn() as any;
 const mockAdminDeleteUser = jest.fn() as any;
+const mockMaybeSingle = jest.fn() as any;
 const mockSelect = jest.fn().mockReturnValue({
-  eq: jest.fn().mockReturnValue({
-    maybeSingle: jest.fn(),
-  }),
+  eq: jest.fn().mockReturnValue({ maybeSingle: mockMaybeSingle }),
 });
 const mockUpsert = jest.fn().mockReturnValue({ select: jest.fn() }) as any;
 
@@ -28,12 +29,21 @@ const mockSupabaseClient = {
   from: mockFrom,
 } as any;
 
+jest.unstable_mockModule('../../middleware/auth.js', () => ({
+  authMiddleware: jest.fn((req: Request, _res: Response, next: NextFunction) => {
+    (req as any).user = { id: 'admin-123' };
+    next();
+  }),
+}));
+
 jest.unstable_mockModule('../../supabase.js', () => ({
   createSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
 }));
 
 const { requirePlatformAdmin } = await import('../../middleware/platformAdmin.js');
 const { createSupabaseAdminClient } = await import('../../supabase.js');
+const { adminRouter } = await import('../admin.js');
+const { errorHandler } = await import('../../middleware/errorHandler.js');
 
 const mockedCreateSupabaseAdminClient = createSupabaseAdminClient as jest.MockedFunction<typeof createSupabaseAdminClient>;
 
@@ -523,5 +533,49 @@ describe('admin usage-summary', () => {
         }),
       })
     );
+  });
+});
+
+describe('admin deca catalog batch endpoints', () => {
+  let app: Application;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockMaybeSingle.mockResolvedValue({ data: { role: 'platform_admin' }, error: null });
+    mockedCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient);
+
+    app = express();
+    app.use(express.json());
+    app.use('/v1/admin', adminRouter);
+    app.use(errorHandler);
+  });
+
+  it('starts a DECA catalog batch for platform admins', async () => {
+    const res = await request(app)
+      .post('/v1/admin/deca-catalog/batches')
+      .send({
+        eventCodes: ['ASM', 'HRM'],
+        countPerEvent: 5,
+        modelKey: 'gpt-5.4-mini',
+      });
+
+    expect(res.status).toBe(202);
+    expect(res.body.batchId).toEqual(expect.any(String));
+    expect(res.body.status).toBe('queued');
+  });
+
+  it('returns 403 for non-admin users', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: { role: 'user' }, error: null });
+
+    const res = await request(app)
+      .post('/v1/admin/deca-catalog/batches')
+      .send({
+        eventCodes: ['ASM'],
+        countPerEvent: 1,
+        modelKey: 'gpt-5.4-mini',
+      });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('Forbidden');
   });
 });
