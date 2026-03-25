@@ -106,7 +106,9 @@ describe('decaCatalogGeneration', () => {
     expect(ADMIN_DECA_GENERATION_MODELS.map((model: { key: string }) => model.key)).toEqual([
       'gemini-3-flash-preview',
       'gemini-3.1-pro',
+      'gemini-3.1-flash-lite-preview',
       'gpt-5.4-mini',
+      'gpt-5.4-nano',
     ]);
   });
 

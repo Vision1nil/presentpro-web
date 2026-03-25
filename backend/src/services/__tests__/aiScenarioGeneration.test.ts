@@ -61,6 +61,7 @@ describe('aiScenarioGeneration prompts and schemas', () => {
     expect(prompt.userPrompt).toContain('"eventSituationExcerpt"');
     expect(prompt.userPrompt).toContain('Return exactly 2 judge follow-up questions.');
     expect(prompt.userPrompt).toContain('"summary":"3 to 5 word description"');
+    expect(prompt.userPrompt).toContain('Do not use the event code or official event name as the title.');
   });
 
   it('escapes interview example content that tries to close the untrusted block', () => {
@@ -317,6 +318,7 @@ describe('aiScenarioGeneration prompts and schemas', () => {
       'Identify product’s/service’s competitive advantage.',
       'Demonstrate a customer-service mindset.',
       'Handle difficult customers.',
+      'Analyze the business situation and present a practical recommendation.',
     ]);
   });
 
@@ -333,6 +335,9 @@ describe('aiScenarioGeneration prompts and schemas', () => {
     })).toEqual([
       'Identify customer touchpoints in the automotive service industry.',
       'Develop a marketing-mix plan for a service business.',
+      'Analyze the business situation and present a practical recommendation.',
+      'Recommend an actionable business solution.',
+      'Support the recommendation with clear evidence.',
     ]);
   });
 });

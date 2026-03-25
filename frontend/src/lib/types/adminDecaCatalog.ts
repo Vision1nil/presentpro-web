@@ -3,7 +3,9 @@ import type { DecaEvent } from './drills';
 export const ADMIN_DECA_GENERATION_MODELS = [
   { key: 'gemini-3-flash-preview', label: 'Gemini 3 Flash' },
   { key: 'gemini-3.1-pro', label: 'Gemini 3.1 Pro' },
+  { key: 'gemini-3.1-flash-lite-preview', label: 'Gemini 3.1 Flash-Lite Preview' },
   { key: 'gpt-5.4-mini', label: 'GPT-5.4 Mini' },
+  { key: 'gpt-5.4-nano', label: 'GPT-5.4 Nano' },
 ] as const;
 
 export type AdminDecaGenerationModelKey = typeof ADMIN_DECA_GENERATION_MODELS[number]['key'];

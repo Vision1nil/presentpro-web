@@ -23,8 +23,22 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_DECA_FOLLOW_UP_QUESTIONS = 2;
 const MAX_DECA_SUMMARY_WORDS = 5;
 const MAX_DECA_SUMMARY_LENGTH = 80;
-const DEFAULT_DECA_FALLBACK_PERFORMANCE_INDICATOR = 'Analyze the business situation and present a practical recommendation.';
-const DECA_GENERATION_MODEL_KEYS = ['gemini-3-flash-preview', 'gemini-3.1-pro', 'gpt-5.4-mini'] as const;
+const MAX_DECA_TITLE_TASK_WORDS = 5;
+const REQUIRED_DECA_PERFORMANCE_INDICATOR_COUNT = 5;
+const DEFAULT_DECA_FALLBACK_PERFORMANCE_INDICATORS = [
+  'Analyze the business situation and present a practical recommendation.',
+  'Recommend an actionable business solution.',
+  'Support the recommendation with clear evidence.',
+  'Communicate the plan clearly and professionally.',
+  'Address stakeholder needs and likely objections.',
+] as const;
+const DECA_GENERATION_MODEL_KEYS = [
+  'gemini-3-flash-preview',
+  'gemini-3.1-pro',
+  'gemini-3.1-flash-lite-preview',
+  'gpt-5.4-mini',
+  'gpt-5.4-nano',
+] as const;
 type DecaGenerationModelKey = typeof DECA_GENERATION_MODEL_KEYS[number];
 const NON_PI_PATTERNS: RegExp[] = [
   /\bturn\s+in\s+all\s+of\s+your\s+notes\s+and\s+event\s+materials\b/i,
@@ -135,7 +149,7 @@ const RawDecaScenarioOutputSchema = z.object({
   cluster: z.enum(DECA_CLUSTERS),
   participantInstructions: z.array(z.string().min(1).max(240)).min(1).max(6),
   twentyFirstCenturySkills: z.array(z.string().min(1).max(120)).min(4).max(5),
-  performanceIndicators: z.array(z.string().min(1).max(200)).min(1).max(5),
+  performanceIndicators: z.array(z.string().min(1).max(200)).min(1).max(REQUIRED_DECA_PERFORMANCE_INDICATOR_COUNT),
   eventSituation: z.object({
     role: z.string().min(1).max(120),
     organization: z.string().min(1).max(160),
@@ -154,17 +168,25 @@ const RawDecaScenarioOutputSchema = z.object({
 
 export const DecaScenarioOutputSchema = RawDecaScenarioOutputSchema.transform((value) => ({
   ...value,
+  title: buildDecaTitle({
+    title: value.title,
+    eventCode: value.eventCode,
+    eventName: value.eventName,
+    organization: value.eventSituation.organization,
+    task: value.eventSituation.task,
+  }),
   summary: buildDecaSummary({
     summary: value.summary,
     title: value.title,
     task: value.eventSituation.task,
   }),
+  performanceIndicators: ensureDecaPerformanceIndicators(value.performanceIndicators),
 }));
 
 const DecaScenarioModelOutputSchema = z.object({
   type: z.literal('deca').optional(),
   title: z.string().min(1),
-  summary: z.string().min(1).optional(),
+  summary: z.string().min(1),
   participantInstructions: z.array(z.string().min(1)).min(1).optional(),
   twentyFirstCenturySkills: z.array(z.string().min(1)).min(1).optional(),
   performanceIndicators: LooseStringArraySchema.optional(),
@@ -201,7 +223,9 @@ function normalizeJson(text: string): unknown {
 }
 
 export function mergeRequestedAndHintedPerformanceIndicators(requested: string[] = [], hinted: string[] = []): string[] {
-  return Array.from(new Set([...requested, ...hinted].map((value) => value.trim()).filter(Boolean))).slice(0, 5);
+  return Array.from(
+    new Set([...requested, ...hinted].map((value) => value.trim()).filter(Boolean))
+  ).slice(0, REQUIRED_DECA_PERFORMANCE_INDICATOR_COUNT);
 }
 
 function normalizeString(value: string, maxLength: number): string {
@@ -242,6 +266,72 @@ function normalizeDecaSummaryWords(value: string): string {
     .slice(0, MAX_DECA_SUMMARY_LENGTH)
     .trim()
     .replace(/[.!?,;:]+$/g, '');
+}
+
+function normalizeComparableText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[|:;,\-–—&/\\()]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function toTitleCaseWord(word: string): string {
+  if (!word) {
+    return '';
+  }
+
+  if (/^[A-Z0-9]{2,}$/.test(word)) {
+    return word;
+  }
+
+  return `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()}`;
+}
+
+function extractDecaTitleTaskPhrase(task: string): string {
+  const normalizedTask = normalizeNarrativeText(task, 160)
+    .replace(/[.!?,;:]+$/g, '')
+    .replace(/^(prepare|create|develop|recommend|design|build|draft|present|explain|outline|propose|deliver|write|plan)\s+/i, '')
+    .replace(/^(a|an|the)\s+/i, '');
+
+  return normalizedTask
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, MAX_DECA_TITLE_TASK_WORDS)
+    .map((word) => toTitleCaseWord(word))
+    .join(' ');
+}
+
+function buildDecaTitle(params: {
+  title: string;
+  eventCode: string;
+  eventName: string;
+  organization: string;
+  task: string;
+}): string {
+  const normalizedTitle = normalizeNarrativeText(params.title, 160);
+  const comparableTitle = normalizeComparableText(normalizedTitle);
+  const comparableEventCode = normalizeComparableText(params.eventCode);
+  const comparableEventName = normalizeComparableText(params.eventName);
+  const isGenericEventHeaderTitle =
+    comparableTitle.startsWith(comparableEventCode) ||
+    comparableTitle.includes(comparableEventName);
+
+  if (!isGenericEventHeaderTitle) {
+    return normalizedTitle;
+  }
+
+  const organization = normalizeString(params.organization, 120);
+  const taskPhrase = extractDecaTitleTaskPhrase(params.task);
+  if (organization && taskPhrase) {
+    return normalizeString(`${organization} ${taskPhrase}`, 160);
+  }
+
+  if (taskPhrase) {
+    return normalizeString(taskPhrase, 160);
+  }
+
+  return normalizedTitle;
 }
 
 function buildDecaSummary(params: {
@@ -298,19 +388,22 @@ export function composeDecaPerformanceIndicators(params: {
   const hinted = filterPerformanceIndicators(params.hinted);
 
   if (requested.length > 0) {
-    return mergeRequestedAndHintedPerformanceIndicators(
+    return ensureDecaPerformanceIndicators(mergeRequestedAndHintedPerformanceIndicators(
       requested,
       [...model, ...hinted]
-    );
+    ));
   }
 
-  return mergeRequestedAndHintedPerformanceIndicators(model, hinted);
+  return ensureDecaPerformanceIndicators(mergeRequestedAndHintedPerformanceIndicators(model, hinted));
 }
 
 function ensureDecaPerformanceIndicators(values: string[]): string[] {
-  return values.length > 0
-    ? values
-    : [DEFAULT_DECA_FALLBACK_PERFORMANCE_INDICATOR];
+  return Array.from(
+    new Set([
+      ...values.map((value) => value.trim()).filter(Boolean),
+      ...DEFAULT_DECA_FALLBACK_PERFORMANCE_INDICATORS,
+    ])
+  ).slice(0, REQUIRED_DECA_PERFORMANCE_INDICATOR_COUNT);
 }
 
 function extractDecaEventSituationExcerpt(subjectText: string): string[] {
@@ -555,7 +648,7 @@ export async function generateAIScenario(params: {
   const exampleSignals = await resolveDecaExampleSignals(selectedExamples);
   const hintedPerformanceIndicators = Array.from(
     new Set(exampleSignals.flatMap((example) => example.performanceIndicators).map((value) => value.trim()).filter(Boolean))
-  ).slice(0, 5);
+  ).slice(0, REQUIRED_DECA_PERFORMANCE_INDICATOR_COUNT);
 
   const prompt = buildDecaScenarioPrompt({
     cluster: request.cluster,
@@ -589,7 +682,7 @@ export async function generateAIScenario(params: {
   }
 
   const normalizedPerformanceIndicators = normalizeStringArray(parsed.data.performanceIndicators ?? [], {
-    maxItems: 5,
+    maxItems: REQUIRED_DECA_PERFORMANCE_INDICATOR_COUNT,
     maxItemLength: 200,
   });
   const normalizedContext = normalizeNarrativeArray(parsed.data.eventSituation.context, {
@@ -609,12 +702,14 @@ export async function generateAIScenario(params: {
 
   const scenario = DecaScenarioOutputSchema.parse({
     type: 'deca',
-    title: normalizeString(parsed.data.title, 160),
-    summary: buildDecaSummary({
-      summary: parsed.data.summary,
+    title: buildDecaTitle({
       title: parsed.data.title,
+      eventCode: request.eventCode,
+      eventName: request.eventName,
+      organization: parsed.data.eventSituation.organization,
       task: parsed.data.eventSituation.task,
     }),
+    summary: normalizeDecaSummaryWords(parsed.data.summary),
     eventCode: request.eventCode,
     eventName: request.eventName,
     cluster: request.cluster,

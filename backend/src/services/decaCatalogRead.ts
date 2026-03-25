@@ -59,6 +59,15 @@ function extractScenarioSummary(payload: unknown, fallbackTitle: string): string
   return fallbackTitle.trim();
 }
 
+function extractScenarioTitle(payload: unknown, fallbackTitle: string): string {
+  const parsedPayload = DecaGenerationResponseSchema.safeParse(payload);
+  if (parsedPayload.success) {
+    return parsedPayload.data.title;
+  }
+
+  return fallbackTitle.trim();
+}
+
 function matchesSearch(row: PublicDecaCatalogRow, searchQuery: string): boolean {
   if (!searchQuery) {
     return true;
@@ -101,7 +110,7 @@ export async function listPublicDecaCatalogEntries(params: {
     .filter((row) => matchesSearch(row, searchQuery))
     .map((row) => ({
       id: row.id,
-      title: row.title,
+      title: extractScenarioTitle(row.payload, row.title),
       topic: row.source_topic ?? '',
       summary: extractScenarioSummary(row.payload, row.title),
       createdAt: row.created_at,
