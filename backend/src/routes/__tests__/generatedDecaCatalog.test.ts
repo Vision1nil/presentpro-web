@@ -1,9 +1,15 @@
-import { describe, it, expect, beforeAll } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach, beforeAll } from '@jest/globals';
 import request from 'supertest';
 import express from 'express';
 import type { Application } from 'express';
 
-const { v1Router } = await import('../index.js');
+const mockListPublicDecaCatalogEntries = jest.fn() as jest.MockedFunction<(...args: any[]) => Promise<any>>;
+
+jest.unstable_mockModule('../../services/decaCatalogRead.js', () => ({
+  listPublicDecaCatalogEntries: mockListPublicDecaCatalogEntries,
+}));
+
+const { publicDecaCatalogRouter } = await import('../publicDecaCatalog.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 
 describe('Generated DECA Catalog Routes', () => {
@@ -12,40 +18,52 @@ describe('Generated DECA Catalog Routes', () => {
   beforeAll(() => {
     app = express();
     app.use(express.json());
-    app.use('/v1', v1Router);
+    app.use('/v1/deca-catalog', publicDecaCatalogRouter);
     app.use(errorHandler);
   });
 
-  it('returns only published ASM scenarios', async () => {
-    const res = await request(app).get('/v1/deca-catalog/ASM');
-
-    expect(res.status).toBe(200);
-    expect(res.body.eventCode).toBe('ASM');
-    expect(res.body.eventName).toBe('Automotive Services Marketing');
-    expect(res.body.cluster).toBe('marketing');
-    expect(Array.isArray(res.body.scenarios)).toBe(true);
-    expect(res.body.scenarios.every((scenario: { batchId?: string; createdAt?: string }) => (
-      typeof scenario.batchId === 'string' && typeof scenario.createdAt === 'string'
-    ))).toBe(true);
+  beforeEach(() => {
+    jest.clearAllMocks();
   });
 
-  it('hides unpublished ASM scenarios while a batch is running', async () => {
-    const res = await request(app).get('/v1/deca-catalog/ASM?batchStatus=running');
+  it('passes the supported search alias through to the public catalog service', async () => {
+    mockListPublicDecaCatalogEntries.mockResolvedValue({
+      eventCode: 'ASM',
+      eventName: 'Automotive Services Marketing',
+      cluster: 'marketing',
+      total: 1,
+      scenarios: [
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          title: 'Quick Service Upsell',
+          topic: 'Customer Retention',
+          createdAt: '2026-03-24T10:00:00.000Z',
+          batchId: '22222222-2222-4222-8222-222222222222',
+        },
+      ],
+    });
+
+    const res = await request(app).get('/v1/deca-catalog/ASM?search=repair');
 
     expect(res.status).toBe(200);
-    expect(res.body.eventCode).toBe('ASM');
-    expect(res.body.total).toBe(0);
-    expect(res.body.scenarios).toEqual([]);
+    expect(res.body).toEqual(expect.objectContaining({
+      eventCode: 'ASM',
+      eventName: 'Automotive Services Marketing',
+      cluster: 'marketing',
+      total: 1,
+    }));
+    expect(res.body.scenarios).toHaveLength(1);
+    expect(mockListPublicDecaCatalogEntries).toHaveBeenCalledWith({
+      eventCode: 'ASM',
+      searchQuery: 'repair',
+    });
   });
 
-  it('returns published partial ASM scenarios only', async () => {
-    const res = await request(app).get('/v1/deca-catalog/ASM?batchStatus=published_partial');
+  it('rejects unsupported DECA event codes', async () => {
+    const res = await request(app).get('/v1/deca-catalog/ZZZ');
 
-    expect(res.status).toBe(200);
-    expect(res.body.eventCode).toBe('ASM');
-    expect(res.body.total).toBeGreaterThan(0);
-    expect(res.body.scenarios.every((scenario: { title?: string; topic?: string }) => (
-      typeof scenario.title === 'string' && typeof scenario.topic === 'string'
-    ))).toBe(true);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Invalid request');
+    expect(mockListPublicDecaCatalogEntries).not.toHaveBeenCalled();
   });
 });

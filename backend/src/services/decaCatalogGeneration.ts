@@ -104,6 +104,7 @@ interface DecaCatalogStore {
     createdAt: string;
     updatedAt: string;
   }): Promise<{ id: string }>;
+  deleteBatch?(batchId: string): Promise<void>;
   getBatch?(batchId: string): Promise<DecaCatalogBatchRecord | null>;
   listBatchEvents?(batchId: string): Promise<DecaCatalogBatchEventRecord[]>;
   updateBatch(batchId: string, input: Partial<{
@@ -244,6 +245,16 @@ function requireDefaultStore(): DecaCatalogStore {
       }
 
       return { id: data.id as string };
+    },
+    async deleteBatch(batchId) {
+      const { error } = await supabase
+        .from('generated_deca_catalog_batches')
+        .delete()
+        .eq('id', batchId);
+
+      if (error) {
+        throw new Error('Failed to delete DECA catalog batch');
+      }
     },
     async getBatch(batchId) {
       const { data, error } = await supabase
@@ -479,20 +490,32 @@ export async function createDecaCatalogBatch(params: {
     updatedAt: timestamp,
   });
 
-  for (const eventCode of params.selectedEventCodes) {
-    const eventMetadata = getDecaEventMetadata(eventCode);
-    await store.createBatchEvent({
-      batchId: batch.id,
-      eventCode,
-      eventName: eventMetadata.eventName,
-      cluster: eventMetadata.cluster,
-      requestedCount: params.countPerEvent,
-      succeededCount: 0,
-      failedCount: 0,
-      status: 'queued',
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    });
+  try {
+    for (const eventCode of params.selectedEventCodes) {
+      const eventMetadata = getDecaEventMetadata(eventCode);
+      await store.createBatchEvent({
+        batchId: batch.id,
+        eventCode,
+        eventName: eventMetadata.eventName,
+        cluster: eventMetadata.cluster,
+        requestedCount: params.countPerEvent,
+        succeededCount: 0,
+        failedCount: 0,
+        status: 'queued',
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      });
+    }
+  } catch (error) {
+    try {
+      if (store.deleteBatch) {
+        await store.deleteBatch(batch.id);
+      }
+    } catch (rollbackError) {
+      console.error('[DecaCatalogGeneration] Failed to roll back batch after creation error:', rollbackError);
+    }
+
+    throw error;
   }
 
   return { batchId: batch.id };

@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SearchInput from "@/components/ui/search-input";
 import { INTERVIEW_SCENARIOS, searchScenarios } from "@/lib/data/interview-scenarios";
-import { getInternalDecaSeedExamples } from "@/lib/data/deca-roleplays";
 import { generateAIScenario } from "@/lib/services/api";
 import {
   DECA_CLUSTERS,
@@ -81,11 +80,6 @@ export default function AIScenarioWizard() {
     selectedInterviewExamples.includes(scenario.id)
   )), [selectedInterviewExamples]);
 
-  const hiddenDecaSeedExamples = useMemo(
-    () => getInternalDecaSeedExamples(decaEventCode, 3),
-    [decaEventCode]
-  );
-
   const selectedEventOptions = useMemo(() => getEventsForCluster(decaCluster), [decaCluster]);
 
   const requestedPerformanceIndicators = useMemo(() => piText
@@ -127,12 +121,6 @@ export default function AIScenarioWizard() {
         cluster: decaCluster,
         eventCode: decaEventCode,
         eventName: selectedEventOptions.find((event) => event.code === decaEventCode)?.name ?? decaEventCode,
-        selectedExamples: hiddenDecaSeedExamples.map((roleplay) => ({
-          title: roleplay.title,
-          topic: roleplay.topic,
-          description: roleplay.description,
-          pdfUrl: roleplay.pdfUrl,
-        })),
         requestedPerformanceIndicators: requestedPerformanceIndicators.length > 0
           ? requestedPerformanceIndicators
           : undefined,
@@ -167,7 +155,7 @@ export default function AIScenarioWizard() {
 
   const canGenerate = branch === "interview"
     ? selectedInterviewExamples.length > 0
-    : hiddenDecaSeedExamples.length > 0;
+    : true;
 
   return (
     <div className={styles.container}>
@@ -431,11 +419,11 @@ export default function AIScenarioWizard() {
               <span className={styles.stepNumber}>4</span>
               <div>
                 <h2 className={styles.sectionTitle}>Internal seed selection</h2>
-                <p className={styles.sectionDescription}>The wizard now selects internal seed examples automatically for the event. You no longer need to browse or choose them here.</p>
+                <p className={styles.sectionDescription}>The backend selects internal seed examples automatically for the event. You no longer need to browse or choose them here.</p>
               </div>
             </div>
             <div className={styles.selectionMeta}>
-              <span>{hiddenDecaSeedExamples.length} internal examples selected</span>
+              <span>Seed selection is handled server-side</span>
               <span>{selectedEventOptions.find((event) => event.code === decaEventCode)?.name ?? decaEventCode}</span>
             </div>
           </section>
@@ -447,7 +435,7 @@ export default function AIScenarioWizard() {
           {error && <p className={styles.error}>{error}</p>}
           {!error && (
             <p className={styles.helperText}>
-              The generator uses your selected interview examples or the hidden DECA seed set for the current event.
+              The generator uses your selected interview examples or the backend-managed DECA seed set for the current event.
             </p>
           )}
         </div>

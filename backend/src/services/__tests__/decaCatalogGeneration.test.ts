@@ -90,7 +90,11 @@ jest.unstable_mockModule('../../config/decaRoleplaySeeds.js', () => {
   };
 });
 
-const { ADMIN_DECA_GENERATION_MODELS, runDecaCatalogGenerationBatch } = await import('../decaCatalogGeneration.js');
+const {
+  ADMIN_DECA_GENERATION_MODELS,
+  createDecaCatalogBatch,
+  runDecaCatalogGenerationBatch,
+} = await import('../decaCatalogGeneration.js');
 
 describe('decaCatalogGeneration', () => {
   beforeEach(() => {
@@ -103,6 +107,33 @@ describe('decaCatalogGeneration', () => {
       'gemini-3.1-pro',
       'gpt-5.4-mini',
     ]);
+  });
+
+  it('rolls back the batch if creating a per-event row fails', async () => {
+    const deleteBatch = jest.fn();
+    const createBatchEvent: any = jest.fn();
+    createBatchEvent.mockResolvedValueOnce({ id: 'asm-event' });
+    createBatchEvent.mockRejectedValueOnce(new Error('failed to create second event'));
+
+    await expect(createDecaCatalogBatch({
+      createdByUserId: 'user-123',
+      selectedEventCodes: ['ASM', 'HRM'],
+      countPerEvent: 2,
+      modelKey: 'gpt-5.4-mini',
+    }, {
+      now: () => new Date('2026-03-24T12:00:00.000Z'),
+      store: {
+        createBatch: async () => ({ id: 'batch-rollback' }),
+        createBatchEvent,
+        deleteBatch,
+        updateBatch: async () => {},
+        updateBatchEvent: async () => {},
+        createCatalogScenario: async () => ({ id: 'scenario-1' }),
+        publishBatchEventScenarios: async () => {},
+      } as any,
+    })).rejects.toThrow('failed to create second event');
+
+    expect(deleteBatch).toHaveBeenCalledWith('batch-rollback');
   });
 
   it('runs selected events with topic-aware seed rotation, shared model selection, and delayed publishing', async () => {

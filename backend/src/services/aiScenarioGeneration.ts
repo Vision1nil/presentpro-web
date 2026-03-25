@@ -5,6 +5,7 @@ import { generateText } from './aiProvider.js';
 import { recordGeminiUsageCost } from './geminiUsageCost.js';
 import { recordOpenAIUsageCost } from './openaiUsageCost.js';
 import { extractDecaRubricFromScenarioText } from './decaRubricExtraction.js';
+import { listDecaSeedsByEvent } from '../config/decaRoleplaySeeds.js';
 import { buildInterviewScenarioPrompt } from '../prompts/aiScenarios/interview.js';
 import { buildDecaScenarioPrompt } from '../prompts/aiScenarios/deca.js';
 import {
@@ -84,7 +85,7 @@ export const GenerateAIScenarioRequestSchema = z.discriminatedUnion('type', [
     cluster: z.enum(DECA_CLUSTERS),
     eventCode: z.string().min(2).max(10),
     eventName: z.string().min(2).max(120),
-    selectedExamples: z.array(DecaExampleSchema).min(1).max(3),
+    selectedExamples: z.array(DecaExampleSchema).min(1).max(3).optional(),
     requestedPerformanceIndicators: z.array(z.string().min(1).max(200)).max(5).optional(),
   }),
 ]);
@@ -402,6 +403,17 @@ async function resolveDecaExampleSignals(examples: z.infer<typeof DecaExampleSch
   }));
 }
 
+function selectInternalDecaExamples(eventCode: string): z.infer<typeof DecaExampleSchema>[] {
+  return listDecaSeedsByEvent(eventCode as Parameters<typeof listDecaSeedsByEvent>[0])
+    .slice(0, 3)
+    .map((seed) => ({
+      title: seed.title,
+      topic: seed.topic,
+      description: seed.description,
+      pdfUrl: seed.pdfUrl,
+    }));
+}
+
 async function recordUsage(params: {
   userId: string;
   request: GenerateAIScenarioRequest;
@@ -421,7 +433,7 @@ async function recordUsage(params: {
         scenario_type: 'deca',
         cluster: params.request.cluster,
         event_code: params.request.eventCode,
-        example_count: params.request.selectedExamples.length,
+        example_count: params.request.selectedExamples?.length ?? 0,
         requested_pi_count: params.request.requestedPerformanceIndicators?.length ?? 0,
       };
 
@@ -492,7 +504,8 @@ export async function generateAIScenario(params: {
     return scenario;
   }
 
-  const exampleSignals = await resolveDecaExampleSignals(request.selectedExamples);
+  const internalExamples = selectInternalDecaExamples(request.eventCode);
+  const exampleSignals = await resolveDecaExampleSignals(internalExamples);
   const hintedPerformanceIndicators = Array.from(
     new Set(exampleSignals.flatMap((example) => example.performanceIndicators).map((value) => value.trim()).filter(Boolean))
   ).slice(0, 5);

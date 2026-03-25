@@ -239,7 +239,6 @@ export interface GenerateDecaAIScenarioRequest {
   cluster: DecaDrillCluster;
   eventCode: DecaEvent;
   eventName: string;
-  selectedExamples: AIScenarioDecaExample[];
   requestedPerformanceIndicators?: string[];
 }
 
