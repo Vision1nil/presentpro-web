@@ -21,6 +21,8 @@ const MAX_FETCH_BYTES = 10 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_DECA_FOLLOW_UP_QUESTIONS = 2;
 const DEFAULT_DECA_FALLBACK_PERFORMANCE_INDICATOR = 'Analyze the business situation and present a practical recommendation.';
+const DECA_GENERATION_MODEL_KEYS = ['gemini-3-flash-preview', 'gemini-3.1-pro', 'gpt-5.4-mini'] as const;
+type DecaGenerationModelKey = typeof DECA_GENERATION_MODEL_KEYS[number];
 const NON_PI_PATTERNS: RegExp[] = [
   /\bturn\s+in\s+all\s+of\s+your\s+notes\s+and\s+event\s+materials\b/i,
   /\byou\s+will\s+have\s+up\s+to\b/i,
@@ -446,6 +448,7 @@ async function recordUsage(params: {
 export async function generateAIScenario(params: {
   userId: string;
   request: GenerateAIScenarioRequest;
+  modelOverride?: DecaGenerationModelKey;
 }): Promise<GenerateAIScenarioResponse> {
   const request = GenerateAIScenarioRequestSchema.parse(params.request);
 
@@ -503,9 +506,13 @@ export async function generateAIScenario(params: {
     hintedPerformanceIndicators,
   });
 
+  const decaModelKey = params.modelOverride ?? 'gemini-3-flash-preview';
+  const shouldUseOpenAIOverride = decaModelKey.startsWith('gpt-');
+
   const result = await generateText({
     task: 'ai-scenario-generate-deca',
-    geminiModel: 'gemini-3-flash-preview',
+    geminiModel: decaModelKey,
+    ...(shouldUseOpenAIOverride ? { openaiModel: decaModelKey } : {}),
     contents: prompt.userPrompt,
     config: {
       systemInstruction: prompt.systemInstruction,

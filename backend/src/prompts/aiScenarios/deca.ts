@@ -76,6 +76,7 @@ export function buildDecaScenarioPrompt(input: {
     '',
     'Requirements:',
     '- Keep the roleplay similar in tone, business problem, instructional objective, and scope to the selected examples without copying their wording.',
+    '- Preserve the topic diversity represented by the selected examples instead of flattening them into a generic business problem.',
     '- Stay close to the type of scenario the selected examples actually represent. Do not drift into a generic ethics, PR, or brand-repair scenario unless the examples clearly point there.',
     '- Use the selected event as the header.',
     '- Career pathway and instructional area do not need to drive the scenario.',
