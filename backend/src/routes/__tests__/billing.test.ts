@@ -573,6 +573,14 @@ describe('billing routes', () => {
     });
 
     it('reuses an existing unconfirmed demo account and returns a fresh resend token', async () => {
+      const wizardState = {
+        track: 'interview',
+        decaEventCode: 'PMK',
+        interviewCluster: 'marketing',
+        interviewMode: 'real-time',
+        savedAt: Date.now(),
+      };
+
       mockRpc.mockResolvedValueOnce({
         data: [
           {
@@ -607,6 +615,7 @@ describe('billing routes', () => {
           email: TEST_EMAIL,
           password: 'StrongPass1',
           acceptedTerms: true,
+          wizardState,
         });
 
       expect(res.status).toBe(200);
@@ -617,6 +626,12 @@ describe('billing routes', () => {
         TEST_USER_ID,
         expect.objectContaining({
           password: 'StrongPass1',
+          user_metadata: expect.objectContaining({
+            demo_signup: true,
+            auth_flow_origin: 'demo',
+            demo_wizard_state: wizardState,
+            terms_privacy_accepted_at: expect.any(String),
+          }),
         })
       );
       expect(mockAuthResend).toHaveBeenCalledWith(
