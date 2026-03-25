@@ -98,6 +98,7 @@ describe('generateAIScenario runtime normalization', () => {
       text: JSON.stringify({
         type: 'deca',
         title: 'Service Recovery Reset',
+        summary: 'Quick service recovery plan',
         eventCode: 'BTDM',
         eventName: 'Business-to-Business Marketing',
         cluster: 'marketing',
@@ -154,6 +155,7 @@ describe('generateAIScenario runtime normalization', () => {
       eventCode: 'HRM',
       eventName: 'Human Resources Management',
       cluster: 'businessManagementAdmin',
+      summary: 'Quick service recovery plan',
       participantInstructions: DEFAULT_DECA_PARTICIPANT_INSTRUCTIONS,
       twentyFirstCenturySkills: DEFAULT_DECA_21ST_CENTURY_SKILLS,
       performanceIndicators: ['Requested PI', 'Model PI'],

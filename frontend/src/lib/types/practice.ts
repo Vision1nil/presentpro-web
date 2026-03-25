@@ -133,6 +133,7 @@ export interface GeneratedDecaJudgeRolePlay {
 export interface GeneratedDecaDrill {
   type: 'deca';
   title: string;
+  summary: string;
   eventCode: string;
   eventName: string;
   participantInstructions: string[];

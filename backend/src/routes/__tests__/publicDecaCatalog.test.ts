@@ -63,6 +63,7 @@ describe('public deca catalog route', () => {
         batch_id: '22222222-2222-4222-8222-222222222222',
         title: 'Quick Service Upsell',
         source_topic: 'Customer Retention',
+        payload: { summary: 'Recover loyalty after service slip' },
         created_at: '2026-03-24T10:00:00.000Z',
         is_published: true,
       },
@@ -71,6 +72,7 @@ describe('public deca catalog route', () => {
         batch_id: '22222222-2222-4222-8222-222222222222',
         title: 'Brand Repair Sprint',
         source_topic: 'Crisis Communications',
+        payload: { summary: 'Rebuild trust after complaint spike' },
         created_at: '2026-03-24T11:00:00.000Z',
         is_published: true,
       },
@@ -102,6 +104,10 @@ describe('public deca catalog route', () => {
       'Quick Service Upsell',
       'Brand Repair Sprint',
     ]);
+    expect(res.body.scenarios.map((scenario: { summary: string }) => scenario.summary)).toEqual([
+      'Recover loyalty after service slip',
+      'Rebuild trust after complaint spike',
+    ]);
     expect(res.body.scenarios.every((scenario: { topic: string }) => scenario.topic.length > 0)).toBe(true);
     expect(mockFrom).toHaveBeenCalledWith('generated_deca_catalog');
     expect(mockEq).toHaveBeenCalledWith('event_code', TEST_EVENT_CODE);
@@ -115,6 +121,7 @@ describe('public deca catalog route', () => {
         batch_id: '22222222-2222-4222-8222-222222222222',
         title: 'Quick Service Upsell',
         source_topic: 'Customer Retention',
+        payload: { summary: 'Recover loyalty after service slip' },
         created_at: '2026-03-24T10:00:00.000Z',
         is_published: true,
       },
@@ -123,6 +130,7 @@ describe('public deca catalog route', () => {
         batch_id: '22222222-2222-4222-8222-222222222222',
         title: 'Brand Repair Sprint',
         source_topic: 'Crisis Communications',
+        payload: { summary: 'Rebuild trust after complaint spike' },
         created_at: '2026-03-24T11:00:00.000Z',
         is_published: true,
       },
@@ -139,6 +147,7 @@ describe('public deca catalog route', () => {
       expect.objectContaining({
         title: 'Brand Repair Sprint',
         topic: 'Crisis Communications',
+        summary: 'Rebuild trust after complaint spike',
       })
     );
   });
@@ -160,6 +169,7 @@ describe('public deca catalog route', () => {
         payload: {
           type: 'deca',
           title: 'Quick Service Upsell',
+          summary: 'Recover loyalty after service slip',
           eventCode: TEST_EVENT_CODE,
           eventName: TEST_EVENT_NAME,
           cluster: TEST_CLUSTER,
@@ -208,6 +218,7 @@ describe('public deca catalog route', () => {
       expect.objectContaining({
         type: 'deca',
         title: 'Quick Service Upsell',
+        summary: 'Recover loyalty after service slip',
         eventCode: TEST_EVENT_CODE,
       })
     );
@@ -226,6 +237,7 @@ describe('decaCatalogRead service', () => {
         batch_id: '22222222-2222-4222-8222-222222222222',
         title: 'Quick Service Upsell',
         source_topic: 'Customer Retention',
+        payload: { summary: 'Recover loyalty after service slip' },
         created_at: '2026-03-24T10:00:00.000Z',
         is_published: true,
       },
@@ -257,6 +269,7 @@ describe('decaCatalogRead service', () => {
       expect.objectContaining({
         title: 'Quick Service Upsell',
         topic: 'Customer Retention',
+        summary: 'Recover loyalty after service slip',
         batchId: '22222222-2222-4222-8222-222222222222',
         createdAt: '2026-03-24T10:00:00.000Z',
       }),
@@ -270,6 +283,7 @@ describe('decaCatalogRead service', () => {
         payload: {
           type: 'deca',
           title: 'Quick Service Upsell',
+          summary: 'Recover loyalty after service slip',
           eventCode: TEST_EVENT_CODE,
           eventName: TEST_EVENT_NAME,
           cluster: TEST_CLUSTER,
@@ -319,6 +333,7 @@ describe('decaCatalogRead service', () => {
       expect.objectContaining({
         type: 'deca',
         title: 'Quick Service Upsell',
+        summary: 'Recover loyalty after service slip',
         eventCode: TEST_EVENT_CODE,
       })
     );

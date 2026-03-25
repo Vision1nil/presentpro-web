@@ -4,6 +4,7 @@ export interface PublicDecaCatalogScenarioSummary {
   id: string;
   title: string;
   topic: string;
+  summary: string;
   createdAt: string;
   batchId: string;
 }

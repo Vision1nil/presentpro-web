@@ -21,6 +21,8 @@ const GENERATED_INTERVIEW_QUESTION_COUNTS = [3, 4, 5, 6, 7] as const;
 const MAX_FETCH_BYTES = 10 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_DECA_FOLLOW_UP_QUESTIONS = 2;
+const MAX_DECA_SUMMARY_WORDS = 5;
+const MAX_DECA_SUMMARY_LENGTH = 80;
 const DEFAULT_DECA_FALLBACK_PERFORMANCE_INDICATOR = 'Analyze the business situation and present a practical recommendation.';
 const DECA_GENERATION_MODEL_KEYS = ['gemini-3-flash-preview', 'gemini-3.1-pro', 'gpt-5.4-mini'] as const;
 type DecaGenerationModelKey = typeof DECA_GENERATION_MODEL_KEYS[number];
@@ -124,9 +126,10 @@ export const InterviewScenarioOutputSchema = z.object({
   }
 });
 
-export const DecaScenarioOutputSchema = z.object({
+const RawDecaScenarioOutputSchema = z.object({
   type: z.literal('deca'),
   title: z.string().min(1).max(160),
+  summary: z.string().min(1).max(MAX_DECA_SUMMARY_LENGTH).optional(),
   eventCode: z.string().min(2).max(10),
   eventName: z.string().min(2).max(120),
   cluster: z.enum(DECA_CLUSTERS),
@@ -149,9 +152,19 @@ export const DecaScenarioOutputSchema = z.object({
   }),
 });
 
+export const DecaScenarioOutputSchema = RawDecaScenarioOutputSchema.transform((value) => ({
+  ...value,
+  summary: buildDecaSummary({
+    summary: value.summary,
+    title: value.title,
+    task: value.eventSituation.task,
+  }),
+}));
+
 const DecaScenarioModelOutputSchema = z.object({
   type: z.literal('deca').optional(),
   title: z.string().min(1),
+  summary: z.string().min(1).optional(),
   participantInstructions: z.array(z.string().min(1)).min(1).optional(),
   twentyFirstCenturySkills: z.array(z.string().min(1)).min(1).optional(),
   performanceIndicators: LooseStringArraySchema.optional(),
@@ -217,6 +230,38 @@ function normalizeNarrativeText(value: string, maxLength: number): string {
   }
 
   return clipped.trim();
+}
+
+function normalizeDecaSummaryWords(value: string): string {
+  return value
+    .trim()
+    .replace(/\s+/g, ' ')
+    .split(' ')
+    .slice(0, MAX_DECA_SUMMARY_WORDS)
+    .join(' ')
+    .slice(0, MAX_DECA_SUMMARY_LENGTH)
+    .trim()
+    .replace(/[.!?,;:]+$/g, '');
+}
+
+function buildDecaSummary(params: {
+  summary?: string;
+  title: string;
+  task: string;
+}): string {
+  const normalizedSummary = params.summary
+    ? normalizeDecaSummaryWords(params.summary)
+    : '';
+  if (normalizedSummary) {
+    return normalizedSummary;
+  }
+
+  const taskSummary = normalizeDecaSummaryWords(params.task);
+  if (taskSummary) {
+    return taskSummary;
+  }
+
+  return normalizeDecaSummaryWords(params.title) || 'Generated roleplay scenario';
 }
 
 function normalizeStringArray(values: string[] = [], params: { maxItems: number; maxItemLength: number }): string[] {
@@ -565,6 +610,11 @@ export async function generateAIScenario(params: {
   const scenario = DecaScenarioOutputSchema.parse({
     type: 'deca',
     title: normalizeString(parsed.data.title, 160),
+    summary: buildDecaSummary({
+      summary: parsed.data.summary,
+      title: parsed.data.title,
+      task: parsed.data.eventSituation.task,
+    }),
     eventCode: request.eventCode,
     eventName: request.eventName,
     cluster: request.cluster,

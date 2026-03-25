@@ -7,6 +7,7 @@ export interface PublicDecaCatalogScenario {
   id: string;
   title: string;
   topic: string;
+  summary: string;
   createdAt: string;
   batchId: string;
 }
@@ -24,6 +25,7 @@ interface PublicDecaCatalogRow {
   batch_id: string;
   title: string;
   source_topic: string | null;
+  payload: unknown;
   created_at: string;
   is_published: boolean;
 }
@@ -38,6 +40,25 @@ function normalizeSearchQuery(searchQuery?: string): string {
   return searchQuery?.trim().toLowerCase() ?? '';
 }
 
+function extractScenarioSummary(payload: unknown, fallbackTitle: string): string {
+  const parsedPayload = DecaGenerationResponseSchema.safeParse(payload);
+  if (parsedPayload.success) {
+    return parsedPayload.data.summary;
+  }
+
+  if (
+    payload &&
+    typeof payload === 'object' &&
+    'summary' in payload &&
+    typeof payload.summary === 'string' &&
+    payload.summary.trim().length > 0
+  ) {
+    return payload.summary.trim();
+  }
+
+  return fallbackTitle.trim();
+}
+
 function matchesSearch(row: PublicDecaCatalogRow, searchQuery: string): boolean {
   if (!searchQuery) {
     return true;
@@ -45,7 +66,8 @@ function matchesSearch(row: PublicDecaCatalogRow, searchQuery: string): boolean 
 
   const title = row.title.toLowerCase();
   const topic = (row.source_topic ?? '').toLowerCase();
-  return title.includes(searchQuery) || topic.includes(searchQuery);
+  const summary = extractScenarioSummary(row.payload, row.title).toLowerCase();
+  return title.includes(searchQuery) || topic.includes(searchQuery) || summary.includes(searchQuery);
 }
 
 export async function listPublicDecaCatalogEntries(params: {
@@ -64,7 +86,7 @@ export async function listPublicDecaCatalogEntries(params: {
 
   const { data, error } = await supabase
     .from('generated_deca_catalog')
-    .select('id, batch_id, title, source_topic, created_at, is_published')
+    .select('id, batch_id, title, source_topic, payload, created_at, is_published')
     .eq('event_code', params.eventCode)
     .eq('is_published', true)
     .order('created_at', { ascending: false });
@@ -81,6 +103,7 @@ export async function listPublicDecaCatalogEntries(params: {
       id: row.id,
       title: row.title,
       topic: row.source_topic ?? '',
+      summary: extractScenarioSummary(row.payload, row.title),
       createdAt: row.created_at,
       batchId: row.batch_id,
     }));

@@ -176,6 +176,7 @@ export interface GeneratedInterviewScenario {
 export interface GeneratedDecaScenario {
   type: 'deca';
   title: string;
+  summary: string;
   eventCode: DecaEvent;
   eventName: string;
   cluster: DecaDrillCluster;

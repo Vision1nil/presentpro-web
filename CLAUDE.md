@@ -4,7 +4,7 @@ Guidance for Claude Code when working with this repository.
 
 ## Project Overview
 
-PresentPro Web is a privacy-first presentation practice app. Real-time coaching stays on-device; cloud/LLM features are opt-in and post-session only.
+PresentPro Web is a presentation practice app. Real-time coaching stays on-device; cloud/LLM features are opt-in and post-session only.
 
 | Layer | Stack |
 |-------|-------|

@@ -81,7 +81,7 @@ export default function DecaRoleplayListPage() {
     return scenarios.map((scenario) => ({
       id: scenario.id,
       title: scenario.title,
-      description: scenario.topic,
+      description: scenario.summary,
       badges: [{ label: scenario.topic }],
       onClick: () => {
         setSelectedScenario(scenario);
@@ -245,7 +245,7 @@ export default function DecaRoleplayListPage() {
         }
         description={
           selectedScenario
-            ? `Published DECA scenario for ${eventInfo.shortName}. Topic: ${selectedScenario.topic}.`
+            ? `Published DECA scenario for ${eventInfo.shortName}. ${selectedScenario.summary}.`
             : ""
         }
       />

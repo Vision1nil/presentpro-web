@@ -99,6 +99,7 @@ export function createGeneratedScenarioDraft(scenario: GeneratedAIScenario) {
     generatedDrill: {
       type: "deca",
       title: scenario.title,
+      summary: scenario.summary,
       eventCode: scenario.eventCode,
       eventName: scenario.eventName,
       participantInstructions: scenario.participantInstructions,
