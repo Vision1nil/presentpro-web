@@ -8,18 +8,15 @@ import { motion } from "framer-motion";
 import { DECA_ROLEPLAYS } from "@/lib/data/deca-roleplays";
 import { INTERVIEW_SCENARIOS } from "@/lib/data/interview-scenarios";
 import {
-  extractPdfFromUrl,
   getPublicDecaCatalogScenario,
   tweakInterviewQuestions,
 } from "@/lib/services/api";
 import { getDraft, saveDraft } from "@/lib/storage/draftStorage";
 import { getPrepareBackPath } from "@/lib/drillNavigation";
 import type {
-  DecaRoleplay,
   GeneratedInterviewQuestionCount,
   InterviewScenario,
 } from "@/lib/types/drills";
-import { getDecaEvent } from "@/lib/types/drills";
 import type { SelfPracticeDraft } from "@/lib/types/practice";
 import {
   createGeneratedScenarioDraftFromPublicCatalogScenario,
@@ -29,7 +26,6 @@ import styles from "./prepare.module.css";
 
 type DrillType = "deca" | "interview";
 const SECONDS_PER_QUESTION = 180; // 3 minutes per question
-type ExtractingState = "idle" | "extracting" | "error";
 type PrepareInterviewScenario = Omit<InterviewScenario, "questionCount"> & {
   questionCount: GeneratedInterviewQuestionCount;
 };
@@ -70,7 +66,6 @@ export default function PreparePage() {
   const interviewingFor = searchParams.get("interviewingFor") || undefined;
 
   // Drill data
-  const [roleplay, setRoleplay] = useState<DecaRoleplay | null>(null);
   const [scenario, setScenario] = useState<PrepareInterviewScenario | null>(null);
   const [tweakedScenario, setTweakedScenario] = useState<PrepareInterviewScenario | null>(null);
   const [generatedDraft, setGeneratedDraft] = useState<SelfPracticeDraft | null>(null);
@@ -81,8 +76,6 @@ export default function PreparePage() {
   const [timeRemaining, setTimeRemaining] = useState<number>(prepTimeMinutes * 60);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [isFinished, setIsFinished] = useState<boolean>(false);
-  const [extractingState, setExtractingState] = useState<ExtractingState>("idle");
-  const [extractError, setExtractError] = useState<string | null>(null);
   const [areJudgeQuestionsRevealed, setAreJudgeQuestionsRevealed] = useState<boolean>(false);
 
   // Refs
@@ -171,8 +164,8 @@ export default function PreparePage() {
         setInitialLoading(false);
         return;
       }
-      setRoleplay(found);
-      setInitialLoading(false);
+      router.replace(`/app/drills/deca/${found.eventCode.toLowerCase()}`);
+      return;
     } else if (type === "interview") {
       const found = INTERVIEW_SCENARIOS.find((s) => s.id === id);
       if (!found) {
@@ -263,33 +256,7 @@ export default function PreparePage() {
 
     if (!type || !id) return;
 
-    // For DECA, extract PDF content first
-    if (type === "deca" && roleplay) {
-      setExtractingState("extracting");
-      setExtractError(null);
-
-      try {
-        const result = await extractPdfFromUrl(roleplay.pdfUrl);
-
-        // Save draft with extracted content, including event name for AI context
-        const eventInfo = getDecaEvent(roleplay.eventCode);
-        const eventPrefix = eventInfo
-          ? `DECA Event: ${roleplay.eventCode} - ${eventInfo.name}\n\n`
-          : "";
-        const draft = saveDraft({
-          mode: "deca",
-          subject: eventPrefix + result.text,
-          targetDurationSeconds: 10 * 60,
-          decaCluster: roleplay.cluster,
-          origin: 'drills',
-        });
-
-        router.push(`/app/custom-practice/session?draftId=${draft.draftId}`);
-      } catch (err) {
-        console.error("PDF extraction error:", err);
-        setExtractingState("error");
-        setExtractError("Failed to extract PDF content. Please try again.");
-      }
+    if (type === "deca") {
       return;
     }
 
@@ -312,7 +279,7 @@ export default function PreparePage() {
 
       router.push(`/app/custom-practice/session?draftId=${draft.draftId}`);
     }
-  }, [generatedDraft, type, id, roleplay, tweakedScenario, router, interviewerRole, interviewingFor]);
+  }, [generatedDraft, type, id, tweakedScenario, router, interviewerRole, interviewingFor]);
 
   // Auto-redirect when timer finishes
   useEffect(() => {
@@ -329,7 +296,6 @@ export default function PreparePage() {
   // Get back link based on drill type
   const backLink = getPrepareBackPath({
     type,
-    roleplayEventCode: roleplay?.eventCode,
     interviewCategory: scenario?.category,
     generatedDrill: generatedDraft?.generatedDrill,
     decaCluster: generatedDraft?.decaCluster,
@@ -337,7 +303,7 @@ export default function PreparePage() {
   });
 
   // Get title
-  const title = generatedDraft?.generatedDrill?.title ?? roleplay?.title ?? scenario?.title ?? "Preparation";
+  const title = generatedDraft?.generatedDrill?.title ?? scenario?.title ?? "Preparation";
   const showHeaderCard = !(generatedDraft?.generatedDrill?.type === "deca");
 
   // Timer color based on remaining time
@@ -407,11 +373,6 @@ export default function PreparePage() {
                   {prepTimeMinutes} min prep
                 </span>
               </div>
-              {type === "deca" && roleplay && !generatedDraft && (
-                <p className={styles.subtitle}>
-                  {roleplay.eventCode} - {roleplay.topic}
-                </p>
-              )}
               {type === "interview" && scenario && !generatedDraft && (
                 <p className={styles.subtitle}>
                   {scenario.category.charAt(0).toUpperCase() + scenario.category.slice(1)} Interview - {scenario.questionCount} questions
@@ -426,22 +387,6 @@ export default function PreparePage() {
           </header>
         )}
       </div>
-
-      {/* Content area — DECA PDF or interview loading */}
-      {type === "deca" && roleplay && !generatedDraft && (
-        <motion.div
-          className={styles.contentArea}
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.1 }}
-        >
-          <iframe
-            src={`${roleplay.pdfUrl}#toolbar=0`}
-            className={styles.pdfViewer}
-            title={roleplay.title}
-          />
-        </motion.div>
-      )}
 
       {generatedDraft?.generatedDrill?.type === "deca" && (
         <motion.div
@@ -698,23 +643,15 @@ export default function PreparePage() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.3 }}
       >
-        {extractError && (
-          <p className={styles.extractError}>{extractError}</p>
-        )}
         <Link href={backLink} className={styles.cancelButton}>
           Cancel
         </Link>
         <button
           onClick={handleContinue}
           className={styles.continueButton}
-          disabled={extractingState === "extracting" || (type === "interview" && !tweakedScenario)}
+          disabled={type === "interview" && !tweakedScenario}
         >
-          {extractingState === "extracting" ? (
-            <>
-              <Loader2 size={18} className={styles.buttonSpinner} />
-              Extracting...
-            </>
-          ) : type === "interview" && !tweakedScenario ? (
+          {type === "interview" && !tweakedScenario ? (
             <>
               <Loader2 size={18} className={styles.buttonSpinner} />
               Preparing...

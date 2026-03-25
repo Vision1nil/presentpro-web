@@ -4,6 +4,7 @@ import { readLimiter } from '../middleware/rateLimit.js';
 import { DECA_EVENT_METADATA, type DecaEvent } from '../config/decaRoleplaySeeds.js';
 import {
   getPublicDecaCatalogScenario,
+  getPublicDecaCatalogSummary,
   listPublicDecaCatalogEntries,
 } from '../services/decaCatalogRead.js';
 
@@ -38,6 +39,16 @@ publicDecaCatalogRouter.get('/scenarios/:catalogScenarioId', readLimiter, async 
     }
 
     console.error('[PublicDecaCatalog] Error loading scenario:', error);
+    next(error);
+  }
+});
+
+publicDecaCatalogRouter.get('/summary', readLimiter, async (_req, res, next) => {
+  try {
+    const summary = await getPublicDecaCatalogSummary();
+    res.json(summary);
+  } catch (error) {
+    console.error('[PublicDecaCatalog] Error loading summary:', error);
     next(error);
   }
 });

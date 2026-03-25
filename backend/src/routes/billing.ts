@@ -420,34 +420,12 @@ function buildSignupIntentSecretClearFields() {
   };
 }
 
-function buildDemoUserMetadata(
-  acceptedAt: string,
-  wizardState?: z.infer<typeof DemoWizardStateSchema>
-): Record<string, unknown> {
-  const userMetadata: Record<string, unknown> = {
-    demo_signup: true,
-    auth_flow_origin: 'demo',
-    terms_privacy_accepted_at: acceptedAt,
-  };
-
-  if (wizardState) {
-    userMetadata.demo_wizard_state = wizardState;
-  }
-
-  return userMetadata;
-}
-
-async function refreshUnconfirmedDemoUser(
+async function refreshUnconfirmedDemoUserPassword(
   supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
   userId: string,
-  password: string,
-  acceptedAt: string,
-  wizardState?: z.infer<typeof DemoWizardStateSchema>
+  password: string
 ) {
-  const { error } = await supabase.auth.admin.updateUserById(userId, {
-    password,
-    user_metadata: buildDemoUserMetadata(acceptedAt, wizardState),
-  });
+  const { error } = await supabase.auth.admin.updateUserById(userId, { password });
   if (error) {
     throw error;
   }
@@ -917,13 +895,7 @@ billingRouter.post('/demo-signup', coachLimiter, async (req, res, next) => {
     const existingUser = await findAuthUserByEmail(supabase, normalizedEmail);
     if (existingUser) {
       if (!isEmailConfirmed(existingUser)) {
-        await refreshUnconfirmedDemoUser(
-          supabase,
-          existingUser.id,
-          parsed.data.password,
-          new Date().toISOString(),
-          parsed.data.wizardState
-        );
+        await refreshUnconfirmedDemoUserPassword(supabase, existingUser.id, parsed.data.password);
         try {
           await sendSignupConfirmationEmail(
             supabase,
@@ -946,7 +918,14 @@ billingRouter.post('/demo-signup', coachLimiter, async (req, res, next) => {
     }
 
     const acceptedAt = new Date().toISOString();
-    const userMetadata = buildDemoUserMetadata(acceptedAt, parsed.data.wizardState);
+    const userMetadata: Record<string, unknown> = {
+      demo_signup: true,
+      auth_flow_origin: 'demo',
+      terms_privacy_accepted_at: acceptedAt,
+    };
+    if (parsed.data.wizardState) {
+      userMetadata.demo_wizard_state = parsed.data.wizardState;
+    }
 
     const { data: createdUserData, error: createUserError } = await supabase.auth.admin.createUser({
       email: normalizedEmail,
@@ -959,13 +938,7 @@ billingRouter.post('/demo-signup', coachLimiter, async (req, res, next) => {
       if (isExistingAccountError(createUserError)) {
         const raceExistingUser = await findAuthUserByEmail(supabase, normalizedEmail);
         if (raceExistingUser && !isEmailConfirmed(raceExistingUser)) {
-          await refreshUnconfirmedDemoUser(
-            supabase,
-            raceExistingUser.id,
-            parsed.data.password,
-            acceptedAt,
-            parsed.data.wizardState
-          );
+          await refreshUnconfirmedDemoUserPassword(supabase, raceExistingUser.id, parsed.data.password);
           try {
             await sendSignupConfirmationEmail(
               supabase,

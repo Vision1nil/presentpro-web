@@ -1,6 +1,7 @@
 import { DECA_ROLEPLAYS } from "@/lib/data/deca-roleplays";
 import { INTERVIEW_SCENARIOS } from "@/lib/data/interview-scenarios";
-import { getDecaEvent, type DecaRoleplay, type InterviewScenario } from "@/lib/types/drills";
+import { getDecaEvent, type DecaRoleplay, type GeneratedDecaScenario, type InterviewScenario } from "@/lib/types/drills";
+import type { PublicDecaCatalogScenarioSummary } from "@/lib/types/publicDecaCatalog";
 import type { DemoWizardState } from "./wizardState";
 
 export function findDemoRoleplay(eventCode: DemoWizardState["decaEventCode"]) {
@@ -20,6 +21,19 @@ export function findDemoRoleplay(eventCode: DemoWizardState["decaEventCode"]) {
     .sort((left, right) => left.year - right.year);
 
   return officialDistrictRoleplays[0]?.roleplay ?? roleplays[0] ?? null;
+}
+
+export function selectOldestPublicDecaCatalogScenario(
+  scenarios: PublicDecaCatalogScenarioSummary[]
+): PublicDecaCatalogScenarioSummary | null {
+  if (scenarios.length === 0) {
+    return null;
+  }
+
+  return [...scenarios].sort(
+    (left, right) =>
+      new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime()
+  )[0] ?? null;
 }
 
 export function buildDemoDecaPrompt(params: {
@@ -52,6 +66,40 @@ export function buildDemoDecaScenarioText(roleplay: DecaRoleplay): string {
     "Present a clear recommendation, explain your reasoning, and speak as if you are responding to the judge in competition.",
     "This built-in demo scenario is intentionally shorter than the full PresentPro experience.",
   ].join("\n");
+}
+
+export function buildGeneratedDecaScenarioText(scenario: GeneratedDecaScenario): string {
+  return [
+    scenario.eventCode,
+    "CAREER CLUSTER",
+    scenario.cluster,
+    scenario.eventName.toUpperCase(),
+    "",
+    "PARTICIPANT INSTRUCTIONS",
+    ...scenario.participantInstructions,
+    "",
+    "21st CENTURY SKILLS",
+    ...scenario.twentyFirstCenturySkills,
+    "",
+    "PERFORMANCE INDICATORS",
+    ...scenario.performanceIndicators,
+    "",
+    "EVENT SITUATION",
+    `You are the ${scenario.eventSituation.role} for ${scenario.eventSituation.organization}.`,
+    ...scenario.eventSituation.context,
+    scenario.eventSituation.task,
+    scenario.eventSituation.presentationSetup,
+    "",
+    "JUDGE ROLE-PLAY CHARACTERIZATION",
+    `The judge is the ${scenario.judgeRolePlay.role}.`,
+    scenario.judgeRolePlay.motivation,
+    scenario.judgeRolePlay.openingLine,
+    "",
+    "JUDGE QUESTIONS",
+    ...scenario.judgeRolePlay.followUpQuestions.map((question, index) => `${index + 1}. ${question}`),
+    "",
+    scenario.judgeRolePlay.closingLine,
+  ].join("\n").trim();
 }
 
 function firstThreeQuestionScenario(

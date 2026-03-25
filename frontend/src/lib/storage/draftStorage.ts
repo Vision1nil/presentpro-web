@@ -121,6 +121,7 @@ export function saveCompletedSession(params: {
   interviewingFor?: string;
   questionTimings?: CompletedSessionContext["questionTimings"];
   origin?: CompletedSessionContext["origin"];
+  generatedDrill?: CompletedSessionContext["generatedDrill"];
   streaming?: CompletedSessionContext["streaming"];
 }): CompletedSessionContext {
   const context: CompletedSessionContext = {
@@ -139,6 +140,7 @@ export function saveCompletedSession(params: {
     interviewingFor: params.interviewingFor,
     questionTimings: params.questionTimings,
     origin: params.origin,
+    generatedDrill: params.generatedDrill,
     streaming: params.streaming,
   };
 

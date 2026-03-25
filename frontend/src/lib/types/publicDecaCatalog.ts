@@ -17,4 +17,8 @@ export interface PublicDecaCatalogResponse {
   scenarios: PublicDecaCatalogScenarioSummary[];
 }
 
+export interface PublicDecaCatalogSummaryResponse {
+  total: number;
+}
+
 export type PublicDecaCatalogScenario = GeneratedDecaScenario;

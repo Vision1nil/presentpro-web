@@ -4,16 +4,16 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { getBillingStatus } from "@/lib/services/api";
+import { getBillingStatus, getPublicDecaCatalogSummary } from "@/lib/services/api";
 import { BillingStatusResponse } from "@/lib/types/billing";
 import styles from "./drills.module.css";
 
-const drillOptions = [
+const staticDrillOptions = [
   {
     id: "deca",
     title: "DECA Drills",
     description: "Practice with official DECA roleplay scenarios across all career clusters.",
-    count: "183 scenarios",
+    count: "Published scenarios",
     href: "/app/drills/deca",
     disabled: false,
     premiumLocked: false,
@@ -56,6 +56,7 @@ export default function DrillsPage() {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
   const [billingLoading, setBillingLoading] = useState(true);
+  const [decaScenarioCount, setDecaScenarioCount] = useState("Published scenarios");
 
   // Fetch billing status for premium checks
   useEffect(() => {
@@ -65,7 +66,22 @@ export default function DrillsPage() {
       .finally(() => setBillingLoading(false));
   }, []);
 
+  useEffect(() => {
+    getPublicDecaCatalogSummary()
+      .then((summary) => {
+        setDecaScenarioCount(`${summary.total} scenario${summary.total === 1 ? "" : "s"}`);
+      })
+      .catch((error) => {
+        console.error("[DrillsPage] Failed to load DECA scenario count:", error);
+      });
+  }, []);
+
   const isPremium = ['premium', 'lifetime'].includes(billing?.entitlement.accessLevel || '');
+  const drillOptions = staticDrillOptions.map((option) =>
+    option.id === "deca"
+      ? { ...option, count: decaScenarioCount }
+      : option
+  );
 
   const handleCardClick = (option: typeof drillOptions[0]) => {
     if (!option.disabled && (!option.premiumLocked || isPremium)) {

@@ -25,6 +25,7 @@ const { v1Router } = await import('../index.js');
 const { errorHandler } = await import('../../middleware/errorHandler.js');
 const {
   getPublicDecaCatalogScenario,
+  getPublicDecaCatalogSummary,
   listPublicDecaCatalogEntries,
 } = await import('../../services/decaCatalogRead.js');
 
@@ -223,6 +224,29 @@ describe('public deca catalog route', () => {
       })
     );
   });
+
+  it('returns the live published DECA scenario total', async () => {
+    const summaryEq = jest.fn<any>().mockResolvedValue({
+      data: [
+        { id: '11111111-1111-4111-8111-111111111111' },
+        { id: '22222222-2222-4222-8222-222222222222' },
+        { id: '33333333-3333-4333-8333-333333333333' },
+      ],
+      error: null,
+    });
+
+    mockFrom.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        eq: summaryEq,
+      }),
+    });
+
+    const res = await request(app).get('/v1/deca-catalog/summary');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ total: 3 });
+    expect(summaryEq).toHaveBeenCalledWith('is_published', true);
+  });
 });
 
 describe('decaCatalogRead service', () => {
@@ -337,5 +361,26 @@ describe('decaCatalogRead service', () => {
         eventCode: TEST_EVENT_CODE,
       })
     );
+  });
+
+  it('returns the total number of published catalog rows', async () => {
+    const summaryEq = jest.fn<any>().mockResolvedValue({
+      data: [
+        { id: '11111111-1111-4111-8111-111111111111' },
+        { id: '22222222-2222-4222-8222-222222222222' },
+      ],
+      error: null,
+    });
+
+    mockFrom.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        eq: summaryEq,
+      }),
+    });
+
+    const result = await getPublicDecaCatalogSummary();
+
+    expect(result).toEqual({ total: 2 });
+    expect(summaryEq).toHaveBeenCalledWith('is_published', true);
   });
 });

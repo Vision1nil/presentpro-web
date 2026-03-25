@@ -178,6 +178,7 @@ export function useSessionFinalization({
         interviewingFor: draft.interviewingFor,
         questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
         origin: draft.origin,
+        generatedDrill: draft.generatedDrill,
         streaming: streamingMetadata,
       });
 

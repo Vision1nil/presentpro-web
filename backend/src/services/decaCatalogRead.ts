@@ -20,6 +20,10 @@ export interface PublicDecaCatalogResponse {
   scenarios: PublicDecaCatalogScenario[];
 }
 
+export interface PublicDecaCatalogSummaryResponse {
+  total: number;
+}
+
 interface PublicDecaCatalogRow {
   id: string;
   batch_id: string;
@@ -155,4 +159,24 @@ export async function getPublicDecaCatalogScenario(params: {
   }
 
   return DecaGenerationResponseSchema.parse(row.payload);
+}
+
+export async function getPublicDecaCatalogSummary(): Promise<PublicDecaCatalogSummaryResponse> {
+  const supabase = createSupabaseAdminClient();
+  if (!supabase) {
+    throw new Error('Database unavailable');
+  }
+
+  const { data, error } = await supabase
+    .from('generated_deca_catalog')
+    .select('id')
+    .eq('is_published', true);
+
+  if (error) {
+    throw new Error('Failed to load public DECA catalog summary');
+  }
+
+  return {
+    total: (data ?? []).length,
+  };
 }
