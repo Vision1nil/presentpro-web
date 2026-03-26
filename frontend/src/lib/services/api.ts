@@ -43,6 +43,7 @@ import type {
   PublicDecaCatalogResponse,
   PublicDecaCatalogScenario,
   PublicDecaCatalogSummaryResponse,
+  PublicDecaCatalogTopicsResponse,
 } from '../types/publicDecaCatalog';
 import { getSupabaseBrowserClient } from '../supabase/client';
 
@@ -957,6 +958,22 @@ export async function getPublicDecaCatalogSummary(): Promise<PublicDecaCatalogSu
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Failed to load DECA catalog summary' }));
     throw new Error(error.error || 'Failed to load DECA catalog summary');
+  }
+
+  return response.json();
+}
+
+export async function getPublicDecaCatalogTopics(
+  eventCode: string
+): Promise<PublicDecaCatalogTopicsResponse> {
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}/v1/deca-catalog/topics/${eventCode}`,
+    { method: 'GET', cache: 'no-store' }
+  );
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to load DECA catalog topics' }));
+    throw new Error(error.error || 'Failed to load DECA catalog topics');
   }
 
   return response.json();

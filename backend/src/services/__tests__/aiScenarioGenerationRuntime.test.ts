@@ -416,6 +416,114 @@ describe('generateAIScenario runtime normalization', () => {
     expect(scenario.judgeRolePlay.followUpQuestions).toHaveLength(2);
   });
 
+  it('uses the requested DECA seed topic when selecting internal examples', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify({
+        type: 'deca',
+        title: 'Training Reset for Returning Staff',
+        summary: 'Employee retraining refresh',
+        performanceIndicators: [
+          'Assess company learning needs.',
+          'Determine learning objectives.',
+          'Explain the nature of effective communication.',
+          'Describe positive customer relations.',
+          'Explain the nature of staff development.',
+        ],
+        eventSituation: {
+          role: 'Human resources director',
+          organization: 'Harbor Point Hotels',
+          context: ['The company is bringing staff back after a long disruption.'],
+          task: 'Prepare a retraining outline for frontline employees.',
+          presentationSetup: 'Present your recommendations to the chief HR officer.',
+        },
+        judgeRolePlay: {
+          role: 'Chief HR officer',
+          motivation: 'You want a practical retraining plan that protects guest experience.',
+          openingLine: 'Thanks for meeting with me. Walk me through your plan.',
+          followUpQuestions: [
+            'How would you make the training stick?',
+            'How would you make managers accountable?',
+          ],
+          closingLine: 'Thank you for your work today.',
+        },
+      }),
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+    });
+
+    await generateAIScenario({
+      userId: 'user-1',
+      request: {
+        type: 'deca',
+        cluster: 'businessManagementAdmin',
+        eventCode: 'PBM',
+        eventName: 'Principles of Business Management & Administration',
+        seedTopic: 'Effective Communication',
+        requestedPerformanceIndicators: [],
+      },
+    });
+
+    const prompt = mockGenerateText.mock.calls[0][0].contents as string;
+    expect(prompt).toContain('Effective Communication');
+    expect(prompt).not.toContain('Human Resources Interview');
+  });
+
+  it('uses gpt-5.4-mini as the OpenAI fallback for standard DECA generation', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'openai',
+      model: 'gpt-5.4-mini',
+      text: JSON.stringify({
+        type: 'deca',
+        title: 'Workplace Communication Reset',
+        summary: 'Internal comms improvement plan',
+        performanceIndicators: [
+          'Assess company learning needs.',
+          'Determine learning objectives.',
+          'Explain the nature of effective communication.',
+          'Explain positive working relationships.',
+          'Describe staff development activities.',
+        ],
+        eventSituation: {
+          role: 'Human resources director',
+          organization: 'Northshore Services',
+          context: ['Internal communication has broken down across teams.'],
+          task: 'Recommend a communication improvement plan.',
+          presentationSetup: 'Present your recommendations to the chief operating officer.',
+        },
+        judgeRolePlay: {
+          role: 'Chief operating officer',
+          motivation: 'You need a plan the team can implement quickly.',
+          openingLine: 'Walk me through your recommendation.',
+          followUpQuestions: [
+            'How would you measure success?',
+            'How would you gain manager buy-in?',
+          ],
+          closingLine: 'Thank you for your recommendation.',
+        },
+      }),
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+    });
+
+    await generateAIScenario({
+      userId: 'user-1',
+      request: {
+        type: 'deca',
+        cluster: 'businessManagementAdmin',
+        eventCode: 'HRM',
+        eventName: 'Human Resources Management',
+        requestedPerformanceIndicators: [],
+      },
+    });
+
+    expect(mockGenerateText.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        geminiModel: 'gemini-3-flash-preview',
+        openaiModel: 'gpt-5.4-mini',
+      })
+    );
+  });
+
   it('accepts a DECA response wrapped in a single-item array', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',

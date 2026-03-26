@@ -101,6 +101,7 @@ export const GenerateAIScenarioRequestSchema = z.discriminatedUnion('type', [
     cluster: z.enum(DECA_CLUSTERS),
     eventCode: z.string().min(2).max(10),
     eventName: z.string().min(2).max(120),
+    seedTopic: z.string().trim().min(1).max(120).optional(),
     selectedExamples: z.array(DecaExampleSchema).min(1).max(3).optional(),
     requestedPerformanceIndicators: z.array(z.string().min(1).max(200)).max(5).optional(),
   }),
@@ -541,8 +542,17 @@ async function resolveDecaExampleSignals(examples: z.infer<typeof DecaExampleSch
   }));
 }
 
-function selectInternalDecaExamples(eventCode: string): z.infer<typeof DecaExampleSchema>[] {
-  return listDecaSeedsByEvent(eventCode as Parameters<typeof listDecaSeedsByEvent>[0])
+function selectInternalDecaExamples(eventCode: string, seedTopic?: string): z.infer<typeof DecaExampleSchema>[] {
+  const seeds = listDecaSeedsByEvent(eventCode as Parameters<typeof listDecaSeedsByEvent>[0]);
+  const normalizedSeedTopic = seedTopic?.trim().toLowerCase();
+  const topicMatchedSeeds = normalizedSeedTopic
+    ? seeds.filter((seed) => seed.topic.trim().toLowerCase() === normalizedSeedTopic)
+    : [];
+  const selectedSeeds = topicMatchedSeeds.length > 0
+    ? topicMatchedSeeds
+    : seeds;
+
+  return selectedSeeds
     .slice(0, 3)
     .map((seed) => ({
       title: seed.title,
@@ -644,7 +654,7 @@ export async function generateAIScenario(params: {
 
   const selectedExamples = request.selectedExamples && request.selectedExamples.length > 0
     ? request.selectedExamples
-    : selectInternalDecaExamples(request.eventCode);
+    : selectInternalDecaExamples(request.eventCode, request.seedTopic);
   const exampleSignals = await resolveDecaExampleSignals(selectedExamples);
   const hintedPerformanceIndicators = Array.from(
     new Set(exampleSignals.flatMap((example) => example.performanceIndicators).map((value) => value.trim()).filter(Boolean))
@@ -665,7 +675,7 @@ export async function generateAIScenario(params: {
   const result = await generateText({
     task: 'ai-scenario-generate-deca',
     geminiModel: decaModelKey,
-    ...(shouldUseOpenAIOverride ? { openaiModel: decaModelKey } : {}),
+    openaiModel: shouldUseOpenAIOverride ? decaModelKey : 'gpt-5.4-mini',
     contents: prompt.userPrompt,
     config: {
       systemInstruction: prompt.systemInstruction,

@@ -44,6 +44,7 @@ const mockGenerateAIScenarioRequestSchema = z.discriminatedUnion('type', [
     cluster: z.enum(['marketing', 'finance', 'hospitalityTourism', 'businessManagementAdmin', 'entrepreneurship']),
     eventCode: z.string().min(2).max(10),
     eventName: z.string().min(2).max(120),
+    seedTopic: z.string().min(1).max(120).optional(),
     selectedExamples: z.array(z.object({
       title: z.string().min(1),
       topic: z.string().min(1),
@@ -268,6 +269,7 @@ describe('AI Scenarios Routes', () => {
         cluster: 'businessManagementAdmin',
         eventCode: 'HRM',
         eventName: 'Human Resources Management',
+        seedTopic: 'Employee Benefits',
         selectedExamples: [
           {
             title: 'Client-supplied example',
@@ -292,6 +294,7 @@ describe('AI Scenarios Routes', () => {
           cluster: 'businessManagementAdmin',
           eventCode: 'HRM',
           eventName: 'Human Resources Management',
+          seedTopic: 'Employee Benefits',
           requestedPerformanceIndicators: ['Assess company learning needs.'],
         }),
       })

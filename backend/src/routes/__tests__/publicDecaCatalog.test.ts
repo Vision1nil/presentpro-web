@@ -26,6 +26,7 @@ const { errorHandler } = await import('../../middleware/errorHandler.js');
 const {
   getPublicDecaCatalogScenario,
   getPublicDecaCatalogSummary,
+  getPublicDecaCatalogTopics,
   listPublicDecaCatalogEntries,
 } = await import('../../services/decaCatalogRead.js');
 
@@ -247,6 +248,16 @@ describe('public deca catalog route', () => {
     expect(res.body).toEqual({ total: 3 });
     expect(summaryEq).toHaveBeenCalledWith('is_published', true);
   });
+
+  it('returns the backend seed topics for an event', async () => {
+    const res = await request(app).get(`/v1/deca-catalog/topics/${TEST_EVENT_CODE}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      eventCode: TEST_EVENT_CODE,
+      topics: expect.arrayContaining(['Communications', 'Economics']),
+    });
+  });
 });
 
 describe('decaCatalogRead service', () => {
@@ -382,5 +393,15 @@ describe('decaCatalogRead service', () => {
 
     expect(result).toEqual({ total: 2 });
     expect(summaryEq).toHaveBeenCalledWith('is_published', true);
+  });
+
+  it('returns the unique topic buckets for the event used by mass generation', async () => {
+    const result = getPublicDecaCatalogTopics({
+      eventCode: TEST_EVENT_CODE as typeof TEST_EVENT_CODE,
+    });
+
+    expect(result.eventCode).toBe(TEST_EVENT_CODE);
+    expect(result.topics).toEqual(expect.arrayContaining(['Communications', 'Economics']));
+    expect(new Set(result.topics).size).toBe(result.topics.length);
   });
 });

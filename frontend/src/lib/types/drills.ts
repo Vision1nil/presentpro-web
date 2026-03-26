@@ -240,6 +240,7 @@ export interface GenerateDecaAIScenarioRequest {
   cluster: DecaDrillCluster;
   eventCode: DecaEvent;
   eventName: string;
+  seedTopic?: string;
   requestedPerformanceIndicators?: string[];
 }
 

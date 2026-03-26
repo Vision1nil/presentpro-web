@@ -5,6 +5,7 @@ import { DECA_EVENT_METADATA, type DecaEvent } from '../config/decaRoleplaySeeds
 import {
   getPublicDecaCatalogScenario,
   getPublicDecaCatalogSummary,
+  getPublicDecaCatalogTopics,
   listPublicDecaCatalogEntries,
 } from '../services/decaCatalogRead.js';
 
@@ -49,6 +50,24 @@ publicDecaCatalogRouter.get('/summary', readLimiter, async (_req, res, next) => 
     res.json(summary);
   } catch (error) {
     console.error('[PublicDecaCatalog] Error loading summary:', error);
+    next(error);
+  }
+});
+
+publicDecaCatalogRouter.get('/topics/:eventCode', readLimiter, async (req, res, next) => {
+  try {
+    const paramsResult = DecaEventSchema.safeParse(req.params.eventCode);
+    if (!paramsResult.success) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
+    const topics = getPublicDecaCatalogTopics({
+      eventCode: paramsResult.data,
+    });
+    res.json(topics);
+  } catch (error) {
+    console.error('[PublicDecaCatalog] Error loading topics:', error);
     next(error);
   }
 });

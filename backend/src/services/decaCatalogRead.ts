@@ -1,4 +1,5 @@
 import { DECA_EVENT_METADATA, type DecaEvent } from '../config/decaRoleplaySeeds.js';
+import { listDecaSeedsByEvent } from '../config/decaRoleplaySeeds.js';
 import type { DecaCluster } from '../prompts/types.js';
 import { createSupabaseAdminClient } from '../supabase.js';
 import { DecaGenerationResponseSchema } from './aiScenarioGeneration.js';
@@ -22,6 +23,11 @@ export interface PublicDecaCatalogResponse {
 
 export interface PublicDecaCatalogSummaryResponse {
   total: number;
+}
+
+export interface PublicDecaCatalogTopicsResponse {
+  eventCode: DecaEvent;
+  topics: string[];
 }
 
 interface PublicDecaCatalogRow {
@@ -178,5 +184,22 @@ export async function getPublicDecaCatalogSummary(): Promise<PublicDecaCatalogSu
 
   return {
     total: (data ?? []).length,
+  };
+}
+
+export function getPublicDecaCatalogTopics(params: {
+  eventCode: DecaEvent;
+}): PublicDecaCatalogTopicsResponse {
+  const topics = Array.from(
+    new Set(
+      listDecaSeedsByEvent(params.eventCode)
+        .map((seed) => seed.topic.trim())
+        .filter(Boolean)
+    )
+  ).sort((left, right) => left.localeCompare(right));
+
+  return {
+    eventCode: params.eventCode,
+    topics,
   };
 }

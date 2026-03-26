@@ -21,4 +21,9 @@ export interface PublicDecaCatalogSummaryResponse {
   total: number;
 }
 
+export interface PublicDecaCatalogTopicsResponse {
+  eventCode: DecaEvent;
+  topics: string[];
+}
+
 export type PublicDecaCatalogScenario = GeneratedDecaScenario;
