@@ -930,10 +930,12 @@ coachChatRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) =
       console.error('[CoachChat] Failed to save messages:', updateError);
     }
 
-    try {
-      await recordUsage(userId, 'chatMessages', 2);
-    } catch (usageError) {
-      console.error('[CoachChat] Failed to record chat usage:', usageError);
+    if (!isDemoSession) {
+      try {
+        await recordUsage(userId, 'chatMessages', 2);
+      } catch (usageError) {
+        console.error('[CoachChat] Failed to record chat usage:', usageError);
+      }
     }
 
     res.json({
