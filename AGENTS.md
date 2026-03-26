@@ -28,7 +28,7 @@ If a new doc is important enough to affect implementation quality, add it to the
 
 ## Project Overview
 
-PresentPro Web is a presentation practice application. Real-time coaching stays on-device; cloud/LLM features are opt-in and post-session only.
+PresentPro Web is a presentation practice application with AI coaching, transcription, billing, and structured drill flows.
 
 | Layer | Technology |
 |-------|------------|

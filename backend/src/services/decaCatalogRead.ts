@@ -169,9 +169,9 @@ export async function getPublicDecaCatalogSummary(): Promise<PublicDecaCatalogSu
     throw new Error('Database unavailable');
   }
 
-  const { data, error } = await supabase
+  const { count, error } = await supabase
     .from('generated_deca_catalog')
-    .select('id')
+    .select('*', { count: 'exact', head: true })
     .eq('is_published', true);
 
   if (error) {
@@ -179,7 +179,7 @@ export async function getPublicDecaCatalogSummary(): Promise<PublicDecaCatalogSu
   }
 
   return {
-    total: (data ?? []).length,
+    total: count ?? 0,
   };
 }
 
