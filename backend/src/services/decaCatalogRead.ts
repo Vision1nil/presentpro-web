@@ -103,6 +103,7 @@ export async function listPublicDecaCatalogEntries(params: {
     throw new Error('Unsupported DECA event code');
   }
 
+  const searchQuery = normalizeSearchQuery(params.searchQuery);
   const { data, error } = await supabase
     .from('generated_deca_catalog')
     .select('id, batch_id, title, source_topic, payload, created_at, is_published')
@@ -111,8 +112,6 @@ export async function listPublicDecaCatalogEntries(params: {
     .order('created_at', { ascending: false });
 
   const scenarios = ((data ?? []) as PublicDecaCatalogRow[])
-    .filter((row) => matchesSearch(row, searchQuery))
-    .map((row) => ({
     .filter((row) => matchesSearch(row, searchQuery))
     .map((row) => ({
       id: row.id,
