@@ -1,6 +1,6 @@
 # PresentPro Web
 
-Presentation practice app. Real-time coaching stays on-device; cloud/LLM features are opt-in and post-session only.
+Presentation practice application with AI coaching, transcription, billing, and structured drill flows.
 
 ## Tech Stack
 

@@ -4,14 +4,16 @@ Guidance for Claude Code when working with this repository.
 
 ## Project Overview
 
-PresentPro Web is a presentation practice app. Real-time coaching stays on-device; cloud/LLM features are opt-in and post-session only.
+PresentPro Web is a presentation practice application with AI coaching, transcription, billing, and structured drill flows.
 
 | Layer | Stack |
 |-------|-------|
-| Frontend | Next.js 14 (App Router), TypeScript, Tailwind CSS, Framer Motion |
-| Backend | Express + TypeScript |
+| Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion |
+| Backend | Express + TypeScript (ES Modules) |
 | Auth/DB | Supabase (email/password auth, Postgres with RLS) |
-| AI | Google Gemini API (coach notes, transcription) |
+| AI/LLM | Google Gemini API (primary) + OpenAI API (non-audio backup) |
+| Transcription | AssemblyAI (primary), Gemini fallback |
+| Billing | Stripe subscriptions + entitlement/usage enforcement |
 
 ## Commands
 
