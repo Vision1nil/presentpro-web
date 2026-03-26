@@ -35,6 +35,14 @@ function buildUnlockText(params: {
   return `Complete at least ${minimumRequired} practice sessions in either DECA or Interview mode to receive personalized improvement recommendations.`;
 }
 
+function formatAnalysisDate(value: string): string {
+  return new Date(value).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 export default function ImprovementsPage() {
   const router = useRouter();
   const hasFetchedRef = useRef(false);
@@ -178,22 +186,32 @@ export default function ImprovementsPage() {
   return (
     <div className={styles.pageContainer}>
       <div className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Your Improvements</h1>
-        {currentAnalysis && (
-          <p className={styles.pageSubtitle}>
-            Based on {currentAnalysis.sessionCount} recent{" "}
-            {mode === "deca" ? "DECA" : "interview"} sessions
-          </p>
-        )}
+        <div className={styles.pageHeaderTop}>
+          <span className={styles.pageEyebrow}>Improvement analysis</span>
+          {currentAnalysis && (
+            <span className={styles.pageHeaderMeta}>
+              Updated {formatAnalysisDate(currentAnalysis.generatedAt)}
+            </span>
+          )}
+        </div>
+        <div className={styles.pageHeaderMain}>
+          <div className={styles.pageHeaderCopy}>
+            <h1 className={styles.pageTitle}>Top areas to improve</h1>
+            <p className={styles.pageSubtitle}>
+              {currentAnalysis
+                ? `Recurring issues showing up across ${currentAnalysis.sessionCount} recent ${mode === "deca" ? "DECA" : "interview"} sessions.`
+                : "Review the recurring issues that are showing up across your recent sessions."}
+            </p>
+          </div>
+          {availableModes.length > 1 && (
+            <ModeToggle
+              mode={mode}
+              onModeChange={setMode}
+              availableModes={availableModes}
+            />
+          )}
+        </div>
       </div>
-
-      {availableModes.length > 1 && (
-        <ModeToggle
-          mode={mode}
-          onModeChange={setMode}
-          availableModes={availableModes}
-        />
-      )}
 
       {currentAnalysis?.hasNewSessions && (
         <div className={styles.refreshBanner}>
@@ -221,16 +239,35 @@ export default function ImprovementsPage() {
         {currentAnalysis && currentAnalysis.topIssues.length > 0 ? (
           <>
           <section className={styles.issuesSection}>
-            <div className={styles.sectionHeader}>
-              <h2 className={styles.sectionTitle}>Top Areas to Improve</h2>
-              <span className={styles.sectionMeta}>
-                Updated {new Date(currentAnalysis.generatedAt).toLocaleDateString()}
-              </span>
-            </div>
-            <div className={styles.cardsGrid}>
-              {currentAnalysis.topIssues.map((issue) => (
-                <ImprovementCard key={issue.id} issue={issue} />
-              ))}
+            <div className={styles.analysisSheet}>
+              <div className={styles.sectionHeader}>
+                <div className={styles.sectionHeadingBlock}>
+                  <h2 className={styles.sectionTitle}>Recurring issues</h2>
+                  <p className={styles.sectionDescription}>
+                    These patterns have shown up repeatedly enough to be worth focused practice.
+                    Start with the highest-scoring issue, then work down.
+                  </p>
+                </div>
+                <div className={styles.analysisSummary}>
+                  <div className={styles.summaryItem}>
+                    <span className={styles.summaryLabel}>Mode</span>
+                    <span className={styles.summaryValue}>{mode === "deca" ? "DECA" : "Interview"}</span>
+                  </div>
+                  <div className={styles.summaryItem}>
+                    <span className={styles.summaryLabel}>Sessions reviewed</span>
+                    <span className={styles.summaryValue}>{currentAnalysis.sessionCount}</span>
+                  </div>
+                  <div className={styles.summaryItem}>
+                    <span className={styles.summaryLabel}>Issues identified</span>
+                    <span className={styles.summaryValue}>{currentAnalysis.topIssues.length}</span>
+                  </div>
+                </div>
+              </div>
+              <div className={styles.cardsGrid}>
+                {currentAnalysis.topIssues.map((issue, index) => (
+                  <ImprovementCard key={issue.id} issue={issue} index={index} />
+                ))}
+              </div>
             </div>
           </section>
 
