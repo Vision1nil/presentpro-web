@@ -68,6 +68,9 @@ export interface FeatureUsageConsumption {
   periodStart: string;
 }
 
+// Usage RPCs accept Postgres `integer` params, so the admin bypass must stay within int4 range.
+const UNBOUNDED_USAGE_LIMIT = 2_147_483_647;
+
 function getMonthlyPeriodStart(): string {
   const periodStart = new Date();
   periodStart.setDate(1);
@@ -107,6 +110,40 @@ function computeIsActive(
     return isValidStatus && isNotExpired;
   }
   return false;
+}
+
+function buildUnboundedUsageLimits(limits: PlanLimits): PlanLimits {
+  return {
+    ...limits,
+    minutes: UNBOUNDED_USAGE_LIMIT,
+    sessions: UNBOUNDED_USAGE_LIMIT,
+    chatMessages: UNBOUNDED_USAGE_LIMIT,
+    chatMessagesPerSession: UNBOUNDED_USAGE_LIMIT,
+    chatMessagesMonthlyTotal: UNBOUNDED_USAGE_LIMIT,
+    improvementPlansPerWeek: UNBOUNDED_USAGE_LIMIT,
+    improvementAnalysisRefreshesPerDay: UNBOUNDED_USAGE_LIMIT,
+    aiScenarioUnitsPerWeek: UNBOUNDED_USAGE_LIMIT,
+  };
+}
+
+async function isPlatformAdmin(userId: string): Promise<boolean> {
+  const supabase = getSupabaseAdminClient();
+  if (!supabase) {
+    throw new Error('Database unavailable');
+  }
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (error) {
+    console.warn('[BillingUsage] Failed to load profile role for usage override:', error);
+    return false;
+  }
+
+  return data?.role === 'platform_admin';
 }
 
 export async function getBillingStatus(userId: string): Promise<BillingStatus> {
@@ -154,6 +191,9 @@ export async function getBillingStatus(userId: string): Promise<BillingStatus> {
     entitlement?.current_period_end,
     entitlement?.lifetime_granted_at
   );
+  const usageLimits = await isPlatformAdmin(userId)
+    ? buildUnboundedUsageLimits(plan.limits)
+    : plan.limits;
 
   return {
     entitlement: {
@@ -164,7 +204,7 @@ export async function getBillingStatus(userId: string): Promise<BillingStatus> {
       currentPeriodEnd: entitlement?.current_period_end || null,
       cancelAtPeriodEnd: entitlement?.cancel_at_period_end || false,
     },
-    limits: plan.limits,
+    limits: usageLimits,
     usage: {
       periodStart: periodStartStr,
       minutesUsed: usage.minutes_used,

@@ -16,15 +16,18 @@ const sessionFinalizationSource = readSource("src/app/app/custom-practice/sessio
 const speechServiceSource = readSource("src/lib/services/SpeechService.ts");
 const apiSource = readSource("src/lib/services/api.ts");
 
-test("demo DECA session launch uses a built-in scenario instead of runtime PDF extraction", () => {
+test("demo DECA session launch uses a published structured scenario instead of runtime PDF extraction", () => {
   assert.doesNotMatch(demoSessionClientSource, /extractPdfFromUrl/);
-  assert.match(demoSessionClientSource, /buildDemoDecaScenarioText/);
-  assert.match(sessionBuilderSource, /export function buildDemoDecaScenarioText/);
+  assert.match(demoSessionClientSource, /getPublicDecaCatalog\(/);
+  assert.match(demoSessionClientSource, /getPublicDecaCatalogScenario\(/);
+  assert.match(demoSessionClientSource, /buildGeneratedDecaScenarioText/);
+  assert.match(sessionBuilderSource, /export function buildGeneratedDecaScenarioText/);
 });
 
-test("demo DECA roleplay selection prefers the latest official district scenario for the chosen event", () => {
-  assert.match(sessionBuilderSource, /const officialDistrictRoleplays = roleplays/);
-  assert.match(sessionBuilderSource, /sort\(\(left, right\) => right\.year - left\.year\)/);
+test("demo DECA roleplay selection prefers the oldest published scenario for the chosen event", () => {
+  assert.match(sessionBuilderSource, /export function selectOldestPublicDecaCatalogScenario/);
+  assert.match(sessionBuilderSource, /new Date\(left\.createdAt\)\.getTime\(\) - new Date\(right\.createdAt\)\.getTime\(\)/);
+  assert.match(demoSessionClientSource, /selectOldestPublicDecaCatalogScenario\(catalog\.scenarios\)/);
 });
 
 test("demo interview real-time path launches immediately after entering the starting step", () => {

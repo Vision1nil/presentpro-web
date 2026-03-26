@@ -1,15 +1,16 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import type { Request, Response, NextFunction } from 'express';
+import type { Application, Request, Response, NextFunction } from 'express';
 import type { AuthenticatedRequest } from '../../types/api.js';
+import request from 'supertest';
+import express from 'express';
 
 const mockAdminCreateUser = jest.fn() as any;
 const mockAdminListUsers = jest.fn() as any;
 const mockAdminUpdateUser = jest.fn() as any;
 const mockAdminDeleteUser = jest.fn() as any;
+const mockMaybeSingle = jest.fn() as any;
 const mockSelect = jest.fn().mockReturnValue({
-  eq: jest.fn().mockReturnValue({
-    maybeSingle: jest.fn(),
-  }),
+  eq: jest.fn().mockReturnValue({ maybeSingle: mockMaybeSingle }),
 });
 const mockUpsert = jest.fn().mockReturnValue({ select: jest.fn() }) as any;
 
@@ -28,12 +29,21 @@ const mockSupabaseClient = {
   from: mockFrom,
 } as any;
 
+jest.unstable_mockModule('../../middleware/auth.js', () => ({
+  authMiddleware: jest.fn((req: Request, _res: Response, next: NextFunction) => {
+    (req as any).user = { id: 'admin-123' };
+    next();
+  }),
+}));
+
 jest.unstable_mockModule('../../supabase.js', () => ({
   createSupabaseAdminClient: jest.fn(() => mockSupabaseClient),
 }));
 
 const { requirePlatformAdmin } = await import('../../middleware/platformAdmin.js');
 const { createSupabaseAdminClient } = await import('../../supabase.js');
+const { adminRouter } = await import('../admin.js');
+const { errorHandler } = await import('../../middleware/errorHandler.js');
 
 const mockedCreateSupabaseAdminClient = createSupabaseAdminClient as jest.MockedFunction<typeof createSupabaseAdminClient>;
 

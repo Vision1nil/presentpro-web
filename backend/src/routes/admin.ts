@@ -1,8 +1,19 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth.js';
+import { defaultLimiter, readLimiter } from '../middleware/rateLimit.js';
 import { requirePlatformAdmin } from '../middleware/platformAdmin.js';
 import { createSupabaseAdminClient } from '../supabase.js';
+import type { AuthenticatedRequest } from '../types/api.js';
+import { DECA_EVENT_METADATA, type DecaEvent } from '../config/decaRoleplaySeeds.js';
+import {
+  ADMIN_DECA_GENERATION_MODELS,
+  createDecaCatalogBatch,
+  enqueueDecaCatalogBatchGeneration,
+  getDecaCatalogBatch,
+  getDecaCatalogSummary,
+  type DecaGenerationModelKey,
+} from '../services/decaCatalogGeneration.js';
 
 export const adminRouter = Router();
 
@@ -23,6 +34,29 @@ const UsageSummaryQuerySchema = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   organization: z.string().min(1).optional(),
+});
+
+const SupportedDecaEventCodes = Object.keys(DECA_EVENT_METADATA) as [DecaEvent, ...DecaEvent[]];
+const AdminDecaGenerationModelKeys = ADMIN_DECA_GENERATION_MODELS.map(
+  (model) => model.key
+) as [DecaGenerationModelKey, ...DecaGenerationModelKey[]];
+
+const StartDecaCatalogBatchSchema = z.object({
+  eventCodes: z.array(z.enum(SupportedDecaEventCodes)).min(1).max(20).superRefine((eventCodes, ctx) => {
+    const uniqueCodes = new Set(eventCodes);
+    if (uniqueCodes.size !== eventCodes.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Duplicate event codes are not allowed',
+      });
+    }
+  }),
+  countPerEvent: z.number().int().min(1).max(50),
+  modelKey: z.enum(AdminDecaGenerationModelKeys),
+});
+
+const DecaCatalogBatchParamsSchema = z.object({
+  batchId: z.string().uuid(),
 });
 
 const USAGE_SUMMARY_PAGE_SIZE = 1000;
@@ -241,6 +275,70 @@ export async function importUsersHandler(req: Request, res: Response, next: Next
     results,
   });
 }
+
+adminRouter.post('/deca-catalog/batches', authMiddleware, requirePlatformAdmin, defaultLimiter, async (req, res, next) => {
+  try {
+    const parsed = StartDecaCatalogBatchSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
+    const userId = (req as AuthenticatedRequest).user.id;
+    const batch = await createDecaCatalogBatch({
+      createdByUserId: userId,
+      selectedEventCodes: parsed.data.eventCodes,
+      countPerEvent: parsed.data.countPerEvent,
+      modelKey: parsed.data.modelKey,
+    });
+
+    res.status(202).json({
+      batchId: batch.batchId,
+      status: 'queued',
+    });
+
+    void Promise.resolve(enqueueDecaCatalogBatchGeneration({ batchId: batch.batchId })).catch((error) => {
+      console.error('[AdminDecaCatalog] Failed to start batch execution:', error);
+    });
+  } catch (error) {
+    console.error('[AdminDecaCatalog] Error starting batch:', error);
+    next(error);
+  }
+});
+
+adminRouter.get('/deca-catalog/summary', authMiddleware, requirePlatformAdmin, readLimiter, async (_req, res, next) => {
+  try {
+    const summary = await getDecaCatalogSummary();
+    res.json(summary);
+  } catch (error) {
+    console.error('[AdminDecaCatalog] Error loading summary:', error);
+    next(error);
+  }
+});
+
+adminRouter.get('/deca-catalog/batches/:batchId', authMiddleware, requirePlatformAdmin, readLimiter, async (req, res, next) => {
+  try {
+    const parsed = DecaCatalogBatchParamsSchema.safeParse(req.params);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
+    const batch = await getDecaCatalogBatch({
+      batchId: parsed.data.batchId,
+    });
+
+    if (!batch) {
+      res.status(404).json({ error: 'Batch not found' });
+      return;
+    }
+
+    res.json(batch);
+  } catch (error) {
+    console.error('[AdminDecaCatalog] Error loading batch progress:', error);
+    next(error);
+  }
+});
 
 adminRouter.post('/import-users', authMiddleware, requirePlatformAdmin, importUsersHandler);
 

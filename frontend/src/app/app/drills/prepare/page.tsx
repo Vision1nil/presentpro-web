@@ -7,20 +7,25 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { DECA_ROLEPLAYS } from "@/lib/data/deca-roleplays";
 import { INTERVIEW_SCENARIOS } from "@/lib/data/interview-scenarios";
-import { extractPdfFromUrl, tweakInterviewQuestions } from "@/lib/services/api";
+import {
+  getPublicDecaCatalogScenario,
+  tweakInterviewQuestions,
+} from "@/lib/services/api";
 import { getDraft, saveDraft } from "@/lib/storage/draftStorage";
+import { getPrepareBackPath } from "@/lib/drillNavigation";
 import type {
-  DecaRoleplay,
   GeneratedInterviewQuestionCount,
   InterviewScenario,
 } from "@/lib/types/drills";
-import { getDecaEvent } from "@/lib/types/drills";
 import type { SelfPracticeDraft } from "@/lib/types/practice";
+import {
+  createGeneratedScenarioDraftFromPublicCatalogScenario,
+  getGeneratedScenarioLaunchPath,
+} from "@/app/app/drills/ai-scenarios/generatedScenarioDraft";
 import styles from "./prepare.module.css";
 
 type DrillType = "deca" | "interview";
 const SECONDS_PER_QUESTION = 180; // 3 minutes per question
-type ExtractingState = "idle" | "extracting" | "error";
 type PrepareInterviewScenario = Omit<InterviewScenario, "questionCount"> & {
   questionCount: GeneratedInterviewQuestionCount;
 };
@@ -54,13 +59,13 @@ export default function PreparePage() {
   const type = searchParams.get("type") as DrillType | null;
   const id = searchParams.get("id");
   const draftId = searchParams.get("draftId");
+  const catalogScenarioId = searchParams.get("catalogScenarioId");
   const prepTimeParam = searchParams.get("prepTime");
   const prepTimeMinutes = prepTimeParam ? parseInt(prepTimeParam, 10) : 10;
   const interviewerRole = searchParams.get("interviewerRole") || undefined;
   const interviewingFor = searchParams.get("interviewingFor") || undefined;
 
   // Drill data
-  const [roleplay, setRoleplay] = useState<DecaRoleplay | null>(null);
   const [scenario, setScenario] = useState<PrepareInterviewScenario | null>(null);
   const [tweakedScenario, setTweakedScenario] = useState<PrepareInterviewScenario | null>(null);
   const [generatedDraft, setGeneratedDraft] = useState<SelfPracticeDraft | null>(null);
@@ -71,14 +76,16 @@ export default function PreparePage() {
   const [timeRemaining, setTimeRemaining] = useState<number>(prepTimeMinutes * 60);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [isFinished, setIsFinished] = useState<boolean>(false);
-  const [extractingState, setExtractingState] = useState<ExtractingState>("idle");
-  const [extractError, setExtractError] = useState<string | null>(null);
+  const [areJudgeQuestionsRevealed, setAreJudgeQuestionsRevealed] = useState<boolean>(false);
 
   // Refs
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Load drill data based on type
   useEffect(() => {
+    setError(null);
+    setInitialLoading(true);
+
     if (draftId) {
       const storedDraft = getDraft();
       if (!storedDraft || storedDraft.draftId !== draftId || !storedDraft.generatedDrill) {
@@ -108,6 +115,42 @@ export default function PreparePage() {
       return;
     }
 
+    if (catalogScenarioId) {
+      let cancelled = false;
+
+      const loadPublishedScenario = async () => {
+        try {
+          const publishedScenario = await getPublicDecaCatalogScenario(catalogScenarioId);
+          if (cancelled) {
+            return;
+          }
+
+          const draft = createGeneratedScenarioDraftFromPublicCatalogScenario(publishedScenario);
+          router.replace(
+            getGeneratedScenarioLaunchPath({
+              scenario: publishedScenario,
+              draftId: draft.draftId,
+              prepTimeMinutes,
+            })
+          );
+        } catch (error) {
+          if (cancelled) {
+            return;
+          }
+
+          console.error("[PreparePage] Failed to load published DECA scenario:", error);
+          setError("Published DECA scenario not found");
+          setInitialLoading(false);
+        }
+      };
+
+      void loadPublishedScenario();
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
     if (!type || !id) {
       setError("Missing drill type or ID");
       setInitialLoading(false);
@@ -121,8 +164,8 @@ export default function PreparePage() {
         setInitialLoading(false);
         return;
       }
-      setRoleplay(found);
-      setInitialLoading(false);
+      router.replace(`/app/drills/deca/${found.eventCode.toLowerCase()}`);
+      return;
     } else if (type === "interview") {
       const found = INTERVIEW_SCENARIOS.find((s) => s.id === id);
       if (!found) {
@@ -136,7 +179,7 @@ export default function PreparePage() {
       setError(`Unknown drill type: ${type}`);
       setInitialLoading(false);
     }
-  }, [type, id, draftId]);
+  }, [type, id, draftId, catalogScenarioId, prepTimeMinutes, router]);
 
   // Tweak questions based on context
   useEffect(() => {
@@ -166,6 +209,10 @@ export default function PreparePage() {
 
     tweak();
   }, [type, scenario, interviewerRole, interviewingFor, generatedDraft]);
+
+  useEffect(() => {
+    setAreJudgeQuestionsRevealed(false);
+  }, [generatedDraft?.draftId]);
 
   // Timer logic
   useEffect(() => {
@@ -209,33 +256,7 @@ export default function PreparePage() {
 
     if (!type || !id) return;
 
-    // For DECA, extract PDF content first
-    if (type === "deca" && roleplay) {
-      setExtractingState("extracting");
-      setExtractError(null);
-
-      try {
-        const result = await extractPdfFromUrl(roleplay.pdfUrl);
-
-        // Save draft with extracted content, including event name for AI context
-        const eventInfo = getDecaEvent(roleplay.eventCode);
-        const eventPrefix = eventInfo
-          ? `DECA Event: ${roleplay.eventCode} - ${eventInfo.name}\n\n`
-          : "";
-        const draft = saveDraft({
-          mode: "deca",
-          subject: eventPrefix + result.text,
-          targetDurationSeconds: 10 * 60,
-          decaCluster: roleplay.cluster,
-          origin: 'drills',
-        });
-
-        router.push(`/app/custom-practice/session?draftId=${draft.draftId}`);
-      } catch (err) {
-        console.error("PDF extraction error:", err);
-        setExtractingState("error");
-        setExtractError("Failed to extract PDF content. Please try again.");
-      }
+    if (type === "deca") {
       return;
     }
 
@@ -258,7 +279,7 @@ export default function PreparePage() {
 
       router.push(`/app/custom-practice/session?draftId=${draft.draftId}`);
     }
-  }, [generatedDraft, type, id, roleplay, tweakedScenario, router, interviewerRole, interviewingFor]);
+  }, [generatedDraft, type, id, tweakedScenario, router, interviewerRole, interviewingFor]);
 
   // Auto-redirect when timer finishes
   useEffect(() => {
@@ -273,16 +294,17 @@ export default function PreparePage() {
   }, [isFinished, handleContinue]);
 
   // Get back link based on drill type
-  const backLink = type === "deca" && roleplay
-    ? `/app/drills/deca/${roleplay.eventCode.toLowerCase()}`
-    : type === "interview" && scenario
-    ? `/app/drills/job-interview/${scenario.category}`
-    : generatedDraft
-    ? "/app/drills/ai-scenarios"
-    : "/app/drills";
+  const backLink = getPrepareBackPath({
+    type,
+    interviewCategory: scenario?.category,
+    generatedDrill: generatedDraft?.generatedDrill,
+    decaCluster: generatedDraft?.decaCluster,
+    interviewCluster: generatedDraft?.interviewCluster,
+  });
 
   // Get title
-  const title = generatedDraft?.generatedDrill?.title ?? roleplay?.title ?? scenario?.title ?? "Preparation";
+  const title = generatedDraft?.generatedDrill?.title ?? scenario?.title ?? "Preparation";
+  const showHeaderCard = !(generatedDraft?.generatedDrill?.type === "deca");
 
   // Timer color based on remaining time
   const getTimerColor = (): string => {
@@ -332,58 +354,39 @@ export default function PreparePage() {
           Back
         </Link>
 
-        <header className={styles.header}>
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-          >
-            <div className={styles.titleRow}>
-              <h1 className={styles.title}>{title}</h1>
-              <span className={styles.prepBadge}>
-                <Clock size={14} />
-                {prepTimeMinutes} min prep
-              </span>
-            </div>
-            {generatedDraft?.generatedDrill?.type === "deca" && (
-              <p className={styles.subtitle}>
-                {generatedDraft.generatedDrill.eventCode} - {generatedDraft.generatedDrill.eventName}
-              </p>
-            )}
-            {type === "deca" && roleplay && !generatedDraft && (
-              <p className={styles.subtitle}>
-                {roleplay.eventCode} - {roleplay.topic}
-              </p>
-            )}
-            {type === "interview" && scenario && !generatedDraft && (
-              <p className={styles.subtitle}>
-                {scenario.category.charAt(0).toUpperCase() + scenario.category.slice(1)} Interview - {scenario.questionCount} questions
-              </p>
-            )}
-            {generatedDraft?.generatedDrill?.type === "interview" && scenario && (
-              <p className={styles.subtitle}>
-                {scenario.category.charAt(0).toUpperCase() + scenario.category.slice(1)} Interview - {scenario.questionCount} questions
-              </p>
-            )}
-          </motion.div>
-        </header>
+        {showHeaderCard && (
+          <header className={styles.header}>
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+            >
+              <div className={styles.headerEyebrow}>
+                {type === "deca" || generatedDraft?.generatedDrill?.type === "deca"
+                  ? "DECA prep workspace"
+                  : "Interview prep workspace"}
+              </div>
+              <div className={styles.titleRow}>
+                <h1 className={styles.title}>{title}</h1>
+                <span className={styles.prepBadge}>
+                  <Clock size={14} />
+                  {prepTimeMinutes} min prep
+                </span>
+              </div>
+              {type === "interview" && scenario && !generatedDraft && (
+                <p className={styles.subtitle}>
+                  {scenario.category.charAt(0).toUpperCase() + scenario.category.slice(1)} Interview - {scenario.questionCount} questions
+                </p>
+              )}
+              {generatedDraft?.generatedDrill?.type === "interview" && scenario && (
+                <p className={styles.subtitle}>
+                  {scenario.category.charAt(0).toUpperCase() + scenario.category.slice(1)} Interview - {scenario.questionCount} questions
+                </p>
+              )}
+            </motion.div>
+          </header>
+        )}
       </div>
-
-      {/* Content area — DECA PDF or interview loading */}
-      {type === "deca" && roleplay && !generatedDraft && (
-        <motion.div
-          className={styles.contentArea}
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.1 }}
-        >
-          <iframe
-            src={`${roleplay.pdfUrl}#toolbar=0`}
-            className={styles.pdfViewer}
-            title={roleplay.title}
-          />
-        </motion.div>
-      )}
 
       {generatedDraft?.generatedDrill?.type === "deca" && (
         <motion.div
@@ -392,66 +395,153 @@ export default function PreparePage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.1 }}
         >
-          <div className={styles.generatedSection}>
-            <div className={styles.generatedPacketHeader}>
-              <span className={styles.generatedPacketCode}>{generatedDraft.generatedDrill.eventCode}</span>
+          <div className={styles.packetShell}>
+            <section className={styles.packetHero}>
+              <div className={styles.packetHeroRow}>
+                <span className={styles.generatedPacketCode}>{generatedDraft.generatedDrill.eventCode}</span>
+                <span className={styles.packetHeroTag}>DECA roleplay prep</span>
+              </div>
               <h2 className={styles.generatedPacketTitle}>{generatedDraft.generatedDrill.title}</h2>
               <p className={styles.generatedPacketMeta}>{generatedDraft.generatedDrill.eventName}</p>
-            </div>
-
-            <div className={styles.generatedBlock}>
-              <span className={styles.generatedLabel}>Participant Instructions</span>
-              <ul className={styles.generatedList}>
-                {generatedDraft.generatedDrill.participantInstructions.map((instruction, index) => (
-                  <li key={index}>{instruction}</li>
-                ))}
-              </ul>
-            </div>
-
-            <div className={styles.generatedBlock}>
-              <span className={styles.generatedLabel}>21st Century Skills</span>
-              <ul className={styles.generatedList}>
-                {generatedDraft.generatedDrill.twentyFirstCenturySkills.map((skill, index) => (
-                  <li key={index}>{skill}</li>
-                ))}
-              </ul>
-            </div>
-
-            <div className={styles.generatedBlock}>
-              <span className={styles.generatedLabel}>Performance Indicators</span>
-              <ul className={styles.generatedList}>
-                {generatedDraft.generatedDrill.performanceIndicators.map((indicator, index) => (
-                  <li key={index}>{indicator}</li>
-                ))}
-              </ul>
-            </div>
-
-            <div className={styles.generatedBlock}>
-              <span className={styles.generatedLabel}>Event Situation</span>
-              <p className={styles.generatedText}>
-                You are the {generatedDraft.generatedDrill.eventSituation.role} for {generatedDraft.generatedDrill.eventSituation.organization}.
+              <p className={styles.packetHeroSummary}>
+                Read the situation first, isolate the performance indicators, then reveal
+                the judge follow-up when you&apos;re ready to pressure-test your response.
               </p>
-              {generatedDraft.generatedDrill.eventSituation.context.map((paragraph, index) => (
-                <p key={index} className={styles.generatedText}>{paragraph}</p>
-              ))}
-              <p className={styles.generatedText}>{generatedDraft.generatedDrill.eventSituation.task}</p>
-              <p className={styles.generatedText}>{generatedDraft.generatedDrill.eventSituation.presentationSetup}</p>
-            </div>
+            </section>
 
-            <div className={styles.generatedBlock}>
-              <span className={styles.generatedLabel}>Judge Role-Play</span>
-              <p className={styles.generatedText}>
-                You are the {generatedDraft.generatedDrill.judgeRolePlay.role}.
-              </p>
-              <p className={styles.generatedText}>{generatedDraft.generatedDrill.judgeRolePlay.motivation}</p>
-              <p className={styles.generatedText}>{generatedDraft.generatedDrill.judgeRolePlay.openingLine}</p>
-              <span className={styles.generatedSubLabel}>Judge Questions</span>
-              <div className={styles.generatedQuestionList}>
-                {generatedDraft.generatedDrill.judgeRolePlay.followUpQuestions.map((question, index) => (
-                  <p key={index} className={styles.generatedText}>{index + 1}. {question}</p>
-                ))}
+            <div className={styles.packetLayout}>
+              <aside className={styles.packetSidebar}>
+                <section className={styles.sidebarSection}>
+                  <span className={styles.generatedLabel}>Participant Instructions</span>
+                  <ol className={styles.instructionList}>
+                    {generatedDraft.generatedDrill.participantInstructions.map((instruction, index) => (
+                      <li key={index} className={styles.instructionItem}>
+                        {instruction}
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+
+                <section className={styles.sidebarSection}>
+                  <span className={styles.generatedLabel}>21st Century Skills</span>
+                  <ul className={styles.skillList}>
+                    {generatedDraft.generatedDrill.twentyFirstCenturySkills.map((skill, index) => (
+                      <li key={index} className={styles.skillItem}>
+                        {skill}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </aside>
+
+              <div className={styles.packetBody}>
+                <section className={styles.packetSection}>
+                  <div className={styles.sectionHeading}>
+                    <span className={styles.generatedLabel}>Event Situation</span>
+                    <h3 className={styles.sectionTitle}>Start with the role and the situation</h3>
+                  </div>
+
+                  <div className={styles.situationMeta}>
+                    <div className={styles.metaBlock}>
+                      <span className={styles.metaLabel}>Your Role</span>
+                      <p className={styles.metaValue}>{generatedDraft.generatedDrill.eventSituation.role}</p>
+                    </div>
+                    <div className={styles.metaBlock}>
+                      <span className={styles.metaLabel}>Organization</span>
+                      <p className={styles.metaValue}>{generatedDraft.generatedDrill.eventSituation.organization}</p>
+                    </div>
+                  </div>
+
+                  <div className={styles.situationNarrative}>
+                    {generatedDraft.generatedDrill.eventSituation.context.map((paragraph, index) => (
+                      <p key={index} className={styles.generatedText}>{paragraph}</p>
+                    ))}
+                  </div>
+
+                  <div className={styles.inlineSection}>
+                    <span className={styles.generatedSubLabel}>Your Task</span>
+                    <p className={styles.generatedText}>{generatedDraft.generatedDrill.eventSituation.task}</p>
+                  </div>
+
+                  <div className={styles.inlineSection}>
+                    <span className={styles.generatedSubLabel}>Presentation Setup</span>
+                    <p className={styles.generatedText}>
+                      {generatedDraft.generatedDrill.eventSituation.presentationSetup}
+                    </p>
+                  </div>
+                </section>
+
+                <section className={styles.packetSection}>
+                  <div className={styles.sectionHeading}>
+                    <span className={styles.generatedLabel}>Performance Indicators</span>
+                    <h3 className={styles.sectionTitle}>What the judge is scoring you on</h3>
+                  </div>
+
+                  <ol className={styles.piList}>
+                    {generatedDraft.generatedDrill.performanceIndicators.map((indicator, index) => (
+                      <li key={index} className={styles.piItem}>
+                        <span className={styles.piNumber}>PI {index + 1}</span>
+                        <p className={styles.piText}>{indicator}</p>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+
+                <section className={styles.packetSection}>
+                  <div className={styles.sectionHeading}>
+                    <span className={styles.generatedLabel}>Judge Role-Play</span>
+                    <h3 className={styles.sectionTitle}>Keep the follow-up hidden until you want it</h3>
+                  </div>
+
+                  <div className={styles.judgeSummary}>
+                    <p className={styles.generatedText}>
+                      <strong>Judge role:</strong> {generatedDraft.generatedDrill.judgeRolePlay.role}
+                    </p>
+                    <p className={styles.generatedText}>{generatedDraft.generatedDrill.judgeRolePlay.motivation}</p>
+                    <p className={styles.generatedText}>{generatedDraft.generatedDrill.judgeRolePlay.openingLine}</p>
+                  </div>
+
+                  <div className={styles.revealPanel}>
+                    <div className={styles.revealPanelHeader}>
+                      <div>
+                        <span className={styles.generatedSubLabel}>Judge Questions</span>
+                        <p className={styles.revealHint}>
+                          Reveal these when you&apos;re ready to simulate the follow-up.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.revealButton}
+                        onClick={() => setAreJudgeQuestionsRevealed((current) => !current)}
+                        aria-expanded={areJudgeQuestionsRevealed}
+                      >
+                        {areJudgeQuestionsRevealed ? "Hide questions" : "Reveal questions"}
+                      </button>
+                    </div>
+
+                    <div
+                      className={`${styles.revealBody} ${!areJudgeQuestionsRevealed ? styles.revealBodyHidden : ""}`}
+                    >
+                      {!areJudgeQuestionsRevealed && (
+                        <div className={styles.revealMask}>
+                          <p className={styles.revealMaskText}>
+                            Hidden until you choose to reveal the judge follow-up.
+                          </p>
+                        </div>
+                      )}
+                      <ol className={styles.revealQuestionList} aria-hidden={!areJudgeQuestionsRevealed}>
+                        {generatedDraft.generatedDrill.judgeRolePlay.followUpQuestions.map((question, index) => (
+                          <li key={index} className={styles.revealQuestionItem}>
+                            {question}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  </div>
+
+                  <p className={styles.generatedText}>{generatedDraft.generatedDrill.judgeRolePlay.closingLine}</p>
+                </section>
               </div>
-              <p className={styles.generatedText}>{generatedDraft.generatedDrill.judgeRolePlay.closingLine}</p>
             </div>
           </div>
         </motion.div>
@@ -553,23 +643,15 @@ export default function PreparePage() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.3 }}
       >
-        {extractError && (
-          <p className={styles.extractError}>{extractError}</p>
-        )}
         <Link href={backLink} className={styles.cancelButton}>
           Cancel
         </Link>
         <button
           onClick={handleContinue}
           className={styles.continueButton}
-          disabled={extractingState === "extracting" || (type === "interview" && !tweakedScenario)}
+          disabled={type === "interview" && !tweakedScenario}
         >
-          {extractingState === "extracting" ? (
-            <>
-              <Loader2 size={18} className={styles.buttonSpinner} />
-              Extracting...
-            </>
-          ) : type === "interview" && !tweakedScenario ? (
+          {type === "interview" && !tweakedScenario ? (
             <>
               <Loader2 size={18} className={styles.buttonSpinner} />
               Preparing...

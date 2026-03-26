@@ -1232,6 +1232,7 @@ describe('Coach Chat Routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.limitReached).toBe(false);
       expect(mockChatSendMessage).toHaveBeenCalled();
+      expect(mockRecordUsage).not.toHaveBeenCalled();
     });
 
     it('re-checks monthly chat quota inside the serialized send path', async () => {

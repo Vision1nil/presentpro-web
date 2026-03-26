@@ -60,6 +60,8 @@ describe('aiScenarioGeneration prompts and schemas', () => {
     expect(prompt.userPrompt).toContain('<UNTRUSTED_REQUESTED_PERFORMANCE_INDICATORS_START>');
     expect(prompt.userPrompt).toContain('"eventSituationExcerpt"');
     expect(prompt.userPrompt).toContain('Return exactly 2 judge follow-up questions.');
+    expect(prompt.userPrompt).toContain('"summary":"3 to 5 word description"');
+    expect(prompt.userPrompt).toContain('Do not use the event code or official event name as the title.');
   });
 
   it('escapes interview example content that tries to close the untrusted block', () => {
@@ -195,6 +197,7 @@ describe('aiScenarioGeneration prompts and schemas', () => {
     const parsed = DecaGenerationResponseSchema.parse({
       type: 'deca',
       title: 'Training Reset',
+      summary: 'Retrain frontline hotel staff',
       eventCode: 'HRM',
       eventName: 'Human Resources Management',
       cluster: 'businessManagementAdmin',
@@ -227,6 +230,44 @@ describe('aiScenarioGeneration prompts and schemas', () => {
 
     expect(parsed.type).toBe('deca');
     expect(parsed.eventCode).toBe('HRM');
+    expect(parsed.summary).toBe('Retrain frontline hotel staff');
+  });
+
+  it('derives a short summary for older DECA payloads that do not include one', () => {
+    const parsed = DecaGenerationResponseSchema.parse({
+      type: 'deca',
+      title: 'Training Reset',
+      eventCode: 'HRM',
+      eventName: 'Human Resources Management',
+      cluster: 'businessManagementAdmin',
+      participantInstructions: ['Review the event and prepare a role-play response.'],
+      twentyFirstCenturySkills: [
+        'Reason effectively and use systems thinking.',
+        'Make judgments and decisions, and solve problems.',
+        'Communicate clearly.',
+        'Show evidence of creativity.',
+      ],
+      performanceIndicators: ['Assess company learning needs.'],
+      eventSituation: {
+        role: 'Human resources director',
+        organization: 'Harbor Point Hotels',
+        context: ['Staff are returning after an extended disruption.'],
+        task: 'Create a retraining plan for guest-facing employees.',
+        presentationSetup: 'Present your plan to the chief HR officer.',
+      },
+      judgeRolePlay: {
+        role: 'Chief HR officer',
+        motivation: 'You want a retraining plan that is practical and measurable.',
+        openingLine: 'Walk me through your plan.',
+        followUpQuestions: [
+          'How will you measure success?',
+          'How would you reinforce the plan with managers?',
+        ],
+        closingLine: 'Thank you for your work today.',
+      },
+    });
+
+    expect(parsed.summary).toBe('Create a retraining plan for');
   });
 
   it('rejects DECA responses with fewer than two follow-up questions', () => {
@@ -277,6 +318,7 @@ describe('aiScenarioGeneration prompts and schemas', () => {
       'Identify product’s/service’s competitive advantage.',
       'Demonstrate a customer-service mindset.',
       'Handle difficult customers.',
+      'Analyze the business situation and present a practical recommendation.',
     ]);
   });
 
@@ -293,6 +335,9 @@ describe('aiScenarioGeneration prompts and schemas', () => {
     })).toEqual([
       'Identify customer touchpoints in the automotive service industry.',
       'Develop a marketing-mix plan for a service business.',
+      'Analyze the business situation and present a practical recommendation.',
+      'Recommend an actionable business solution.',
+      'Support the recommendation with clear evidence.',
     ]);
   });
 });

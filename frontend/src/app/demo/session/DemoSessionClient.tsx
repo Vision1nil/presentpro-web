@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import SessionPage from "@/app/app/custom-practice/session/page";
 import { Button } from "@/components/ui/button";
 import { saveDraft, getDraft, clearDraft, clearCompletedSession } from "@/lib/storage/draftStorage";
-import { getDemoState, getPracticeSession } from "@/lib/services/api";
+import { getDemoState, getPracticeSession, getPublicDecaCatalog, getPublicDecaCatalogScenario } from "@/lib/services/api";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   buildDemoSessionSummary,
@@ -14,11 +14,13 @@ import {
 } from "@/lib/demo/wizardState";
 import { readDemoWizardState } from "@/lib/demo/wizardStorage";
 import {
-  buildDemoDecaScenarioText,
+  buildGeneratedDecaScenarioText,
   buildInterviewScenarioPrompt,
   findDemoInterviewScenario,
-  findDemoRoleplay,
+  selectOldestPublicDecaCatalogScenario,
 } from "@/lib/demo/sessionBuilder";
+import type { PublicDecaCatalogScenario } from "@/lib/types/publicDecaCatalog";
+import prepareStyles from "@/app/app/drills/prepare/prepare.module.css";
 import styles from "./session.module.css";
 
 type Step = "loading" | "prep" | "starting" | "live";
@@ -39,6 +41,7 @@ async function restoreDemoDraftFromSession(params: {
       decaCluster: (session.deca_cluster as "marketing" | "finance" | "hospitalityTourism" | "businessManagementAdmin" | "entrepreneurship" | null) ?? existingDraft?.decaCluster,
       autoEndEnabled: true,
       origin: "demo",
+      generatedDrill: existingDraft?.generatedDrill?.type === "deca" ? existingDraft.generatedDrill : undefined,
     });
     return;
   }
@@ -91,13 +94,12 @@ export function DemoSessionClient() {
   const [prepRemainingSeconds, setPrepRemainingSeconds] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [demoDecaScenario, setDemoDecaScenario] = useState<PublicDecaCatalogScenario | null>(null);
+  const [isLoadingDemoDecaScenario, setIsLoadingDemoDecaScenario] = useState(false);
+  const [areJudgeQuestionsRevealed, setAreJudgeQuestionsRevealed] = useState(false);
 
   const prepRequired = useMemo(
     () => (wizardState ? prepSecondsForWizard(wizardState) > 0 : false),
-    [wizardState]
-  );
-  const demoRoleplay = useMemo(
-    () => (wizardState?.track === "deca" ? findDemoRoleplay(wizardState.decaEventCode) : null),
     [wizardState]
   );
   const demoInterviewScenario = useMemo(
@@ -107,6 +109,65 @@ export function DemoSessionClient() {
         : null,
     [wizardState]
   );
+
+  useEffect(() => {
+    setAreJudgeQuestionsRevealed(false);
+  }, [demoDecaScenario?.title]);
+
+  useEffect(() => {
+    if (!wizardState || wizardState.track !== "deca") {
+      setDemoDecaScenario(null);
+      setIsLoadingDemoDecaScenario(false);
+      return;
+    }
+
+    let active = true;
+
+    const loadOldestPublishedScenario = async () => {
+      setIsLoadingDemoDecaScenario(true);
+
+      try {
+        const catalog = await getPublicDecaCatalog(wizardState.decaEventCode);
+        if (!active) {
+          return;
+        }
+
+        const oldestScenario = selectOldestPublicDecaCatalogScenario(catalog.scenarios);
+        if (!oldestScenario) {
+          throw new Error("No published demo DECA scenario is available for this event.");
+        }
+
+        const scenario = await getPublicDecaCatalogScenario(oldestScenario.id);
+        if (!active) {
+          return;
+        }
+
+        setDemoDecaScenario(scenario);
+      } catch (loadError) {
+        if (!active) {
+          return;
+        }
+
+        console.warn("[DemoSession] Failed to load oldest published DECA scenario:", loadError);
+        setDemoDecaScenario(null);
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : "Unable to load the demo DECA scenario."
+        );
+      } finally {
+        if (active) {
+          setIsLoadingDemoDecaScenario(false);
+        }
+      }
+    };
+
+    void loadOldestPublishedScenario();
+
+    return () => {
+      active = false;
+    };
+  }, [wizardState]);
 
   useEffect(() => {
     let active = true;
@@ -217,18 +278,21 @@ export function DemoSessionClient() {
 
     try {
       if (wizardState.track === "deca") {
-        const roleplay = findDemoRoleplay(wizardState.decaEventCode);
-        if (!roleplay) {
-          throw new Error("Demo scenario is unavailable for that event.");
+        if (!demoDecaScenario) {
+          throw new Error("The demo DECA scenario is still loading. Please wait a moment.");
         }
 
         saveDraft({
           mode: "deca",
-          subject: buildDemoDecaScenarioText(roleplay),
+          subject: buildGeneratedDecaScenarioText(demoDecaScenario),
           targetDurationSeconds: 5 * 60,
-          decaCluster: roleplay.cluster,
+          decaCluster: demoDecaScenario.cluster,
           autoEndEnabled: true,
           origin: "demo",
+          generatedDrill: {
+            ...demoDecaScenario,
+            type: "deca",
+          },
         });
       } else {
         const scenario = findDemoInterviewScenario(
@@ -261,7 +325,7 @@ export function DemoSessionClient() {
       );
       setStep(prepRequired ? "prep" : "loading");
     }
-  }, [prepRequired, wizardState]);
+  }, [demoDecaScenario, prepRequired, wizardState]);
 
   useEffect(() => {
     if (step === "prep" && prepRemainingSeconds === 0) {
@@ -310,30 +374,182 @@ export function DemoSessionClient() {
     );
   }
 
+  if (wizardState.track === "deca" && isLoadingDemoDecaScenario && !demoDecaScenario) {
+    return renderLoadingState(
+      "Loading demo roleplay",
+      "Pulling the oldest published DECA scenario for this event."
+    );
+  }
+
   return (
     <div className={styles.root}>
-      <div className={styles.headerArea}>
-        <header className={styles.header}>
-          <div className={styles.titleRow}>
-            <h1 className={styles.title}>
-              {wizardState.track === "deca" ? "DECA demo prep" : "Interview demo prep"}
-            </h1>
-            <span className={styles.prepBadge}>
-              <Clock size={14} />
-              {wizardState.track === "deca" ? "10 min prep" : "9 min prep"}
-            </span>
-          </div>
-          <p className={styles.subtitle}>{buildDemoSessionSummary(wizardState)}</p>
-        </header>
-      </div>
+      {wizardState.track !== "deca" ? (
+        <div className={styles.headerArea}>
+          <header className={styles.header}>
+            <div className={styles.titleRow}>
+              <h1 className={styles.title}>Interview demo prep</h1>
+              <span className={styles.prepBadge}>
+                <Clock size={14} />
+                9 min prep
+              </span>
+            </div>
+            <p className={styles.subtitle}>{buildDemoSessionSummary(wizardState)}</p>
+          </header>
+        </div>
+      ) : null}
 
-      {wizardState.track === "deca" && demoRoleplay ? (
-        <div className={styles.contentArea}>
-          <iframe
-            src={`${demoRoleplay.pdfUrl}#toolbar=0`}
-            className={styles.pdfViewer}
-            title={demoRoleplay.title}
-          />
+      {wizardState.track === "deca" && demoDecaScenario ? (
+        <div className={prepareStyles.questionsSection}>
+          <div className={prepareStyles.packetShell}>
+            <section className={prepareStyles.packetHero}>
+              <div className={prepareStyles.packetHeroRow}>
+                <span className={prepareStyles.generatedPacketCode}>{demoDecaScenario.eventCode}</span>
+                <span className={prepareStyles.packetHeroTag}>DECA demo roleplay</span>
+              </div>
+              <h2 className={prepareStyles.generatedPacketTitle}>{demoDecaScenario.title}</h2>
+              <p className={prepareStyles.generatedPacketMeta}>{demoDecaScenario.eventName}</p>
+              <p className={prepareStyles.packetHeroSummary}>
+                Demo prep uses the oldest published scenario for this event. Read the
+                packet, isolate the performance indicators, and reveal the judge follow-up
+                when you want to pressure-test your response.
+              </p>
+            </section>
+
+            <div className={prepareStyles.packetLayout}>
+              <aside className={prepareStyles.packetSidebar}>
+                <section className={prepareStyles.sidebarSection}>
+                  <span className={prepareStyles.generatedLabel}>Participant Instructions</span>
+                  <ol className={prepareStyles.instructionList}>
+                    {demoDecaScenario.participantInstructions.map((instruction, index) => (
+                      <li key={index} className={prepareStyles.instructionItem}>
+                        {instruction}
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+
+                <section className={prepareStyles.sidebarSection}>
+                  <span className={prepareStyles.generatedLabel}>21st Century Skills</span>
+                  <ul className={prepareStyles.skillList}>
+                    {demoDecaScenario.twentyFirstCenturySkills.map((skill, index) => (
+                      <li key={index} className={prepareStyles.skillItem}>
+                        {skill}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </aside>
+
+              <div className={prepareStyles.packetBody}>
+                <section className={prepareStyles.packetSection}>
+                  <div className={prepareStyles.sectionHeading}>
+                    <span className={prepareStyles.generatedLabel}>Event Situation</span>
+                    <h3 className={prepareStyles.sectionTitle}>Start with the role and the situation</h3>
+                  </div>
+
+                  <div className={prepareStyles.situationMeta}>
+                    <div className={prepareStyles.metaBlock}>
+                      <span className={prepareStyles.metaLabel}>Your Role</span>
+                      <p className={prepareStyles.metaValue}>{demoDecaScenario.eventSituation.role}</p>
+                    </div>
+                    <div className={prepareStyles.metaBlock}>
+                      <span className={prepareStyles.metaLabel}>Organization</span>
+                      <p className={prepareStyles.metaValue}>{demoDecaScenario.eventSituation.organization}</p>
+                    </div>
+                  </div>
+
+                  <div className={prepareStyles.situationNarrative}>
+                    {demoDecaScenario.eventSituation.context.map((paragraph, index) => (
+                      <p key={index} className={prepareStyles.generatedText}>{paragraph}</p>
+                    ))}
+                  </div>
+
+                  <div className={prepareStyles.inlineSection}>
+                    <span className={prepareStyles.generatedSubLabel}>Your Task</span>
+                    <p className={prepareStyles.generatedText}>{demoDecaScenario.eventSituation.task}</p>
+                  </div>
+
+                  <div className={prepareStyles.inlineSection}>
+                    <span className={prepareStyles.generatedSubLabel}>Presentation Setup</span>
+                    <p className={prepareStyles.generatedText}>
+                      {demoDecaScenario.eventSituation.presentationSetup}
+                    </p>
+                  </div>
+                </section>
+
+                <section className={prepareStyles.packetSection}>
+                  <div className={prepareStyles.sectionHeading}>
+                    <span className={prepareStyles.generatedLabel}>Performance Indicators</span>
+                    <h3 className={prepareStyles.sectionTitle}>What the judge is scoring you on</h3>
+                  </div>
+
+                  <ol className={prepareStyles.piList}>
+                    {demoDecaScenario.performanceIndicators.map((indicator, index) => (
+                      <li key={index} className={prepareStyles.piItem}>
+                        <span className={prepareStyles.piNumber}>PI {index + 1}</span>
+                        <p className={prepareStyles.piText}>{indicator}</p>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+
+                <section className={prepareStyles.packetSection}>
+                  <div className={prepareStyles.sectionHeading}>
+                    <span className={prepareStyles.generatedLabel}>Judge Role-Play</span>
+                    <h3 className={prepareStyles.sectionTitle}>Keep the follow-up hidden until you want it</h3>
+                  </div>
+
+                  <div className={prepareStyles.judgeSummary}>
+                    <p className={prepareStyles.generatedText}>
+                      <strong>Judge role:</strong> {demoDecaScenario.judgeRolePlay.role}
+                    </p>
+                    <p className={prepareStyles.generatedText}>{demoDecaScenario.judgeRolePlay.motivation}</p>
+                    <p className={prepareStyles.generatedText}>{demoDecaScenario.judgeRolePlay.openingLine}</p>
+                  </div>
+
+                  <div className={prepareStyles.revealPanel}>
+                    <div className={prepareStyles.revealPanelHeader}>
+                      <div>
+                        <span className={prepareStyles.generatedSubLabel}>Judge Questions</span>
+                        <p className={prepareStyles.revealHint}>
+                          Reveal these when you&apos;re ready to simulate the follow-up.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className={prepareStyles.revealButton}
+                        onClick={() => setAreJudgeQuestionsRevealed((current) => !current)}
+                        aria-expanded={areJudgeQuestionsRevealed}
+                      >
+                        {areJudgeQuestionsRevealed ? "Hide questions" : "Reveal questions"}
+                      </button>
+                    </div>
+
+                    <div
+                      className={`${prepareStyles.revealBody} ${!areJudgeQuestionsRevealed ? prepareStyles.revealBodyHidden : ""}`}
+                    >
+                      {!areJudgeQuestionsRevealed && (
+                        <div className={prepareStyles.revealMask}>
+                          <p className={prepareStyles.revealMaskText}>
+                            Hidden until you choose to reveal the judge follow-up.
+                          </p>
+                        </div>
+                      )}
+                      <ol className={prepareStyles.revealQuestionList} aria-hidden={!areJudgeQuestionsRevealed}>
+                        {demoDecaScenario.judgeRolePlay.followUpQuestions.map((question, index) => (
+                          <li key={index} className={prepareStyles.revealQuestionItem}>
+                            {question}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  </div>
+
+                  <p className={prepareStyles.generatedText}>{demoDecaScenario.judgeRolePlay.closingLine}</p>
+                </section>
+              </div>
+            </div>
+          </div>
         </div>
       ) : null}
 

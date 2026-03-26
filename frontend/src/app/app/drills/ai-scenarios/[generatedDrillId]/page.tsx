@@ -5,6 +5,7 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { getGeneratedDrill, markGeneratedDrillOpened } from "@/lib/services/api";
+import { getGeneratedDrillBackPath } from "@/lib/drillNavigation";
 import type { GeneratedAIScenario } from "@/lib/types/drills";
 import { GeneratedScenarioPreview } from "../GeneratedScenarioPreview";
 import { createGeneratedScenarioDraft, getGeneratedScenarioLaunchPath } from "../generatedScenarioDraft";
@@ -69,9 +70,9 @@ export default function GeneratedDrillDetailPage() {
 
   return (
     <div className={styles.container}>
-      <Link href="/app/drills/ai-scenarios" prefetch={false} className={styles.backLink}>
+      <Link href={scenario ? getGeneratedDrillBackPath(scenario) : "/app/drills"} prefetch={false} className={styles.backLink}>
         <ArrowLeft size={16} />
-        Back to Generated Drills
+        Back
       </Link>
 
       {isLoading && (

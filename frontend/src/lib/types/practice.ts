@@ -133,6 +133,7 @@ export interface GeneratedDecaJudgeRolePlay {
 export interface GeneratedDecaDrill {
   type: 'deca';
   title: string;
+  summary: string;
   eventCode: string;
   eventName: string;
   participantInstructions: string[];
@@ -285,6 +286,8 @@ export interface CompletedSessionContext {
   questionTimings?: QuestionTiming[];
   // Where the session was started from
   origin?: 'drills' | 'custom-practice' | 'demo';
+  // Optional structured metadata for generated drill flows
+  generatedDrill?: GeneratedDrill;
   // Streaming transcription metadata
   streaming?: {
     attempted: boolean;

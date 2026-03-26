@@ -40,25 +40,25 @@ const PRACTICE_MODES: Array<{
   id: PracticeSubject;
   title: string;
   desc: string;
-  icon: string;
+  eyebrow: string;
 }> = [
   {
     id: "jobInterviewPrep",
     title: "Job Interview",
     desc: "Practice answering common interview questions",
-    icon: "JI",
+    eyebrow: "Interview prep",
   },
   {
     id: "deca",
     title: "DECA Competition",
     desc: "Prepare for DECA roleplay events",
-    icon: "DC",
+    eyebrow: "Competition prep",
   },
   {
     id: "generalPresentation",
     title: "General Presentation",
     desc: "Practice any presentation with AI feedback",
-    icon: "GP",
+    eyebrow: "Presentation prep",
   },
 ];
 
@@ -122,6 +122,30 @@ const INTERVIEW_CLUSTERS: Array<{
 ];
 
 const DURATION_PRESETS = [2, 5, 10, 15, 20, 25];
+
+const STEP_LABELS: Record<Step, string> = {
+  mode: "Practice type",
+  cluster: "Focus area",
+  subject: "Session brief",
+  duration: "Session length",
+  review: "Review",
+};
+
+const STEP_TITLES: Record<Step, string> = {
+  mode: "What are you practicing for?",
+  cluster: "Choose the right track",
+  subject: "What will you talk about?",
+  duration: "How long do you want to practice?",
+  review: "Ready to start?",
+};
+
+const STEP_DESCRIPTIONS: Record<Step, string> = {
+  mode: "Choose the rehearsal format so the coaching and prompts match the moment you are preparing for.",
+  cluster: "Narrow the session to the category that best reflects the questions you expect to face.",
+  subject: "Give the coach enough context to tailor feedback to your exact presentation, prompt, or interview topic.",
+  duration: "Set a realistic window for this practice block. Short, focused sessions usually work best.",
+  review: "Confirm the setup before you enter the live session.",
+};
 
 function getSteps(mode: PracticeSubject | null, modePreSelected: boolean): Step[] {
   // If mode was pre-selected via URL param, skip the mode step
@@ -382,13 +406,32 @@ function SetupPageContent() {
   // Get the display step number (1-indexed based on position in steps array)
   const getStepNumber = (step: Step): number => steps.indexOf(step) + 1;
 
+  const currentStepLabel = STEP_LABELS[currentStep];
+  const currentStepTitle = STEP_TITLES[currentStep];
+  const currentStepDescription = STEP_DESCRIPTIONS[currentStep];
+  const currentStepNumber = currentStepIndex + 1;
+
+  const selectionSummary = [
+    !modePreSelected && formData.mode
+      ? { label: "Practice type", value: getModeTitle(formData.mode) }
+      : null,
+    formData.mode === "deca" && formData.decaCluster
+      ? { label: "DECA cluster", value: getClusterTitle(formData.decaCluster) }
+      : null,
+    formData.mode === "jobInterviewPrep" && formData.interviewCluster
+      ? { label: "Interview type", value: getInterviewClusterTitle(formData.interviewCluster) }
+      : null,
+    formData.subject
+      ? { label: "Brief", value: formData.subject.length > 96 ? `${formData.subject.slice(0, 96)}...` : formData.subject }
+      : null,
+    { label: "Duration", value: `${formData.durationMinutes} minutes` },
+  ].filter((item): item is { label: string; value: string } => item !== null);
+
   const renderStepContent = () => {
     switch (currentStep) {
       case "mode":
         return (
           <>
-            <div className={styles.stepLabel}>Step {getStepNumber("mode")}</div>
-            <h2 className={styles.stepTitle}>What are you practicing for?</h2>
             <div className={`${styles.optionsGrid} ${styles.twoCol}`}>
               {PRACTICE_MODES.map((mode) => {
                 const isHovered = hoveredOption === `mode-${mode.id}`;
@@ -433,14 +476,10 @@ function SetupPageContent() {
                           />
                         ))}
                       </span>
-                      <div className={styles.optionIcon}>{mode.icon}</div>
+                      <div className={styles.optionEyebrow}>{mode.eyebrow}</div>
                       <div className={styles.optionTitle}>{mode.title}</div>
                       <div className={styles.optionDesc}>{mode.desc}</div>
-                      <div className={styles.optionCheck}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>
-                        </div>
+                      <div className={styles.optionState}>{isSelected ? "Selected" : "Choose"}</div>
                     </button>
                   </div>
                 );
@@ -453,8 +492,6 @@ function SetupPageContent() {
         if (formData.mode === "deca") {
           return (
             <>
-              <div className={styles.stepLabel}>Step {getStepNumber("cluster")}</div>
-              <h2 className={styles.stepTitle}>Select your DECA cluster</h2>
               <div className={styles.optionsGrid}>
                 {DECA_CLUSTERS.map((cluster) => {
                   const isHovered = hoveredOption === `deca-${cluster.id}`;
@@ -497,15 +534,12 @@ function SetupPageContent() {
                                 left: `${ripple.x}px`,
                               }}
                             />
-                          ))}
-                        </span>
+                        ))}
+                      </span>
+                        <div className={styles.optionEyebrow}>DECA track</div>
                         <div className={styles.optionTitle}>{cluster.title}</div>
                         <div className={styles.optionDesc}>{cluster.desc}</div>
-                        <div className={styles.optionCheck}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>
-                        </div>
+                        <div className={styles.optionState}>{isSelected ? "Selected" : "Choose"}</div>
                       </button>
                     </div>
                   );
@@ -517,8 +551,6 @@ function SetupPageContent() {
         if (formData.mode === "jobInterviewPrep") {
           return (
             <>
-              <div className={styles.stepLabel}>Step {getStepNumber("cluster")}</div>
-              <h2 className={styles.stepTitle}>What type of interview?</h2>
               <div className={`${styles.optionsGrid} ${styles.twoCol}`}>
                 {INTERVIEW_CLUSTERS.map((cluster) => {
                   const isHovered = hoveredOption === `interview-${cluster.id}`;
@@ -561,15 +593,12 @@ function SetupPageContent() {
                                 left: `${ripple.x}px`,
                               }}
                             />
-                          ))}
-                        </span>
+                        ))}
+                      </span>
+                        <div className={styles.optionEyebrow}>Interview track</div>
                         <div className={styles.optionTitle}>{cluster.title}</div>
                         <div className={styles.optionDesc}>{cluster.desc}</div>
-                        <div className={styles.optionCheck}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>
-                        </div>
+                        <div className={styles.optionState}>{isSelected ? "Selected" : "Choose"}</div>
                       </button>
                     </div>
                   );
@@ -583,8 +612,6 @@ function SetupPageContent() {
       case "subject":
         return (
           <>
-            <div className={styles.stepLabel}>Step {getStepNumber("subject")}</div>
-            <h2 className={styles.stepTitle}>What will you talk about?</h2>
             <div className={styles.inputGroup}>
               <label className={styles.inputLabel} htmlFor="subject">
                 Topic or prompt <span className={styles.required}>*</span>
@@ -651,22 +678,6 @@ function SetupPageContent() {
                     disabled={pdfUploading}
                     className={styles.pdfInput}
                   />
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                    <line x1="12" y1="18" x2="12" y2="12" />
-                    <line x1="9" y1="15" x2="15" y2="15" />
-                  </svg>
                   {pdfUploading ? "Extracting text..." : "Upload PDF (max 10 pages, 10MB)"}
                 </label>
 
@@ -692,8 +703,6 @@ function SetupPageContent() {
       case "duration":
         return (
           <>
-            <div className={styles.stepLabel}>Step {getStepNumber("duration")}</div>
-            <h2 className={styles.stepTitle}>How long do you want to practice?</h2>
             <div className={styles.durationSelector}>
               <div className={styles.durationDisplay}>
                 <span className={styles.durationValue}>
@@ -740,8 +749,6 @@ function SetupPageContent() {
       case "review":
         return (
           <>
-            <div className={styles.stepLabel}>Review</div>
-            <h2 className={styles.stepTitle}>Ready to start?</h2>
             <div className={styles.reviewGrid}>
               <div className={styles.reviewItem}>
                 <span className={styles.reviewLabel}>Practice Type</span>
@@ -828,53 +835,92 @@ function SetupPageContent() {
   return (
     <div className={styles.container}>
       <header className={styles.header}>
+        <div className={styles.kicker}>Custom Practice</div>
         <h1 className={styles.title}>Set up your session</h1>
         <p className={styles.subtitle}>
-          Configure your practice session and get ready to improve
+          Build a focused practice session with the right prompt, pacing, and structure before you begin.
         </p>
       </header>
 
-      <div className={styles.progress}>
-        {steps.map((step, i) => (
-          <div
-            key={step}
-            className={`${styles.progressStep} ${
-              i < currentStepIndex
-                ? styles.completed
-                : i === currentStepIndex
-                ? styles.active
-                : ""
-            }`}
-          />
-        ))}
-      </div>
+      <div className={styles.setupShell}>
+        <aside className={styles.sidebar}>
+          <div className={styles.sidebarPanel}>
+            <div className={styles.stepMeta}>
+              <span className={styles.stepCount}>
+                {String(currentStepNumber).padStart(2, "0")}
+              </span>
+              <div className={styles.stepMetaCopy}>
+                <div className={styles.stepMetaLabel}>Current step</div>
+                <h2 className={styles.stepMetaTitle}>{currentStepLabel}</h2>
+              </div>
+            </div>
 
-      <div className={styles.card}>
-        <div className={styles.cardInner}>{renderStepContent()}</div>
+            <p className={styles.stepMetaDescription}>{currentStepDescription}</p>
 
-        <div className={styles.cardFooter}>
-          <button type="button" className={styles.backBtn} onClick={handleBack}>
-            ← Back
-          </button>
+            <div className={styles.progress}>
+              {steps.map((step, i) => (
+                <div
+                  key={step}
+                  className={`${styles.progressStep} ${
+                    i < currentStepIndex
+                      ? styles.completed
+                      : i === currentStepIndex
+                        ? styles.active
+                        : ""
+                  }`}
+                >
+                  <span className={styles.progressIndex}>{String(i + 1).padStart(2, "0")}</span>
+                  <span className={styles.progressLabel}>{STEP_LABELS[step]}</span>
+                </div>
+              ))}
+            </div>
+          </div>
 
-          {currentStep === "review" ? (
-            <button
-              type="button"
-              className={styles.startBtn}
-              onClick={handleStartSession}
-            >
-              Start Session →
+          <div className={styles.sidebarPanel}>
+            <div className={styles.sidebarSectionLabel}>Session summary</div>
+            <div className={styles.summaryList}>
+              {selectionSummary.map((item) => (
+                <div key={item.label} className={styles.summaryItem}>
+                  <div className={styles.summaryLabel}>{item.label}</div>
+                  <div className={styles.summaryValue}>{item.value}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </aside>
+
+        <div className={styles.card}>
+          <div className={styles.cardInner}>
+            <div className={styles.stepLabel}>Step {getStepNumber(currentStep)}</div>
+            <h2 className={styles.stepTitle}>{currentStepTitle}</h2>
+            <p className={styles.stepIntro}>{currentStepDescription}</p>
+            {renderStepContent()}
+          </div>
+
+          <div className={styles.cardFooter}>
+            <button type="button" className={styles.backBtn} onClick={handleBack}>
+              Back
             </button>
-          ) : (
-            <button
-              type="button"
-              className={styles.nextBtn}
-              onClick={handleNext}
-              disabled={!canProceed()}
-            >
-              Continue →
-            </button>
-          )}
+
+            {currentStep === "review" ? (
+              <button
+                type="button"
+                className={styles.startBtn}
+                onClick={handleStartSession}
+              >
+                Start session
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={styles.nextBtn}
+                onClick={handleNext}
+                disabled={!canProceed()}
+              >
+                Continue
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

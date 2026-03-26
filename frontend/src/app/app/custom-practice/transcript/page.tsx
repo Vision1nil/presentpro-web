@@ -563,6 +563,10 @@ export default function TranscriptPage() {
         interviewCluster: session.interviewCluster,
         interviewerRole: session.interviewerRole,
         interviewingFor: session.interviewingFor,
+        performanceIndicators:
+          session.generatedDrill?.type === "deca"
+            ? session.generatedDrill.performanceIndicators
+            : undefined,
         speechStats: {
           wordCount: transcriptState.stats.wordCount,
           fillerWordCount: transcriptState.stats.fillerWordCount,

@@ -71,9 +71,16 @@ aiScenariosRouter.post('/generate', authMiddleware, coachLimiter, async (req, re
     shouldReleaseUsage = true;
     usagePeriodStart = usageConsumption.periodStart;
 
+    const generationRequest = parsed.data.type === 'deca'
+      ? (() => {
+          const { selectedExamples: _selectedExamples, ...requestWithoutExamples } = parsed.data;
+          return requestWithoutExamples;
+        })()
+      : parsed.data;
+
     const scenario = await generateAIScenario({
       userId,
-      request: parsed.data,
+      request: generationRequest,
     });
     const generatedDrill = await createGeneratedDrill({
       userId,

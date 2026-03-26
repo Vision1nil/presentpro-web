@@ -5,6 +5,7 @@ import styles from "./improvements.module.css";
 
 interface ImprovementCardProps {
   issue: TopIssue;
+  index: number;
 }
 
 /**
@@ -35,18 +36,25 @@ function getScoreClass(score: number): string {
  *
  * Display-only card for a single issue.
  */
-export function ImprovementCard({ issue }: ImprovementCardProps) {
+export function ImprovementCard({ issue, index }: ImprovementCardProps) {
   const evidenceToShow = issue.evidence.slice(0, 3);
   // Score is already 1-100 from backend
   const scorePercentage = Math.round(issue.score);
+  const issueNumber = String(index + 1).padStart(2, "0");
 
   return (
     <article className={styles.card}>
       <div className={styles.cardHeader}>
-        <h3 className={styles.cardTitle}>{issue.title}</h3>
-        <span className={`${styles.scoreBadge} ${getScoreClass(scorePercentage)}`}>
-          {scorePercentage}%
-        </span>
+        <div className={styles.cardHeading}>
+          <span className={styles.cardIndex}>Issue {issueNumber}</span>
+          <h3 className={styles.cardTitle}>{issue.title}</h3>
+        </div>
+        <div className={styles.cardScoreBlock}>
+          <span className={styles.scoreLabel}>Pattern score</span>
+          <span className={`${styles.scoreBadge} ${getScoreClass(scorePercentage)}`}>
+            {scorePercentage}%
+          </span>
+        </div>
       </div>
 
       <p className={styles.cardDescription}>{issue.description}</p>

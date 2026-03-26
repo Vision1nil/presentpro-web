@@ -14,6 +14,7 @@ function createMockSupabaseClient() {
     const chain: Record<string, MockFn> = {
       eq: jest.fn(() => chain),
       single: mockSingle,
+      maybeSingle: mockSingle,
     };
     return chain;
   };
@@ -54,7 +55,10 @@ const {
 
 describe('billingUsage', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    mockSingle.mockReset();
+    mockInsert.mockReset();
+    mockRpc.mockReset();
+    mockSingle.mockResolvedValue({ data: null, error: null });
   });
 
   describe('getBillingStatus', () => {
@@ -202,6 +206,51 @@ describe('billingUsage', () => {
       expect(status.usage.minutesUsed).toBe(0);
       expect(status.usage.sessionsUsed).toBe(0);
       expect(status.usage.chatMessagesUsed).toBe(0);
+    });
+
+    it('returns unbounded usage limits for platform admins without changing entitlement', async () => {
+      mockSingle
+        .mockResolvedValueOnce({
+          data: {
+            plan_code: 'base_monthly',
+            access_level: 'base',
+            billing_status: 'active',
+            interval: 'month',
+            current_period_end: '2026-12-01T00:00:00Z',
+            cancel_at_period_end: false,
+            lifetime_granted_at: null,
+          },
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: {
+            user_id: TEST_USER_ID,
+            period_start: '2026-02-01',
+            minutes_used: 120,
+            sessions_used: 15,
+            chat_messages_used: 8,
+            transcript_tokens_used: 50000,
+            storage_bytes_used: 10485760,
+          },
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: {
+            role: 'platform_admin',
+          },
+          error: null,
+        });
+
+      const status = await getBillingStatus(TEST_USER_ID);
+      expect(status.entitlement.accessLevel).toBe('base');
+      expect(status.limits.minutes).toBe(2_147_483_647);
+      expect(status.limits.sessions).toBe(2_147_483_647);
+      expect(status.limits.chatMessagesPerSession).toBe(2_147_483_647);
+      expect(status.limits.chatMessagesMonthlyTotal).toBe(2_147_483_647);
+      expect(status.limits.improvementPlansPerWeek).toBe(2_147_483_647);
+      expect(status.limits.improvementAnalysisRefreshesPerDay).toBe(2_147_483_647);
+      expect(status.limits.aiScenarioUnitsPerWeek).toBe(2_147_483_647);
+      expect(status.usage.minutesUsed).toBe(120);
     });
   });
 

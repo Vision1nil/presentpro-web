@@ -1,16 +1,28 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  importUsers,
+  getAdminDecaCatalogBatch,
+  getAdminDecaCatalogSummary,
   getUsageSummary,
+  importUsers,
+  startAdminDecaCatalogBatch,
   type ImportUserRow,
   type ImportUsersResponse,
   type UsageSummaryResponse,
 } from '@/lib/services/api';
+import {
+  ADMIN_DECA_GENERATION_MODELS,
+  type AdminDecaCatalogBatchEventStatus,
+  type AdminDecaCatalogBatchProgress,
+  type AdminDecaCatalogBatchStatus,
+  type AdminDecaCatalogSummaryResponse,
+  type AdminDecaGenerationModelKey,
+} from '@/lib/types/adminDecaCatalog';
+import type { DecaEvent } from '@/lib/types/drills';
 import styles from './admin.module.css';
 
-type Tab = 'import' | 'usage';
+type Tab = 'import' | 'usage' | 'catalog';
 type ImportMode = 'csv' | 'manual';
 
 const EXPECTED_HEADERS = ['first_name', 'last_name', 'email', 'password', 'date_of_birth'];
@@ -20,6 +32,67 @@ const IMPORT_ERROR_LABELS: Record<string, string> = {
   entitlement_upsert_failed: 'Failed to assign access entitlement',
   create_user_failed: 'Failed to create auth user',
 };
+
+const DEFAULT_CATALOG_COUNT_PER_EVENT = '5';
+const DEFAULT_CATALOG_MODEL_KEY = ADMIN_DECA_GENERATION_MODELS[0]?.key ?? 'gemini-3-flash-preview';
+const TERMINAL_CATALOG_BATCH_STATUSES: AdminDecaCatalogBatchStatus[] = [
+  'completed',
+  'completed_partial',
+  'failed',
+];
+
+function getBatchStatusLabel(status: AdminDecaCatalogBatchStatus): string {
+  switch (status) {
+    case 'queued':
+      return 'Queued';
+    case 'running':
+      return 'Running';
+    case 'completed':
+      return 'Completed';
+    case 'completed_partial':
+      return 'Completed partial';
+    case 'failed':
+      return 'Failed';
+  }
+}
+
+function getBatchEventStatusLabel(status: AdminDecaCatalogBatchEventStatus): string {
+  switch (status) {
+    case 'queued':
+      return 'Queued';
+    case 'running':
+      return 'Running';
+    case 'published':
+      return 'Published';
+    case 'published_partial':
+      return 'Published partial';
+    case 'failed':
+      return 'Failed';
+  }
+}
+
+function getCatalogStatusPillClass(status: AdminDecaCatalogBatchStatus | AdminDecaCatalogBatchEventStatus): string {
+  switch (status) {
+    case 'queued':
+      return styles.catalogStatusQueued;
+    case 'running':
+      return styles.catalogStatusRunning;
+    case 'published':
+      return styles.catalogStatusPublished;
+    case 'published_partial':
+      return styles.catalogStatusPublishedPartial;
+    case 'completed':
+      return styles.catalogStatusCompleted;
+    case 'completed_partial':
+      return styles.catalogStatusCompletedPartial;
+    case 'failed':
+      return styles.catalogStatusFailed;
+  }
+}
+
+function isTerminalCatalogBatchStatus(status: AdminDecaCatalogBatchStatus): boolean {
+  return TERMINAL_CATALOG_BATCH_STATUSES.includes(status);
+}
 
 function splitNonEmptyLines(value: string): string[] {
   return value
@@ -166,6 +239,138 @@ export default function AdminClient() {
   const [toDate, setToDate] = useState('');
   const [orgFilter, setOrgFilter] = useState('');
 
+  const [catalogSummary, setCatalogSummary] = useState<AdminDecaCatalogSummaryResponse | null>(null);
+  const [catalogSummaryError, setCatalogSummaryError] = useState('');
+  const [catalogSummaryStatus, setCatalogSummaryStatus] = useState('');
+  const [catalogSelectedEventCodes, setCatalogSelectedEventCodes] = useState<DecaEvent[]>([]);
+  const [catalogCountPerEvent, setCatalogCountPerEvent] = useState(DEFAULT_CATALOG_COUNT_PER_EVENT);
+  const [catalogModelKey, setCatalogModelKey] = useState<AdminDecaGenerationModelKey>(DEFAULT_CATALOG_MODEL_KEY);
+  const [catalogStartStatus, setCatalogStartStatus] = useState('');
+  const [catalogStartError, setCatalogStartError] = useState('');
+  const [catalogBatchStatusMessage, setCatalogBatchStatusMessage] = useState('');
+  const [catalogActiveBatchId, setCatalogActiveBatchId] = useState<string | null>(null);
+  const [catalogBatchProgress, setCatalogBatchProgress] = useState<AdminDecaCatalogBatchProgress | null>(null);
+  const [catalogBatchError, setCatalogBatchError] = useState('');
+  const [isLoadingCatalogSummary, setIsLoadingCatalogSummary] = useState(false);
+  const [isStartingCatalogBatch, setIsStartingCatalogBatch] = useState(false);
+
+  const catalogSupportedEvents = useMemo(() => catalogSummary?.supportedEvents ?? [], [catalogSummary]);
+  const catalogSelectedEventSet = useMemo(() => new Set(catalogSelectedEventCodes), [catalogSelectedEventCodes]);
+  const selectedCatalogEvents = useMemo(
+    () => catalogSupportedEvents.filter((event) => catalogSelectedEventSet.has(event.eventCode)),
+    [catalogSupportedEvents, catalogSelectedEventSet]
+  );
+  const selectedCatalogCount = catalogSelectedEventCodes.length;
+  const parsedCatalogCountPerEvent = Number(catalogCountPerEvent);
+  const isCatalogCountValid = Number.isInteger(parsedCatalogCountPerEvent) && parsedCatalogCountPerEvent >= 1 && parsedCatalogCountPerEvent <= 50;
+  const isCatalogStartDisabled = !catalogSelectedEventCodes.length || !isCatalogCountValid || isStartingCatalogBatch;
+  const visibleCatalogBatch = catalogBatchProgress;
+  const visibleCatalogBatchIsLive = Boolean(visibleCatalogBatch && !isTerminalCatalogBatchStatus(visibleCatalogBatch.status));
+  const catalogSelectionInitializedRef = useRef(false);
+
+  useEffect(() => {
+    if (activeTab !== 'catalog') {
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadSummary = async () => {
+      setIsLoadingCatalogSummary(true);
+      setCatalogSummaryError('');
+
+      try {
+        const summary = await getAdminDecaCatalogSummary();
+        if (cancelled) return;
+
+        setCatalogSummary(summary);
+        setCatalogSummaryStatus(`Loaded ${summary.totals.supportedEvents} supported DECA events.`);
+      } catch (error) {
+        if (cancelled) return;
+        const message = error instanceof Error ? error.message : 'Failed to load DECA catalog summary';
+        setCatalogSummaryError(message);
+        setCatalogSummaryStatus('');
+      } finally {
+        if (!cancelled) {
+          setIsLoadingCatalogSummary(false);
+        }
+      }
+    };
+
+    void loadSummary();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== 'catalog' || catalogSupportedEvents.length === 0 || catalogSelectionInitializedRef.current) {
+      return;
+    }
+
+    catalogSelectionInitializedRef.current = true;
+    setCatalogSelectedEventCodes(catalogSupportedEvents.map((event) => event.eventCode));
+  }, [activeTab, catalogSupportedEvents]);
+
+  useEffect(() => {
+    if (activeTab !== 'catalog' || !catalogActiveBatchId) {
+      return;
+    }
+
+    let cancelled = false;
+    let pollTimer: number | null = null;
+
+    const pollBatch = async () => {
+      try {
+        const progress = await getAdminDecaCatalogBatch(catalogActiveBatchId);
+        if (cancelled) return;
+
+        setCatalogBatchProgress(progress);
+        setCatalogBatchError('');
+        setCatalogBatchStatusMessage(
+          progress.status === 'queued' || progress.status === 'running'
+            ? `Batch ${progress.batchId.slice(0, 8)} is ${getBatchStatusLabel(progress.status).toLowerCase()}.`
+            : `Batch ${progress.batchId.slice(0, 8)} finished with ${getBatchStatusLabel(progress.status).toLowerCase()}.`
+        );
+
+        try {
+          const summary = await getAdminDecaCatalogSummary();
+          if (cancelled) return;
+
+          setCatalogSummary(summary);
+          setCatalogSummaryError('');
+          setCatalogSummaryStatus(`Loaded ${summary.totals.supportedEvents} supported DECA events.`);
+        } catch (summaryError) {
+          if (cancelled) return;
+          const message = summaryError instanceof Error ? summaryError.message : 'Failed to refresh DECA catalog summary';
+          setCatalogSummaryError(message);
+        }
+
+        if (isTerminalCatalogBatchStatus(progress.status)) {
+          setCatalogActiveBatchId(null);
+        }
+      } catch (error) {
+        if (cancelled) return;
+
+        const message = error instanceof Error ? error.message : 'Failed to load DECA catalog batch progress';
+        setCatalogBatchError(message);
+      }
+    };
+
+    void pollBatch();
+    pollTimer = window.setInterval(() => {
+      void pollBatch();
+    }, 3000);
+
+    return () => {
+      cancelled = true;
+      if (pollTimer) {
+        window.clearInterval(pollTimer);
+      }
+    };
+  }, [activeTab, catalogActiveBatchId]);
+
   const handleImport = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
@@ -239,22 +444,118 @@ export default function AdminClient() {
     }
   };
 
+  const handleCatalogSelectAll = () => {
+    setCatalogSelectedEventCodes(catalogSupportedEvents.map((event) => event.eventCode));
+    setCatalogStartError('');
+    setCatalogSummaryStatus('');
+  };
+
+  const handleCatalogClearSelection = () => {
+    setCatalogSelectedEventCodes([]);
+    setCatalogStartError('');
+    setCatalogSummaryStatus('');
+  };
+
+  const handleCatalogToggleEvent = (eventCode: DecaEvent) => {
+    setCatalogSelectedEventCodes((current) => (
+      current.includes(eventCode)
+        ? current.filter((value) => value !== eventCode)
+        : [...current, eventCode]
+    ));
+    setCatalogStartError('');
+    setCatalogSummaryStatus('');
+  };
+
+  const handleCatalogRefreshSummary = async () => {
+    setIsLoadingCatalogSummary(true);
+    setCatalogSummaryError('');
+
+    try {
+      const summary = await getAdminDecaCatalogSummary();
+      setCatalogSummary(summary);
+      setCatalogSummaryError('');
+      setCatalogSummaryStatus(`Loaded ${summary.totals.supportedEvents} supported DECA events.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to load DECA catalog summary';
+      setCatalogSummaryError(message);
+      setCatalogSummaryStatus('');
+    } finally {
+      setIsLoadingCatalogSummary(false);
+    }
+  };
+
+  const handleStartCatalogBatch = async () => {
+    if (!catalogSelectedEventCodes.length) {
+      setCatalogStartError('Select at least one event code.');
+      return;
+    }
+
+    if (!isCatalogCountValid) {
+      setCatalogStartError('Count per event must be between 1 and 50.');
+      return;
+    }
+
+    setIsStartingCatalogBatch(true);
+    setCatalogStartError('');
+    setCatalogStartStatus('Starting batch...');
+    setCatalogBatchError('');
+    setCatalogBatchStatusMessage('');
+
+    try {
+      const response = await startAdminDecaCatalogBatch({
+        eventCodes: catalogSelectedEventCodes,
+        countPerEvent: parsedCatalogCountPerEvent,
+        modelKey: catalogModelKey,
+      });
+
+      setCatalogStartStatus(`Batch ${response.batchId.slice(0, 8)} queued.`);
+      setCatalogActiveBatchId(response.batchId);
+
+      try {
+        const progress = await getAdminDecaCatalogBatch(response.batchId);
+        setCatalogBatchProgress(progress);
+        setCatalogBatchStatusMessage(`Batch ${progress.batchId.slice(0, 8)} is ${getBatchStatusLabel(progress.status).toLowerCase()}.`);
+      } catch (progressError) {
+        const message = progressError instanceof Error ? progressError.message : 'Failed to load batch progress';
+        setCatalogBatchError(message);
+      }
+
+      void handleCatalogRefreshSummary();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to start DECA catalog batch';
+      setCatalogStartError(message);
+      setCatalogStartStatus('');
+      setCatalogActiveBatchId(null);
+    } finally {
+      setIsStartingCatalogBatch(false);
+    }
+  };
+
   return (
     <div className={styles.container}>
       <h1 className={styles.title}>Admin Dashboard</h1>
 
       <div className={styles.tabs}>
         <button
+          type="button"
           className={`${styles.tab} ${activeTab === 'import' ? styles.activeTab : ''}`}
           onClick={() => setActiveTab('import')}
         >
           Import Users
         </button>
         <button
+          type="button"
           className={`${styles.tab} ${activeTab === 'usage' ? styles.activeTab : ''}`}
           onClick={() => setActiveTab('usage')}
         >
           Usage Summary
+        </button>
+        <button
+          type="button"
+          className={`${styles.tab} ${activeTab === 'catalog' ? styles.activeTab : ''}`}
+          onClick={() => setActiveTab('catalog')}
+        >
+          DECA Catalog
         </button>
       </div>
 
@@ -393,6 +694,243 @@ export default function AdminClient() {
                   </ul>
                 </div>
               )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'catalog' && (
+        <div className={styles.panel}>
+          <div className={styles.sectionHeader}>
+            <div>
+              <h2 className={styles.sectionTitle}>DECA Catalog Generator</h2>
+              <p className={styles.sectionDescription}>
+                Start one backend-owned batch across multiple DECA events. Each event stays hidden until its run finishes.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleCatalogRefreshSummary}
+              disabled={isLoadingCatalogSummary}
+              className={styles.subTab}
+            >
+              {isLoadingCatalogSummary ? 'Refreshing...' : 'Refresh summary'}
+            </button>
+          </div>
+
+          {catalogSummaryError && <p className={styles.error}>{catalogSummaryError}</p>}
+          {catalogStartError && <p className={styles.error}>{catalogStartError}</p>}
+          {catalogBatchError && <p className={styles.error}>{catalogBatchError}</p>}
+          {catalogSummaryStatus && <p className={styles.status}>{catalogSummaryStatus}</p>}
+          {catalogStartStatus && <p className={styles.status}>{catalogStartStatus}</p>}
+          {catalogBatchStatusMessage && <p className={styles.status}>{catalogBatchStatusMessage}</p>}
+
+          {catalogSummary ? (
+            <>
+              <div className={styles.statsGrid}>
+                <div className={styles.statCard}>
+                  <span className={styles.statLabel}>Published Scenarios</span>
+                  <span className={styles.statValue}>{catalogSummary.totals.published}</span>
+                </div>
+                <div className={styles.statCard}>
+                  <span className={styles.statLabel}>Supported Events</span>
+                  <span className={styles.statValue}>{catalogSummary.totals.supportedEvents}</span>
+                </div>
+                <div className={styles.statCard}>
+                  <span className={styles.statLabel}>Empty Events</span>
+                  <span className={styles.statValue}>{catalogSummary.totals.emptyEvents}</span>
+                </div>
+                <div className={styles.statCard}>
+                  <span className={styles.statLabel}>Selected Events</span>
+                  <span className={styles.statValue}>{selectedCatalogCount}</span>
+                </div>
+              </div>
+
+              <div className={styles.catalogLayout}>
+                <section className={styles.catalogColumn}>
+                  <div className={styles.catalogToolbar}>
+                    <div className={styles.field}>
+                      <label htmlFor="catalogModelKey">Model</label>
+                      <select
+                        id="catalogModelKey"
+                        value={catalogModelKey}
+                        onChange={(e) => setCatalogModelKey(e.target.value as AdminDecaGenerationModelKey)}
+                      >
+                        {ADMIN_DECA_GENERATION_MODELS.map((model) => (
+                          <option key={model.key} value={model.key}>
+                            {model.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className={styles.field}>
+                      <label htmlFor="catalogCountPerEvent">Count per event</label>
+                      <input
+                        id="catalogCountPerEvent"
+                        type="number"
+                        min={1}
+                        max={50}
+                        step={1}
+                        value={catalogCountPerEvent}
+                        onChange={(e) => setCatalogCountPerEvent(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className={styles.catalogSelectionBar}>
+                    <div>
+                      <p className={styles.catalogSelectionTitle}>{selectedCatalogCount} events selected</p>
+                      <p className={styles.helpText}>
+                        {selectedCatalogEvents.length > 0
+                          ? selectedCatalogEvents.map((event) => event.eventCode).join(', ')
+                          : 'Pick one or more event codes below.'}
+                      </p>
+                    </div>
+                    <div className={styles.catalogSelectionActions}>
+                      <button type="button" className={styles.subTab} onClick={handleCatalogSelectAll}>
+                        Select all
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.subTab}
+                        onClick={handleCatalogClearSelection}
+                        disabled={selectedCatalogCount === 0}
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className={styles.catalogEventGrid}>
+                    {catalogSupportedEvents.map((event) => {
+                      const selected = catalogSelectedEventSet.has(event.eventCode);
+
+                      return (
+                        <button
+                          key={event.eventCode}
+                          type="button"
+                          className={`${styles.catalogEventCard} ${selected ? styles.catalogEventCardActive : ''}`}
+                          aria-pressed={selected}
+                          onClick={() => handleCatalogToggleEvent(event.eventCode)}
+                        >
+                          <div className={styles.catalogEventHeader}>
+                            <span className={styles.catalogEventCode}>{event.eventCode}</span>
+                            <span className={styles.catalogEventCount}>
+                              {event.publishedCount}/{event.seedCount}
+                            </span>
+                          </div>
+                          <span className={styles.catalogEventName}>{event.eventName}</span>
+                          <span className={styles.catalogEventMeta}>{event.cluster}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className={styles.catalogActionRow}>
+                    <button
+                      type="button"
+                      className={styles.button}
+                      onClick={handleStartCatalogBatch}
+                      disabled={isCatalogStartDisabled}
+                    >
+                      {isStartingCatalogBatch ? 'Starting...' : 'Start batch'}
+                    </button>
+                    <p className={styles.helpText}>
+                      {selectedCatalogCount > 0
+                        ? 'The backend will create the batch, process each event, and publish only successful scenarios at the end of each event.'
+                        : 'Select at least one event to enable generation.'}
+                    </p>
+                  </div>
+                </section>
+
+                <aside className={styles.catalogProgressPanel}>
+                  <div className={styles.catalogProgressHeader}>
+                    <div>
+                      <h3 className={styles.sectionTitle}>
+                        {visibleCatalogBatch ? (catalogActiveBatchId ? 'Current batch' : 'Last batch') : 'Batch progress'}
+                      </h3>
+                      <p className={styles.sectionDescription}>
+                        {visibleCatalogBatch
+                          ? `Batch ${visibleCatalogBatch.batchId.slice(0, 8)} • ${visibleCatalogBatch.requestedCountPerEvent} per event`
+                          : 'Start a batch to see progress and publish states here.'}
+                      </p>
+                    </div>
+                    {visibleCatalogBatch && (
+                      <span className={`${styles.catalogStatusPill} ${getCatalogStatusPillClass(visibleCatalogBatch.status)}`}>
+                        {getBatchStatusLabel(visibleCatalogBatch.status)}
+                      </span>
+                    )}
+                  </div>
+
+                  {visibleCatalogBatchIsLive && (
+                    <p className={styles.helpText}>Polling every 3 seconds until the batch finishes.</p>
+                  )}
+
+                  {visibleCatalogBatch ? (
+                    <>
+                      <div className={styles.catalogProgressStats}>
+                        <div className={styles.catalogProgressStat}>
+                          <span className={styles.statLabel}>Requested</span>
+                          <span className={styles.statValue}>{visibleCatalogBatch.totalRequested}</span>
+                        </div>
+                        <div className={styles.catalogProgressStat}>
+                          <span className={styles.statLabel}>Succeeded</span>
+                          <span className={styles.statValue}>{visibleCatalogBatch.totalSucceeded}</span>
+                        </div>
+                        <div className={styles.catalogProgressStat}>
+                          <span className={styles.statLabel}>Failed</span>
+                          <span className={styles.statValue}>{visibleCatalogBatch.totalFailed}</span>
+                        </div>
+                      </div>
+
+                      <div className={styles.catalogProgressTableWrap}>
+                        <table className={styles.catalogProgressTable}>
+                          <thead>
+                            <tr>
+                              <th>Event</th>
+                              <th>Progress</th>
+                              <th>Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {visibleCatalogBatch.events.map((event) => (
+                              <tr key={event.batchEventId}>
+                                <td>
+                                  <div className={styles.catalogProgressEvent}>
+                                    <span className={styles.catalogProgressEventCode}>{event.eventCode}</span>
+                                    <span className={styles.catalogProgressEventName}>{event.eventName}</span>
+                                  </div>
+                                </td>
+                                <td>
+                                  <span className={styles.catalogProgressText}>
+                                    {event.succeededCount}/{event.requestedCount} published
+                                  </span>
+                                  <span className={styles.catalogProgressText}>
+                                    {event.failedCount} failed
+                                  </span>
+                                </td>
+                                <td>
+                                  <span className={`${styles.catalogStatusPill} ${getCatalogStatusPillClass(event.status)}`}>
+                                    {getBatchEventStatusLabel(event.status)}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  ) : (
+                    <div className={styles.catalogEmptyState}>
+                      <p>Start a batch to see live event progress.</p>
+                    </div>
+                  )}
+                </aside>
+              </div>
+            </>
+          ) : (
+            <div className={styles.catalogEmptyState}>
+              <p>{isLoadingCatalogSummary ? 'Loading DECA catalog summary...' : 'Open this tab to load the latest DECA catalog summary.'}</p>
             </div>
           )}
         </div>

@@ -1,6 +1,6 @@
 # PresentPro Web
 
-Privacy-first presentation practice app. Real-time coaching stays on-device; cloud/LLM features are opt-in and post-session only.
+Presentation practice app. Real-time coaching stays on-device; cloud/LLM features are opt-in and post-session only.
 
 ## Tech Stack
 

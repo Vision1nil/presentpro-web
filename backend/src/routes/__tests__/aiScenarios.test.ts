@@ -44,12 +44,13 @@ const mockGenerateAIScenarioRequestSchema = z.discriminatedUnion('type', [
     cluster: z.enum(['marketing', 'finance', 'hospitalityTourism', 'businessManagementAdmin', 'entrepreneurship']),
     eventCode: z.string().min(2).max(10),
     eventName: z.string().min(2).max(120),
+    seedTopic: z.string().min(1).max(120).optional(),
     selectedExamples: z.array(z.object({
       title: z.string().min(1),
       topic: z.string().min(1),
       description: z.string().min(1),
       pdfUrl: z.string().url(),
-    })).min(1).max(3),
+    })).min(1).max(3).optional(),
     requestedPerformanceIndicators: z.array(z.string().min(1).max(200)).max(5).optional(),
   }),
 ]);
@@ -268,15 +269,16 @@ describe('AI Scenarios Routes', () => {
         cluster: 'businessManagementAdmin',
         eventCode: 'HRM',
         eventName: 'Human Resources Management',
-        requestedPerformanceIndicators: ['Assess company learning needs.'],
+        seedTopic: 'Employee Benefits',
         selectedExamples: [
           {
-            title: 'Hotel Clancy Post-Pandemic Training',
-            topic: 'Organizational Development',
-            description: 'Organizational development and customer relations focused scenario',
-            pdfUrl: 'https://example.com/hrm.pdf',
+            title: 'Client-supplied example',
+            topic: 'Employee Relations',
+            description: 'This should be ignored by the public route.',
+            pdfUrl: 'https://example.com/client-seed.pdf',
           },
         ],
+        requestedPerformanceIndicators: ['Assess company learning needs.'],
       });
 
     expect(res.status).toBe(200);
@@ -284,6 +286,21 @@ describe('AI Scenarios Routes', () => {
     expect(res.body.scenario.type).toBe('deca');
     expect(res.body.scenario.eventCode).toBe('HRM');
     expect(res.body.scenario.performanceIndicators).toContain('Assess company learning needs.');
+    expect(mockGenerateAIScenario).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'test-user-id',
+        request: expect.objectContaining({
+          type: 'deca',
+          cluster: 'businessManagementAdmin',
+          eventCode: 'HRM',
+          eventName: 'Human Resources Management',
+          seedTopic: 'Employee Benefits',
+          requestedPerformanceIndicators: ['Assess company learning needs.'],
+        }),
+      })
+    );
+    expect(mockGenerateAIScenario).toHaveBeenCalledTimes(1);
+    expect(mockGenerateAIScenario.mock.calls[0][0].request.selectedExamples).toBeUndefined();
     expect(mockConsumeFeatureUsageWithinLimit).toHaveBeenCalledWith(
       'test-user-id',
       'ai_scenario_generate',
@@ -333,14 +350,6 @@ describe('AI Scenarios Routes', () => {
         cluster: 'businessManagementAdmin',
         eventCode: 'HRM',
         eventName: 'Human Resources Management',
-        selectedExamples: [
-          {
-            title: 'Hotel Clancy Post-Pandemic Training',
-            topic: 'Organizational Development',
-            description: 'Organizational development and customer relations focused scenario',
-            pdfUrl: 'https://example.com/hrm.pdf',
-          },
-        ],
       });
 
     expect(res.status).toBe(500);

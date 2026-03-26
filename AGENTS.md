@@ -28,7 +28,7 @@ If a new doc is important enough to affect implementation quality, add it to the
 
 ## Project Overview
 
-PresentPro Web is a privacy-first presentation practice application. Real-time coaching stays on-device; cloud/LLM features are opt-in and post-session only.
+PresentPro Web is a presentation practice application. Real-time coaching stays on-device; cloud/LLM features are opt-in and post-session only.
 
 | Layer | Technology |
 |-------|------------|
@@ -409,7 +409,7 @@ Frontend automated tests are currently minimal. Rely on strict TypeScript, ESLin
 ## Important Notes
 
 1. ESM everywhere: frontend and backend are both `type: module`.
-2. Privacy-first architecture: real-time coaching remains client-side.
+2. Real-time coaching remains client-side.
 3. Video cleanup: temporary media is cleaned by scheduled job (`cleanupExpiredVideos`).
 4. Migration naming: use `YYYYMMDDhhmmss_description.sql`.
 5. Keep AGENTS.md and README.md aligned when stack/features change.

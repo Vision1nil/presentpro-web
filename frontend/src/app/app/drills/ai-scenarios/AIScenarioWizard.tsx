@@ -1,13 +1,12 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SearchInput from "@/components/ui/search-input";
 import { INTERVIEW_SCENARIOS, searchScenarios } from "@/lib/data/interview-scenarios";
-import { DECA_ROLEPLAYS, searchRoleplays } from "@/lib/data/deca-roleplays";
-import { generateAIScenario } from "@/lib/services/api";
+import { generateAIScenario, getPublicDecaCatalogTopics } from "@/lib/services/api";
 import {
   DECA_CLUSTERS,
   INTERVIEW_CATEGORIES,
@@ -60,9 +59,10 @@ export default function AIScenarioWizard() {
   const [questionCount, setQuestionCount] = useState<GeneratedInterviewQuestionCount>(5);
   const [decaCluster, setDecaCluster] = useState<DecaDrillCluster>("businessManagementAdmin");
   const [decaEventCode, setDecaEventCode] = useState<DecaEvent>("HRM");
+  const [decaSeedTopic, setDecaSeedTopic] = useState<string | null>(null);
+  const [availableDecaTopics, setAvailableDecaTopics] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedInterviewExamples, setSelectedInterviewExamples] = useState<string[]>([]);
-  const [selectedDecaExamples, setSelectedDecaExamples] = useState<string[]>([]);
   const [interviewUserContext, setInterviewUserContext] = useState("");
   const [piText, setPiText] = useState("");
   const [generatedScenario, setGeneratedScenario] = useState<GeneratedAIScenario | null>(null);
@@ -78,19 +78,9 @@ export default function AIScenarioWizard() {
       );
   }, [searchQuery, interviewCluster, interviewMode]);
 
-  const availableDecaExamples = useMemo(() => {
-    return searchQuery.trim()
-      ? searchRoleplays(searchQuery, decaEventCode)
-      : DECA_ROLEPLAYS.filter((roleplay) => roleplay.eventCode === decaEventCode);
-  }, [searchQuery, decaEventCode]);
-
   const selectedInterviewScenarioObjects = useMemo(() => INTERVIEW_SCENARIOS.filter((scenario) => (
     selectedInterviewExamples.includes(scenario.id)
   )), [selectedInterviewExamples]);
-
-  const selectedDecaRoleplayObjects = useMemo(() => DECA_ROLEPLAYS.filter((roleplay) => (
-    selectedDecaExamples.includes(roleplay.id)
-  )), [selectedDecaExamples]);
 
   const selectedEventOptions = useMemo(() => getEventsForCluster(decaCluster), [decaCluster]);
 
@@ -99,6 +89,30 @@ export default function AIScenarioWizard() {
     .map((value) => value.trim())
     .filter(Boolean)
     .slice(0, 5), [piText]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadTopics = async () => {
+      try {
+        const response = await getPublicDecaCatalogTopics(decaEventCode);
+        if (!cancelled) {
+          setAvailableDecaTopics(response.topics);
+        }
+      } catch (topicError) {
+        console.error("[AIScenarioWizard] Failed to load DECA topics:", topicError);
+        if (!cancelled) {
+          setAvailableDecaTopics([]);
+        }
+      }
+    };
+
+    void loadTopics();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [decaEventCode]);
 
   const toggleInterviewExample = (scenarioId: string) => {
     setGeneratedScenario(null);
@@ -111,20 +125,6 @@ export default function AIScenarioWizard() {
         return previous;
       }
       return [...previous, scenarioId];
-    });
-  };
-
-  const toggleDecaExample = (roleplayId: string) => {
-    setGeneratedScenario(null);
-    setError(null);
-    setSelectedDecaExamples((previous) => {
-      if (previous.includes(roleplayId)) {
-        return previous.filter((value) => value !== roleplayId);
-      }
-      if (previous.length >= 3) {
-        return previous;
-      }
-      return [...previous, roleplayId];
     });
   };
 
@@ -147,12 +147,7 @@ export default function AIScenarioWizard() {
         cluster: decaCluster,
         eventCode: decaEventCode,
         eventName: selectedEventOptions.find((event) => event.code === decaEventCode)?.name ?? decaEventCode,
-        selectedExamples: selectedDecaRoleplayObjects.map((roleplay) => ({
-          title: roleplay.title,
-          topic: roleplay.topic,
-          description: roleplay.description,
-          pdfUrl: roleplay.pdfUrl,
-        })),
+        seedTopic: decaSeedTopic ?? undefined,
         requestedPerformanceIndicators: requestedPerformanceIndicators.length > 0
           ? requestedPerformanceIndicators
           : undefined,
@@ -187,7 +182,7 @@ export default function AIScenarioWizard() {
 
   const canGenerate = branch === "interview"
     ? selectedInterviewExamples.length > 0
-    : selectedDecaExamples.length > 0;
+    : true;
 
   return (
     <div className={styles.container}>
@@ -396,7 +391,7 @@ export default function AIScenarioWizard() {
                   onClick={() => {
                     setDecaCluster(cluster.id);
                     setDecaEventCode(getEventsForCluster(cluster.id)[0]?.code ?? "HRM");
-                    setSelectedDecaExamples([]);
+                    setDecaSeedTopic(null);
                     setGeneratedScenario(null);
                     setError(null);
                     setSearchQuery("");
@@ -413,7 +408,7 @@ export default function AIScenarioWizard() {
                   className={`${styles.eventChip} ${decaEventCode === event.code ? styles.eventChipActive : ""}`}
                   onClick={() => {
                     setDecaEventCode(event.code);
-                    setSelectedDecaExamples([]);
+                    setDecaSeedTopic(null);
                     setGeneratedScenario(null);
                     setSearchQuery("");
                   }}
@@ -444,7 +439,7 @@ export default function AIScenarioWizard() {
               className={styles.piInput}
             />
             <p className={styles.helperText}>
-              {requestedPerformanceIndicators.length} of 5 PI lines will be used. Leave this blank if you want the generator to infer similar PIs from the examples you picked.
+              {requestedPerformanceIndicators.length} of 5 PI lines will be used. Leave this blank if you want the generator to infer similar PIs from the hidden internal examples for this event.
             </p>
           </section>
 
@@ -452,44 +447,42 @@ export default function AIScenarioWizard() {
             <div className={styles.sectionHeader}>
               <span className={styles.stepNumber}>4</span>
               <div>
-                <h2 className={styles.sectionTitle}>Choose up to 3 example roleplays</h2>
-                <p className={styles.sectionDescription}>Examples are filtered to the selected event so the roleplay stays close to the event you actually want to practice.</p>
+                <h2 className={styles.sectionTitle}>Topic preference</h2>
+                <p className={styles.sectionDescription}>Optional: steer the hidden DECA seed picker toward one topic family for this event, or leave it on random.</p>
               </div>
             </div>
 
-            <SearchInput
-              value={searchQuery}
-              onChange={setSearchQuery}
-              placeholder="Search DECA roleplays by title or topic..."
-              className={styles.search}
-            />
-
-            <div className={styles.selectionMeta}>
-              <span>{selectedDecaExamples.length} of 3 selected</span>
-              <span>{availableDecaExamples.length} roleplays available</span>
+            <div className={styles.eventRow}>
+              <button
+                type="button"
+                className={`${styles.eventChip} ${decaSeedTopic === null ? styles.eventChipActive : ""}`}
+                onClick={() => {
+                  setDecaSeedTopic(null);
+                  setGeneratedScenario(null);
+                  setError(null);
+                }}
+              >
+                Random
+              </button>
+              {availableDecaTopics.map((topic) => (
+                <button
+                  key={topic}
+                  type="button"
+                  className={`${styles.eventChip} ${decaSeedTopic === topic ? styles.eventChipActive : ""}`}
+                  onClick={() => {
+                    setDecaSeedTopic(topic);
+                    setGeneratedScenario(null);
+                    setError(null);
+                  }}
+                >
+                  {topic}
+                </button>
+              ))}
             </div>
 
-            <div className={styles.exampleList}>
-              {availableDecaExamples.map((roleplay) => {
-                const selected = selectedDecaExamples.includes(roleplay.id);
-                const limitReached = !selected && selectedDecaExamples.length >= 3;
-
-                return (
-                  <button
-                    key={roleplay.id}
-                    type="button"
-                    disabled={limitReached}
-                    onClick={() => toggleDecaExample(roleplay.id)}
-                    className={`${styles.exampleCard} ${selected ? styles.exampleCardSelected : ""}`}
-                  >
-                    <div className={styles.exampleHeader}>
-                      <span className={styles.exampleTitle}>{roleplay.title}</span>
-                      <span className={styles.exampleBadge}>{roleplay.eventCode}</span>
-                    </div>
-                    <p className={styles.exampleDescription}>{roleplay.topic}</p>
-                  </button>
-                );
-              })}
+            <div className={styles.selectionMeta}>
+              <span>{decaSeedTopic ?? "Random topic selection"}</span>
+              <span>{selectedEventOptions.find((event) => event.code === decaEventCode)?.name ?? decaEventCode}</span>
             </div>
           </section>
         </>
@@ -498,7 +491,11 @@ export default function AIScenarioWizard() {
       <section className={styles.actionBar}>
         <div>
           {error && <p className={styles.error}>{error}</p>}
-          {!error && <p className={styles.helperText}>The generator uses your selected examples and instructions to generate an accurate set of new questions.</p>}
+          {!error && (
+            <p className={styles.helperText}>
+              The generator uses your selected interview examples or the backend-managed DECA seed set for the current event and topic preference.
+            </p>
+          )}
         </div>
         <button
           type="button"
