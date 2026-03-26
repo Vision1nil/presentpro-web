@@ -110,13 +110,9 @@ export async function listPublicDecaCatalogEntries(params: {
     .eq('is_published', true)
     .order('created_at', { ascending: false });
 
-  if (error) {
-    throw new Error('Failed to load public DECA catalog');
-  }
-
-  const searchQuery = normalizeSearchQuery(params.searchQuery);
   const scenarios = ((data ?? []) as PublicDecaCatalogRow[])
-    .filter((row) => row.is_published)
+    .filter((row) => matchesSearch(row, searchQuery))
+    .map((row) => ({
     .filter((row) => matchesSearch(row, searchQuery))
     .map((row) => ({
       id: row.id,
