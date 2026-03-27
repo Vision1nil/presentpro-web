@@ -120,6 +120,46 @@ export const DECA_EVENT_METADATA = {
     "eventCode": "ENT",
     "eventName": "Entrepreneurship Series",
     "cluster": "entrepreneurship"
+  },
+  "BLTDM": {
+    "eventCode": "BLTDM",
+    "eventName": "Business Law and Ethics Team Decision Making",
+    "cluster": "businessManagementAdmin"
+  },
+  "BTDM": {
+    "eventCode": "BTDM",
+    "eventName": "Buying and Merchandising Team Decision Making",
+    "cluster": "marketing"
+  },
+  "ETDM": {
+    "eventCode": "ETDM",
+    "eventName": "Entrepreneurship Team Decision Making",
+    "cluster": "entrepreneurship"
+  },
+  "FTDM": {
+    "eventCode": "FTDM",
+    "eventName": "Financial Services Team Decision Making",
+    "cluster": "finance"
+  },
+  "HTDM": {
+    "eventCode": "HTDM",
+    "eventName": "Hospitality Services Team Decision Making",
+    "cluster": "hospitalityTourism"
+  },
+  "MTDM": {
+    "eventCode": "MTDM",
+    "eventName": "Marketing Management Team Decision Making",
+    "cluster": "marketing"
+  },
+  "STDM": {
+    "eventCode": "STDM",
+    "eventName": "Sports and Entertainment Marketing Team Decision Making",
+    "cluster": "marketing"
+  },
+  "TTDM": {
+    "eventCode": "TTDM",
+    "eventName": "Travel and Tourism Team Decision Making",
+    "cluster": "hospitalityTourism"
   }
 } as const satisfies Record<string, DecaSeedEventMetadata>;
 
@@ -1772,6 +1812,726 @@ export const DECA_ROLEPLAY_SEEDS = [
     "topic": "Entrepreneurship Series",
     "description": "Official DECA entrepreneurship series roleplay scenario",
     "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b684697a28147be62d70c_DECA_ENT_2020_District_Event_1.pdf"
+  },
+  {
+    "id": "bltdm-1",
+    "eventCode": "BLTDM",
+    "cluster": "businessManagementAdmin",
+    "title": "2026 District Business Law and Ethics Team Decision Making",
+    "topic": "Business Law and Ethics Team Decision Making",
+    "description": "Official DECA business law and ethics team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/69a1edf5d70a4e2b3dc50e8c_DECA_BLTDM_2026_District_Event.pdf"
+  },
+  {
+    "id": "bltdm-2",
+    "eventCode": "BLTDM",
+    "cluster": "businessManagementAdmin",
+    "title": "2025 District Business Law and Ethics Team Decision Making",
+    "topic": "Business Law and Ethics Team Decision Making",
+    "description": "Official DECA business law and ethics team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1d9b437877f221a6536c8_DECA_BLTDM_2025_District_Event.pdf"
+  },
+  {
+    "id": "bltdm-3",
+    "eventCode": "BLTDM",
+    "cluster": "businessManagementAdmin",
+    "title": "2024 District Business Law and Ethics Team Decision Making",
+    "topic": "Business Law and Ethics Team Decision Making",
+    "description": "Official DECA business law and ethics team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dca740622fb7dc57b6d180_DECA_BLTDM_2024_District_Event.pdf"
+  },
+  {
+    "id": "bltdm-4",
+    "eventCode": "BLTDM",
+    "cluster": "businessManagementAdmin",
+    "title": "2023 District Business Law and Ethics Team Decision Making",
+    "topic": "Business Law and Ethics Team Decision Making",
+    "description": "Official DECA business law and ethics team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcd06a18da851ad5a59293_DECA_BLTDM_2023_District_Event_CR.pdf"
+  },
+  {
+    "id": "bltdm-5",
+    "eventCode": "BLTDM",
+    "cluster": "businessManagementAdmin",
+    "title": "2022 District Business Law and Ethics Team Decision Making",
+    "topic": "Business Law and Ethics Team Decision Making",
+    "description": "Official DECA business law and ethics team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b7205473911ab31a4641c_DECA_BLTDM_2022_District_Event.pdf"
+  },
+  {
+    "id": "bltdm-6",
+    "eventCode": "BLTDM",
+    "cluster": "businessManagementAdmin",
+    "title": "2021 District Business Law and Ethics Team Decision Making",
+    "topic": "Business Law and Ethics Team Decision Making",
+    "description": "Official DECA business law and ethics team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b71dccf86475208e94f76_DECA_BLTDM_2021_District_Event_Virtual.pdf"
+  },
+  {
+    "id": "bltdm-7",
+    "eventCode": "BLTDM",
+    "cluster": "businessManagementAdmin",
+    "title": "2020 District Business Law and Ethics Team Decision Making",
+    "topic": "Business Law and Ethics Team Decision Making",
+    "description": "Official DECA business law and ethics team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b71b3f30634713d8f7f2d_DECA_BLTDM_2020_District_Event.pdf"
+  },
+  {
+    "id": "bltdm-8",
+    "eventCode": "BLTDM",
+    "cluster": "businessManagementAdmin",
+    "title": "2019 District Business Law and Ethics Team Decision Making",
+    "topic": "Business Law and Ethics Team Decision Making",
+    "description": "Official DECA business law and ethics team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b713ed95a03488fd8853c_DECA_BLTDM_2019_District_Event.pdf"
+  },
+  {
+    "id": "bltdm-9",
+    "eventCode": "BLTDM",
+    "cluster": "businessManagementAdmin",
+    "title": "2018 District Business Law and Ethics Team Decision Making",
+    "topic": "Business Law and Ethics Team Decision Making",
+    "description": "Official DECA business law and ethics team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6397d4f06039a04dd66037f8_DECA_BLTDM_2018_District_Event.pdf"
+  },
+  {
+    "id": "bltdm-10",
+    "eventCode": "BLTDM",
+    "cluster": "businessManagementAdmin",
+    "title": "2017 District Business Law and Ethics Team Decision Making",
+    "topic": "Business Law and Ethics Team Decision Making",
+    "description": "Official DECA business law and ethics team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b70bf0b950978a9666bb5_DECA_BLTDM_2017_District_Event.pdf"
+  },
+  {
+    "id": "btdm-1",
+    "eventCode": "BTDM",
+    "cluster": "marketing",
+    "title": "2026 District Buying and Merchandising Team Decision Making",
+    "topic": "Buying and Merchandising Team Decision Making",
+    "description": "Official DECA buying and merchandising team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/69a1eec41ee69c1e4b67596c_DECA_BTDM_2026_District_Event.pdf"
+  },
+  {
+    "id": "btdm-2",
+    "eventCode": "BTDM",
+    "cluster": "marketing",
+    "title": "2025 District Buying and Merchandising Team Decision Making",
+    "topic": "Buying and Merchandising Team Decision Making",
+    "description": "Official DECA buying and merchandising team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1dae3ce169ac2379f18d9_DECA_BTDM_2025_District_Event.pdf"
+  },
+  {
+    "id": "btdm-3",
+    "eventCode": "BTDM",
+    "cluster": "marketing",
+    "title": "2024 District Buying and Merchandising Team Decision Making",
+    "topic": "Buying and Merchandising Team Decision Making",
+    "description": "Official DECA buying and merchandising team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dca6ff82f4a53d97fd400b_DECA_BTDM_2024_District_Event.pdf"
+  },
+  {
+    "id": "btdm-4",
+    "eventCode": "BTDM",
+    "cluster": "marketing",
+    "title": "2023 District Buying and Merchandising Team Decision Making",
+    "topic": "Buying and Merchandising Team Decision Making",
+    "description": "Official DECA buying and merchandising team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcdbdc1d261e84fb3e1150_DECA_BTDM_2023_District_Event_CR.pdf"
+  },
+  {
+    "id": "btdm-5",
+    "eventCode": "BTDM",
+    "cluster": "marketing",
+    "title": "2022 District Buying and Merchandising Team Decision Making",
+    "topic": "Buying and Merchandising Team Decision Making",
+    "description": "Official DECA buying and merchandising team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b73f9f306349c408f972b_DECA_BTDM_2022_District_Event.pdf"
+  },
+  {
+    "id": "btdm-6",
+    "eventCode": "BTDM",
+    "cluster": "marketing",
+    "title": "2021 District Buying and Merchandising Team Decision Making",
+    "topic": "Buying and Merchandising Team Decision Making",
+    "description": "Official DECA buying and merchandising team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b73ce47391168f4a47514_DECA_BTDM_2021_District_Event_Virtual.pdf"
+  },
+  {
+    "id": "btdm-7",
+    "eventCode": "BTDM",
+    "cluster": "marketing",
+    "title": "2020 District Buying and Merchandising Team Decision Making",
+    "topic": "Buying and Merchandising Team Decision Making",
+    "description": "Official DECA buying and merchandising team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b73ac97c263795109b3da_DECA_BTDM_2020_District_Event.pdf"
+  },
+  {
+    "id": "btdm-8",
+    "eventCode": "BTDM",
+    "cluster": "marketing",
+    "title": "2019 District Buying and Merchandising Team Decision Making",
+    "topic": "Buying and Merchandising Team Decision Making",
+    "description": "Official DECA buying and merchandising team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b737df95dcc0b331a9805_DECA_BTDM_2019_District_Event.pdf"
+  },
+  {
+    "id": "btdm-9",
+    "eventCode": "BTDM",
+    "cluster": "marketing",
+    "title": "2018 District Buying and Merchandising Team Decision Making",
+    "topic": "Buying and Merchandising Team Decision Making",
+    "description": "Official DECA buying and merchandising team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6397d511a767425f1906a51d_DECA_BTDM_2018_District_Event.pdf"
+  },
+  {
+    "id": "btdm-10",
+    "eventCode": "BTDM",
+    "cluster": "marketing",
+    "title": "2017 District Buying and Merchandising Team Decision Making",
+    "topic": "Buying and Merchandising Team Decision Making",
+    "description": "Official DECA buying and merchandising team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b73463ea9352e89f28004_DECA_BTDM_2017_District_Event.pdf"
+  },
+  {
+    "id": "etdm-1",
+    "eventCode": "ETDM",
+    "cluster": "entrepreneurship",
+    "title": "2026 District Entrepreneurship Team Decision Making",
+    "topic": "Entrepreneurship Team Decision Making",
+    "description": "Official DECA entrepreneurship team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/69a1ee1fcc15ece18fb20ab2_DECA_ETDM_2026_District_Event.pdf"
+  },
+  {
+    "id": "etdm-2",
+    "eventCode": "ETDM",
+    "cluster": "entrepreneurship",
+    "title": "2025 District Entrepreneurship Team Decision Making",
+    "topic": "Entrepreneurship Team Decision Making",
+    "description": "Official DECA entrepreneurship team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1d9fc61c4a1f81e590af2_DECA_ETDM_2025_District_Event.pdf"
+  },
+  {
+    "id": "etdm-3",
+    "eventCode": "ETDM",
+    "cluster": "entrepreneurship",
+    "title": "2024 District Entrepreneurship Team Decision Making",
+    "topic": "Entrepreneurship Team Decision Making",
+    "description": "Official DECA entrepreneurship team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dca6718bb551f553b7d6f4_DECA_ETDM_2024_District_Event.pdf"
+  },
+  {
+    "id": "etdm-4",
+    "eventCode": "ETDM",
+    "cluster": "entrepreneurship",
+    "title": "2023 District Entrepreneurship Team Decision Making",
+    "topic": "Entrepreneurship Team Decision Making",
+    "description": "Official DECA entrepreneurship team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcd8c467801e3a419e70f0_DECA_ETDM_2023_District_Event_CR.pdf"
+  },
+  {
+    "id": "etdm-5",
+    "eventCode": "ETDM",
+    "cluster": "entrepreneurship",
+    "title": "2022 District Entrepreneurship Team Decision Making",
+    "topic": "Entrepreneurship Team Decision Making",
+    "description": "Official DECA entrepreneurship team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b734896791986422f2549_DECA_ETDM_2022_District_Event.pdf"
+  },
+  {
+    "id": "etdm-6",
+    "eventCode": "ETDM",
+    "cluster": "entrepreneurship",
+    "title": "2021 District Entrepreneurship Team Decision Making",
+    "topic": "Entrepreneurship Team Decision Making",
+    "description": "Official DECA entrepreneurship team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b731f4739116e45a46e16_DECA_ETDM_2021_District_Event_Virtual.pdf"
+  },
+  {
+    "id": "etdm-7",
+    "eventCode": "ETDM",
+    "cluster": "entrepreneurship",
+    "title": "2020 District Entrepreneurship Team Decision Making",
+    "topic": "Entrepreneurship Team Decision Making",
+    "description": "Official DECA entrepreneurship team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b7301c304d90f230752f2_DECA_ETDM_2020_District_Event.pdf"
+  },
+  {
+    "id": "etdm-8",
+    "eventCode": "ETDM",
+    "cluster": "entrepreneurship",
+    "title": "2019 District Entrepreneurship Team Decision Making",
+    "topic": "Entrepreneurship Team Decision Making",
+    "description": "Official DECA entrepreneurship team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b72d23c690559092490eb_DECA_ETDM_2019_District_Event.pdf"
+  },
+  {
+    "id": "etdm-9",
+    "eventCode": "ETDM",
+    "cluster": "entrepreneurship",
+    "title": "2018 District Entrepreneurship Team Decision Making",
+    "topic": "Entrepreneurship Team Decision Making",
+    "description": "Official DECA entrepreneurship team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6397d52a6039a04a50603be4_DECA_ETDM_2018_District_Event.pdf"
+  },
+  {
+    "id": "etdm-10",
+    "eventCode": "ETDM",
+    "cluster": "entrepreneurship",
+    "title": "2017 District Entrepreneurship Team Decision Making",
+    "topic": "Entrepreneurship Team Decision Making",
+    "description": "Official DECA entrepreneurship team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639b7274070a0972e259e8f4_DECA_ETDM_2017_District_Event.pdf"
+  },
+  {
+    "id": "ftdm-1",
+    "eventCode": "FTDM",
+    "cluster": "finance",
+    "title": "2026 District Financial Services Team Decision Making",
+    "topic": "Financial Services Team Decision Making",
+    "description": "Official DECA financial services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/69a1ee4acc15ece18fb2114d_DECA_FTDM_2026_District_Event.pdf"
+  },
+  {
+    "id": "ftdm-2",
+    "eventCode": "FTDM",
+    "cluster": "finance",
+    "title": "2025 District Financial Services Team Decision Making",
+    "topic": "Financial Services Team Decision Making",
+    "description": "Official DECA financial services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1da2407cd78cbbbad5420_DECA_FTDM_2025_District_Event.pdf"
+  },
+  {
+    "id": "ftdm-3",
+    "eventCode": "FTDM",
+    "cluster": "finance",
+    "title": "2024 District Financial Services Team Decision Making",
+    "topic": "Financial Services Team Decision Making",
+    "description": "Official DECA financial services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dca63bcb761d412507b2fe_DECA_FTDM_2024_District_Event.pdf"
+  },
+  {
+    "id": "ftdm-4",
+    "eventCode": "FTDM",
+    "cluster": "finance",
+    "title": "2023 District Financial Services Team Decision Making",
+    "topic": "Financial Services Team Decision Making",
+    "description": "Official DECA financial services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcd3b8beb0e4db75fe2d6d_DECA_FTDM_2023_District_Event_CR.pdf"
+  },
+  {
+    "id": "ftdm-5",
+    "eventCode": "FTDM",
+    "cluster": "finance",
+    "title": "2022 District Financial Services Team Decision Making",
+    "topic": "Financial Services Team Decision Making",
+    "description": "Official DECA financial services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f1c884ffaa0150e2155d_DECA_FTDM_2022_District_Event.pdf"
+  },
+  {
+    "id": "ftdm-6",
+    "eventCode": "FTDM",
+    "cluster": "finance",
+    "title": "2021 District Financial Services Team Decision Making",
+    "topic": "Financial Services Team Decision Making",
+    "description": "Official DECA financial services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f18cb461310c9d20e641_DECA_FTDM_2021_District_Event_Virtual.pdf"
+  },
+  {
+    "id": "ftdm-7",
+    "eventCode": "FTDM",
+    "cluster": "finance",
+    "title": "2020 District Financial Services Team Decision Making",
+    "topic": "Financial Services Team Decision Making",
+    "description": "Official DECA financial services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f12eca2be2bf8b0fa2c0_DECA_FTDM_2020_District_Event.pdf"
+  },
+  {
+    "id": "ftdm-8",
+    "eventCode": "FTDM",
+    "cluster": "finance",
+    "title": "2019 District Financial Services Team Decision Making",
+    "topic": "Financial Services Team Decision Making",
+    "description": "Official DECA financial services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f0c35192790c495aa616_DECA_FTDM_2019_District_Event.pdf"
+  },
+  {
+    "id": "ftdm-9",
+    "eventCode": "FTDM",
+    "cluster": "finance",
+    "title": "2018 District Financial Services Team Decision Making",
+    "topic": "Financial Services Team Decision Making",
+    "description": "Official DECA financial services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6397d549a76742a78106ab73_DECA_FTDM_2018_District_Event.pdf"
+  },
+  {
+    "id": "ftdm-10",
+    "eventCode": "FTDM",
+    "cluster": "finance",
+    "title": "2017 District Financial Services Team Decision Making",
+    "topic": "Financial Services Team Decision Making",
+    "description": "Official DECA financial services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f061f18da8796ea3585d_DECA_FTDM_2017_District_Event.pdf"
+  },
+  {
+    "id": "htdm-1",
+    "eventCode": "HTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2026 District Hospitality Services Team Decision Making",
+    "topic": "Hospitality Services Team Decision Making",
+    "description": "Official DECA hospitality services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/69a1ee8c5f29d89953880470_DECA_HTDM_2026_District_Event.pdf"
+  },
+  {
+    "id": "htdm-2",
+    "eventCode": "HTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2025 District Hospitality Services Team Decision Making",
+    "topic": "Hospitality Services Team Decision Making",
+    "description": "Official DECA hospitality services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1da8c61c4a1f81e5926ec_DECA_HTDM_2025_District_Event.pdf"
+  },
+  {
+    "id": "htdm-3",
+    "eventCode": "HTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2024 District Hospitality Services Team Decision Making",
+    "topic": "Hospitality Services Team Decision Making",
+    "description": "Official DECA hospitality services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dca5ed80c85b54ce17a3eb_DECA_HTDM_2024_District_Event.pdf"
+  },
+  {
+    "id": "htdm-4",
+    "eventCode": "HTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2023 District Hospitality Services Team Decision Making",
+    "topic": "Hospitality Services Team Decision Making",
+    "description": "Official DECA hospitality services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcd779f7be10da2929e71b_DECA_HTDM_2023_District_Event_CR.pdf"
+  },
+  {
+    "id": "htdm-5",
+    "eventCode": "HTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2022 District Hospitality Services Team Decision Making",
+    "topic": "Hospitality Services Team Decision Making",
+    "description": "Official DECA hospitality services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f430ca2be2b13c0fde8b_DECA_HTDM_2022_District_Event.pdf"
+  },
+  {
+    "id": "htdm-6",
+    "eventCode": "HTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2021 District Hospitality Services Team Decision Making",
+    "topic": "Hospitality Services Team Decision Making",
+    "description": "Official DECA hospitality services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f3ff2626e252445e99f9_DECA_HTDM_2021_District_Event_Virtual.pdf"
+  },
+  {
+    "id": "htdm-7",
+    "eventCode": "HTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2020 District Hospitality Services Team Decision Making",
+    "topic": "Hospitality Services Team Decision Making",
+    "description": "Official DECA hospitality services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f3c7e7f7815340058b29_DECA_HTDM_2020_District_Event.pdf"
+  },
+  {
+    "id": "htdm-8",
+    "eventCode": "HTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2019 District Hospitality Services Team Decision Making",
+    "topic": "Hospitality Services Team Decision Making",
+    "description": "Official DECA hospitality services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f368f30634629783f0cf_DECA_HTDM_2019_District_Event.pdf"
+  },
+  {
+    "id": "htdm-9",
+    "eventCode": "HTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2018 District Hospitality Services Team Decision Making",
+    "topic": "Hospitality Services Team Decision Making",
+    "description": "Official DECA hospitality services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6397d5666039a06708603e87_DECA_HTDM_2018_District_Event.pdf"
+  },
+  {
+    "id": "htdm-10",
+    "eventCode": "HTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2017 District Hospitality Services Team Decision Making",
+    "topic": "Hospitality Services Team Decision Making",
+    "description": "Official DECA hospitality services team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f3152626e203f55e94be_DECA_HTDM_2017_District_Event.pdf"
+  },
+  {
+    "id": "mtdm-1",
+    "eventCode": "MTDM",
+    "cluster": "marketing",
+    "title": "2026 District Marketing Management Team Decision Making",
+    "topic": "Marketing Management Team Decision Making",
+    "description": "Official DECA marketing management team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/69a1eec1d70a4e2b3dc5257c_DECA_MTDM_2026_District_Event.pdf"
+  },
+  {
+    "id": "mtdm-2",
+    "eventCode": "MTDM",
+    "cluster": "marketing",
+    "title": "2025 District Marketing Management Team Decision Making",
+    "topic": "Marketing Management Team Decision Making",
+    "description": "Official DECA marketing management team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1dabec4b863777f98f12f_DECA_MTDM_2025_District_Event.pdf"
+  },
+  {
+    "id": "mtdm-3",
+    "eventCode": "MTDM",
+    "cluster": "marketing",
+    "title": "2024 District Marketing Management Team Decision Making",
+    "topic": "Marketing Management Team Decision Making",
+    "description": "Official DECA marketing management team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dca54399e52c8032049e7d_DECA_MTDM_2024_District_Event.pdf"
+  },
+  {
+    "id": "mtdm-4",
+    "eventCode": "MTDM",
+    "cluster": "marketing",
+    "title": "2023 District Marketing Management Team Decision Making",
+    "topic": "Marketing Management Team Decision Making",
+    "description": "Official DECA marketing management team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcd715520e58832a818cc6_DECA_MTDM_2023_District_Event_CR.pdf"
+  },
+  {
+    "id": "mtdm-5",
+    "eventCode": "MTDM",
+    "cluster": "marketing",
+    "title": "2022 District Marketing Management Team Decision Making",
+    "topic": "Marketing Management Team Decision Making",
+    "description": "Official DECA marketing management team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f57eb46131f496214150_DECA_MTDM_2022_District_Event.pdf"
+  },
+  {
+    "id": "mtdm-6",
+    "eventCode": "MTDM",
+    "cluster": "marketing",
+    "title": "2021 District Marketing Management Team Decision Making",
+    "topic": "Marketing Management Team Decision Making",
+    "description": "Official DECA marketing management team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f5505192795e1e5b1585_DECA_MTDM_2021_District_Event_Virtual.pdf"
+  },
+  {
+    "id": "mtdm-7",
+    "eventCode": "MTDM",
+    "cluster": "marketing",
+    "title": "2020 District Marketing Management Team Decision Making",
+    "topic": "Marketing Management Team Decision Making",
+    "description": "Official DECA marketing management team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f518ca2be247b90fef93_DECA_MTDM_2020_District_Event.pdf"
+  },
+  {
+    "id": "mtdm-8",
+    "eventCode": "MTDM",
+    "cluster": "marketing",
+    "title": "2019 District Marketing Management Team Decision Making",
+    "topic": "Marketing Management Team Decision Making",
+    "description": "Official DECA marketing management team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f4be6784d16854beec56_DECA_MTDM_2019_District_Event.pdf"
+  },
+  {
+    "id": "mtdm-9",
+    "eventCode": "MTDM",
+    "cluster": "marketing",
+    "title": "2018 District Marketing Management Team Decision Making",
+    "topic": "Marketing Management Team Decision Making",
+    "description": "Official DECA marketing management team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6397d581a7674268e206b0d9_DECA_MTDM_2018_District_Event.pdf"
+  },
+  {
+    "id": "mtdm-10",
+    "eventCode": "MTDM",
+    "cluster": "marketing",
+    "title": "2017 District Marketing Management Team Decision Making",
+    "topic": "Marketing Management Team Decision Making",
+    "description": "Official DECA marketing management team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399f45625c27599c7590214_DECA_MTDM_2017_District_Event.pdf"
+  },
+  {
+    "id": "stdm-1",
+    "eventCode": "STDM",
+    "cluster": "marketing",
+    "title": "2026 District Sports and Entertainment Marketing Team Decision Making",
+    "topic": "Sports and Entertainment Marketing Team Decision Making",
+    "description": "Official DECA sports and entertainment marketing team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/69a1ee88070a0972e26038e2_DECA_STDM_2026_District_Event.pdf"
+  },
+  {
+    "id": "stdm-2",
+    "eventCode": "STDM",
+    "cluster": "marketing",
+    "title": "2025 District Sports and Entertainment Marketing Team Decision Making",
+    "topic": "Sports and Entertainment Marketing Team Decision Making",
+    "description": "Official DECA sports and entertainment marketing team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1da518903c72b214f4e58_DECA_STDM_2025_District_Event.pdf"
+  },
+  {
+    "id": "stdm-3",
+    "eventCode": "STDM",
+    "cluster": "marketing",
+    "title": "2024 District Sports and Entertainment Marketing Team Decision Making",
+    "topic": "Sports and Entertainment Marketing Team Decision Making",
+    "description": "Official DECA sports and entertainment marketing team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dca5208f448c5e636f7360_DECA_STDM_2024_District_Event.pdf"
+  },
+  {
+    "id": "stdm-4",
+    "eventCode": "STDM",
+    "cluster": "marketing",
+    "title": "2023 District Sports and Entertainment Marketing Team Decision Making",
+    "topic": "Sports and Entertainment Marketing Team Decision Making",
+    "description": "Official DECA sports and entertainment marketing team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcd40d6c5df97c4132223c_DECA_STDM_2023_District_Event_CR.pdf"
+  },
+  {
+    "id": "stdm-5",
+    "eventCode": "STDM",
+    "cluster": "marketing",
+    "title": "2022 District Sports and Entertainment Marketing Team Decision Making",
+    "topic": "Sports and Entertainment Marketing Team Decision Making",
+    "description": "Official DECA sports and entertainment marketing team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639943f9a941f6f6904c63cc_DECA_STDM_2022_District_Event.pdf"
+  },
+  {
+    "id": "stdm-6",
+    "eventCode": "STDM",
+    "cluster": "marketing",
+    "title": "2021 District Sports and Entertainment Marketing Team Decision Making",
+    "topic": "Sports and Entertainment Marketing Team Decision Making",
+    "description": "Official DECA sports and entertainment marketing team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639943cdf3063428987b7a7c_DECA_STDM_2021_District_Event_Virtual.pdf"
+  },
+  {
+    "id": "stdm-7",
+    "eventCode": "STDM",
+    "cluster": "marketing",
+    "title": "2020 District Sports and Entertainment Marketing Team Decision Making",
+    "topic": "Sports and Entertainment Marketing Team Decision Making",
+    "description": "Official DECA sports and entertainment marketing team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399439cc7a1a7238258e92d_DECA_STDM_2020_District_Event.pdf"
+  },
+  {
+    "id": "stdm-8",
+    "eventCode": "STDM",
+    "cluster": "marketing",
+    "title": "2019 District Sports and Entertainment Marketing Team Decision Making",
+    "topic": "Sports and Entertainment Marketing Team Decision Making",
+    "description": "Official DECA sports and entertainment marketing team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399433d3ea93510e8ed327c_DECA_STDM_2019_District_Event.pdf"
+  },
+  {
+    "id": "stdm-9",
+    "eventCode": "STDM",
+    "cluster": "marketing",
+    "title": "2018 District Sports and Entertainment Marketing Team Decision Making",
+    "topic": "Sports and Entertainment Marketing Team Decision Making",
+    "description": "Official DECA sports and entertainment marketing team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6397d5986039a04f9b60408d_DECA_STDM_2018_District_Event.pdf"
+  },
+  {
+    "id": "stdm-10",
+    "eventCode": "STDM",
+    "cluster": "marketing",
+    "title": "2017 District Sports and Entertainment Marketing Team Decision Making",
+    "topic": "Sports and Entertainment Marketing Team Decision Making",
+    "description": "Official DECA sports and entertainment marketing team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639942d5473911f9fca034e4_DECA_STDM_2017_District_Event.pdf"
+  },
+  {
+    "id": "ttdm-1",
+    "eventCode": "TTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2026 District Travel and Tourism Team Decision Making",
+    "topic": "Travel and Tourism Team Decision Making",
+    "description": "Official DECA travel and tourism team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/69a1ee78d70a4e2b3dc51b6a_DECA_TTDM_2026_District_Event.pdf"
+  },
+  {
+    "id": "ttdm-2",
+    "eventCode": "TTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2025 District Travel and Tourism Team Decision Making",
+    "topic": "Travel and Tourism Team Decision Making",
+    "description": "Official DECA travel and tourism team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/67c1da24c304d9418e24c25d_DECA_TTDM_2025_District_Event.pdf"
+  },
+  {
+    "id": "ttdm-3",
+    "eventCode": "TTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2024 District Travel and Tourism Team Decision Making",
+    "topic": "Travel and Tourism Team Decision Making",
+    "description": "Official DECA travel and tourism team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/65dca4cc64858b97b099f491_DECA_TTDM_2024_District_Event.pdf"
+  },
+  {
+    "id": "ttdm-4",
+    "eventCode": "TTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2023 District Travel and Tourism Team Decision Making",
+    "topic": "Travel and Tourism Team Decision Making",
+    "description": "Official DECA travel and tourism team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63fcd2f228d94892c974950e_DECA_TTDM_2023_District_Event_CR.pdf"
+  },
+  {
+    "id": "ttdm-5",
+    "eventCode": "TTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2022 District Travel and Tourism Team Decision Making",
+    "topic": "Travel and Tourism Team Decision Making",
+    "description": "Official DECA travel and tourism team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639945a684ffaa2730de15f8_DECA_TTDM_2022_District_Event.pdf"
+  },
+  {
+    "id": "ttdm-6",
+    "eventCode": "TTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2021 District Travel and Tourism Team Decision Making",
+    "topic": "Travel and Tourism Team Decision Making",
+    "description": "Official DECA travel and tourism team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399458925c27552595679f2_DECA_TTDM_2021_District_Event_Virtual.pdf"
+  },
+  {
+    "id": "ttdm-7",
+    "eventCode": "TTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2020 District Travel and Tourism Team Decision Making",
+    "topic": "Travel and Tourism Team Decision Making",
+    "description": "Official DECA travel and tourism team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639945657c9ff50650ecb79f_DECA_TTDM_2020_District_Event.pdf"
+  },
+  {
+    "id": "ttdm-8",
+    "eventCode": "TTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2019 District Travel and Tourism Team Decision Making",
+    "topic": "Travel and Tourism Team Decision Making",
+    "description": "Official DECA travel and tourism team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/63994541519279589d58434d_DECA_TTDM_2019_District_Event.pdf"
+  },
+  {
+    "id": "ttdm-9",
+    "eventCode": "TTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2018 District Travel and Tourism Team Decision Making",
+    "topic": "Travel and Tourism Team Decision Making",
+    "description": "Official DECA travel and tourism team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/6399451d19fc92017c96f87b_DECA_TTDM_2018_District_Event.pdf"
+  },
+  {
+    "id": "ttdm-10",
+    "eventCode": "TTDM",
+    "cluster": "hospitalityTourism",
+    "title": "2017 District Travel and Tourism Team Decision Making",
+    "topic": "Travel and Tourism Team Decision Making",
+    "description": "Official DECA travel and tourism team decision making roleplay scenario",
+    "pdfUrl": "https://cdn.prod.website-files.com/635c470cc81318fc3e9c1e0e/639944a85e573533b13c1799_DECA_TTDM_2017_District_Event.pdf"
   }
 ] as const satisfies readonly DecaRoleplaySeed[];
 
@@ -1784,10 +2544,10 @@ export function listDecaSeedsByEvent(eventCode: DecaEvent): DecaRoleplaySeed[] {
 }
 
 export function listSupportedDecaSeedEvents(): DecaSupportedSeedEvent[] {
-  return Object.values(DECA_EVENT_METADATA).map((event) => ({
-    eventCode: event.eventCode,
+  return Object.entries(DECA_EVENT_METADATA).map(([eventCode, event]) => ({
+    eventCode,
     eventName: event.eventName,
     cluster: event.cluster,
-    seedCount: listDecaSeedsByEvent(event.eventCode as DecaEvent).length,
+    seedCount: listDecaSeedsByEvent(eventCode as DecaEvent).length,
   }));
 }

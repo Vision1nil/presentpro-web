@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { TranscriptToken } from "@/lib/types/practice";
+import type { TranscriptToken, TranscriptUtterance } from "@/lib/types/practice";
 import { LiveTranscriptCancelledError, LiveTranscriptService } from "@/lib/services/LiveTranscriptService";
 import { isUuid } from "@/lib/utils/isUuid";
 import {
@@ -17,6 +17,7 @@ import {
   deleteTranscriptCheckpointLocal,
   type LocalTranscriptSegment,
 } from "@/lib/storage/transcriptCheckpointStorage";
+import { getDraft } from "@/lib/storage/draftStorage";
 
 // Constants for checkpoint intervals
 const LOCAL_CHECKPOINT_INTERVAL_MS = 5000; // 5 seconds
@@ -48,7 +49,12 @@ interface AccumulatedSegment {
   sequence: number;
   text: string;
   tokens: TranscriptToken[];
+  utterances?: TranscriptUtterance[];
 }
+
+type TranscriptCheckpointRequest = Parameters<typeof postTranscriptCheckpoint>[1] & {
+  deltaUtterances?: TranscriptUtterance[];
+};
 
 /**
  * Hook for managing live transcription streaming with local and server checkpoints
@@ -88,6 +94,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
   const currentSessionIdRef = useRef(sessionId);
   const streamStartedAtMsRef = useRef<number | null>(null);
   const startAttemptRef = useRef(0);
+  const isTeamRoleplayRef = useRef(false);
 
   // Update sessionId ref when it changes
   useEffect(() => {
@@ -131,6 +138,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       sequence: segment.sequence,
       text: segment.text,
       tokens: segment.tokens,
+      utterances: segment.utterances,
     }));
     return {
       fullText,
@@ -146,6 +154,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
   const calculateDelta = useCallback((): {
     deltaText: string;
     deltaTokens: TranscriptToken[];
+    deltaUtterances: TranscriptUtterance[];
     baseOffset: number;
     sequence: number;
   } => {
@@ -156,10 +165,14 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
     const newSegments = segments.filter((segment) => segment.sequence > lastAck);
     const deltaText = newSegments.map((s) => s.text).join(" ");
     const deltaTokens = newSegments.flatMap((s) => s.tokens);
+    const deltaUtterances = isTeamRoleplayRef.current
+      ? newSegments.flatMap((segment) => segment.utterances ?? [])
+      : [];
 
     return {
       deltaText,
       deltaTokens,
+      deltaUtterances,
       baseOffset: lastAck,
       sequence: nextSequenceRef.current,
     };
@@ -201,19 +214,27 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       if (!isActiveRef.current && !isFinalFlush) return;
       if (!isUuid(currentSessionIdRef.current)) return;
 
-      const { deltaText, deltaTokens, baseOffset, sequence } = calculateDelta();
+      const { deltaText, deltaTokens, deltaUtterances, baseOffset, sequence } = calculateDelta();
 
       // Skip no-op checkpoints, including final flushes without new data.
       if (baseOffset === sequence) return;
 
       try {
-        const response = await postTranscriptCheckpoint(currentSessionIdRef.current, {
+        const request: TranscriptCheckpointRequest = {
           sequence,
           baseOffset,
           deltaText,
           deltaTokens: deltaTokens.length > 0 ? deltaTokens : undefined,
           isFinalFlush,
-        }, routeScope);
+          ...(isTeamRoleplayRef.current && deltaUtterances.length > 0
+            ? { deltaUtterances }
+            : {}),
+        };
+        const response = await postTranscriptCheckpoint(
+          currentSessionIdRef.current,
+          request,
+          routeScope
+        );
 
         // Update last ack on success
         lastServerAckSequenceRef.current = response.acceptedSequence;
@@ -289,6 +310,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       const startAttempt = ++startAttemptRef.current;
       isInitializedRef.current = true;
       isStoppingRef.current = false;
+      isTeamRoleplayRef.current = getDraft()?.isTeamRoleplay === true;
 
       try {
         // Try to restore from local checkpoint first
@@ -312,6 +334,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
               sequence: segment.sequence,
               text: segment.text,
               tokens: segment.tokens,
+              utterances: segment.utterances,
             }));
             nextSequenceRef.current = Math.max(
               existingCheckpoint.lastSequence,
@@ -359,6 +382,9 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
               sequence: newSequence,
               text: result.text,
               tokens: result.tokens,
+              utterances: Array.isArray((result as { utterances?: TranscriptUtterance[] }).utterances)
+                ? (result as { utterances?: TranscriptUtterance[] }).utterances
+                : undefined,
             });
 
             setFinalSequence(newSequence);

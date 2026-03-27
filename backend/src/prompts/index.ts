@@ -77,11 +77,33 @@ function buildQuestionTimingContext(questionTimings: QuestionTiming[], totalQues
   return lines.join('\n');
 }
 
+function buildTeamRoleplayCoachingContext(expectedSpeakerCount?: 2): string {
+  const speakerCount = expectedSpeakerCount ?? 2;
+
+  return `## TEAM ROLEPLAY COACHING MODE
+- This is a DECA team roleplay with ${speakerCount} speakers.
+- The transcript may contain labeled turns such as "Speaker 1:" and "Speaker 2:".
+- Evaluate the response as one shared team performance.
+- Give integrated feedback to both speakers together, with emphasis on coordination, handoffs, consistency, and how well the pair answered the judge as a team.
+- Assess whether the team split the answer in a sensible way.
+- When useful, explain which teammate should likely have owned a section, example, objection, or close instead.
+- If the current division of labor was weak, call out when a section likely would have landed better with the other teammate and suggest a cleaner split or handoff.`;
+}
+
 /**
  * Build the full prompt for a coaching session
  */
 export function buildCoachPrompt(context: CoachPromptContext): string {
-  const { mode, decaCluster, interviewCluster, performanceIndicators, twentyFirstCenturySkills, questionTimings } = context;
+  const {
+    mode,
+    decaCluster,
+    interviewCluster,
+    performanceIndicators,
+    twentyFirstCenturySkills,
+    questionTimings,
+    isTeamRoleplay,
+    expectedSpeakerCount,
+  } = context;
 
   let prompt = `${SYSTEM_GUARDRAILS}\n\n`;
 
@@ -110,6 +132,10 @@ export function buildCoachPrompt(context: CoachPromptContext): string {
       prompt += `${index + 1}. ${skill}\n`;
     });
     prompt += '\n';
+
+    if (isTeamRoleplay) {
+      prompt += buildTeamRoleplayCoachingContext(expectedSpeakerCount) + '\n\n';
+    }
 
     if (decaCluster && isValidDecaCluster(decaCluster)) {
       prompt += getClusterPack(decaCluster) + '\n\n';

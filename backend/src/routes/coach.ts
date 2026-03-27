@@ -250,9 +250,17 @@ const QuestionTimingSchema = z.object({
   durationSeconds: z.number().min(0),
 });
 
+const CoachTranscriptUtteranceSchema = z.object({
+  speakerId: z.enum(['speaker_1', 'speaker_2']),
+  text: z.string().max(10000),
+  startTimeSeconds: z.number().min(0),
+  endTimeSeconds: z.number().min(0),
+});
+
 export const CoachNotesRequestSchema = z.object({
   sessionId: z.string().uuid(),
   transcript: z.string().max(MAX_TRANSCRIPT_LENGTH, `Transcript exceeds maximum length of ${MAX_TRANSCRIPT_LENGTH} characters`),
+  utterances: z.array(CoachTranscriptUtteranceSchema).max(1000).optional(),
   durationSeconds: z.number(),
   targetDurationSeconds: z.number().optional(),  // User's selected session length
   mode: z.enum(['jobInterviewPrep', 'deca', 'generalPresentation']).optional(),
@@ -279,6 +287,34 @@ export const CoachNotesRequestSchema = z.object({
 });
 
 export type CoachNotesRequest = z.infer<typeof CoachNotesRequestSchema>;
+
+function formatSpeakerLabel(speakerId: 'speaker_1' | 'speaker_2'): 'Speaker 1' | 'Speaker 2' {
+  return speakerId === 'speaker_1' ? 'Speaker 1' : 'Speaker 2';
+}
+
+function buildCoachTranscriptInput(
+  transcript: string,
+  utterances?: Array<{
+    speakerId: 'speaker_1' | 'speaker_2';
+    text: string;
+  }>
+): string {
+  if (!Array.isArray(utterances) || utterances.length === 0) {
+    return transcript;
+  }
+
+  const labeledTranscript = utterances
+    .map((utterance) => {
+      const text = utterance.text.trim();
+      if (!text) {
+        return null;
+      }
+      return `${formatSpeakerLabel(utterance.speakerId)}: ${text}`;
+    })
+    .filter((line): line is string => line !== null);
+
+  return labeledTranscript.length > 0 ? labeledTranscript.join('\n') : transcript;
+}
 
 function getCoachNotesValidationMessage(error: z.ZodError<CoachNotesRequest>): string {
   const firstIssue = error.issues[0];
@@ -318,7 +354,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     }
 
     // NOTE: postureStats is destructured but unused - kept for backwards compatibility with old clients
-    const { sessionId, transcript, durationSeconds, targetDurationSeconds, speechStats, postureStats: _postureStats, subject, mode, decaCluster, interviewCluster, interviewerRole, interviewingFor, performanceIndicators, questionTimings, origin } = parsed.data;
+    const { sessionId, transcript, utterances, durationSeconds, targetDurationSeconds, speechStats, postureStats: _postureStats, subject, mode, decaCluster, interviewCluster, interviewerRole, interviewingFor, performanceIndicators, questionTimings, origin } = parsed.data;
     // SECURITY: User ID from authenticated token, used to verify session ownership
     const userId = (req as AuthenticatedRequest).user.id;
     const demoMounted = isDemoMountedRoute(req.baseUrl, '/demo/coach-notes');
@@ -332,6 +368,8 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     let perSessionMessageLimit = await getChatMessagesPerSessionLimit(userId);
     let isDemoSession = false;
     let demoRetentionExpiresAt: string | null = null;
+    let isTeamRoleplaySession = false;
+    let expectedSpeakerCount: 2 | undefined;
 
     // SECURITY: Verify the authenticated user owns this session before generating coach notes
     // This prevents users from requesting AI feedback for other users' sessions
@@ -339,7 +377,7 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
     if (supabase) {
       const { data: session, error: sessionError } = await supabase
         .from('practice_sessions')
-        .select('id, is_demo, demo_retention_expires_at')
+        .select('id, is_demo, demo_retention_expires_at, is_team_roleplay, expected_speaker_count')
         .eq('id', sessionId)
         .eq('user_id', userId)
         .single();
@@ -349,6 +387,8 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
         return;
       }
       isDemoSession = session.is_demo === true;
+      isTeamRoleplaySession = mode === 'deca' && session.is_team_roleplay === true;
+      expectedSpeakerCount = session.expected_speaker_count === 2 ? 2 : undefined;
       if (demoMounted !== isDemoSession) {
         res.status(404).json({ error: 'Session not found' });
         return;
@@ -441,7 +481,8 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
       contextParts.push(`Interviewing for: ${interviewingFor}`);
     }
 
-    const redactedTranscript = redactPromptInjectionLines(transcript);
+    const coachTranscriptInput = buildCoachTranscriptInput(transcript, utterances);
+    const redactedTranscript = redactPromptInjectionLines(coachTranscriptInput);
 
     const sessionContext = contextParts.join('\n');
     const systemPrompt = buildCoachPrompt({
@@ -455,6 +496,8 @@ coachRouter.post('/', authMiddleware, coachLimiter, async (req, res, next) => {
         ? extractedTwentyFirstCenturySkills
         : undefined,
       questionTimings: questionTimings,
+      isTeamRoleplay: isTeamRoleplaySession,
+      expectedSpeakerCount,
     });
     const userDataPrompt = buildCoachUserDataPrompt({
       sessionContext,

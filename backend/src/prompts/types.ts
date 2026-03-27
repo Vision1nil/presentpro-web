@@ -45,4 +45,6 @@ export interface CoachPromptContext {
   performanceIndicators?: string[];
   twentyFirstCenturySkills?: string[];
   questionTimings?: QuestionTiming[];
+  isTeamRoleplay?: boolean;
+  expectedSpeakerCount?: 2;
 }

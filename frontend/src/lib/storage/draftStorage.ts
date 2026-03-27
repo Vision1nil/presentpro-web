@@ -10,6 +10,7 @@ import type {
   PracticeSubject,
   DecaCluster,
   InterviewCluster,
+  TranscriptResult,
 } from '../types/practice';
 import { clearAllTranscriptCheckpointsLocal } from './transcriptCheckpointStorage';
 
@@ -30,9 +31,11 @@ function generateDraftId(): string {
 export function saveDraft(params: {
   mode: PracticeSubject;
   decaCluster?: DecaCluster;
+  isTeamRoleplay?: boolean;
   interviewCluster?: InterviewCluster;
   subject?: string;
   targetDurationSeconds: number;
+  expectedSpeakerCount?: 2;
   interviewerRole?: string;
   interviewingFor?: string;
   interviewScenarioId?: SelfPracticeDraft["interviewScenarioId"];
@@ -47,6 +50,8 @@ export function saveDraft(params: {
     draftId: generateDraftId(),
     mode: params.mode,
     decaCluster: params.decaCluster,
+    isTeamRoleplay: params.isTeamRoleplay,
+    expectedSpeakerCount: params.expectedSpeakerCount ?? (params.isTeamRoleplay ? 2 : undefined),
     interviewCluster: params.interviewCluster,
     subject: params.subject,
     targetDurationSeconds: params.targetDurationSeconds,
@@ -103,6 +108,29 @@ export function clearDraft(): void {
   }
 }
 
+function readStoredDraftMetadata(
+  draftId: string
+): Pick<SelfPracticeDraft, 'isTeamRoleplay' | 'expectedSpeakerCount'> | null {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const stored = localStorage.getItem(DRAFT_KEY);
+    if (!stored) return null;
+
+    const draft: SelfPracticeDraft = JSON.parse(stored);
+    if (draft.draftId !== draftId) {
+      return null;
+    }
+
+    return {
+      isTeamRoleplay: draft.isTeamRoleplay,
+      expectedSpeakerCount: draft.expectedSpeakerCount,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Save completed session context for transcript page
  */
@@ -115,6 +143,8 @@ export function saveCompletedSession(params: {
   subject?: string;
   title?: string;
   decaCluster?: DecaCluster;
+  isTeamRoleplay?: boolean;
+  expectedSpeakerCount?: 2;
   interviewCluster?: InterviewCluster;
   postureStats?: CompletedSessionContext["postureStats"];
   interviewerRole?: string;
@@ -124,6 +154,7 @@ export function saveCompletedSession(params: {
   generatedDrill?: CompletedSessionContext["generatedDrill"];
   streaming?: CompletedSessionContext["streaming"];
 }): CompletedSessionContext {
+  const storedDraft = readStoredDraftMetadata(params.draftId);
   const context: CompletedSessionContext = {
     sessionId: params.sessionId,
     draftId: params.draftId,
@@ -134,6 +165,11 @@ export function saveCompletedSession(params: {
     subject: params.subject,
     title: params.title,
     decaCluster: params.decaCluster,
+    isTeamRoleplay: params.isTeamRoleplay ?? storedDraft?.isTeamRoleplay,
+    expectedSpeakerCount:
+      params.expectedSpeakerCount
+      ?? storedDraft?.expectedSpeakerCount
+      ?? (params.isTeamRoleplay ?? storedDraft?.isTeamRoleplay ? 2 : undefined),
     interviewCluster: params.interviewCluster,
     postureStats: params.postureStats,
     interviewerRole: params.interviewerRole,
@@ -165,6 +201,33 @@ export function getCompletedSession(): CompletedSessionContext | null {
   } catch {
     clearCompletedSession();
     return null;
+  }
+}
+
+export function saveCompletedSessionTranscript(
+  sessionId: string,
+  transcriptResult: TranscriptResult
+): void {
+  if (typeof window === 'undefined') return;
+
+  try {
+    const stored = localStorage.getItem(SESSION_KEY);
+    if (!stored) return;
+
+    const session: CompletedSessionContext = JSON.parse(stored);
+    if (session.sessionId !== sessionId) {
+      return;
+    }
+
+    localStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({
+        ...session,
+        transcriptResult,
+      } satisfies CompletedSessionContext)
+    );
+  } catch {
+    // Best-effort enhancement; keep existing session handoff intact on parse failures.
   }
 }
 

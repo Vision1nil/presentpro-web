@@ -4,7 +4,7 @@
  * Data is temporary and cleared after successful transcript retrieval.
  */
 
-import type { TranscriptToken } from '../types/practice';
+import type { TranscriptToken, TranscriptUtterance } from '../types/practice';
 
 const DB_NAME = 'presentpro-transcript-checkpoints';
 const STORE_NAME = 'checkpoints';
@@ -27,6 +27,7 @@ export interface LocalTranscriptSegment {
   sequence: number;
   text: string;
   tokens: TranscriptToken[];
+  utterances?: TranscriptUtterance[];
 }
 
 /**

@@ -86,4 +86,22 @@ describe('Prompt Composer', () => {
     expect(prompt).toContain('Overall score = PI subtotal + 21st Century Skills subtotal');
     expect(prompt).toContain('Overall impression and responses to the judge\'s questions.');
   });
+
+  it('adds team-roleplay coaching instructions for DECA multi-speaker sessions', () => {
+    const prompt = buildCoachPrompt({
+      mode: 'deca',
+      transcript: 'Speaker 1: Hello\nSpeaker 2: Hi',
+      sessionContext: 'Duration: 10 minutes',
+      decaCluster: 'marketing',
+      isTeamRoleplay: true,
+      expectedSpeakerCount: 2,
+    });
+
+    expect(prompt).toContain('## TEAM ROLEPLAY COACHING MODE');
+    expect(prompt).toContain('This is a DECA team roleplay with 2 speakers.');
+    expect(prompt).toContain('The transcript may contain labeled turns such as "Speaker 1:" and "Speaker 2:".');
+    expect(prompt).toContain('Evaluate the response as one shared team performance.');
+    expect(prompt).toContain('Assess whether the team split the answer in a sensible way.');
+    expect(prompt).toContain('call out when a section likely would have landed better with the other teammate');
+  });
 });

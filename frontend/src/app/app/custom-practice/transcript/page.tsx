@@ -6,7 +6,11 @@ import Link from "next/link";
 import { AiRichText } from "@/components/content/AiRichText";
 import type { CompletedSessionContext, TranscriptResult, PracticeSpeechStats, SpeechLocationEvent, WPMBucket } from "@/lib/types/practice";
 import type { QuestionTiming } from "@/lib/types/drills";
-import { getCompletedSession, clearCompletedSession } from "@/lib/storage/draftStorage";
+import {
+  getCompletedSession,
+  clearCompletedSession,
+  saveCompletedSessionTranscript,
+} from "@/lib/storage/draftStorage";
 import { getSessionAudio, deleteSessionAudio } from "@/lib/storage/audioStorage";
 import {
   getTranscriptCheckpointLocal,
@@ -110,6 +114,10 @@ interface SavedSessionData {
   wpmSeries: WPMBucket[] | null;
 }
 
+function getSpeakerLabel(speakerId: "speaker_1" | "speaker_2"): "Speaker 1" | "Speaker 2" {
+  return speakerId === "speaker_1" ? "Speaker 1" : "Speaker 2";
+}
+
 async function tryLoadSavedSessionData(
   sessionId: string,
   routeScope: RouteScope
@@ -175,9 +183,14 @@ async function fetchTranscriptWithPriority(
   try {
     const local = await getTranscriptCheckpointLocal(session.sessionId);
     if (local && local.fullText) {
+      const utterances = local.segments?.flatMap((segment) => segment.utterances ?? []) ?? [];
       console.log("[Transcript] Using local checkpoint recovery");
       return {
-        transcript: { fullText: local.fullText, tokens: local.tokens },
+        transcript: {
+          fullText: local.fullText,
+          tokens: local.tokens,
+          utterances: utterances.length > 0 ? utterances : undefined,
+        },
         source: "checkpoint",
       };
     }
@@ -327,6 +340,9 @@ export default function TranscriptPage() {
               title: practiceSessionResponse.session.title ?? conversation?.title ?? undefined,
               decaCluster:
                 (practiceSessionResponse.session.deca_cluster as CompletedSessionContext["decaCluster"]) ?? undefined,
+              isTeamRoleplay: practiceSessionResponse.session.is_team_roleplay ?? undefined,
+              expectedSpeakerCount:
+                practiceSessionResponse.session.expected_speaker_count ?? undefined,
               interviewCluster:
                 (practiceSessionResponse.session.interview_cluster as CompletedSessionContext["interviewCluster"]) ?? undefined,
               origin: "demo",
@@ -361,6 +377,20 @@ export default function TranscriptPage() {
       if (cancelled) return;
 
       setIsLoading(false);
+
+      if (loadedSession.transcriptResult?.fullText) {
+        const stats = analyzeTranscript(
+          loadedSession.transcriptResult.tokens,
+          loadedSession.actualDurationSeconds
+        );
+        setTranscriptState({
+          status: "complete",
+          transcript: loadedSession.transcriptResult,
+          stats,
+        });
+        setCloudStatsSaved(isUuid(loadedSession.sessionId) ? true : false);
+        return;
+      }
 
       // Auto-transcribe if audio is available or streaming was attempted
       const streamingAttempted = loadedSession.streaming?.attempted ?? false;
@@ -415,6 +445,7 @@ export default function TranscriptPage() {
           const stats = analyzeTranscript(transcript.tokens, loadedSession.actualDurationSeconds);
           if (cancelled) return;
           setTranscriptState({ status: "complete", transcript, stats, source });
+          saveCompletedSessionTranscript(loadedSession.sessionId, transcript);
 
           if (isUuid(loadedSession.sessionId)) {
             const saved = await tryUpdatePracticeSessionSpeechStats(
@@ -555,6 +586,7 @@ export default function TranscriptPage() {
       const response = await getCoachNotes({
         sessionId: session.sessionId,
         transcript: transcriptState.transcript.fullText,
+        utterances: transcriptState.transcript.utterances,
         durationSeconds: session.actualDurationSeconds,
         targetDurationSeconds: session.targetDurationSeconds,
         subject: session.subject ?? undefined,
@@ -747,6 +779,10 @@ export default function TranscriptPage() {
     ? questionTimings.reduce((sum, timing) => sum + timing.durationSeconds, 0)
     : 0;
   const wordCount = stats?.wordCount ?? null;
+  const transcriptUtterances = hasTranscript ? transcriptState.transcript.utterances ?? [] : [];
+  const hasSpeakerSeparatedTranscript = transcriptUtterances.length > 0;
+  const showTeamRoleplayWarning =
+    hasTranscript && session.isTeamRoleplay === true && !hasSpeakerSeparatedTranscript;
 
   return (
     <div className={styles.container}>
@@ -954,9 +990,38 @@ export default function TranscriptPage() {
           {/* Transcript display */}
           {hasTranscript && (
             <div className={styles.transcriptContent}>
-              <p className={styles.transcriptText}>
-                {transcriptState.transcript.fullText}
-              </p>
+              {showTeamRoleplayWarning && (
+                <div
+                  className={styles.placeholder}
+                  style={{
+                    marginBottom: 20,
+                    padding: 16,
+                    border: "1px solid rgba(255, 167, 38, 0.3)",
+                    background: "rgba(255, 167, 38, 0.08)",
+                  }}
+                >
+                  <p className={styles.placeholderText} style={{ margin: 0 }}>
+                    Speaker separation is unavailable for this transcript. Review and coaching are using the merged transcript instead.
+                  </p>
+                </div>
+              )}
+
+              {hasSpeakerSeparatedTranscript ? (
+                <div>
+                  {transcriptUtterances.map((utterance, index) => (
+                    <p
+                      key={`${utterance.speakerId}-${utterance.startTimeSeconds}-${index}`}
+                      className={styles.transcriptText}
+                    >
+                      <strong>{getSpeakerLabel(utterance.speakerId)}</strong> {utterance.text}
+                    </p>
+                  ))}
+                </div>
+              ) : (
+                <p className={styles.transcriptText}>
+                  {transcriptState.transcript.fullText}
+                </p>
+              )}
 
               {/* Speech analysis details */}
               {stats && (stats.fillerWordCount > 0 || stats.weakLanguageCount > 0) && (
