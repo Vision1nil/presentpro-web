@@ -52,10 +52,6 @@ interface AccumulatedSegment {
   utterances?: TranscriptUtterance[];
 }
 
-type TranscriptCheckpointRequest = Parameters<typeof postTranscriptCheckpoint>[1] & {
-  deltaUtterances?: TranscriptUtterance[];
-};
-
 /**
  * Hook for managing live transcription streaming with local and server checkpoints
  *
@@ -220,7 +216,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions): UseL
       if (baseOffset === sequence) return;
 
       try {
-        const request: TranscriptCheckpointRequest = {
+        const request: Parameters<typeof postTranscriptCheckpoint>[1] = {
           sequence,
           baseOffset,
           deltaText,

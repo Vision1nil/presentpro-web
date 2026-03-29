@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { submitTranscriptJob } from '../assemblyai.js';
+import { normalizeAssemblyAITranscript, submitTranscriptJob } from '../assemblyai.js';
 
 describe('assemblyai service', () => {
   beforeEach(() => {
@@ -51,5 +51,23 @@ describe('assemblyai service', () => {
       speaker_labels: true,
       speakers_expected: 2,
     }));
+  });
+
+  it('normalizes only canonical AssemblyAI speaker labels', () => {
+    const normalized = normalizeAssemblyAITranscript({
+      id: 'transcript-123',
+      status: 'completed',
+      text: 'Hello there',
+      utterances: [
+        { speaker: 'A', text: 'Hello', start: 0, end: 500 },
+        { speaker: 'B', text: 'there', start: 500, end: 1000 },
+        { speaker: '1', text: 'legacy numeric label', start: 1000, end: 1500 },
+      ],
+    });
+
+    expect(normalized.utterances).toEqual([
+      expect.objectContaining({ speakerId: 'speaker_1', text: 'Hello' }),
+      expect.objectContaining({ speakerId: 'speaker_2', text: 'there' }),
+    ]);
   });
 });

@@ -62,8 +62,8 @@ jest.unstable_mockModule('../../services/assemblyaiStreaming.js', () => ({
 const mockNormalizeAssemblyAITranscript = jest.fn((transcript: any) => {
   const fullText = (transcript.text || '').trim();
   const normalizeSpeakerId = (speaker: unknown) => {
-    if (speaker === 1 || speaker === '1' || speaker === 'A') return 'speaker_1';
-    if (speaker === 2 || speaker === '2' || speaker === 'B') return 'speaker_2';
+    if (speaker === 'A') return 'speaker_1';
+    if (speaker === 'B') return 'speaker_2';
     return undefined;
   };
 
@@ -303,14 +303,14 @@ describe('Transcribe Routes', () => {
         ],
         utterances: [
           {
-            speaker: 1,
+            speaker: 'A',
             text: 'Hello',
             start: 0,
             end: 200,
             words: [{ text: 'Hello', start: 0, end: 200 }],
           },
           {
-            speaker: 2,
+            speaker: 'B',
             text: 'from team roleplay',
             start: 230,
             end: 760,

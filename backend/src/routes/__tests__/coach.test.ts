@@ -1018,6 +1018,23 @@ PERFORMANCE INDICATORS
       expect(mockBuildCoachUserDataPrompt.mock.calls[0][0].transcript).toContain('Speaker 2: And this is speaker two');
     });
 
+    it('rejects utterances whose combined text exceeds the transcript limit', async () => {
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          utterances: Array.from({ length: 6 }, (_, index) => ({
+            speakerId: index % 2 === 0 ? 'speaker_1' : 'speaker_2',
+            text: index < 5 ? 'a'.repeat(10000) : 'b',
+            startTimeSeconds: index,
+            endTimeSeconds: index + 1,
+          })),
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Total utterance text exceeds 50000 characters');
+    });
+
     it('redacts prompt-reveal lines from transcript before sending user data', async () => {
       mockGenerateContent.mockResolvedValue({
         text: JSON.stringify({

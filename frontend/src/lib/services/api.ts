@@ -1535,6 +1535,7 @@ export interface PostTranscriptCheckpointRequest {
   baseOffset: number;
   deltaText: string;
   deltaTokens?: TranscriptToken[];
+  deltaUtterances?: TranscriptUtterance[];
   isFinalFlush: boolean;
 }
 
@@ -1619,6 +1620,7 @@ export interface FinalizeTranscriptCheckpointsRequest {
 export interface FinalizeTranscriptCheckpointsResponse {
   shouldFallback: boolean;
   coveragePercent: number;
+  utterances?: TranscriptUtterance[];
 }
 
 /**

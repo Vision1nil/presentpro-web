@@ -120,10 +120,12 @@ function normalizeSyntheticTokens(text: string): NormalizedTranscriptToken[] {
 }
 
 function normalizeSpeakerId(value: AssemblyAITranscriptUtterance['speaker']): 'speaker_1' | 'speaker_2' | null {
-  if (value === 1 || value === '1' || value === 'A') {
+  // AssemblyAI diarization labels speakers with uppercase letters ('A', 'B', ...).
+  // PresentPro only supports the two-speaker roleplay path here.
+  if (value === 'A') {
     return 'speaker_1';
   }
-  if (value === 2 || value === '2' || value === 'B') {
+  if (value === 'B') {
     return 'speaker_2';
   }
   return null;

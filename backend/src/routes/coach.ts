@@ -257,10 +257,28 @@ const CoachTranscriptUtteranceSchema = z.object({
   endTimeSeconds: z.number().min(0),
 });
 
+const CoachTranscriptUtterancesSchema = z
+  .array(CoachTranscriptUtteranceSchema)
+  .max(1000)
+  .optional()
+  .superRefine((utterances, ctx) => {
+    if (!utterances) {
+      return;
+    }
+
+    const totalLength = utterances.reduce((sum, utterance) => sum + utterance.text.length, 0);
+    if (totalLength > MAX_TRANSCRIPT_LENGTH) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Total utterance text exceeds ${MAX_TRANSCRIPT_LENGTH} characters`,
+      });
+    }
+  });
+
 export const CoachNotesRequestSchema = z.object({
   sessionId: z.string().uuid(),
   transcript: z.string().max(MAX_TRANSCRIPT_LENGTH, `Transcript exceeds maximum length of ${MAX_TRANSCRIPT_LENGTH} characters`),
-  utterances: z.array(CoachTranscriptUtteranceSchema).max(1000).optional(),
+  utterances: CoachTranscriptUtterancesSchema,
   durationSeconds: z.number(),
   targetDurationSeconds: z.number().optional(),  // User's selected session length
   mode: z.enum(['jobInterviewPrep', 'deca', 'generalPresentation']).optional(),
@@ -322,7 +340,7 @@ function getCoachNotesValidationMessage(error: z.ZodError<CoachNotesRequest>): s
 
   if (
     typeof firstPathSegment === 'string'
-    && (firstPathSegment === 'subject' || firstPathSegment === 'transcript')
+    && (firstPathSegment === 'subject' || firstPathSegment === 'transcript' || firstPathSegment === 'utterances')
     && typeof firstIssue.message === 'string'
     && firstIssue.message.trim().length > 0
   ) {
