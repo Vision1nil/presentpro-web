@@ -204,7 +204,8 @@ transcribeRouter.post(
       const fallbackEnabled = e.TRANSCRIPTION_GEMINI_FALLBACK_ENABLED;
       const geminiConfigured = Boolean(getGeminiClient());
       const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId.trim() : '';
-      if (sessionId && !z.string().uuid().safeParse(sessionId).success) {
+      const sessionIdIsUuid = sessionId.length > 0 && z.string().uuid().safeParse(sessionId).success;
+      if (sessionId && !sessionIdIsUuid && demoMounted) {
         res.status(400).json({ error: 'Invalid sessionId' });
         return;
       }
@@ -213,7 +214,7 @@ transcribeRouter.post(
         return;
       }
 
-      const needsSessionLookup = demoMounted || sessionId.length > 0;
+      const needsSessionLookup = demoMounted || sessionIdIsUuid;
       const supabase = needsSessionLookup ? getSupabaseAdminClient() : null;
 
       if (needsSessionLookup && !supabase) {
@@ -221,7 +222,7 @@ transcribeRouter.post(
         return;
       }
 
-      const sessionContext = sessionId
+      const sessionContext = sessionIdIsUuid
         ? await loadTranscriptionSessionContext({
           supabase,
           userId,
@@ -229,7 +230,7 @@ transcribeRouter.post(
         })
         : null;
 
-      if (sessionId && !sessionContext) {
+      if (sessionIdIsUuid && !sessionContext) {
         res.status(403).json({ error: 'Access denied' });
         return;
       }

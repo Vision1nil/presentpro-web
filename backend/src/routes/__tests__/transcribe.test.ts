@@ -380,6 +380,22 @@ describe('Transcribe Routes', () => {
       );
     });
 
+    it('allows prerecorded transcription for local-only fallback session ids', async () => {
+      const res = await request(app)
+        .post('/v1/transcribe')
+        .attach('audio', validWebmBuffer, {
+          filename: 'test.webm',
+          contentType: 'audio/webm',
+        })
+        .field('sessionId', 'session_1711550000000');
+
+      expect(res.status).toBe(200);
+      expect(mockSubmitTranscriptJob).toHaveBeenCalledWith(
+        'assembly-test-key',
+        'https://cdn.assemblyai.test/upload.wav'
+      );
+    });
+
     it('falls back to synthetic tokens when AssemblyAI response has no words', async () => {
       mockPollTranscriptUntilDone.mockResolvedValue({
         id: 'transcript-123',

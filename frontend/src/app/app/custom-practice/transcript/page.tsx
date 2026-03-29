@@ -164,8 +164,11 @@ async function fetchTranscriptWithPriority(
   audioBlob: Blob | null,
   routeScope: RouteScope
 ): Promise<{ transcript: TranscriptResult; source: TranscriptSource }> {
+  const requiresSpeakerSeparatedTranscript = session.isTeamRoleplay === true;
+
   // 1. Check if streaming was attempted and succeeded
   if (
+    session.isTeamRoleplay !== true &&
     session.streaming?.attempted &&
     !session.streaming.shouldFallback &&
     session.streaming.coveragePercent >= 85
@@ -184,15 +187,18 @@ async function fetchTranscriptWithPriority(
     const local = await getTranscriptCheckpointLocal(session.sessionId);
     if (local && local.fullText) {
       const utterances = local.segments?.flatMap((segment) => segment.utterances ?? []) ?? [];
-      console.log("[Transcript] Using local checkpoint recovery");
-      return {
-        transcript: {
-          fullText: local.fullText,
-          tokens: local.tokens,
-          utterances: utterances.length > 0 ? utterances : undefined,
-        },
-        source: "checkpoint",
-      };
+      if (session.isTeamRoleplay !== true || utterances.length > 0 || !audioBlob) {
+        console.log("[Transcript] Using local checkpoint recovery");
+        return {
+          transcript: {
+            fullText: local.fullText,
+            tokens: local.tokens,
+            utterances: utterances.length > 0 ? utterances : undefined,
+          },
+          source: "checkpoint",
+        };
+      }
+      console.log("[Transcript] Team roleplay checkpoint lacks speaker separation, preferring audio fallback");
     }
   } catch (e) {
     console.warn("[Transcript] Failed to get local checkpoint:", e);
@@ -200,7 +206,11 @@ async function fetchTranscriptWithPriority(
 
   // 3. Fallback to audio transcription
   if (audioBlob) {
-    console.log("[Transcript] Using audio transcription fallback");
+    if (requiresSpeakerSeparatedTranscript) {
+      console.log("[Transcript] Using diarized audio transcription for team roleplay");
+    } else {
+      console.log("[Transcript] Using audio transcription fallback");
+    }
     const fallback = await transcribeAudio(audioBlob, routeScope, session.sessionId);
     return { transcript: fallback, source: "fallback" };
   }
