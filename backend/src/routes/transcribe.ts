@@ -53,9 +53,18 @@ export const TranscriptTokenSchema = z.object({
   durationSeconds: z.number().optional(),
 });
 
+export const TranscriptUtteranceSchema = z.object({
+  speakerId: z.enum(['speaker_1', 'speaker_2']),
+  text: z.string(),
+  startTimeSeconds: z.number(),
+  endTimeSeconds: z.number(),
+  tokens: z.array(TranscriptTokenSchema).optional(),
+});
+
 export const TranscriptResponseSchema = z.object({
   fullText: z.string(),
   tokens: z.array(TranscriptTokenSchema),
+  utterances: z.array(TranscriptUtteranceSchema).optional(),
 });
 
 export type TranscriptToken = z.infer<typeof TranscriptTokenSchema>;
@@ -67,6 +76,74 @@ function isDemoMountedRoute(baseUrl: string | undefined): boolean {
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
+}
+
+type TranscriptionSessionContext = {
+  isDemo: boolean;
+  isTeamRoleplay: boolean;
+};
+
+type LoadTranscriptionSessionContextResult =
+  | { ok: true; context: TranscriptionSessionContext }
+  | { ok: false; reason: 'not_found' | 'db_error'; error?: unknown };
+
+function isSupabaseNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+
+  const candidate = error as { code?: string; message?: string };
+  return candidate.code === 'PGRST116' || /no rows/i.test(candidate.message ?? '');
+}
+
+async function loadTranscriptionSessionContext(params: {
+  supabase: ReturnType<typeof getSupabaseAdminClient>;
+  userId: string;
+  sessionId: string;
+}): Promise<LoadTranscriptionSessionContextResult> {
+  if (!params.supabase) {
+    return { ok: false, reason: 'db_error' };
+  }
+
+  const { data, error } = await params.supabase
+    .from('practice_sessions')
+    .select('id, user_id, is_demo, is_team_roleplay')
+    .eq('id', params.sessionId)
+    .eq('user_id', params.userId)
+    .single();
+
+  if (error) {
+    if (isSupabaseNotFoundError(error)) {
+      return { ok: false, reason: 'not_found' };
+    }
+
+    return { ok: false, reason: 'db_error', error };
+  }
+
+  if (!data) {
+    return { ok: false, reason: 'not_found' };
+  }
+
+  return {
+    ok: true,
+    context: {
+      isDemo: data.is_demo === true,
+      isTeamRoleplay: data.is_team_roleplay === true,
+    },
+  };
+}
+
+function buildTranscriptJobOptions(
+  sessionContext: TranscriptionSessionContext | null
+): { enableSpeakerDiarization: true; expectedSpeakerCount: 2 } | undefined {
+  if (!sessionContext?.isTeamRoleplay) {
+    return undefined;
+  }
+
+  return {
+    enableSpeakerDiarization: true,
+    expectedSpeakerCount: 2,
+  };
 }
 
 function buildSyntheticTokens(fullText: string): TranscriptToken[] {
@@ -151,27 +228,50 @@ transcribeRouter.post(
       const fallbackEnabled = e.TRANSCRIPTION_GEMINI_FALLBACK_ENABLED;
       const geminiConfigured = Boolean(getGeminiClient());
       const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId.trim() : '';
+      const sessionIdIsUuid = sessionId.length > 0 && z.string().uuid().safeParse(sessionId).success;
+      if (sessionId && !sessionIdIsUuid && demoMounted) {
+        res.status(400).json({ error: 'Invalid sessionId' });
+        return;
+      }
+      if (demoMounted && !sessionId) {
+        res.status(400).json({ error: 'Invalid sessionId' });
+        return;
+      }
+
+      const needsSessionLookup = demoMounted || sessionIdIsUuid;
+      const supabase = needsSessionLookup ? getSupabaseAdminClient() : null;
+
+      if (needsSessionLookup && !supabase) {
+        res.status(500).json({ error: 'Database connection failed' });
+        return;
+      }
+
+      const sessionContextResult = sessionIdIsUuid
+        ? await loadTranscriptionSessionContext({
+          supabase,
+          userId,
+          sessionId,
+        })
+        : null;
+
+      if (sessionIdIsUuid && sessionContextResult && !sessionContextResult.ok) {
+        if (sessionContextResult.reason === 'db_error') {
+          console.error('[Transcribe] Failed to load session context', {
+            sessionId,
+            error: sessionContextResult.error,
+          });
+        }
+
+        res.status(sessionContextResult.reason === 'db_error' ? 500 : 403).json({
+          error: sessionContextResult.reason === 'db_error' ? 'Database error' : 'Access denied',
+        });
+        return;
+      }
+
+      const sessionContext = sessionContextResult?.ok ? sessionContextResult.context : null;
 
       if (demoMounted) {
-        if (!z.string().uuid().safeParse(sessionId).success) {
-          res.status(400).json({ error: 'Invalid sessionId' });
-          return;
-        }
-
-        const supabase = getSupabaseAdminClient();
-        if (!supabase) {
-          res.status(500).json({ error: 'Database connection failed' });
-          return;
-        }
-
-        const { data: session, error: sessionError } = await supabase
-          .from('practice_sessions')
-          .select('id, user_id, is_demo')
-          .eq('id', sessionId)
-          .eq('user_id', userId)
-          .single();
-
-        if (sessionError || !session || session.is_demo !== true) {
+        if (!sessionContext?.isDemo) {
           res.status(403).json({ error: 'Access denied' });
           return;
         }
@@ -190,10 +290,13 @@ transcribeRouter.post(
         const pollingAbortController = new AbortController();
         const abortPolling = () => pollingAbortController.abort();
         req.on('aborted', abortPolling);
+        const transcriptJobOptions = buildTranscriptJobOptions(sessionContext);
 
         try {
           const uploadUrl = await uploadAudio(assemblyApiKey, req.file.buffer);
-          transcriptId = await submitTranscriptJob(assemblyApiKey, uploadUrl);
+          transcriptId = transcriptJobOptions
+            ? await submitTranscriptJob(assemblyApiKey, uploadUrl, transcriptJobOptions)
+            : await submitTranscriptJob(assemblyApiKey, uploadUrl);
 
           const completedTranscript = await pollTranscriptUntilDone(
             assemblyApiKey,
@@ -207,6 +310,7 @@ transcribeRouter.post(
           const response: TranscriptResponse = {
             fullText: normalized.fullText,
             tokens: normalized.tokens,
+            utterances: normalized.utterances,
           };
           const estimatedCoveredSeconds = estimateCoveredDurationFromTokens(response.tokens);
 

@@ -61,6 +61,12 @@ jest.unstable_mockModule('../../services/assemblyaiStreaming.js', () => ({
 
 const mockNormalizeAssemblyAITranscript = jest.fn((transcript: any) => {
   const fullText = (transcript.text || '').trim();
+  const normalizeSpeakerId = (speaker: unknown) => {
+    if (speaker === 'A') return 'speaker_1';
+    if (speaker === 'B') return 'speaker_2';
+    return undefined;
+  };
+
   if (Array.isArray(transcript.words) && transcript.words.length > 0) {
     return {
       fullText,
@@ -69,6 +75,20 @@ const mockNormalizeAssemblyAITranscript = jest.fn((transcript: any) => {
         timeOffsetSeconds: word.start / 1000,
         durationSeconds: (word.end - word.start) / 1000,
       })),
+      utterances: Array.isArray(transcript.utterances)
+        ? transcript.utterances
+            .map((utterance: any) => {
+              const speakerId = normalizeSpeakerId(utterance.speaker);
+              if (!speakerId) return null;
+              return {
+                speakerId,
+                text: utterance.text,
+                startTimeSeconds: utterance.start / 1000,
+                endTimeSeconds: utterance.end / 1000,
+              };
+            })
+            .filter(Boolean)
+        : undefined,
     };
   }
 
@@ -79,6 +99,20 @@ const mockNormalizeAssemblyAITranscript = jest.fn((transcript: any) => {
       text: word,
       timeOffsetSeconds: index * 0.3,
     })),
+    utterances: Array.isArray(transcript.utterances)
+      ? transcript.utterances
+          .map((utterance: any) => {
+            const speakerId = normalizeSpeakerId(utterance.speaker);
+            if (!speakerId) return null;
+            return {
+              speakerId,
+              text: utterance.text,
+              startTimeSeconds: utterance.start / 1000,
+              endTimeSeconds: utterance.end / 1000,
+            };
+          })
+          .filter(Boolean)
+      : undefined,
   };
 });
 
@@ -245,6 +279,140 @@ describe('Transcribe Routes', () => {
         2500,
         120000,
         expect.any(Object)
+      );
+    });
+
+    it('enables diarization for team roleplay session-backed transcription', async () => {
+      const validSessionId = '123e4567-e89b-12d3-a456-426614174000';
+      mockSupabaseSingle.mockResolvedValueOnce({
+        data: {
+          id: validSessionId,
+          user_id: 'test-user-id',
+          is_demo: false,
+          is_team_roleplay: true,
+        },
+        error: null,
+      });
+      mockPollTranscriptUntilDone.mockResolvedValueOnce({
+        id: 'transcript-123',
+        status: 'completed',
+        text: 'Hello from team roleplay',
+        words: [
+          { text: 'Hello', start: 0, end: 200 },
+          { text: 'from', start: 230, end: 430 },
+        ],
+        utterances: [
+          {
+            speaker: 'A',
+            text: 'Hello',
+            start: 0,
+            end: 200,
+            words: [{ text: 'Hello', start: 0, end: 200 }],
+          },
+          {
+            speaker: 'B',
+            text: 'from team roleplay',
+            start: 230,
+            end: 760,
+            words: [
+              { text: 'from', start: 230, end: 430 },
+              { text: 'team', start: 440, end: 600 },
+              { text: 'roleplay', start: 610, end: 760 },
+            ],
+          },
+        ],
+      });
+
+      const res = await request(app)
+        .post('/v1/transcribe')
+        .attach('audio', validWebmBuffer, {
+          filename: 'test.webm',
+          contentType: 'audio/webm',
+        })
+        .field('sessionId', validSessionId);
+
+      expect(res.status).toBe(200);
+      expect(res.body.utterances).toEqual([
+        expect.objectContaining({
+          speakerId: 'speaker_1',
+          text: 'Hello',
+        }),
+        expect.objectContaining({
+          speakerId: 'speaker_2',
+          text: 'from team roleplay',
+        }),
+      ]);
+      expect(mockSubmitTranscriptJob).toHaveBeenCalledWith(
+        'assembly-test-key',
+        'https://cdn.assemblyai.test/upload.wav',
+        {
+          enableSpeakerDiarization: true,
+          expectedSpeakerCount: 2,
+        }
+      );
+    });
+
+    it('keeps the single-speaker path when a session is not marked as team roleplay', async () => {
+      const validSessionId = '123e4567-e89b-12d3-a456-426614174000';
+      mockSupabaseSingle.mockResolvedValueOnce({
+        data: {
+          id: validSessionId,
+          user_id: 'test-user-id',
+          is_demo: false,
+          is_team_roleplay: false,
+        },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post('/v1/transcribe')
+        .attach('audio', validWebmBuffer, {
+          filename: 'test.webm',
+          contentType: 'audio/webm',
+        })
+        .field('sessionId', validSessionId);
+
+      expect(res.status).toBe(200);
+      expect(res.body.utterances).toBeUndefined();
+      expect(mockSubmitTranscriptJob).toHaveBeenCalledWith(
+        'assembly-test-key',
+        'https://cdn.assemblyai.test/upload.wav'
+      );
+    });
+
+    it('returns 500 when session lookup fails due to a database error', async () => {
+      const validSessionId = '123e4567-e89b-12d3-a456-426614174000';
+      mockSupabaseSingle.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'database timeout' },
+      });
+
+      const res = await request(app)
+        .post('/v1/transcribe')
+        .attach('audio', validWebmBuffer, {
+          filename: 'test.webm',
+          contentType: 'audio/webm',
+        })
+        .field('sessionId', validSessionId);
+
+      expect(res.status).toBe(500);
+      expect(res.body.error).toBe('Database error');
+      expect(mockUploadAudio).not.toHaveBeenCalled();
+    });
+
+    it('allows prerecorded transcription for local-only fallback session ids', async () => {
+      const res = await request(app)
+        .post('/v1/transcribe')
+        .attach('audio', validWebmBuffer, {
+          filename: 'test.webm',
+          contentType: 'audio/webm',
+        })
+        .field('sessionId', 'session_1711550000000');
+
+      expect(res.status).toBe(200);
+      expect(mockSubmitTranscriptJob).toHaveBeenCalledWith(
+        'assembly-test-key',
+        'https://cdn.assemblyai.test/upload.wav'
       );
     });
 

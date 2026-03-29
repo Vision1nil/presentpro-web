@@ -357,6 +357,58 @@ describe('Sessions Routes', () => {
       expect(typeof res.body.startedAt).toBe('string');
     });
 
+    it('persists team roleplay flags on provisional session creation', async () => {
+      const startInsert = jest.fn() as MockFn;
+      const startSelect = jest.fn() as MockFn;
+      const startSingle = jest.fn() as MockFn;
+      startSingle.mockResolvedValue({
+        data: {
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          created_at: '2026-01-30T12:00:00Z',
+        },
+        error: null,
+      });
+      startSelect.mockReturnValue({ single: startSingle });
+      startInsert.mockReturnValue({ select: startSelect });
+      mockFrom.mockReturnValueOnce({ insert: startInsert });
+
+      const res = await request(app)
+        .post('/v1/sessions/start')
+        .send({ mode: 'deca', isTeamRoleplay: true, expectedSpeakerCount: 2 });
+
+      expect(res.status).toBe(201);
+      expect(startInsert).toHaveBeenCalledWith(expect.objectContaining({
+        is_team_roleplay: true,
+        expected_speaker_count: 2,
+      }));
+    });
+
+    it('ignores team roleplay flags for non-DECA provisional sessions', async () => {
+      const startInsert = jest.fn() as MockFn;
+      const startSelect = jest.fn() as MockFn;
+      const startSingle = jest.fn() as MockFn;
+      startSingle.mockResolvedValue({
+        data: {
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          created_at: '2026-01-30T12:00:00Z',
+        },
+        error: null,
+      });
+      startSelect.mockReturnValue({ single: startSingle });
+      startInsert.mockReturnValue({ select: startSelect });
+      mockFrom.mockReturnValueOnce({ insert: startInsert });
+
+      const res = await request(app)
+        .post('/v1/sessions/start')
+        .send({ mode: 'jobInterviewPrep', isTeamRoleplay: true, expectedSpeakerCount: 2 });
+
+      expect(res.status).toBe(201);
+      expect(startInsert).toHaveBeenCalledWith(expect.objectContaining({
+        is_team_roleplay: false,
+        expected_speaker_count: null,
+      }));
+    });
+
     it('validates request body', async () => {
       const res = await request(app)
         .post('/v1/sessions/start')
@@ -959,6 +1011,56 @@ describe('Sessions Routes', () => {
       expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
         interview_cluster: 'consulting',
         title: 'Consulting practice',
+      }));
+    });
+
+    it('persists team roleplay flags on session creation', async () => {
+      const sessionStartProof = await issueSessionStartProof('deca');
+      mockSessionFinalizeUpdate({
+        data: { id: 'new-id', created_at: '2026-01-30T12:00:00Z' },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post('/v1/sessions')
+        .send({
+          mode: 'deca',
+          sessionStartProof,
+          durationSeconds: 600,
+          decaCluster: 'marketing',
+          isTeamRoleplay: true,
+          expectedSpeakerCount: 2,
+        });
+
+      expect(res.status).toBe(201);
+      expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        is_team_roleplay: true,
+        expected_speaker_count: 2,
+      }));
+    });
+
+    it('ignores team roleplay flags for non-DECA session creation', async () => {
+      const sessionStartProof = await issueSessionStartProof('jobInterviewPrep');
+      mockSessionFinalizeUpdate({
+        data: { id: 'new-id', created_at: '2026-01-30T12:00:00Z' },
+        error: null,
+      });
+
+      const res = await request(app)
+        .post('/v1/sessions')
+        .send({
+          mode: 'jobInterviewPrep',
+          sessionStartProof,
+          durationSeconds: 600,
+          interviewCluster: 'general',
+          isTeamRoleplay: true,
+          expectedSpeakerCount: 2,
+        });
+
+      expect(res.status).toBe(201);
+      expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        is_team_roleplay: false,
+        expected_speaker_count: null,
       }));
     });
 
@@ -1571,6 +1673,62 @@ describe('Sessions Routes', () => {
       expect(res.body.acceptedSequence).toBe(1);
     });
 
+    it('accepts optional deltaUtterances for team roleplay checkpoints', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+
+      // Mock session ownership check
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, user_id: 'test-user-id' },
+        error: null,
+      });
+
+      // Mock checking existing checkpoints (none exist)
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ order: mockOrderCheckpoints });
+      mockLimitCheckpoints.mockResolvedValueOnce({
+        data: [],
+        error: null,
+      });
+
+      // Mock insert
+      mockFrom.mockReturnValueOnce({ insert: mockInsert });
+      mockInsert.mockResolvedValueOnce({ error: null });
+
+      const res = await request(app)
+        .post(`/v1/sessions/${sessionId}/transcript-checkpoint`)
+        .send({
+          sequence: 1,
+          baseOffset: 0,
+          deltaText: 'Hello there',
+          deltaUtterances: [
+            {
+              speakerId: 'speaker_1',
+              text: 'Hello there',
+              startTimeSeconds: 0,
+              endTimeSeconds: 1.1,
+            },
+          ],
+          isFinalFlush: false,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.acceptedSequence).toBe(1);
+      expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({
+        delta_utterances: [
+          expect.objectContaining({
+            speakerId: 'speaker_1',
+            text: 'Hello there',
+          }),
+        ],
+      }));
+    });
+
     it('validates deltaTokens structure', async () => {
       const sessionId = '550e8400-e29b-41d4-a716-446655440000';
 
@@ -1640,6 +1798,67 @@ describe('Sessions Routes', () => {
         timeOffsetSeconds: 0,
         durationSeconds: 0.5,
       });
+      expect(res.body.utterances).toBeUndefined();
+      expect(res.body.finalSequence).toBe(2);
+    });
+
+    it('returns assembled utterances from checkpoints when available', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ single: mockSingle });
+      mockSingle.mockResolvedValueOnce({
+        data: { id: sessionId, user_id: 'test-user-id' },
+        error: null,
+      });
+
+      mockFrom.mockReturnValueOnce({ select: mockSelect });
+      mockSelect.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ eq: mockEq });
+      mockEq.mockReturnValueOnce({ order: mockOrder });
+      mockOrder.mockReturnValueOnce({ range: mockRange });
+      mockRange.mockResolvedValueOnce({
+        data: [
+          {
+            sequence: 1,
+            delta_text: 'Hello',
+            delta_tokens: [{ text: 'Hello', timeOffsetSeconds: 0, durationSeconds: 0.5 }],
+            delta_utterances: [
+              {
+                speakerId: 'speaker_1',
+                text: 'Hello',
+                startTimeSeconds: 0,
+                endTimeSeconds: 0.5,
+              },
+            ],
+          },
+          {
+            sequence: 2,
+            delta_text: 'there',
+            delta_tokens: [{ text: 'there', timeOffsetSeconds: 0.5, durationSeconds: 0.4 }],
+            delta_utterances: [
+              {
+                speakerId: 'speaker_2',
+                text: 'there',
+                startTimeSeconds: 0.5,
+                endTimeSeconds: 0.9,
+              },
+            ],
+          },
+        ],
+        error: null,
+      });
+
+      const res = await request(app).get(`/v1/sessions/${sessionId}/transcript-checkpoint/latest`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.fullText).toBe('Hello there');
+      expect(res.body.utterances).toEqual([
+        expect.objectContaining({ speakerId: 'speaker_1', text: 'Hello' }),
+        expect.objectContaining({ speakerId: 'speaker_2', text: 'there' }),
+      ]);
       expect(res.body.finalSequence).toBe(2);
     });
 
@@ -1762,8 +1981,32 @@ describe('Sessions Routes', () => {
       mockOrder.mockReturnValueOnce({ range: mockRange });
       mockRange.mockResolvedValueOnce({
         data: [
-          { sequence: 1, delta_text: 'Hello', delta_tokens: [{ text: 'Hello', timeOffsetSeconds: 0, durationSeconds: 0.5 }] },
-          { sequence: 2, delta_text: 'world', delta_tokens: [{ text: 'world', timeOffsetSeconds: 0.5, durationSeconds: 0.4 }] },
+          {
+            sequence: 1,
+            delta_text: 'Hello',
+            delta_tokens: [{ text: 'Hello', timeOffsetSeconds: 0, durationSeconds: 0.5 }],
+            delta_utterances: [
+              {
+                speakerId: 'speaker_1',
+                text: 'Hello',
+                startTimeSeconds: 0,
+                endTimeSeconds: 0.5,
+              },
+            ],
+          },
+          {
+            sequence: 2,
+            delta_text: 'world',
+            delta_tokens: [{ text: 'world', timeOffsetSeconds: 0.5, durationSeconds: 0.4 }],
+            delta_utterances: [
+              {
+                speakerId: 'speaker_2',
+                text: 'world',
+                startTimeSeconds: 0.5,
+                endTimeSeconds: 0.9,
+              },
+            ],
+          },
         ],
         error: null,
       });
@@ -1788,6 +2031,10 @@ describe('Sessions Routes', () => {
       expect(res.status).toBe(200);
       expect(typeof res.body.coveragePercent).toBe('number');
       expect(typeof res.body.shouldFallback).toBe('boolean');
+      expect(res.body.utterances).toEqual([
+        expect.objectContaining({ speakerId: 'speaker_1', text: 'Hello' }),
+        expect.objectContaining({ speakerId: 'speaker_2', text: 'world' }),
+      ]);
     });
 
     it('returns shouldFallback=true when coverage is below 85%', async () => {

@@ -8,6 +8,7 @@ type SupportedDecaSeedEvent = {
 };
 
 const {
+  DECA_EVENT_METADATA,
   DECA_ROLEPLAY_SEEDS,
   listDecaSeedsByEvent,
   listSupportedDecaSeedEvents,
@@ -17,9 +18,11 @@ describe('decaRoleplaySeeds', () => {
   it('exposes at least one seed for every supported DECA event', () => {
     const supportedEvents = listSupportedDecaSeedEvents() as SupportedDecaSeedEvent[];
 
-    expect(supportedEvents).toHaveLength(20);
+    expect(supportedEvents).toHaveLength(28);
     expect(supportedEvents.every((event: SupportedDecaSeedEvent) => event.seedCount > 0)).toBe(true);
-    expect(supportedEvents.map((event: SupportedDecaSeedEvent) => event.eventCode)).toContain('ASM');
+    expect(supportedEvents.map((event: SupportedDecaSeedEvent) => event.eventCode)).toEqual(
+      expect.arrayContaining(['ASM', 'BLTDM', 'BTDM', 'ETDM', 'FTDM', 'HTDM', 'MTDM', 'STDM', 'TTDM'])
+    );
   });
 
   it('keeps the ASM event metadata on Automotive Services Marketing', () => {
@@ -36,6 +39,34 @@ describe('decaRoleplaySeeds', () => {
       })
     );
     expect(listDecaSeedsByEvent('ASM').length).toBeGreaterThan(0);
+  });
+
+  it('keeps BLTDM mapped to businessManagementAdmin with seeds', () => {
+    const bltdmEvent = (listSupportedDecaSeedEvents() as SupportedDecaSeedEvent[]).find(
+      (event: SupportedDecaSeedEvent) => event.eventCode === 'BLTDM'
+    );
+
+    expect(bltdmEvent).toEqual(
+      expect.objectContaining({
+        eventCode: 'BLTDM',
+        cluster: 'businessManagementAdmin',
+        seedCount: expect.any(Number),
+      })
+    );
+    expect(bltdmEvent?.seedCount).toBeGreaterThan(0);
+    expect(listDecaSeedsByEvent('BLTDM' as Parameters<typeof listDecaSeedsByEvent>[0]).length).toBeGreaterThan(0);
+  });
+
+  it('keeps metadata keys, event codes, and seed clusters aligned', () => {
+    for (const [eventCode, metadata] of Object.entries(DECA_EVENT_METADATA)) {
+      expect(metadata.eventCode).toBe(eventCode);
+    }
+
+    for (const seed of DECA_ROLEPLAY_SEEDS) {
+      const metadata = DECA_EVENT_METADATA[seed.eventCode as keyof typeof DECA_EVENT_METADATA];
+      expect(metadata).toBeDefined();
+      expect(seed.cluster).toBe(metadata.cluster);
+    }
   });
 
   it('keeps each seed shape complete for backend generation', () => {

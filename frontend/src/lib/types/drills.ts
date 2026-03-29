@@ -18,26 +18,31 @@ export type DecaDrillCluster =
   | 'marketing';
 
 /**
- * All 20 DECA roleplay event codes
+ * All DECA roleplay event codes
  */
 export type DecaEvent =
   // Business Management & Administration
   | 'PBM'  // Principles of Business Management & Administration
   | 'HRM'  // Human Resources Management
   | 'BSM'  // Business Services Marketing
+  | 'BLTDM' // Business Law and Team Decision Making
   // Entrepreneurship
   | 'PEN'  // Principles of Entrepreneurship
   | 'ENT'  // Entrepreneurship Series
+  | 'ETDM' // Entrepreneurship Team Decision Making
   // Finance
   | 'PFN'  // Principles of Finance
   | 'ACT'  // Accounting Applications
   | 'BFS'  // Business Finance
   | 'PFL'  // Personal Financial Literacy
+  | 'FTDM' // Finance Team Decision Making
   // Hospitality & Tourism
   | 'PHT'  // Principles of Hospitality & Tourism
   | 'HLM'  // Hotel & Lodging Management
   | 'QSR'  // Quick Serve Restaurant Management
   | 'RFSM' // Restaurant & Food Service Management
+  | 'HTDM' // Hospitality and Tourism Team Decision Making
+  | 'TTDM' // Travel and Tourism Team Decision Making
   // Marketing
   | 'PMK'  // Principles of Marketing
   | 'AAM'  // Apparel & Accessories Marketing
@@ -45,7 +50,10 @@ export type DecaEvent =
   | 'FMS'  // Food Marketing
   | 'MCS'  // Marketing Communications
   | 'RMS'  // Retail Merchandising
-  | 'SEM'; // Sports & Entertainment Marketing
+  | 'SEM'  // Sports & Entertainment Marketing
+  | 'BTDM' // Business Services Team Decision Making
+  | 'MTDM' // Marketing Team Decision Making
+  | 'STDM'; // Sports and Entertainment Team Decision Making
 
 /**
  * Information about a DECA event
@@ -55,6 +63,8 @@ export interface DecaEventInfo {
   name: string;
   shortName: string;
   cluster: DecaDrillCluster;
+  isTeamRoleplay?: boolean;
+  expectedSpeakerCount?: 2;
 }
 
 /**
@@ -342,6 +352,14 @@ export const DECA_CLUSTERS: DecaClusterInfo[] = [
         shortName: 'Business Services',
         cluster: 'businessManagementAdmin',
       },
+      {
+        code: 'BLTDM',
+        name: 'Business Law and Ethics Team Decision Making',
+        shortName: 'Business Law & Ethics TDM',
+        cluster: 'businessManagementAdmin',
+        isTeamRoleplay: true,
+        expectedSpeakerCount: 2,
+      },
     ],
   },
   {
@@ -360,6 +378,14 @@ export const DECA_CLUSTERS: DecaClusterInfo[] = [
         name: 'Entrepreneurship Series',
         shortName: 'Entrepreneurship Series',
         cluster: 'entrepreneurship',
+      },
+      {
+        code: 'ETDM',
+        name: 'Entrepreneurship Team Decision Making',
+        shortName: 'Entrepreneurship TDM',
+        cluster: 'entrepreneurship',
+        isTeamRoleplay: true,
+        expectedSpeakerCount: 2,
       },
     ],
   },
@@ -392,6 +418,14 @@ export const DECA_CLUSTERS: DecaClusterInfo[] = [
         shortName: 'Personal Finance',
         cluster: 'finance',
       },
+      {
+        code: 'FTDM',
+        name: 'Financial Services Team Decision Making',
+        shortName: 'Financial Services TDM',
+        cluster: 'finance',
+        isTeamRoleplay: true,
+        expectedSpeakerCount: 2,
+      },
     ],
   },
   {
@@ -422,6 +456,22 @@ export const DECA_CLUSTERS: DecaClusterInfo[] = [
         name: 'Restaurant & Food Service Management',
         shortName: 'Restaurant & Food Service',
         cluster: 'hospitalityTourism',
+      },
+      {
+        code: 'HTDM',
+        name: 'Hospitality Services Team Decision Making',
+        shortName: 'Hospitality Services TDM',
+        cluster: 'hospitalityTourism',
+        isTeamRoleplay: true,
+        expectedSpeakerCount: 2,
+      },
+      {
+        code: 'TTDM',
+        name: 'Travel and Tourism Team Decision Making',
+        shortName: 'Travel & Tourism TDM',
+        cluster: 'hospitalityTourism',
+        isTeamRoleplay: true,
+        expectedSpeakerCount: 2,
       },
     ],
   },
@@ -471,6 +521,30 @@ export const DECA_CLUSTERS: DecaClusterInfo[] = [
         name: 'Sports & Entertainment Marketing',
         shortName: 'Sports & Entertainment',
         cluster: 'marketing',
+      },
+      {
+        code: 'BTDM',
+        name: 'Buying and Merchandising Team Decision Making',
+        shortName: 'Buying & Merchandising TDM',
+        cluster: 'marketing',
+        isTeamRoleplay: true,
+        expectedSpeakerCount: 2,
+      },
+      {
+        code: 'MTDM',
+        name: 'Marketing Management Team Decision Making',
+        shortName: 'Marketing Management TDM',
+        cluster: 'marketing',
+        isTeamRoleplay: true,
+        expectedSpeakerCount: 2,
+      },
+      {
+        code: 'STDM',
+        name: 'Sports and Entertainment Marketing Team Decision Making',
+        shortName: 'Sports & Entertainment Marketing TDM',
+        cluster: 'marketing',
+        isTeamRoleplay: true,
+        expectedSpeakerCount: 2,
       },
     ],
   },

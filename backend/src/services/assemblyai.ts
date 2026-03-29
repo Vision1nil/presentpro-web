@@ -8,11 +8,20 @@ export interface AssemblyAITranscriptWord {
   end: number;
 }
 
+export interface AssemblyAITranscriptUtterance {
+  speaker?: string | number | null;
+  text?: string | null;
+  start?: number | null;
+  end?: number | null;
+  words?: AssemblyAITranscriptWord[];
+}
+
 export interface AssemblyAICompletedTranscript {
   id: string;
   status: 'completed';
   text: string | null;
   words?: AssemblyAITranscriptWord[];
+  utterances?: AssemblyAITranscriptUtterance[];
 }
 
 interface AssemblyAITranscriptResponse {
@@ -21,6 +30,7 @@ interface AssemblyAITranscriptResponse {
   text?: string | null;
   error?: string;
   words?: AssemblyAITranscriptWord[];
+  utterances?: AssemblyAITranscriptUtterance[];
 }
 
 export interface NormalizedTranscriptToken {
@@ -29,9 +39,23 @@ export interface NormalizedTranscriptToken {
   durationSeconds?: number;
 }
 
+export interface NormalizedTranscriptUtterance {
+  speakerId: 'speaker_1' | 'speaker_2';
+  text: string;
+  startTimeSeconds: number;
+  endTimeSeconds: number;
+  tokens?: NormalizedTranscriptToken[];
+}
+
 export interface NormalizedTranscriptResponse {
   fullText: string;
   tokens: NormalizedTranscriptToken[];
+  utterances?: NormalizedTranscriptUtterance[];
+}
+
+export interface SubmitTranscriptJobOptions {
+  enableSpeakerDiarization?: boolean;
+  expectedSpeakerCount?: 2;
 }
 
 export class AssemblyAITranscriptionTimeoutError extends Error {
@@ -95,6 +119,84 @@ function normalizeSyntheticTokens(text: string): NormalizedTranscriptToken[] {
   }));
 }
 
+function normalizeSpeakerId(value: AssemblyAITranscriptUtterance['speaker']): 'speaker_1' | 'speaker_2' | null {
+  // AssemblyAI diarization labels speakers with uppercase letters ('A', 'B', ...).
+  // PresentPro only supports the two-speaker roleplay path here.
+  if (value === 'A') {
+    return 'speaker_1';
+  }
+  if (value === 'B') {
+    return 'speaker_2';
+  }
+  return null;
+}
+
+function normalizeUtteranceTokens(
+  words: AssemblyAITranscriptWord[] | undefined
+): NormalizedTranscriptToken[] | undefined {
+  if (!Array.isArray(words) || words.length === 0) {
+    return undefined;
+  }
+
+  const tokens = words
+    .filter((word) => Boolean(word?.text) && Number.isFinite(word?.start))
+    .map((word) => {
+      const durationMs = Number.isFinite(word.end) ? word.end - word.start : undefined;
+      const token: NormalizedTranscriptToken = {
+        text: word.text,
+        timeOffsetSeconds: word.start / 1000,
+      };
+      if (typeof durationMs === 'number' && durationMs >= 0) {
+        token.durationSeconds = durationMs / 1000;
+      }
+      return token;
+    });
+
+  return tokens.length > 0 ? tokens : undefined;
+}
+
+function normalizeAssemblyAIUtterances(
+  utterances: AssemblyAITranscriptUtterance[] | undefined
+): NormalizedTranscriptUtterance[] | undefined {
+  if (!Array.isArray(utterances) || utterances.length === 0) {
+    return undefined;
+  }
+
+  const normalized = utterances
+    .map((utterance): NormalizedTranscriptUtterance | null => {
+      const speakerId = normalizeSpeakerId(utterance.speaker);
+      if (!speakerId) {
+        return null;
+      }
+
+      const text = typeof utterance.text === 'string' ? utterance.text.trim() : '';
+      if (!text) {
+        return null;
+      }
+
+      const start = Number.isFinite(utterance.start) ? Number(utterance.start) : null;
+      const end = Number.isFinite(utterance.end) ? Number(utterance.end) : null;
+      if (start === null || end === null) {
+        return null;
+      }
+
+      const normalizedUtterance: NormalizedTranscriptUtterance = {
+        speakerId,
+        text,
+        startTimeSeconds: start / 1000,
+        endTimeSeconds: end / 1000,
+      };
+      const tokens = normalizeUtteranceTokens(utterance.words);
+      if (tokens) {
+        normalizedUtterance.tokens = tokens;
+      }
+      return normalizedUtterance;
+    })
+    .filter((utterance): utterance is NormalizedTranscriptUtterance => utterance !== null);
+
+  return normalized.length > 0 ? normalized : undefined;
+}
+
 export async function uploadAudio(apiKey: string, buffer: Buffer): Promise<string> {
   const response = await fetch(`${ASSEMBLYAI_API_BASE}/upload`, {
     method: 'POST',
@@ -113,19 +215,30 @@ export async function uploadAudio(apiKey: string, buffer: Buffer): Promise<strin
   return data.upload_url;
 }
 
-export async function submitTranscriptJob(apiKey: string, audioUrl: string): Promise<string> {
+export async function submitTranscriptJob(
+  apiKey: string,
+  audioUrl: string,
+  options: SubmitTranscriptJobOptions = {}
+): Promise<string> {
+  const requestBody: Record<string, unknown> = {
+    audio_url: audioUrl,
+    speech_models: [...DEFAULT_SPEECH_MODELS],
+    language_code: ASSEMBLYAI_LANGUAGE_CODE,
+    language_detection: false,
+  };
+
+  if (options.enableSpeakerDiarization) {
+    requestBody.speaker_labels = true;
+    requestBody.speakers_expected = options.expectedSpeakerCount ?? 2;
+  }
+
   const response = await fetch(`${ASSEMBLYAI_API_BASE}/transcript`, {
     method: 'POST',
     headers: {
       Authorization: apiKey,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      audio_url: audioUrl,
-      speech_models: [...DEFAULT_SPEECH_MODELS],
-      language_code: ASSEMBLYAI_LANGUAGE_CODE,
-      language_detection: false,
-    }),
+    body: JSON.stringify(requestBody),
   });
 
   const data = await parseJsonResponse<{ id?: string }>(response);
@@ -168,6 +281,7 @@ export async function pollTranscriptUntilDone(
         status: 'completed',
         text: transcript.text ?? '',
         words: transcript.words,
+        utterances: transcript.utterances,
       };
     }
 
@@ -184,6 +298,7 @@ export async function pollTranscriptUntilDone(
 export function normalizeAssemblyAITranscript(transcript: AssemblyAICompletedTranscript): NormalizedTranscriptResponse {
   const candidateText = (transcript.text || '').trim();
   const words = Array.isArray(transcript.words) ? transcript.words : [];
+  const utterances = normalizeAssemblyAIUtterances(transcript.utterances);
 
   const tokens = words
     .filter((word) => Boolean(word?.text) && Number.isFinite(word?.start))
@@ -201,11 +316,12 @@ export function normalizeAssemblyAITranscript(transcript: AssemblyAICompletedTra
 
   const fullText = candidateText || words.map((word) => word.text).join(' ').trim();
   if (tokens.length > 0) {
-    return { fullText, tokens };
+    return { fullText, tokens, utterances };
   }
 
   return {
     fullText,
     tokens: normalizeSyntheticTokens(fullText),
+    utterances,
   };
 }

@@ -31,6 +31,7 @@ type Step = "mode" | "cluster" | "subject" | "duration" | "review";
 interface FormData {
   mode: PracticeSubject | null;
   decaCluster: DecaCluster | null;
+  isTeamRoleplay: boolean;
   interviewCluster: InterviewCluster | null;
   subject: string;
   durationMinutes: number;
@@ -179,6 +180,7 @@ function SetupPageContent() {
   const [formData, setFormData] = useState<FormData>({
     mode: isValidMode ? modeParam : null,
     decaCluster: null,
+    isTeamRoleplay: false,
     interviewCluster: null,
     subject: "",
     durationMinutes: 5,
@@ -291,7 +293,11 @@ function SetupPageContent() {
   };
 
   const handleModeSelect = useCallback((mode: PracticeSubject) => {
-    setFormData((prev) => ({ ...prev, mode }));
+    setFormData((prev) => ({
+      ...prev,
+      mode,
+      isTeamRoleplay: mode === "deca" ? prev.isTeamRoleplay : false,
+    }));
   }, []);
 
   const createRipple = useCallback((event: MouseEvent<HTMLButtonElement>, id: string) => {
@@ -356,6 +362,7 @@ function SetupPageContent() {
     const draft = saveDraft({
       mode: formData.mode,
       decaCluster: formData.mode === "deca" ? formData.decaCluster ?? undefined : undefined,
+      isTeamRoleplay: formData.mode === "deca" ? formData.isTeamRoleplay : undefined,
       interviewCluster: formData.mode === "jobInterviewPrep" ? formData.interviewCluster ?? undefined : undefined,
       subject: combinedSubject || undefined,
       targetDurationSeconds: formData.durationMinutes * 60,
@@ -492,6 +499,33 @@ function SetupPageContent() {
         if (formData.mode === "deca") {
           return (
             <>
+              <div className={styles.inputGroup} style={{ marginBottom: 24 }}>
+                <label className={styles.inputLabel} htmlFor="isTeamRoleplay">
+                  Is this a team roleplay?
+                </label>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <input
+                    id="isTeamRoleplay"
+                    type="checkbox"
+                    checked={formData.isTeamRoleplay}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        isTeamRoleplay: e.target.checked,
+                      }))
+                    }
+                    style={{
+                      width: 18,
+                      height: 18,
+                      accentColor: "var(--pp-accent)",
+                      flexShrink: 0,
+                    }}
+                  />
+                  <p className={styles.hint} style={{ marginBottom: 0 }}>
+                    Keep this off for single-speaker practice. Turn it on when the DECA prompt needs two speakers.
+                  </p>
+                </div>
+              </div>
               <div className={styles.optionsGrid}>
                 {DECA_CLUSTERS.map((cluster) => {
                   const isHovered = hoveredOption === `deca-${cluster.id}`;
@@ -780,6 +814,14 @@ function SetupPageContent() {
                     >
                       Edit
                     </button>
+                  </span>
+                </div>
+              )}
+              {formData.mode === "deca" && (
+                <div className={styles.reviewItem}>
+                  <span className={styles.reviewLabel}>Team Roleplay</span>
+                  <span className={styles.reviewValue}>
+                    {formData.isTeamRoleplay ? "Yes" : "No"}
                   </span>
                 </div>
               )}

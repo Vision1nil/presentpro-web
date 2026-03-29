@@ -131,6 +131,8 @@ export function useSessionFinalization({
             subject: draft.subject,
             decaCluster: draft.decaCluster,
             interviewCluster: draft.interviewCluster,
+            isTeamRoleplay: draft.isTeamRoleplay,
+            expectedSpeakerCount: draft.expectedSpeakerCount,
             title: sessionTitle,
             questionTimings: finalQuestionTimings.length > 0 ? finalQuestionTimings : undefined,
             routeScope,
@@ -166,6 +168,8 @@ export function useSessionFinalization({
         title: sessionTitle,
         decaCluster: draft.decaCluster,
         interviewCluster: draft.interviewCluster,
+        isTeamRoleplay: draft.isTeamRoleplay,
+        expectedSpeakerCount: draft.expectedSpeakerCount,
         postureStats: {
           goodSeconds: 0,
           armsCrossedSeconds: 0,

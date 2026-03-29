@@ -353,6 +353,8 @@ export default function SessionPage() {
           subject: draft.subject,
           decaCluster: draft.decaCluster,
           interviewCluster: draft.interviewCluster,
+          isTeamRoleplay: draft.isTeamRoleplay,
+          expectedSpeakerCount: draft.expectedSpeakerCount,
         }, routeScope);
 
         sessionStartProofRef.current = lifecycle.sessionStartProof;
@@ -368,6 +370,8 @@ export default function SessionPage() {
           prompt: draft.subject || "",
           durationSeconds: draft.targetDurationSeconds,
           decaCluster: draft.decaCluster,
+          isTeamRoleplay: draft.isTeamRoleplay,
+          expectedSpeakerCount: draft.expectedSpeakerCount,
         });
 
         const sourceStream = saveVideos ? (cameraRef.current?.stream ?? undefined) : undefined;

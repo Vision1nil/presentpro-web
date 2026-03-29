@@ -150,6 +150,8 @@ export interface SelfPracticeConfig {
   prompt: string;
   durationSeconds: number;
   decaCluster?: DecaCluster;
+  isTeamRoleplay?: boolean;
+  expectedSpeakerCount?: 2;
 }
 
 // Session state machine (matches iOS phases)
@@ -172,9 +174,18 @@ export interface TranscriptToken {
   durationSeconds?: number;
 }
 
+export interface TranscriptUtterance {
+  speakerId: 'speaker_1' | 'speaker_2';
+  text: string;
+  startTimeSeconds: number;
+  endTimeSeconds: number;
+  tokens?: TranscriptToken[];
+}
+
 export interface TranscriptResult {
   fullText: string;
   tokens: TranscriptToken[];
+  utterances?: TranscriptUtterance[];
 }
 
 export interface SpeechLocationEvent {
@@ -244,6 +255,8 @@ export interface SelfPracticeDraft {
   draftId: string;
   mode: PracticeSubject;
   decaCluster?: DecaCluster;
+  isTeamRoleplay?: boolean;
+  expectedSpeakerCount?: 2;
   interviewCluster?: InterviewCluster;
   subject?: string;
   targetDurationSeconds: number;
@@ -277,6 +290,8 @@ export interface CompletedSessionContext {
   subject?: string;
   title?: string;  // AI-generated session label
   decaCluster?: DecaCluster;
+  isTeamRoleplay?: boolean;
+  expectedSpeakerCount?: 2;
   interviewCluster?: InterviewCluster;
   postureStats?: PracticePostureStats;
   // Interview context for personalized coaching
@@ -288,6 +303,7 @@ export interface CompletedSessionContext {
   origin?: 'drills' | 'custom-practice' | 'demo';
   // Optional structured metadata for generated drill flows
   generatedDrill?: GeneratedDrill;
+  transcriptResult?: TranscriptResult;
   // Streaming transcription metadata
   streaming?: {
     attempted: boolean;

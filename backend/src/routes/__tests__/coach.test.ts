@@ -469,6 +469,108 @@ PERFORMANCE INDICATORS
       );
     });
 
+    it('passes team-roleplay context into the system prompt for DECA team sessions', async () => {
+      const mockSupabaseClient = {
+        from: (table: string) => {
+          if (table === 'practice_sessions') {
+            return {
+              select: () => ({
+                eq: () => ({
+                  eq: () => ({
+                    single: async () => ({
+                      data: {
+                        id: validRequest.sessionId,
+                        is_demo: false,
+                        demo_retention_expires_at: null,
+                        is_team_roleplay: true,
+                        expected_speaker_count: 2,
+                      },
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+              update: () => ({
+                eq: () => ({
+                  eq: async () => ({ error: null }),
+                }),
+              }),
+            };
+          }
+
+          if (table === 'llm_coach_notes') {
+            return {
+              delete: () => ({
+                eq: () => ({
+                  eq: async () => ({ error: null }),
+                }),
+              }),
+              insert: async () => ({ error: null }),
+              update: () => ({
+                eq: () => ({
+                  eq: async () => ({ error: null }),
+                }),
+              }),
+            };
+          }
+
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  single: async () => ({ data: null, error: null }),
+                }),
+              }),
+            }),
+          };
+        },
+      };
+
+      mockCreateSupabaseAdminClient.mockReturnValue(mockSupabaseClient);
+      mockGenerateContent
+        .mockResolvedValueOnce({
+          text: JSON.stringify({
+            feedback: 'Great DECA response',
+            expandableSentences: [],
+            suggestedQuestions: [],
+          }),
+        })
+        .mockResolvedValueOnce({
+          text: JSON.stringify({
+            summary: 'Context summary',
+            scenario: 'Scenario',
+            keyPoints: ['Point'],
+            notableQuotes: ['Quote'],
+            structure: 'Strong',
+            strengths: ['Clear structure'],
+            identifiedIssues: ['Need examples'],
+            deliveryNotes: 'Good pace',
+            questionsAsked: null,
+            keyTerminology: null,
+            rubricGrading: null,
+          }),
+        });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          mode: 'deca',
+          origin: 'drills',
+          decaCluster: 'marketing',
+          subject: 'Team roleplay scenario',
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockBuildCoachPrompt).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: 'deca',
+          isTeamRoleplay: true,
+          expectedSpeakerCount: 2,
+        })
+      );
+    });
+
     it('replaces generic intake suggested questions with feedback-specific fallbacks', async () => {
       mockGenerateContent.mockResolvedValue({
         text: JSON.stringify({
@@ -879,6 +981,58 @@ PERFORMANCE INDICATORS
       expect(firstCallArg.config.systemInstruction).toBe('mock system prompt');
       expect(firstCallArg.contents).toContain('<TRANSCRIPT_DATA_START>');
       expect(firstCallArg.contents).toContain('<TRANSCRIPT_DATA_END>');
+    });
+
+    it('passes speaker-labeled transcript context to coach generation when available', async () => {
+      mockGenerateContent.mockResolvedValue({
+        text: JSON.stringify({
+          feedback: 'Great presentation!',
+          expandableSentences: [],
+          suggestedQuestions: [],
+        }),
+      });
+
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          utterances: [
+            {
+              speakerId: 'speaker_1',
+              text: 'Hello from speaker one',
+              startTimeSeconds: 0,
+              endTimeSeconds: 1.2,
+            },
+            {
+              speakerId: 'speaker_2',
+              text: 'And this is speaker two',
+              startTimeSeconds: 1.3,
+              endTimeSeconds: 2.1,
+            },
+          ],
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockBuildCoachUserDataPrompt).toHaveBeenCalled();
+      expect(mockBuildCoachUserDataPrompt.mock.calls[0][0].transcript).toContain('Speaker 1: Hello from speaker one');
+      expect(mockBuildCoachUserDataPrompt.mock.calls[0][0].transcript).toContain('Speaker 2: And this is speaker two');
+    });
+
+    it('rejects utterances whose combined text exceeds the transcript limit', async () => {
+      const res = await request(app)
+        .post('/v1/coach-notes')
+        .send({
+          ...validRequest,
+          utterances: Array.from({ length: 6 }, (_, index) => ({
+            speakerId: index % 2 === 0 ? 'speaker_1' : 'speaker_2',
+            text: index < 5 ? 'a'.repeat(10000) : 'b',
+            startTimeSeconds: index,
+            endTimeSeconds: index + 1,
+          })),
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Total utterance text exceeds 50000 characters');
     });
 
     it('redacts prompt-reveal lines from transcript before sending user data', async () => {

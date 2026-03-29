@@ -3,7 +3,13 @@
  * Frontend client for backend API endpoints
  */
 
-import type { TranscriptResult, PracticeSpeechStats, PracticeSubject, TranscriptToken } from '../types/practice';
+import type {
+  TranscriptResult,
+  PracticeSpeechStats,
+  PracticeSubject,
+  TranscriptToken,
+  TranscriptUtterance,
+} from '../types/practice';
 import type {
   GenerateAIScenarioRequest,
   GenerateAIScenarioResponse,
@@ -142,6 +148,8 @@ export interface PracticeSessionResponse {
     mode?: PracticeSessionMode;
     deca_cluster?: string | null;
     interview_cluster?: string | null;
+    is_team_roleplay?: boolean | null;
+    expected_speaker_count?: 2 | null;
     transcript: string | null;
     word_count: number | null;
     filler_word_count: number | null;
@@ -432,6 +440,7 @@ async function inferAudioMimeTypeFromSignature(audioBlob: Blob): Promise<string 
 export interface CoachNotesRequest {
   sessionId: string;
   transcript: string;
+  utterances?: TranscriptUtterance[];
   durationSeconds: number;  // Actual speaking time
   targetDurationSeconds?: number;  // User's selected session length
   mode?: PracticeSubject;
@@ -508,6 +517,8 @@ export async function createPracticeSession(payload: {
   interviewCluster?: string;
   title?: string;
   questionTimings?: QuestionTiming[];
+  isTeamRoleplay?: boolean;
+  expectedSpeakerCount?: 2;
 }, routeScope: RouteScope = 'default'): Promise<{ id: string; createdAt: string }> {
   const authHeaders = await getAuthHeaders();
   const sanitizedPayload = {
@@ -537,6 +548,8 @@ export async function startPracticeSession(payload: {
   subject?: string;
   decaCluster?: string;
   interviewCluster?: string;
+  isTeamRoleplay?: boolean;
+  expectedSpeakerCount?: 2;
 }, routeScope: RouteScope = 'default'): Promise<{ sessionId: string; sessionStartProof: string; startedAt: string }> {
   const authHeaders = await getAuthHeaders();
   const response = await fetchWithTimeout(`${API_BASE_URL}${scopePrefix(routeScope)}/sessions/start`, {
@@ -1522,6 +1535,7 @@ export interface PostTranscriptCheckpointRequest {
   baseOffset: number;
   deltaText: string;
   deltaTokens?: TranscriptToken[];
+  deltaUtterances?: TranscriptUtterance[];
   isFinalFlush: boolean;
 }
 
@@ -1606,6 +1620,7 @@ export interface FinalizeTranscriptCheckpointsRequest {
 export interface FinalizeTranscriptCheckpointsResponse {
   shouldFallback: boolean;
   coveragePercent: number;
+  utterances?: TranscriptUtterance[];
 }
 
 /**

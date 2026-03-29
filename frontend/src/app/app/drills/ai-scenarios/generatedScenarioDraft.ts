@@ -4,6 +4,7 @@ import { saveDraft } from "@/lib/storage/draftStorage";
 import type { PublicDecaCatalogScenario } from "@/lib/types/publicDecaCatalog";
 import {
   DECA_CLUSTERS,
+  getDecaEvent,
   type GeneratedAIScenario,
   type GeneratedDecaScenario,
   type GeneratedInterviewScenario,
@@ -67,6 +68,15 @@ function formatDecaSubject(scenario: GeneratedDecaScenario): string {
   ].join("\n").trim();
 }
 
+function getDecaDraftRoleplayMetadata(eventCode: GeneratedDecaScenario["eventCode"]) {
+  const event = getDecaEvent(eventCode);
+
+  return {
+    isTeamRoleplay: event?.isTeamRoleplay,
+    expectedSpeakerCount: event?.expectedSpeakerCount,
+  };
+}
+
 export function createGeneratedScenarioDraft(scenario: GeneratedAIScenario) {
   if (scenario.type === "interview") {
     return saveDraft({
@@ -90,9 +100,13 @@ export function createGeneratedScenarioDraft(scenario: GeneratedAIScenario) {
     });
   }
 
+  const roleplayMetadata = getDecaDraftRoleplayMetadata(scenario.eventCode);
+
   return saveDraft({
     mode: "deca",
     decaCluster: scenario.cluster,
+    isTeamRoleplay: roleplayMetadata.isTeamRoleplay,
+    expectedSpeakerCount: roleplayMetadata.expectedSpeakerCount,
     subject: formatDecaSubject(scenario),
     targetDurationSeconds: 10 * 60,
     origin: "drills",

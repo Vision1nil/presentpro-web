@@ -111,6 +111,8 @@ const FinalizeSessionSchema = z.object({
     avgWpm: z.number(),
   }).optional(),
   questionTimings: z.array(QuestionTimingSchema).max(50).optional(),
+  isTeamRoleplay: z.boolean().optional(),
+  expectedSpeakerCount: z.literal(2).optional(),
 });
 
 const StartSessionSchema = z.object({
@@ -119,6 +121,8 @@ const StartSessionSchema = z.object({
   subject: z.string().optional(),
   decaCluster: z.string().optional(),
   interviewCluster: z.string().optional(),
+  isTeamRoleplay: z.boolean().optional(),
+  expectedSpeakerCount: z.literal(2).optional(),
 });
 
 const DeltaTokenSchema = z.object({
@@ -127,11 +131,20 @@ const DeltaTokenSchema = z.object({
   durationSeconds: z.number().optional(),
 });
 
+const DeltaUtteranceSchema = z.object({
+  speakerId: z.enum(['speaker_1', 'speaker_2']),
+  text: z.string().max(2000),
+  startTimeSeconds: z.number().min(0),
+  endTimeSeconds: z.number().min(0),
+  tokens: z.array(DeltaTokenSchema).max(1000).optional(),
+});
+
 const TranscriptCheckpointSchema = z.object({
   sequence: z.number().int().min(1),
   baseOffset: z.number().int().min(0),
   deltaText: z.string().max(20000),
   deltaTokens: z.array(DeltaTokenSchema).max(1000).optional(),
+  deltaUtterances: z.array(DeltaUtteranceSchema).max(1000).optional(),
   isFinalFlush: z.boolean(),
 });
 
@@ -164,6 +177,27 @@ const UploadIntentSchema = z.object({
   }),
   fileSizeBytes: z.number().int().min(1).max(MAX_UPLOAD_FILE_SIZE_BYTES),
 });
+
+function normalizeTeamRoleplayFlags(params: {
+  mode: z.infer<typeof SessionModeSchema>;
+  isTeamRoleplay?: boolean;
+  expectedSpeakerCount?: 2;
+}): {
+  isTeamRoleplay: boolean;
+  expectedSpeakerCount: 2 | null;
+} {
+  if (params.mode !== 'deca' || !params.isTeamRoleplay) {
+    return {
+      isTeamRoleplay: false,
+      expectedSpeakerCount: null,
+    };
+  }
+
+  return {
+    isTeamRoleplay: true,
+    expectedSpeakerCount: 2,
+  };
+}
 
 function getSessionProofSecret(): string | null {
   const configured = process.env.SESSION_PROOF_SECRET
@@ -423,9 +457,22 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
 
     const userId = (req as AuthenticatedRequest).user.id;
     const userEmail = (req as AuthenticatedRequest).user.email ?? null;
-    const { mode, isDemo, subject, decaCluster, interviewCluster } = parsed.data;
+    const {
+      mode,
+      isDemo,
+      subject,
+      decaCluster,
+      interviewCluster,
+      isTeamRoleplay,
+      expectedSpeakerCount,
+    } = parsed.data;
     const demoViaMount = isDemoMountedRoute(req.baseUrl);
     const isDemoSession = isDemo === true || demoViaMount;
+    const normalizedRoleplay = normalizeTeamRoleplayFlags({
+      mode,
+      isTeamRoleplay,
+      expectedSpeakerCount,
+    });
     const billing = await getBillingStatus(userId);
 
     if (isDemoSession && billing.entitlement.isActive) {
@@ -645,6 +692,8 @@ sessionsRouter.post('/start', authMiddleware, async (req, res, next) => {
         subject,
         deca_cluster: decaCluster,
         interview_cluster: interviewCluster,
+        is_team_roleplay: normalizedRoleplay.isTeamRoleplay,
+        expected_speaker_count: normalizedRoleplay.expectedSpeakerCount,
         is_demo: isDemoSession,
         demo_retention_expires_at: demoRetentionExpiresAt,
       })
@@ -759,8 +808,15 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       title,
       speechStats,
       questionTimings,
+      isTeamRoleplay,
+      expectedSpeakerCount,
     } = parsed.data;
     let isDemoSession = isDemo === true || isDemoMountedRoute(req.baseUrl);
+    const normalizedRoleplay = normalizeTeamRoleplayFlags({
+      mode,
+      isTeamRoleplay,
+      expectedSpeakerCount,
+    });
 
     const secret = getSessionProofSecret();
     if (!secret) {
@@ -894,6 +950,8 @@ sessionsRouter.post('/', authMiddleware, async (req, res, next) => {
       subject,
       deca_cluster: decaCluster,
       interview_cluster: interviewCluster,
+      is_team_roleplay: normalizedRoleplay.isTeamRoleplay,
+      expected_speaker_count: normalizedRoleplay.expectedSpeakerCount,
       title,
       word_count: speechStats?.wordCount,
       filler_word_count: speechStats?.fillerWordCount,
@@ -1478,7 +1536,14 @@ sessionsRouter.post(
       }
 
       const { sessionId } = parsedParams.data;
-      const { sequence, baseOffset, deltaText, deltaTokens, isFinalFlush } = parsedBody.data;
+      const {
+        sequence,
+        baseOffset,
+        deltaText,
+        deltaTokens,
+        deltaUtterances,
+        isFinalFlush,
+      } = parsedBody.data;
 
       if (demoMounted) {
         const billing = await getBillingStatus(userId);
@@ -1547,6 +1612,7 @@ sessionsRouter.post(
           base_offset: baseOffset,
           delta_text: deltaText,
           delta_tokens: deltaTokens ?? [],
+          delta_utterances: deltaUtterances ?? [],
           is_final_flush: isFinalFlush,
         });
 
@@ -1578,6 +1644,15 @@ interface TranscriptCheckpointRow {
   base_offset: number;
   delta_text: string | null;
   delta_tokens: unknown;
+  delta_utterances: unknown;
+}
+
+interface TranscriptUtterance {
+  speakerId: 'speaker_1' | 'speaker_2';
+  text: string;
+  startTimeSeconds: number;
+  endTimeSeconds: number;
+  tokens?: TranscriptToken[];
 }
 
 function normalizeCheckpointToken(token: unknown): TranscriptToken | null {
@@ -1604,9 +1679,43 @@ function normalizeCheckpointToken(token: unknown): TranscriptToken | null {
   };
 }
 
+function normalizeCheckpointUtterance(utterance: unknown): TranscriptUtterance | null {
+  if (!utterance || typeof utterance !== 'object') {
+    return null;
+  }
+
+  const record = utterance as Record<string, unknown>;
+  const speakerId = record.speakerId;
+  if (speakerId !== 'speaker_1' && speakerId !== 'speaker_2') {
+    return null;
+  }
+
+  const text = typeof record.text === 'string' ? record.text.trim() : '';
+  const startTimeSeconds = typeof record.startTimeSeconds === 'number' ? record.startTimeSeconds : null;
+  const endTimeSeconds = typeof record.endTimeSeconds === 'number' ? record.endTimeSeconds : null;
+  if (!text || startTimeSeconds === null || endTimeSeconds === null) {
+    return null;
+  }
+
+  const tokens = Array.isArray(record.tokens)
+    ? record.tokens
+        .map(normalizeCheckpointToken)
+        .filter((token): token is TranscriptToken => token !== null)
+    : [];
+
+  return {
+    speakerId,
+    text,
+    startTimeSeconds,
+    endTimeSeconds,
+    tokens: tokens.length > 0 ? tokens : undefined,
+  };
+}
+
 function assembleTranscriptFromCheckpoints(checkpoints: TranscriptCheckpointRow[] | null | undefined): {
   fullText: string;
   tokens: TranscriptToken[];
+  utterances?: TranscriptUtterance[];
   finalSequence: number;
 } {
   if (!checkpoints || checkpoints.length === 0) {
@@ -1620,6 +1729,7 @@ function assembleTranscriptFromCheckpoints(checkpoints: TranscriptCheckpointRow[
   const ordered = [...checkpoints].sort((a, b) => a.sequence - b.sequence);
   const textParts: string[] = [];
   const tokens: TranscriptToken[] = [];
+  const utterances: TranscriptUtterance[] = [];
   let appliedSequence = 0;
 
   for (const checkpoint of ordered) {
@@ -1648,12 +1758,22 @@ function assembleTranscriptFromCheckpoints(checkpoints: TranscriptCheckpointRow[
       }
     }
 
+    if (Array.isArray(checkpoint.delta_utterances)) {
+      for (const rawUtterance of checkpoint.delta_utterances) {
+        const normalized = normalizeCheckpointUtterance(rawUtterance);
+        if (normalized) {
+          utterances.push(normalized);
+        }
+      }
+    }
+
     appliedSequence = sequence;
   }
 
   return {
     fullText: textParts.join(' ').trim(),
     tokens,
+    utterances: utterances.length > 0 ? utterances : undefined,
     finalSequence: appliedSequence > 0 ? appliedSequence : -1,
   };
 }
@@ -1661,7 +1781,7 @@ function assembleTranscriptFromCheckpoints(checkpoints: TranscriptCheckpointRow[
 /**
  * GET /v1/sessions/:sessionId/transcript-checkpoint/latest
  * Returns assembled transcript from checkpoints.
- * Response: { fullText: string, tokens: TranscriptToken[], finalSequence: number }
+ * Response: { fullText: string, tokens: TranscriptToken[], utterances?: TranscriptUtterance[], finalSequence: number }
  */
 sessionsRouter.get(
   '/:sessionId/transcript-checkpoint/latest',
@@ -1708,7 +1828,7 @@ sessionsRouter.get(
       // Fetch all checkpoints for this session, ordered by sequence
       const { data: checkpoints, error: checkpointsError } = await supabase
         .from('session_transcript_checkpoints')
-        .select('sequence, base_offset, delta_text, delta_tokens')
+        .select('sequence, base_offset, delta_text, delta_tokens, delta_utterances')
         .eq('session_id', sessionId)
         .eq('user_id', userId)
         .order('sequence', { ascending: true })
@@ -1725,6 +1845,7 @@ sessionsRouter.get(
       res.json({
         fullText: assembled.fullText,
         tokens: assembled.tokens,
+        utterances: assembled.utterances,
         finalSequence: assembled.finalSequence,
       });
     } catch (err) {
@@ -1792,7 +1913,7 @@ sessionsRouter.post(
       // Fetch all checkpoints up to finalSequence
       const { data: checkpoints, error: checkpointsError } = await supabase
         .from('session_transcript_checkpoints')
-        .select('sequence, base_offset, delta_text, delta_tokens')
+        .select('sequence, base_offset, delta_text, delta_tokens, delta_utterances')
         .eq('session_id', sessionId)
         .eq('user_id', userId)
         .lte('sequence', finalSequence)
@@ -1885,6 +2006,7 @@ sessionsRouter.post(
       res.json({
         coveragePercent,
         shouldFallback,
+        utterances: assembled.utterances,
       });
     } catch (err) {
       next(err);

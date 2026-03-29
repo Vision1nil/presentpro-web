@@ -18,6 +18,8 @@ interface CreatePracticeSessionRowParams {
   subject?: string;
   decaCluster?: string;
   interviewCluster?: string;
+  isTeamRoleplay?: boolean;
+  expectedSpeakerCount?: 2;
   title?: string;
   questionTimings?: QuestionTiming[];
   routeScope?: RouteScope;
@@ -34,6 +36,8 @@ export async function createPracticeSessionRow(
       subject?: string;
       decaCluster?: string;
       interviewCluster?: string;
+      isTeamRoleplay?: boolean;
+      expectedSpeakerCount?: 2;
       title?: string;
       questionTimings?: QuestionTiming[];
     } = {
@@ -41,6 +45,8 @@ export async function createPracticeSessionRow(
       sessionStartProof: params.sessionStartProof,
       durationSeconds: params.durationSeconds,
       subject: params.subject,
+      isTeamRoleplay: params.isTeamRoleplay,
+      expectedSpeakerCount: params.expectedSpeakerCount,
       title: params.title,
     };
 
