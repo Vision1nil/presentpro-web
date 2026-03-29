@@ -83,13 +83,26 @@ type TranscriptionSessionContext = {
   isTeamRoleplay: boolean;
 };
 
+type LoadTranscriptionSessionContextResult =
+  | { ok: true; context: TranscriptionSessionContext }
+  | { ok: false; reason: 'not_found' | 'db_error'; error?: unknown };
+
+function isSupabaseNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+
+  const candidate = error as { code?: string; message?: string };
+  return candidate.code === 'PGRST116' || /no rows/i.test(candidate.message ?? '');
+}
+
 async function loadTranscriptionSessionContext(params: {
   supabase: ReturnType<typeof getSupabaseAdminClient>;
   userId: string;
   sessionId: string;
-}): Promise<TranscriptionSessionContext | null> {
+}): Promise<LoadTranscriptionSessionContextResult> {
   if (!params.supabase) {
-    return null;
+    return { ok: false, reason: 'db_error' };
   }
 
   const { data, error } = await params.supabase
@@ -99,13 +112,24 @@ async function loadTranscriptionSessionContext(params: {
     .eq('user_id', params.userId)
     .single();
 
-  if (error || !data) {
-    return null;
+  if (error) {
+    if (isSupabaseNotFoundError(error)) {
+      return { ok: false, reason: 'not_found' };
+    }
+
+    return { ok: false, reason: 'db_error', error };
+  }
+
+  if (!data) {
+    return { ok: false, reason: 'not_found' };
   }
 
   return {
-    isDemo: data.is_demo === true,
-    isTeamRoleplay: data.is_team_roleplay === true,
+    ok: true,
+    context: {
+      isDemo: data.is_demo === true,
+      isTeamRoleplay: data.is_team_roleplay === true,
+    },
   };
 }
 
@@ -222,7 +246,7 @@ transcribeRouter.post(
         return;
       }
 
-      const sessionContext = sessionIdIsUuid
+      const sessionContextResult = sessionIdIsUuid
         ? await loadTranscriptionSessionContext({
           supabase,
           userId,
@@ -230,10 +254,21 @@ transcribeRouter.post(
         })
         : null;
 
-      if (sessionIdIsUuid && !sessionContext) {
-        res.status(403).json({ error: 'Access denied' });
+      if (sessionIdIsUuid && sessionContextResult && !sessionContextResult.ok) {
+        if (sessionContextResult.reason === 'db_error') {
+          console.error('[Transcribe] Failed to load session context', {
+            sessionId,
+            error: sessionContextResult.error,
+          });
+        }
+
+        res.status(sessionContextResult.reason === 'db_error' ? 500 : 403).json({
+          error: sessionContextResult.reason === 'db_error' ? 'Database error' : 'Access denied',
+        });
         return;
       }
+
+      const sessionContext = sessionContextResult?.ok ? sessionContextResult.context : null;
 
       if (demoMounted) {
         if (!sessionContext?.isDemo) {

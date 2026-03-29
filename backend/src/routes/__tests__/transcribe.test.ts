@@ -380,6 +380,26 @@ describe('Transcribe Routes', () => {
       );
     });
 
+    it('returns 500 when session lookup fails due to a database error', async () => {
+      const validSessionId = '123e4567-e89b-12d3-a456-426614174000';
+      mockSupabaseSingle.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'database timeout' },
+      });
+
+      const res = await request(app)
+        .post('/v1/transcribe')
+        .attach('audio', validWebmBuffer, {
+          filename: 'test.webm',
+          contentType: 'audio/webm',
+        })
+        .field('sessionId', validSessionId);
+
+      expect(res.status).toBe(500);
+      expect(res.body.error).toBe('Database error');
+      expect(mockUploadAudio).not.toHaveBeenCalled();
+    });
+
     it('allows prerecorded transcription for local-only fallback session ids', async () => {
       const res = await request(app)
         .post('/v1/transcribe')
