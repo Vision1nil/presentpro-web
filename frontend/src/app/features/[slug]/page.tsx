@@ -5,7 +5,6 @@ import { FeaturePage } from "@/components/site/FeaturePage";
 import { Topbar } from "@/components/site/Topbar";
 import { ButtonLink } from "@/components/ui/button-link";
 import {
-  featurePageList,
   featurePageSlugs,
   getFeaturePageBySlug,
 } from "@/lib/content/featurePages";
@@ -48,14 +47,6 @@ export default async function FeatureDetailPage({
     notFound();
   }
 
-  const siblingPages = featurePageList
-    .filter((page) => page.slug !== feature.slug)
-    .map((page) => ({
-      slug: page.slug,
-      navLabel: page.navLabel,
-      description: page.description,
-    }));
-
   return (
     <div className="pp-grid-bg">
       <Topbar
@@ -65,7 +56,7 @@ export default async function FeatureDetailPage({
           </ButtonLink>
         }
       />
-      <FeaturePage content={feature} siblingPages={siblingPages} />
+      <FeaturePage content={feature} />
       <Footer />
     </div>
   );

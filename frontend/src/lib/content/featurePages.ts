@@ -32,6 +32,15 @@ type FeatureSection = {
   visualItems: string[];
 };
 
+type FeatureKnowledgeSection = {
+  eyebrow: string;
+  title: string;
+  cards: Array<{
+    label: string;
+    title: string;
+  }>;
+};
+
 export type FeaturePageContent = {
   slug: FeaturePageSlug;
   navLabel: string;
@@ -50,8 +59,10 @@ export type FeaturePageContent = {
   heroPanelSummary: string;
   heroHighlights: FeatureHeroHighlight[];
   proofItems: FeatureProofItem[];
+  howItWorksTitle: string;
   howItWorks: FeatureHowItWorksStep[];
   sections: FeatureSection[];
+  knowledgeSection?: FeatureKnowledgeSection;
 };
 
 export const featurePages: Record<FeaturePageSlug, FeaturePageContent> = {
@@ -61,7 +72,7 @@ export const featurePages: Record<FeaturePageSlug, FeaturePageContent> = {
     navStat: "After every run",
     navSummary: "Post-session diagnostic for structure, clarity, detail, and focus.",
     eyebrow: "Feature 01",
-    title: "Get specific, actionable feedback to improve your response.",
+    title: "Get specific feedback to improve your response.",
     description:
       "After each practice run, PresentPro gives feedback beyond just delivery by pushing back on your ideas, pointing out where your response feels weak or underdeveloped, and offering industry-specific insights you can build on through coach conversation.",
     ctaLabel: "Try PresentPro",
@@ -73,67 +84,50 @@ export const featurePages: Record<FeaturePageSlug, FeaturePageContent> = {
     metadataDescription:
       "See what PresentPro's in-depth feedback reveals after each practice run, from weak examples to structural gaps and the next priority to fix.",
     heroPanelTitle: "Session diagnostic snapshot",
-    heroPanelSummary:
-      "A post-run readout that shows where the answer held up, where it got thin, and what deserves attention before the next rep.",
+    heroPanelSummary: "",
     heroHighlights: [
       { label: "Structure", value: "82/100", note: "Strong opening, middle needs clearer transitions" },
       { label: "Detail", value: "71/100", note: "Examples need more specificity and proof" },
       { label: "Clarity", value: "76/100", note: "Main point lands, but supporting language drifts" },
     ],
     proofItems: [],
+    howItWorksTitle: "A simple feedback loop that leads to improvement.",
     howItWorks: [
       {
         step: "01",
         title: "Finish a practice run",
-        body: "Record the response, presentation, or drill you are preparing for under real timing pressure.",
+        body: "Record the response, interview, or drill you are preparing for using real questions and timing.",
       },
       {
         step: "02",
-        title: "Review the diagnostic",
-        body: "See where the answer lost strength across structure, clarity, detail, and focus.",
+        title: "Review the coach notes",
+        body: "Get industry specific insights on improvements to your ideas, and identify areas that need more depth or clarity.",
       },
       {
         step: "03",
-        title: "Use the next-step guidance",
-        body: "Take the top issues into your next repetition so every attempt has a tighter focus.",
+        title: "Talk with the coach",
+        body: "Dig deeper on ideas and concepts you struggle with through a back-and-forth conversation.",
       },
     ],
-    sections: [
-      {
-        eyebrow: "What It Surfaces",
-        title: "Feedback that points to the real weakness, not just the final score.",
-        body:
-          "PresentPro does more than say that a response needs work. It points to the actual failure mode: weak transitions, examples that stayed too surface-level, explanations that stopped too early, or a main point that lost shape midway through the answer.",
-        bulletPoints: [
-          "Identify where examples stayed too surface-level",
-          "Spot structure that opens well but loses shape in the middle",
-          "Separate clarity problems from depth problems",
-        ],
-        visualTitle: "What users should see",
-        visualItems: [
-          "Top issue called out in plain language",
-          "Short diagnostic summary of the run",
-          "Clear separation between strengths and gaps",
-        ],
-      },
-      {
-        eyebrow: "Why It Helps",
-        title: "Turn one practice attempt into a better second attempt.",
-        body:
-          "Most users are rehearsing under time pressure. The value is not just seeing a diagnosis. The value is being able to run the next rep with one or two concrete fixes already in mind.",
-        bulletPoints: [
-          "Reduce wasted reps that repeat the same mistake",
-          "Build confidence through visible correction, not vague encouragement",
-          "Make every new attempt feel more deliberate",
-        ],
-        visualTitle: "Outcome",
-        visualItems: [
-          "Less guesswork between attempts",
-          "More focused revisions",
-          "Faster improvement under time pressure",
-        ],
-      },
-    ],
+    sections: [],
+    knowledgeSection: {
+      eyebrow: "Coach Advantage",
+      title: "Feedback pulls from a large knowledge bank, going past a generic GPT response.",
+      cards: [
+        {
+          label: "Industry context",
+          title: "Grounded in your field",
+        },
+        {
+          label: "Idea pushback",
+          title: "Pushes on weak ideas",
+        },
+        {
+          label: "Back-and-forth depth",
+          title: "Builds stronger answers",
+        },
+      ],
+    },
   },
   "real-world-drills": {
     slug: "real-world-drills",
@@ -165,6 +159,7 @@ export const featurePages: Record<FeaturePageSlug, FeaturePageContent> = {
       { value: "Wide coverage", label: "drills spanning interviews, presentations, and demos" },
       { value: "Fast start", label: "less setup time before the first rep begins" },
     ],
+    howItWorksTitle: "A simple loop that gets users into realistic practice quickly.",
     howItWorks: [
       {
         step: "01",
@@ -249,6 +244,7 @@ export const featurePages: Record<FeaturePageSlug, FeaturePageContent> = {
       { value: "Prioritized", label: "know which issue matters most before the next practice block" },
       { value: "Progress-aware", label: "spot what is improving and what remains unstable" },
     ],
+    howItWorksTitle: "A simple loop that turns recent sessions into clearer next priorities.",
     howItWorks: [
       {
         step: "01",

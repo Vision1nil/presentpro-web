@@ -1,18 +1,16 @@
-import Link from "next/link";
+import Image from "next/image";
 import { ButtonLink } from "@/components/ui/button-link";
+import goodDemoGif from "../../../assets/gooddemo1.gif";
 import type { FeaturePageContent } from "@/lib/content/featurePages";
 import styles from "./FeaturePage.module.css";
 
 type FeaturePageProps = {
   content: FeaturePageContent;
-  siblingPages: Array<{
-    slug: string;
-    navLabel: string;
-    description: string;
-  }>;
 };
 
-export function FeaturePage({ content, siblingPages }: FeaturePageProps) {
+export function FeaturePage({ content }: FeaturePageProps) {
+  const showFeedbackDemo = content.slug === "in-depth-feedback";
+
   return (
     <main>
       <section className={styles.hero} aria-labelledby={`${content.slug}-title`}>
@@ -35,20 +33,34 @@ export function FeaturePage({ content, siblingPages }: FeaturePageProps) {
               <div className={styles.panelHeader}>
                 <p className={styles.panelEyebrow}>Feature overview</p>
                 <h2 className={styles.panelTitle}>{content.heroPanelTitle}</h2>
-                <p className={styles.panelSummary}>{content.heroPanelSummary}</p>
+                {content.heroPanelSummary ? (
+                  <p className={styles.panelSummary}>{content.heroPanelSummary}</p>
+                ) : null}
               </div>
 
-              <div className={styles.heroHighlights}>
-                {content.heroHighlights.map((item) => (
-                  <div key={item.label} className={styles.highlightCard}>
-                    <div className={styles.highlightTop}>
-                      <span className={styles.highlightLabel}>{item.label}</span>
-                      <span className={styles.highlightValue}>{item.value}</span>
+              {showFeedbackDemo ? (
+                <div className={styles.heroMediaFrame}>
+                  <Image
+                    src={goodDemoGif}
+                    alt="PresentPro feedback demo"
+                    className={styles.heroMedia}
+                    unoptimized
+                    priority
+                  />
+                </div>
+              ) : (
+                <div className={styles.heroHighlights}>
+                  {content.heroHighlights.map((item) => (
+                    <div key={item.label} className={styles.highlightCard}>
+                      <div className={styles.highlightTop}>
+                        <span className={styles.highlightLabel}>{item.label}</span>
+                        <span className={styles.highlightValue}>{item.value}</span>
+                      </div>
+                      <p className={styles.highlightNote}>{item.note}</p>
                     </div>
-                    <p className={styles.highlightNote}>{item.note}</p>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </aside>
           </div>
         </div>
@@ -74,7 +86,7 @@ export function FeaturePage({ content, siblingPages }: FeaturePageProps) {
           <div className={styles.sectionHeader}>
             <p className={styles.sectionEyebrow}>How It Works</p>
             <h2 id={`${content.slug}-how-title`} className={styles.sectionTitle}>
-              A simple loop that keeps the next rep more focused than the last one.
+              {content.howItWorksTitle}
             </h2>
           </div>
 
@@ -90,67 +102,76 @@ export function FeaturePage({ content, siblingPages }: FeaturePageProps) {
         </div>
       </section>
 
-      <section className={styles.sections} aria-label={`${content.navLabel} details`}>
-        <div className="pp-container">
-          {content.sections.map((section, index) => (
-            <div
-              key={section.title}
-              className={`${styles.featureSection} ${index % 2 === 1 ? styles.featureSectionReverse : ""}`}
-            >
-              <div className={styles.sectionCopy}>
-                <p className={styles.sectionEyebrow}>{section.eyebrow}</p>
-                <h2 className={styles.sectionTitle}>{section.title}</h2>
-                <p className={styles.sectionBody}>{section.body}</p>
-                <ul className={styles.bulletList}>
-                  {section.bulletPoints.map((point) => (
-                    <li key={point} className={styles.bulletItem}>
-                      {point}
-                    </li>
-                  ))}
-                </ul>
+      {content.knowledgeSection ? (
+        <section className={styles.knowledge} aria-labelledby={`${content.slug}-knowledge-title`}>
+          <div className="pp-container">
+            <div className={styles.knowledgeShell}>
+              <div className={styles.knowledgeCopy}>
+                <p className={styles.sectionEyebrow}>{content.knowledgeSection.eyebrow}</p>
+                <h2 id={`${content.slug}-knowledge-title`} className={styles.knowledgeTitle}>
+                  {content.knowledgeSection.title}
+                </h2>
               </div>
 
-              <aside className={styles.visualCard} aria-label={section.visualTitle}>
-                <p className={styles.visualEyebrow}>{section.visualTitle}</p>
-                <div className={styles.visualStack}>
-                  {section.visualItems.map((item, itemIndex) => (
-                    <div key={item} className={styles.visualItem}>
-                      <span className={styles.visualIndex}>{`0${itemIndex + 1}`}</span>
-                      <span className={styles.visualText}>{item}</span>
-                    </div>
-                  ))}
-                </div>
-              </aside>
+              <div className={styles.knowledgeCards}>
+                {content.knowledgeSection.cards.map((card, index) => (
+                  <article
+                    key={card.title}
+                    className={styles.knowledgeCard}
+                    style={{ ["--card-delay" as string]: `${index * 90}ms` }}
+                  >
+                    <p className={styles.knowledgeLabel}>{card.label}</p>
+                    <h3 className={styles.knowledgeCardTitle}>{card.title}</h3>
+                  </article>
+                ))}
+              </div>
             </div>
-          ))}
-        </div>
-      </section>
-
-      <section className={styles.siblings} aria-labelledby={`${content.slug}-siblings-title`}>
-        <div className="pp-container">
-          <div className={styles.sectionHeader}>
-            <p className={styles.sectionEyebrow}>Explore More</p>
-            <h2 id={`${content.slug}-siblings-title`} className={styles.sectionTitle}>
-              The rest of the PresentPro feature set.
-            </h2>
           </div>
+        </section>
+      ) : null}
 
-          <div className={styles.siblingGrid}>
-            {siblingPages.map((page) => (
-              <Link key={page.slug} href={`/features/${page.slug}`} className={styles.siblingCard}>
-                <p className={styles.siblingTitle}>{page.navLabel}</p>
-                <p className={styles.siblingBody}>{page.description}</p>
-                <span className={styles.siblingLink}>View feature</span>
-              </Link>
+      {content.sections.length > 0 ? (
+        <section className={styles.sections} aria-label={`${content.navLabel} details`}>
+          <div className="pp-container">
+            {content.sections.map((section, index) => (
+              <div
+                key={section.title}
+                className={`${styles.featureSection} ${index % 2 === 1 ? styles.featureSectionReverse : ""}`}
+              >
+                <div className={styles.sectionCopy}>
+                  <p className={styles.sectionEyebrow}>{section.eyebrow}</p>
+                  <h2 className={styles.sectionTitle}>{section.title}</h2>
+                  <p className={styles.sectionBody}>{section.body}</p>
+                  <ul className={styles.bulletList}>
+                    {section.bulletPoints.map((point) => (
+                      <li key={point} className={styles.bulletItem}>
+                        {point}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <aside className={styles.visualCard} aria-label={section.visualTitle}>
+                  <p className={styles.visualEyebrow}>{section.visualTitle}</p>
+                  <div className={styles.visualStack}>
+                    {section.visualItems.map((item, itemIndex) => (
+                      <div key={item} className={styles.visualItem}>
+                        <span className={styles.visualIndex}>{`0${itemIndex + 1}`}</span>
+                        <span className={styles.visualText}>{item}</span>
+                      </div>
+                    ))}
+                  </div>
+                </aside>
+              </div>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
+      ) : null}
 
       <section className={styles.bottomCta} aria-labelledby={`${content.slug}-cta-title`}>
         <div className="pp-container">
           <div className={styles.bottomCtaCard}>
-            <div>
+            <div className={styles.bottomCtaCopy}>
               <p className={styles.sectionEyebrow}>Start Practicing</p>
               <h2 id={`${content.slug}-cta-title`} className={styles.bottomCtaTitle}>
                 {content.bottomCtaTitle}
@@ -158,9 +179,12 @@ export function FeaturePage({ content, siblingPages }: FeaturePageProps) {
               <p className={styles.bottomCtaBody}>{content.bottomCtaBody}</p>
             </div>
 
-            <ButtonLink href={content.ctaHref} size="lg">
-              {content.ctaLabel}
-            </ButtonLink>
+            <div className={styles.bottomCtaAction}>
+              <p className={styles.bottomCtaPrompt}>Start a focused rep now</p>
+              <ButtonLink href={content.ctaHref} size="lg" className={styles.bottomCtaButton}>
+                {content.ctaLabel}
+              </ButtonLink>
+            </div>
           </div>
         </div>
       </section>
