@@ -1,10 +1,14 @@
 import type { MetadataRoute } from "next";
+import { featurePageList } from "@/lib/content/featurePages";
 import { absoluteUrl } from "@/lib/seo/site";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
 
-  return ["/", "/pricing", "/terms"].map((path) => ({
+  const staticPaths = ["/", "/pricing", "/terms"];
+  const featurePaths = featurePageList.map((feature) => `/features/${feature.slug}`);
+
+  return [...staticPaths, ...featurePaths].map((path) => ({
     url: absoluteUrl(path),
     lastModified,
   }));

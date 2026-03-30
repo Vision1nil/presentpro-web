@@ -1,0 +1,451 @@
+.hero {
+  position: relative;
+  overflow: clip;
+  padding: 92px 0 48px;
+  background:
+    radial-gradient(circle at 14% 16%, rgba(21, 89, 21, 0.12), transparent 24%),
+    radial-gradient(circle at 88% 14%, rgba(196, 163, 90, 0.14), transparent 18%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(242, 242, 240, 0.92));
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(6, 17, 35, 0.03) 1px, transparent 1px),
+    linear-gradient(rgba(6, 17, 35, 0.03) 1px, transparent 1px);
+  background-size: 148px 148px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9), transparent 96%);
+}
+
+.heroGrid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(340px, 0.92fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.heroCopy {
+  max-width: 700px;
+}
+
+.eyebrow,
+.sectionEyebrow,
+.panelEyebrow,
+.visualEyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pp-accent);
+}
+
+.title {
+  margin: 16px 0 0;
+  max-width: 10ch;
+  font-size: clamp(42px, 6vw, 78px);
+  line-height: 0.95;
+  letter-spacing: -0.075em;
+  font-weight: 900;
+  text-wrap: balance;
+}
+
+.description {
+  margin: 22px 0 0;
+  max-width: 58ch;
+  font-size: 18px;
+  line-height: 1.72;
+  color: var(--pp-text-muted);
+}
+
+.heroActions {
+  margin-top: 28px;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.primaryCta {
+  min-width: 180px;
+}
+
+.heroPanel,
+.visualCard,
+.bottomCtaCard,
+.proofCard,
+.stepCard,
+.siblingCard {
+  border: 1px solid rgba(6, 17, 35, 0.08);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 24px 48px rgba(6, 17, 35, 0.08);
+}
+
+.heroPanel {
+  position: relative;
+  padding: 28px;
+  background:
+    linear-gradient(180deg, rgba(248, 249, 245, 0.96), rgba(255, 255, 255, 0.94));
+}
+
+.heroPanel::before,
+.visualCard::before,
+.bottomCtaCard::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(21, 89, 21, 0.34), transparent);
+}
+
+.panelHeader {
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(6, 17, 35, 0.08);
+}
+
+.panelTitle {
+  margin: 12px 0 0;
+  font-size: 28px;
+  line-height: 1.02;
+  letter-spacing: -0.05em;
+  font-weight: 900;
+}
+
+.panelSummary {
+  margin: 14px 0 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--pp-text-muted);
+}
+
+.heroHighlights {
+  margin-top: 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.highlightCard {
+  padding: 16px 18px;
+  border: 1px solid rgba(6, 17, 35, 0.08);
+  background: rgba(255, 255, 255, 0.76);
+}
+
+.highlightTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.highlightLabel {
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pp-text-muted);
+}
+
+.highlightValue {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.highlightNote {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--pp-text);
+}
+
+.proofBand,
+.howItWorks,
+.sections,
+.siblings,
+.bottomCta {
+  padding: 38px 0 92px;
+}
+
+.proofGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.proofCard {
+  padding: 22px 24px;
+}
+
+.proofValue {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  font-weight: 900;
+}
+
+.proofLabel {
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--pp-text-muted);
+}
+
+.sectionHeader {
+  max-width: 720px;
+}
+
+.sectionTitle {
+  margin: 14px 0 0;
+  max-width: 15ch;
+  font-size: clamp(34px, 5vw, 58px);
+  line-height: 0.97;
+  letter-spacing: -0.06em;
+  font-weight: 900;
+  text-wrap: balance;
+}
+
+.stepsGrid {
+  margin-top: 30px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.stepCard {
+  padding: 22px 24px 26px;
+}
+
+.stepNumber {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pp-accent);
+}
+
+.stepTitle {
+  margin: 18px 0 0;
+  font-size: 26px;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  font-weight: 850;
+}
+
+.stepBody,
+.sectionBody,
+.bottomCtaBody,
+.siblingBody {
+  color: var(--pp-text-muted);
+  font-size: 15px;
+  line-height: 1.72;
+}
+
+.stepBody {
+  margin: 14px 0 0;
+}
+
+.featureSection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: 28px;
+  align-items: start;
+}
+
+.featureSection + .featureSection {
+  margin-top: 28px;
+}
+
+.featureSectionReverse {
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+}
+
+.featureSectionReverse .sectionCopy {
+  order: 2;
+}
+
+.featureSectionReverse .visualCard {
+  order: 1;
+}
+
+.sectionBody {
+  margin: 18px 0 0;
+  max-width: 60ch;
+}
+
+.bulletList {
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+
+.bulletItem {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  font-size: 15px;
+  line-height: 1.66;
+}
+
+.bulletItem::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  margin-top: 7px;
+  border: 1px solid rgba(21, 89, 21, 0.34);
+  background: rgba(21, 89, 21, 0.12);
+}
+
+.visualCard {
+  position: relative;
+  padding: 24px;
+}
+
+.visualStack {
+  margin-top: 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.visualItem {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(6, 17, 35, 0.08);
+  align-items: start;
+}
+
+.visualIndex {
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pp-text-muted);
+}
+
+.visualText {
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.siblingGrid {
+  margin-top: 30px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.siblingCard {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  padding: 22px 24px 24px;
+  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.siblingCard:hover,
+.siblingCard:focus-visible {
+  transform: translateY(-2px);
+  border-color: rgba(21, 89, 21, 0.22);
+}
+
+.siblingTitle {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  font-weight: 850;
+}
+
+.siblingBody {
+  margin: 14px 0 0;
+}
+
+.siblingLink {
+  margin-top: auto;
+  padding-top: 20px;
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pp-accent);
+}
+
+.bottomCtaCard {
+  position: relative;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 28px;
+}
+
+.bottomCtaTitle {
+  margin: 14px 0 0;
+  max-width: 14ch;
+  font-size: clamp(34px, 5vw, 54px);
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+  font-weight: 900;
+}
+
+.bottomCtaBody {
+  margin: 16px 0 0;
+  max-width: 60ch;
+}
+
+@media (max-width: 980px) {
+  .heroGrid,
+  .featureSection,
+  .featureSectionReverse,
+  .bottomCtaCard {
+    grid-template-columns: 1fr;
+    display: grid;
+  }
+
+  .featureSectionReverse .sectionCopy,
+  .featureSectionReverse .visualCard {
+    order: initial;
+  }
+
+  .proofGrid,
+  .stepsGrid,
+  .siblingGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero {
+    padding-top: 72px;
+  }
+
+  .proofBand,
+  .howItWorks,
+  .sections,
+  .siblings,
+  .bottomCta {
+    padding: 24px 0 72px;
+  }
+
+  .heroPanel,
+  .proofCard,
+  .stepCard,
+  .visualCard,
+  .siblingCard,
+  .bottomCtaCard {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+}
