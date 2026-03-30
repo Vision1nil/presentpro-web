@@ -41,6 +41,11 @@ type FeatureKnowledgeSection = {
   }>;
 };
 
+type FeatureFaqItem = {
+  question: string;
+  answer: string;
+};
+
 export type FeaturePageContent = {
   slug: FeaturePageSlug;
   navLabel: string;
@@ -63,6 +68,7 @@ export type FeaturePageContent = {
   howItWorks: FeatureHowItWorksStep[];
   sections: FeatureSection[];
   knowledgeSection?: FeatureKnowledgeSection;
+  faqItems?: FeatureFaqItem[];
 };
 
 export const featurePages: Record<FeaturePageSlug, FeaturePageContent> = {
@@ -128,6 +134,38 @@ export const featurePages: Record<FeaturePageSlug, FeaturePageContent> = {
         },
       ],
     },
+    faqItems: [
+      {
+        question: "Is this only feedback on delivery?",
+        answer:
+          "No. PresentPro also pushes on the quality of your ideas, where your answer feels thin, and what needs more depth or clarity.",
+      },
+      {
+        question: "How is this different from asking ChatGPT for feedback?",
+        answer:
+          "The coach conversation is built for speaking practice and pulls from a much larger bank of industry-specific knowledge, examples, and expectations tied to the scenario you are preparing for.",
+      },
+      {
+        question: "Can I ask follow-up questions about the feedback?",
+        answer:
+          "Yes. You can keep digging into weak points through coach conversation instead of stopping at a single summary.",
+      },
+      {
+        question: "What kind of practice does this work best for?",
+        answer:
+          "It works well for interviews, presentations, demos, roleplay, DECA, and any response where the content of your answer matters as much as delivery.",
+      },
+      {
+        question: "Can I use PresentPro for interview prep?",
+        answer:
+          "Yes. It is a great interview prep tool because it helps you practice with realistic prompts, strengthen the substance of your answers, and get more specific feedback than a generic chat tool.",
+      },
+      {
+        question: "Can I use PresentPro for DECA prep?",
+        answer:
+          "Yes. It is a great DECA preparation tool because it helps you rehearse roleplay-style responses, improve the quality of your ideas, and work through weak spots with targeted coach feedback.",
+      },
+    ],
   },
   "real-world-drills": {
     slug: "real-world-drills",
@@ -213,6 +251,23 @@ export const featurePages: Record<FeaturePageSlug, FeaturePageContent> = {
         ],
       },
     ],
+    faqItems: [
+      {
+        question: "What kinds of drills are included?",
+        answer:
+          "The library covers interviews, presentations, demos, roleplay-style scenarios, and other structured speaking reps designed to feel close to real situations.",
+      },
+      {
+        question: "Can I practice the same type of scenario more than once?",
+        answer:
+          "Yes. The point is repeated, realistic reps so you can improve within one speaking format instead of bouncing between unrelated prompts.",
+      },
+      {
+        question: "Are the drills generic prompts?",
+        answer:
+          "No. The drills are meant to feel more like actual speaking situations with clearer context and stronger structure.",
+      },
+    ],
   },
   "improvement-plans": {
     slug: "improvement-plans",
@@ -296,6 +351,23 @@ export const featurePages: Record<FeaturePageSlug, FeaturePageContent> = {
           "What to refine",
           "What can wait until later",
         ],
+      },
+    ],
+    faqItems: [
+      {
+        question: "What is an Improvement Plan based on?",
+        answer:
+          "It looks across your recent sessions and surfaces the top recurring issues instead of reacting to one run in isolation.",
+      },
+      {
+        question: "How many sessions does it use?",
+        answer:
+          "The plan is designed around your recent practice history so recurring weak points become visible and easier to prioritize.",
+      },
+      {
+        question: "What do I do after I see the plan?",
+        answer:
+          "Use it to decide what to repeat, what to refine, and what deserves the next block of focused practice.",
       },
     ],
   },

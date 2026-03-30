@@ -188,6 +188,28 @@ export function FeaturePage({ content }: FeaturePageProps) {
           </div>
         </div>
       </section>
+
+      {content.faqItems?.length ? (
+        <section className={styles.faq} aria-labelledby={`${content.slug}-faq-title`}>
+          <div className="pp-container">
+            <div className={styles.faqHeader}>
+              <p className={styles.sectionEyebrow}>FAQ</p>
+              <h2 id={`${content.slug}-faq-title`} className={styles.faqTitle}>
+                Questions people ask before they try it.
+              </h2>
+            </div>
+
+            <div className={styles.faqItems}>
+              {content.faqItems.map((item) => (
+                <details key={item.question} className={styles.faqItem}>
+                  <summary className={styles.faqQuestion}>{item.question}</summary>
+                  <p className={styles.faqAnswer}>{item.answer}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
     </main>
   );
 }
