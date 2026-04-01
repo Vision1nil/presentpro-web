@@ -15,7 +15,7 @@ type Pillar = {
 const pillars = [
   {
     eyebrow: "Practice",
-    proof: "200+",
+    proof: "300+",
     proofLabel: "ready-to-run drills",
     title: "Open the exact scenario you need and start rehearsing.",
     description:
@@ -25,7 +25,7 @@ const pillars = [
       { label: "Setup", value: "Custom prompts for your topic, audience, and stakes" },
     ],
     ctaLabel: "Start practicing",
-    href: "/demo",
+    href: "/features/real-world-drills",
   },
   {
     eyebrow: "Improve",
@@ -42,7 +42,7 @@ const pillars = [
       { label: "Question Gen", value: "Generate new realistic prompts when you need fresh reps" },
     ],
     ctaLabel: "Keep improving",
-    href: "/demo",
+    href: "/features/in-depth-feedback",
   },
   {
     eyebrow: "Track",
@@ -59,7 +59,7 @@ const pillars = [
       },
     ],
     ctaLabel: "See progress",
-    href: "/demo",
+    href: "/features/improvement-plans",
   },
 ] satisfies Pillar[];
 
