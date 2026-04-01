@@ -1,6 +1,4 @@
-import Image from "next/image";
 import { ButtonLink } from "@/components/ui/button-link";
-import goodDemoGif from "../../../assets/gooddemo1.gif";
 import type { FeaturePageContent } from "@/lib/content/featurePages";
 import styles from "./FeaturePage.module.css";
 
@@ -12,11 +10,22 @@ export function FeaturePage({ content }: FeaturePageProps) {
   const showFeedbackDemo = content.slug === "in-depth-feedback";
   const showDrillsDemo = content.slug === "real-world-drills";
   const showImprovementDemo = content.slug === "improvement-plans";
-  const heroVideoSrc = showDrillsDemo
-    ? "/feature-demos/goodvideo2.webm"
-    : showImprovementDemo
-      ? "/feature-demos/goodvideo3.webm"
-      : null;
+  const heroVideo = showFeedbackDemo
+    ? {
+        src: "/feature-demos/gooddemo1.webm",
+        alt: "PresentPro feedback demo",
+      }
+    : showDrillsDemo
+      ? {
+          src: "/feature-demos/goodvideo2.webm",
+          alt: "PresentPro drills demo",
+        }
+      : showImprovementDemo
+        ? {
+            src: "/feature-demos/goodvideo3.webm",
+            alt: "PresentPro improvement plan demo",
+          }
+        : null;
 
   return (
     <main>
@@ -45,31 +54,22 @@ export function FeaturePage({ content }: FeaturePageProps) {
                 ) : null}
               </div>
 
-              {showFeedbackDemo || showDrillsDemo || showImprovementDemo ? (
+              {heroVideo ? (
                 <div className={styles.heroMediaFrame}>
-                  {showFeedbackDemo ? (
-                    <Image
-                      src={goodDemoGif}
-                      alt="PresentPro feedback demo"
-                      className={styles.heroMedia}
-                      unoptimized
-                      priority
+                  <video
+                    className={styles.heroMedia}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    preload="metadata"
+                    aria-label={heroVideo.alt}
+                  >
+                    <source
+                      src={heroVideo.src}
+                      type="video/webm"
                     />
-                  ) : (
-                    <video
-                      className={styles.heroMedia}
-                      autoPlay
-                      muted
-                      loop
-                      playsInline
-                      preload="metadata"
-                    >
-                      <source
-                        src={heroVideoSrc ?? undefined}
-                        type="video/webm"
-                      />
-                    </video>
-                  )}
+                  </video>
                 </div>
               ) : (
                 <div className={styles.heroHighlights}>

@@ -8,6 +8,7 @@
 }
 
 .inner {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -46,7 +47,6 @@
 }
 
 .dropdownButton {
-  list-style: none;
   cursor: pointer;
   user-select: none;
   display: inline-flex;
@@ -57,15 +57,13 @@
   color: var(--pp-nav-text);
   padding: 8px 14px;
   border-radius: var(--pp-radius);
+  border: 0;
+  background: transparent;
   transition: color 150ms ease, background 150ms ease;
 }
 
-.dropdownButton::-webkit-details-marker {
-  display: none;
-}
-
 .dropdownButton:hover,
-.dropdown[open] .dropdownButton {
+.dropdownButtonOpen {
   color: white;
   background: var(--pp-nav-hover);
 }
@@ -75,22 +73,32 @@
   transition: transform 160ms ease;
 }
 
-.dropdown[open] .dropdownChevron {
+.dropdownButtonOpen .dropdownChevron {
   transform: rotate(180deg);
 }
 
 .dropdownPanel {
-  position: fixed;
+  position: absolute;
   left: 50%;
-  top: 65px;
+  top: calc(100% + 1px);
   z-index: 45;
-  width: min(calc(var(--pp-container) - 32px), calc(100vw - 32px));
+  width: min(100%, calc(100vw - 32px));
   transform: translateX(-50%);
   padding: 14px;
   border: 1px solid rgba(6, 17, 35, 0.08);
   background: rgba(242, 240, 235, 0.98);
   box-shadow: 0 26px 52px rgba(6, 17, 35, 0.18);
   backdrop-filter: blur(12px);
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease, visibility 150ms ease;
+}
+
+.dropdownPanelOpen {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .dropdownGrid {
@@ -156,9 +164,11 @@
 }
 
 .mobileButton {
-  list-style: none;
   cursor: pointer;
   user-select: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 14px;
   font-weight: 500;
   color: var(--pp-nav-text);
@@ -168,45 +178,52 @@
   background: transparent;
 }
 
-.mobileButton::-webkit-details-marker {
-  display: none;
-}
-
-.mobile[open] .mobileButton {
+.mobileButton[aria-expanded="true"] {
   box-shadow: var(--pp-shadow-soft);
 }
 
 .mobilePanel {
   position: absolute;
   right: 0;
-  top: calc(100% + 8px);
-  min-width: 200px;
-  padding: 8px;
+  top: calc(100% + 12px);
+  width: min(340px, calc(100vw - 24px));
+  padding: 12px;
   border-radius: var(--pp-radius);
-  border: 1px solid var(--pp-topbar-border);
-  background: var(--pp-navy);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(6, 17, 35, 0.08);
+  background: rgba(242, 240, 235, 0.98);
+  box-shadow: 0 26px 52px rgba(6, 17, 35, 0.18);
+  backdrop-filter: blur(12px);
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease, visibility 150ms ease;
+}
+
+.mobilePanelOpen {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .mobileLinks {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 10px;
 }
 
 .mobileGroup {
   display: grid;
   gap: 8px;
-  padding: 4px 0 12px;
+  padding: 2px 0 4px;
 }
 
 .mobileLabel {
-  padding: 0 4px;
+  padding: 0 2px;
   font-size: 11px;
   font-weight: 850;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.52);
+  color: var(--pp-accent);
 }
 
 .mobileFeatureLink {
@@ -222,6 +239,8 @@
 }
 
 .link {
+  display: inline-flex;
+  align-items: center;
   font-size: 14px;
   font-weight: 500;
   color: var(--pp-nav-text);
@@ -246,8 +265,16 @@
 
   .mobileLinks .link {
     display: block;
-    padding: 10px 12px;
+    padding: 12px;
     border-radius: var(--pp-radius);
+    border: 1px solid rgba(6, 17, 35, 0.08);
+    background: rgba(255, 255, 255, 0.72);
+    color: var(--pp-text);
+  }
+
+  .mobileLinks .link:hover {
+    color: var(--pp-text);
+    background: rgba(255, 255, 255, 0.92);
   }
 }
 

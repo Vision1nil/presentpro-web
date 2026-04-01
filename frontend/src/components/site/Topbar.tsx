@@ -1,4 +1,8 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import Image from "next/image";
 import { ChevronDown } from "lucide-react";
 import { featurePageList } from "@/lib/content/featurePages";
@@ -37,6 +41,46 @@ export function Topbar({
   links?: NavItem[];
 }) {
   const items = links ?? defaultLinks;
+  const pathname = usePathname();
+  const [desktopOpen, setDesktopOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const desktopRef = useRef<HTMLDivElement | null>(null);
+  const mobileRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setDesktopOpen(false);
+    setMobileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target as Node;
+
+      if (desktopRef.current && !desktopRef.current.contains(target)) {
+        setDesktopOpen(false);
+      }
+
+      if (mobileRef.current && !mobileRef.current.contains(target)) {
+        setMobileOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setDesktopOpen(false);
+        setMobileOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
   return (
     <header className={styles.bar}>
       <div className="pp-container">
@@ -55,12 +99,21 @@ export function Topbar({
             <span>PresentPro</span>
           </Link>
           <nav className={styles.nav} aria-label="Primary">
-            <details className={styles.dropdown}>
-              <summary className={styles.dropdownButton}>
+            <div ref={desktopRef} className={styles.dropdown}>
+              <button
+                type="button"
+                className={`${styles.dropdownButton} ${desktopOpen ? styles.dropdownButtonOpen : ""}`}
+                aria-expanded={desktopOpen}
+                aria-controls="topbar-features-panel"
+                onClick={() => setDesktopOpen((open) => !open)}
+              >
                 <span>Features</span>
                 <ChevronDown className={styles.dropdownChevron} aria-hidden="true" size={16} />
-              </summary>
-              <div className={styles.dropdownPanel}>
+              </button>
+              <div
+                id="topbar-features-panel"
+                className={`${styles.dropdownPanel} ${desktopOpen ? styles.dropdownPanelOpen : ""}`}
+              >
                 <div className={styles.dropdownGrid}>
                   {featurePageList.map((feature) => (
                     <Link
@@ -75,18 +128,29 @@ export function Topbar({
                   ))}
                 </div>
               </div>
-            </details>
+            </div>
             {items.map((item) => (
               <NavLinkItem key={item.href} href={item.href} label={item.label} />
             ))}
             {right}
           </nav>
 
-          <details className={styles.mobile}>
-            <summary className={styles.mobileButton} aria-label="Open menu">
+          <div ref={mobileRef} className={styles.mobile}>
+            <button
+              type="button"
+              className={styles.mobileButton}
+              aria-label="Open menu"
+              aria-expanded={mobileOpen}
+              aria-controls="topbar-mobile-panel"
+              onClick={() => setMobileOpen((open) => !open)}
+            >
               Menu
-            </summary>
-            <div className={styles.mobilePanel} role="menu">
+            </button>
+            <div
+              id="topbar-mobile-panel"
+              className={`${styles.mobilePanel} ${mobileOpen ? styles.mobilePanelOpen : ""}`}
+              role="menu"
+            >
               <div className={styles.mobileLinks}>
                 <div className={styles.mobileGroup}>
                   <div className={styles.mobileLabel}>Features</div>
@@ -108,7 +172,7 @@ export function Topbar({
               </div>
               {right ? <div className={styles.mobileCtas}>{right}</div> : null}
             </div>
-          </details>
+          </div>
         </div>
       </div>
     </header>

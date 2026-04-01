@@ -3,9 +3,12 @@ import { Footer } from "@/components/site/Footer";
 import { Topbar } from "@/components/site/Topbar";
 import { AnimatedGridPattern } from "@/components/ui/animated-grid-pattern";
 import { ButtonLink } from "@/components/ui/button-link";
+import { noIndexMetadata } from "@/lib/seo/metadata";
 import { VerifyEmailClient } from "./VerifyEmailClient";
 import sharedStyles from "../auth.module.css";
 import styles from "./verify-email.module.css";
+
+export const metadata = noIndexMetadata;
 
 export default function VerifyEmailPage() {
   return (

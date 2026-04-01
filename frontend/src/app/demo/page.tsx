@@ -1,8 +1,16 @@
 import { Footer } from "@/components/site/Footer";
 import { Topbar } from "@/components/site/Topbar";
 import { ButtonLink } from "@/components/ui/button-link";
+import { createPageMetadata } from "@/lib/seo/metadata";
 import { DemoWizardClient } from "./DemoWizardClient";
 import styles from "./demo.module.css";
+
+export const metadata = createPageMetadata({
+  title: "Try PresentPro for Free",
+  description:
+    "Try PresentPro for completely free. No payment or credit card required. Test interview and DECA roleplay practice with AI coaching.",
+  path: "/demo",
+});
 
 export default function DemoPage() {
   return (

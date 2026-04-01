@@ -1,7 +1,10 @@
 import { Footer } from "@/components/site/Footer";
 import { Topbar } from "@/components/site/Topbar";
 import { DemoPricingClient } from "./DemoPricingClient";
+import { noIndexMetadata } from "@/lib/seo/metadata";
 import styles from "./pricing.module.css";
+
+export const metadata = noIndexMetadata;
 
 export default function DemoPricingPage() {
   return (

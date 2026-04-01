@@ -1,7 +1,10 @@
 import { Footer } from "@/components/site/Footer";
 import { Topbar } from "@/components/site/Topbar";
 import { DemoSessionClient } from "./DemoSessionClient";
+import { noIndexMetadata } from "@/lib/seo/metadata";
 import styles from "./session.module.css";
+
+export const metadata = noIndexMetadata;
 
 export default function DemoSessionPage() {
   return (

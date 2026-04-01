@@ -19,7 +19,7 @@ const pillars = [
     proofLabel: "ready-to-run drills",
     title: "Open the exact scenario you need and start rehearsing.",
     description:
-      "Practice interviews, DECA prompts, demos, and presentations with formats built for real speaking situations.",
+      "Practice interviews, DECA roleplays, and presentations with formats built for real speaking situations.",
     details: [
       { label: "Library", value: "Role-specific and competition-ready practice formats" },
       { label: "Setup", value: "Custom prompts for your topic, audience, and stakes" },
