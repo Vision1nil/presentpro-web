@@ -10,6 +10,13 @@ type FeaturePageProps = {
 
 export function FeaturePage({ content }: FeaturePageProps) {
   const showFeedbackDemo = content.slug === "in-depth-feedback";
+  const showDrillsDemo = content.slug === "real-world-drills";
+  const showImprovementDemo = content.slug === "improvement-plans";
+  const heroVideoSrc = showDrillsDemo
+    ? "/feature-demos/goodvideo2.webm"
+    : showImprovementDemo
+      ? "/feature-demos/goodvideo3.webm"
+      : null;
 
   return (
     <main>
@@ -38,15 +45,31 @@ export function FeaturePage({ content }: FeaturePageProps) {
                 ) : null}
               </div>
 
-              {showFeedbackDemo ? (
+              {showFeedbackDemo || showDrillsDemo || showImprovementDemo ? (
                 <div className={styles.heroMediaFrame}>
-                  <Image
-                    src={goodDemoGif}
-                    alt="PresentPro feedback demo"
-                    className={styles.heroMedia}
-                    unoptimized
-                    priority
-                  />
+                  {showFeedbackDemo ? (
+                    <Image
+                      src={goodDemoGif}
+                      alt="PresentPro feedback demo"
+                      className={styles.heroMedia}
+                      unoptimized
+                      priority
+                    />
+                  ) : (
+                    <video
+                      className={styles.heroMedia}
+                      autoPlay
+                      muted
+                      loop
+                      playsInline
+                      preload="metadata"
+                    >
+                      <source
+                        src={heroVideoSrc ?? undefined}
+                        type="video/webm"
+                      />
+                    </video>
+                  )}
                 </div>
               ) : (
                 <div className={styles.heroHighlights}>
