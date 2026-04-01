@@ -153,7 +153,7 @@ export const featurePages: Record<FeaturePageSlug, FeaturePageContent> = {
       {
         question: "What kind of practice does this work best for?",
         answer:
-          "It works well for interviews, presentations, demos, roleplay, DECA, and any response where the content of your answer matters as much as delivery.",
+          "It works well for interviews, presentations, DECA roleplays, and any response where the content of your answer matters as much as delivery.",
       },
       {
         question: "Can I use PresentPro for interview prep?",
@@ -181,14 +181,14 @@ export const featurePages: Record<FeaturePageSlug, FeaturePageContent> = {
     bottomCtaTitle: "Practice realistic fresh scenarios",
     bottomCtaBody:
       "Use one of the 300+ built in drills, bring your own, or generate a new tailored one.",
-    metadataTitle: "Real World Practice Drills for Interviews, Presentations, and Demos",
+    metadataTitle: "Real World Practice Drills for Interviews, DECA Roleplays, and Presentations",
     metadataDescription:
-      "Explore how PresentPro's real-world drills help users rehearse interviews, DECA-style prompts, demos, and presentation scenarios that feel like the real thing.",
+      "Explore how you can use PresentPro to practice with fresh real-world drills, for interview scenarios and DECA roleplay. Generate tailored scenarios for your actual needs.",
     heroPanelTitle: "Drill library snapshot",
     heroPanelSummary: "",
     heroHighlights: [
       { label: "Drills", value: "300+", note: "real-world speaking scenarios ready to run" },
-      { label: "Formats", value: "Multi-mode", note: "interviews, demos, presentations, roleplay" },
+      { label: "Formats", value: "Multi-mode", note: "interviews, DECA roleplays, presentations" },
       { label: "Setup", value: "Custom", note: "shape the drill around your topic and context" },
     ],
     proofItems: [],
@@ -233,7 +233,7 @@ export const featurePages: Record<FeaturePageSlug, FeaturePageContent> = {
       {
         question: "What kinds of drills are included?",
         answer:
-          "The library covers interviews, presentations, demos, roleplay-style scenarios, and other structured speaking reps designed to feel close to real situations.",
+          "The library covers interviews, presentations, DECA roleplays, and other structured speaking reps designed to feel close to real situations.",
       },
       {
         question: "Can I practice the same type of scenario more than once?",

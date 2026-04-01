@@ -3,7 +3,10 @@ import TranscriptPage from "@/app/app/custom-practice/transcript/page";
 import { Footer } from "@/components/site/Footer";
 import { Topbar } from "@/components/site/Topbar";
 import { ButtonLink } from "@/components/ui/button-link";
+import { noIndexMetadata } from "@/lib/seo/metadata";
 import styles from "./resultsPage.module.css";
+
+export const metadata = noIndexMetadata;
 
 export default function DemoResultsPage() {
   return (

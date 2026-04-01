@@ -16,9 +16,9 @@ import { LandingTestimonials } from "@/components/landing/LandingTestimonials";
 import { LandingWhyPresentPro } from "@/components/landing/LandingWhyPresentPro";
 
 const homepageMetadata = createPageMetadata({
-  title: "AI Presentation Coach for Interviews, Presentations, and Demos",
+  title: "AI Presentation Coach for Interviews, DECA Roleplays, and Presentations",
   description:
-    "PresentPro helps you practice interviews, presentations, and demos with AI coaching, 200+ drills, custom practice, and follow-up improvement guidance.",
+    "PresentPro helps you practice for interviews, DECA roleplays, and presentations with AI coaching, 300+ drills, custom practice, and follow-up improvement guidance.",
   path: "/",
 });
 

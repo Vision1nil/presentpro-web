@@ -44,6 +44,13 @@ export const rootMetadata: Metadata = {
   },
 };
 
+export const noIndexMetadata: Metadata = {
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
+
 export function createPageMetadata({
   title,
   description,

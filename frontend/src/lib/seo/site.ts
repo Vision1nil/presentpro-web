@@ -3,7 +3,7 @@ export const siteConfig = {
   url: "https://presentpro.coach",
   locale: "en_US",
   description:
-    "Speaking practice for presentations, interviews, and demos. Use structured drills, custom practice, and coach conversation to organize your thoughts and speak more clearly.",
+    "PresentPro helps you practice for interviews, DECA roleplays, and presentations with AI coaching, 300+ drills, custom practice, and follow-up improvement guidance.",
   ogImage: "/logo.png",
 } as const;
 

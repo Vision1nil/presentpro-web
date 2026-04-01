@@ -5,7 +5,7 @@ import { absoluteUrl } from "@/lib/seo/site";
 export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
 
-  const staticPaths = ["/", "/pricing", "/terms"];
+  const staticPaths = ["/", "/pricing", "/contact", "/privacy", "/terms", "/demo"];
   const featurePaths = featurePageList.map((feature) => `/features/${feature.slug}`);
 
   return [...staticPaths, ...featurePaths].map((path) => ({

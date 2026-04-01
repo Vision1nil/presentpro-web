@@ -5,12 +5,12 @@ export const landingFaqItems: FaqItem[] = [
   {
     question: "What is PresentPro?",
     answer:
-      "PresentPro is a speaking practice app for presentations, interviews, demos, and recorded responses. It helps you organize your thoughts, tighten your talking points, and practice with more structure.",
+      "PresentPro is a speaking practice app for presentations, interviews, DECA roleplays, and recorded responses. It helps you organize your thoughts, tighten your talking points, and practice with more structure.",
   },
   {
     question: "What can I practice with PresentPro?",
     answer:
-      "You can practice presentations, interviews, demos, DECA-style drills, and custom speaking scenarios. The goal is to keep your thoughts clear and well articulated before the big moment arrives.",
+      "You can practice presentations, interviews, DECA roleplays, and custom speaking scenarios. The goal is to keep your thoughts clear and well articulated before the big moment arrives.",
   },
   {
     question: "How does PresentPro help me stop rambling?",
