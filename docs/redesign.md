@@ -20,3 +20,5 @@ i want to change theme to be using these colors well most of them anyways. i wan
 .modern-open-space-office-interior-with-blurred-business-colleagues-3-hsla { color: hsla(67, 6, 62, 1); }
 .modern-open-space-office-interior-with-blurred-business-colleagues-4-hsla { color: hsla(45, 8, 94, 1); }
 .modern-open-space-office-interior-with-blurred-business-colleagues-5-hsla { color: hsla(39, 56, 65, 1); }
+
+UI rule: any box, badge, button, or card that uses a green background must use light text for contrast and consistency.
