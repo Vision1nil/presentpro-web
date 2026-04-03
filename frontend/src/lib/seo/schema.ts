@@ -26,6 +26,91 @@ export function createWebsiteSchema() {
   };
 }
 
+export function createCollectionPageSchema({
+  title,
+  description,
+  path,
+}: {
+  title: string;
+  description: string;
+  path: string;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: title,
+    description,
+    url: absoluteUrl(path),
+    isPartOf: {
+      "@type": "WebSite",
+      name: siteConfig.name,
+      url: siteConfig.url,
+    },
+  };
+}
+
+export function createItemListSchema(
+  items: Array<{ position: number; name: string; url: string }>,
+) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    itemListElement: items.map((item) => ({
+      "@type": "ListItem",
+      position: item.position,
+      name: item.name,
+      url: absoluteUrl(item.url),
+    })),
+  };
+}
+
+export function createBreadcrumbSchema(items: Array<{ name: string; path: string }>) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      item: absoluteUrl(item.path),
+    })),
+  };
+}
+
+export function createArticleSchema({
+  headline,
+  description,
+  path,
+  category,
+}: {
+  headline: string;
+  description: string;
+  path: string;
+  category: string;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline,
+    description,
+    articleSection: category,
+    mainEntityOfPage: absoluteUrl(path),
+    url: absoluteUrl(path),
+    author: {
+      "@type": "Organization",
+      name: siteConfig.name,
+    },
+    publisher: {
+      "@type": "Organization",
+      name: siteConfig.name,
+      logo: {
+        "@type": "ImageObject",
+        url: absoluteUrl(siteConfig.ogImage),
+      },
+    },
+  };
+}
+
 export function createFaqSchema(items: FaqItem[]) {
   return {
     "@context": "https://schema.org",
