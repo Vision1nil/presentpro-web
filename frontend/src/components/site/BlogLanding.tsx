@@ -21,8 +21,8 @@ export function BlogLanding({ featuredPost, posts, categories }: BlogLandingProp
               <p className={styles.eyebrow}>The PresentPro Blog</p>
               <h1 className={styles.title}>Speaking systems, slide strategy, and practice guides that compound.</h1>
               <p className={styles.description}>
-                A growing library of presentation, interview, DECA, and communication content built
-                to help PresentPro rank for the exact topics serious speakers are searching for.
+                A growing library of presentation, interview, DECA, and communication guides for
+                speakers who want clearer messaging, stronger delivery, and more useful practice.
               </p>
               <div className={styles.heroActions}>
                 <ButtonLink href={`/blog/${featuredPost.slug}`} size="lg" className={styles.greenButton}>
@@ -100,7 +100,7 @@ export function BlogLanding({ featuredPost, posts, categories }: BlogLandingProp
                   {categoryPosts.map((post) => (
                     <Link key={post.slug} href={`/blog/${post.slug}`} className={styles.postCard}>
                       <p className={styles.postMeta}>
-                        <span>P{post.priority}</span>
+                        <span>{post.category}</span>
                         <span>{post.readingTime}</span>
                       </p>
                       <h4 className={styles.postTitle}>{post.title}</h4>

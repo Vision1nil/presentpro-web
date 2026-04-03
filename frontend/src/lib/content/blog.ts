@@ -35,6 +35,7 @@ export type BlogPost = {
   category: string;
   categorySlug: string;
   priority: number;
+  publishedAt: string;
   description: string;
   excerpt: string;
   eyebrow: string;
@@ -56,6 +57,24 @@ export type BlogCategorySummary = {
 };
 
 const BLOG_TABLE_HEADER = "Category\tTitle\tKey Points\tStructure\tPriority";
+const BLOG_PUBLISHED_AT = "2026-04-03T00:00:00.000Z";
+const BLOG_IDEA_FALLBACK_ROW: BlogIdeaRow = {
+  category: "Research & Trends",
+  title: "Top 2025 Presentation Statistics You Must Know Before Your Next Presentation",
+  keyPoints: [
+    "High-signal presentation benchmarks",
+    "Virtual presentation adoption",
+    "Slide and visual recall data",
+    "How presenters should use the numbers",
+  ],
+  structure: [
+    "Intro to why benchmarks matter",
+    "Break down the most important stats",
+    "Translate stats into presentation decisions",
+    "Conclusion and CTA",
+  ],
+  priority: 5,
+};
 const categoryContext: Record<string, { description: string; audience: string; angle: string }> = {
   "Presentation Skills": {
     description:
@@ -279,28 +298,20 @@ function parseIdeasTable(): BlogIdeaRow[] {
     buffer = "";
   }
 
-  if (rows.length === 99) {
-    rows.unshift({
-      category: "Research & Trends",
-      title: "Top 2025 Presentation Statistics You Must Know Before Your Next Presentation",
-      keyPoints: [
-        "High-signal presentation benchmarks",
-        "Virtual presentation adoption",
-        "Slide and visual recall data",
-        "How presenters should use the numbers",
-      ],
-      structure: [
-        "Intro to why benchmarks matter",
-        "Break down the most important stats",
-        "Translate stats into presentation decisions",
-        "Conclusion and CTA",
-      ],
-      priority: 5,
-    });
+  if (rows.length < 99) {
+    throw new Error(
+      `Expected at least 99 blog ideas before fallback but parsed ${rows.length}. Check docs/blogideas.md for malformed tab-delimited rows or missing columns.`,
+    );
+  }
+
+  if (rows.length < 100) {
+    rows.unshift(BLOG_IDEA_FALLBACK_ROW);
   }
 
   if (rows.length !== 100) {
-    throw new Error(`Expected 100 blog ideas but parsed ${rows.length}.`);
+    throw new Error(
+      `Expected 100 blog ideas but parsed ${rows.length}. Check docs/blogideas.md for malformed tab-delimited rows or missing columns.`,
+    );
   }
 
   return rows;
@@ -452,6 +463,7 @@ function buildPosts(): BlogPost[] {
       category: row.category,
       categorySlug: slugify(row.category),
       priority: row.priority,
+      publishedAt: BLOG_PUBLISHED_AT,
       description: buildDescription(titledRow),
       excerpt: buildExcerpt(titledRow),
       eyebrow: `${row.category} Guide`,

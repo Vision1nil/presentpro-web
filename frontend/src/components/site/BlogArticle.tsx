@@ -20,7 +20,6 @@ export function BlogArticle({ post, relatedPosts }: BlogArticleProps) {
             <div className={styles.meta}>
               <span>{post.category}</span>
               <span>{post.readingTime}</span>
-              <span>Priority {post.priority}</span>
             </div>
           </div>
         </div>

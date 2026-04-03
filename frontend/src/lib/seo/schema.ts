@@ -82,11 +82,15 @@ export function createArticleSchema({
   description,
   path,
   category,
+  datePublished,
+  dateModified,
 }: {
   headline: string;
   description: string;
   path: string;
   category: string;
+  datePublished?: string;
+  dateModified?: string;
 }) {
   return {
     "@context": "https://schema.org",
@@ -94,6 +98,8 @@ export function createArticleSchema({
     headline,
     description,
     articleSection: category,
+    ...(datePublished ? { datePublished } : {}),
+    ...(dateModified ? { dateModified } : {}),
     mainEntityOfPage: absoluteUrl(path),
     url: absoluteUrl(path),
     author: {

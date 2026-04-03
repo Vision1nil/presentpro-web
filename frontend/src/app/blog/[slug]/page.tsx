@@ -60,6 +60,8 @@ export default async function BlogArticlePage({ params }: BlogArticleRouteProps)
           description: post.description,
           path: `/blog/${post.slug}`,
           category: post.category,
+          datePublished: post.publishedAt,
+          dateModified: post.publishedAt,
         })}
       />
       <Topbar />
