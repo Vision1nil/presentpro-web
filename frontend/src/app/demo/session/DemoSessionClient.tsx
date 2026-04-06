@@ -416,30 +416,6 @@ export function DemoSessionClient() {
             </section>
 
             <div className={prepareStyles.packetLayout}>
-              <aside className={prepareStyles.packetSidebar}>
-                <section className={prepareStyles.sidebarSection}>
-                  <span className={prepareStyles.generatedLabel}>Participant Instructions</span>
-                  <ol className={prepareStyles.instructionList}>
-                    {demoDecaScenario.participantInstructions.map((instruction, index) => (
-                      <li key={index} className={prepareStyles.instructionItem}>
-                        {instruction}
-                      </li>
-                    ))}
-                  </ol>
-                </section>
-
-                <section className={prepareStyles.sidebarSection}>
-                  <span className={prepareStyles.generatedLabel}>21st Century Skills</span>
-                  <ul className={prepareStyles.skillList}>
-                    {demoDecaScenario.twentyFirstCenturySkills.map((skill, index) => (
-                      <li key={index} className={prepareStyles.skillItem}>
-                        {skill}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              </aside>
-
               <div className={prepareStyles.packetBody}>
                 <section className={prepareStyles.packetSection}>
                   <div className={prepareStyles.sectionHeading}>
