@@ -410,30 +410,6 @@ export default function PreparePage() {
             </section>
 
             <div className={styles.packetLayout}>
-              <aside className={styles.packetSidebar}>
-                <section className={styles.sidebarSection}>
-                  <span className={styles.generatedLabel}>Participant Instructions</span>
-                  <ol className={styles.instructionList}>
-                    {generatedDraft.generatedDrill.participantInstructions.map((instruction, index) => (
-                      <li key={index} className={styles.instructionItem}>
-                        {instruction}
-                      </li>
-                    ))}
-                  </ol>
-                </section>
-
-                <section className={styles.sidebarSection}>
-                  <span className={styles.generatedLabel}>21st Century Skills</span>
-                  <ul className={styles.skillList}>
-                    {generatedDraft.generatedDrill.twentyFirstCenturySkills.map((skill, index) => (
-                      <li key={index} className={styles.skillItem}>
-                        {skill}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              </aside>
-
               <div className={styles.packetBody}>
                 <section className={styles.packetSection}>
                   <div className={styles.sectionHeading}>
