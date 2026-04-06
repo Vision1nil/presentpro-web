@@ -18,6 +18,10 @@ test("AI scenario wizard avoids exposing prompt-safety implementation details", 
   assert.doesNotMatch(wizardSource, /prompt instructions/i);
 });
 
+test("AI scenario wizard uses the updated helper copy", () => {
+  assert.match(wizardSource, /Generate tailored AI generated scenarios/);
+});
+
 test("Generated DECA judge questions render with explicit numbered lines", () => {
   assert.match(
     prepareSource,

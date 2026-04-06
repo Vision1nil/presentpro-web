@@ -62,6 +62,7 @@ describe('aiScenarioGeneration prompts and schemas', () => {
     expect(prompt.userPrompt).toContain('Return exactly 2 judge follow-up questions.');
     expect(prompt.userPrompt).toContain('"summary":"3 to 5 word description"');
     expect(prompt.userPrompt).toContain('Do not use the event code or official event name as the title.');
+    expect(prompt.userPrompt).toContain('Never reproduce official or example-derived performance indicator wording verbatim unless it appears in the requested PI block.');
   });
 
   it('escapes interview example content that tries to close the untrusted block', () => {
@@ -101,6 +102,18 @@ describe('aiScenarioGeneration prompts and schemas', () => {
     });
 
     expect(countOccurrences(prompt.userPrompt, maliciousPi)).toBe(1);
+  });
+
+  it('does not keep copied DECA-derived PI wording in the composed output', () => {
+    const performanceIndicators = composeDecaPerformanceIndicators({
+      requested: [],
+      model: ['Assess company learning needs.'],
+      hinted: ['Assess company learning needs.'],
+    });
+
+    expect(performanceIndicators).not.toContain('Assess company learning needs.');
+    expect(performanceIndicators).toHaveLength(5);
+    expect(performanceIndicators.every((value) => value.trim().length > 0)).toBe(true);
   });
 
   it('escapes DECA example content that tries to close the untrusted block', () => {
@@ -334,7 +347,7 @@ describe('aiScenarioGeneration prompts and schemas', () => {
       ],
     })).toEqual([
       'Identify customer touchpoints in the automotive service industry.',
-      'Develop a marketing-mix plan for a service business.',
+      'Create a marketing-mix plan for a service business.',
       'Analyze the business situation and present a practical recommendation.',
       'Recommend an actionable business solution.',
       'Support the recommendation with clear evidence.',

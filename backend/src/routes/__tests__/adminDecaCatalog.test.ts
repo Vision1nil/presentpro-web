@@ -34,6 +34,7 @@ const mockCreateDecaCatalogBatch = jest.fn() as MockFn;
 const mockEnqueueDecaCatalogBatchGeneration = jest.fn() as MockFn;
 const mockGetDecaCatalogBatch = jest.fn() as MockFn;
 const mockGetDecaCatalogSummary = jest.fn() as MockFn;
+const mockDeleteAllDecaCatalogScenarios = jest.fn() as MockFn;
 
 jest.unstable_mockModule('../../services/decaCatalogGeneration.js', () => ({
   ADMIN_DECA_GENERATION_MODELS: [
@@ -45,6 +46,7 @@ jest.unstable_mockModule('../../services/decaCatalogGeneration.js', () => ({
   ] as const,
   createDecaCatalogBatch: mockCreateDecaCatalogBatch,
   enqueueDecaCatalogBatchGeneration: mockEnqueueDecaCatalogBatchGeneration,
+  deleteAllDecaCatalogScenarios: mockDeleteAllDecaCatalogScenarios,
   getDecaCatalogBatch: mockGetDecaCatalogBatch,
   getDecaCatalogSummary: mockGetDecaCatalogSummary,
 }));
@@ -139,6 +141,34 @@ describe('admin deca catalog routes', () => {
 
     expect(res.status).toBe(403);
     expect(res.body.error).toBe('Forbidden');
+  });
+
+  it('deletes all DECA catalog scenarios for a platform admin', async () => {
+    mockDeleteAllDecaCatalogScenarios.mockResolvedValue({
+      deletedCount: 14,
+    });
+
+    const res = await request(app)
+      .delete('/v1/admin/deca-catalog/scenarios')
+      .send();
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      deletedCount: 14,
+    });
+    expect(mockDeleteAllDecaCatalogScenarios).toHaveBeenCalledWith();
+  });
+
+  it('rejects delete-all requests from non-admin users', async () => {
+    platformAdminAllowed = false;
+
+    const res = await request(app)
+      .delete('/v1/admin/deca-catalog/scenarios')
+      .send();
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('Forbidden');
+    expect(mockDeleteAllDecaCatalogScenarios).not.toHaveBeenCalled();
   });
 
   it('returns batch progress by id', async () => {

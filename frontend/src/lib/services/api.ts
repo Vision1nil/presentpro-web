@@ -20,6 +20,7 @@ import type {
 } from '../types/drills';
 import type {
   AdminDecaCatalogBatchProgress,
+  AdminDecaCatalogDeleteAllResponse,
   AdminDecaCatalogStartRequest,
   AdminDecaCatalogStartResponse,
   AdminDecaCatalogSummaryResponse,
@@ -1779,6 +1780,21 @@ export async function startAdminDecaCatalogBatch(
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Failed to start DECA catalog batch' }));
     throw new Error(error.error || 'Failed to start DECA catalog batch');
+  }
+
+  return response.json();
+}
+
+export async function deleteAllAdminDecaCatalogScenarios(): Promise<AdminDecaCatalogDeleteAllResponse> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetchWithTimeout(`${API_BASE_URL}/v1/admin/deca-catalog/scenarios`, {
+    method: 'DELETE',
+    headers: authHeaders,
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Failed to delete DECA catalog scenarios' }));
+    throw new Error(error.error || 'Failed to delete DECA catalog scenarios');
   }
 
   return response.json();

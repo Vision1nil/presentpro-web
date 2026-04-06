@@ -52,6 +52,10 @@ export interface AdminDecaCatalogStartResponse {
   status: 'queued';
 }
 
+export interface AdminDecaCatalogDeleteAllResponse {
+  deletedCount: number;
+}
+
 export interface AdminDecaCatalogBatchEventProgress {
   batchEventId: string;
   batchId: string;
@@ -91,5 +95,6 @@ declare module '@/lib/services/api' {
   export function startAdminDecaCatalogBatch(
     request: AdminDecaCatalogStartRequest
   ): Promise<AdminDecaCatalogStartResponse>;
+  export function deleteAllAdminDecaCatalogScenarios(): Promise<AdminDecaCatalogDeleteAllResponse>;
   export function getAdminDecaCatalogBatch(batchId: string): Promise<AdminDecaCatalogBatchProgress>;
 }

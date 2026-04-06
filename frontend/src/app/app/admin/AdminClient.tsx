@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  deleteAllAdminDecaCatalogScenarios,
   getAdminDecaCatalogBatch,
   getAdminDecaCatalogSummary,
   getUsageSummary,
@@ -253,6 +254,7 @@ export default function AdminClient() {
   const [catalogBatchError, setCatalogBatchError] = useState('');
   const [isLoadingCatalogSummary, setIsLoadingCatalogSummary] = useState(false);
   const [isStartingCatalogBatch, setIsStartingCatalogBatch] = useState(false);
+  const [isDeletingCatalogScenarios, setIsDeletingCatalogScenarios] = useState(false);
 
   const catalogSupportedEvents = useMemo(() => catalogSummary?.supportedEvents ?? [], [catalogSummary]);
   const catalogSelectedEventSet = useMemo(() => new Set(catalogSelectedEventCodes), [catalogSelectedEventCodes]);
@@ -528,6 +530,37 @@ export default function AdminClient() {
       setCatalogActiveBatchId(null);
     } finally {
       setIsStartingCatalogBatch(false);
+    }
+  };
+
+  const handleDeleteAllCatalogScenarios = async () => {
+    if (visibleCatalogBatchIsLive) {
+      setCatalogStartError('Wait for the current batch to finish before deleting catalog scenarios.');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      'Delete all generated DECA catalog roleplays? This removes both published and unpublished catalog scenarios but keeps batch history.'
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    setIsDeletingCatalogScenarios(true);
+    setCatalogStartError('');
+    setCatalogBatchError('');
+    setCatalogStartStatus('Deleting generated DECA catalog roleplays...');
+
+    try {
+      const response = await deleteAllAdminDecaCatalogScenarios();
+      setCatalogStartStatus(`Deleted ${response.deletedCount} generated DECA roleplays.`);
+      await handleCatalogRefreshSummary();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to delete DECA catalog scenarios';
+      setCatalogStartError(message);
+      setCatalogStartStatus('');
+    } finally {
+      setIsDeletingCatalogScenarios(false);
     }
   };
 
@@ -824,17 +857,27 @@ export default function AdminClient() {
                         </button>
                       );
                     })}
-                  </div>
+                </div>
 
                   <div className={styles.catalogActionRow}>
-                    <button
-                      type="button"
-                      className={styles.button}
-                      onClick={handleStartCatalogBatch}
-                      disabled={isCatalogStartDisabled}
-                    >
-                      {isStartingCatalogBatch ? 'Starting...' : 'Start batch'}
-                    </button>
+                    <div className={styles.catalogPrimaryActions}>
+                      <button
+                        type="button"
+                        className={styles.button}
+                        onClick={handleStartCatalogBatch}
+                        disabled={isCatalogStartDisabled}
+                      >
+                        {isStartingCatalogBatch ? 'Starting...' : 'Start batch'}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.dangerButton}
+                        onClick={handleDeleteAllCatalogScenarios}
+                        disabled={isDeletingCatalogScenarios || visibleCatalogBatchIsLive}
+                      >
+                        {isDeletingCatalogScenarios ? 'Deleting...' : 'Delete All Roleplays'}
+                      </button>
+                    </div>
                     <p className={styles.helpText}>
                       {selectedCatalogCount > 0
                         ? 'The backend will create the batch, process each event, and publish only successful scenarios at the end of each event.'

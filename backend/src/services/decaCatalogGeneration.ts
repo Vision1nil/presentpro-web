@@ -158,6 +158,7 @@ interface DecaCatalogStore {
     createdAt: string;
     updatedAt: string;
   }): Promise<{ id: string }>;
+  deleteAllCatalogScenarios?(): Promise<{ deletedCount: number }>;
   publishBatchEventScenarios(batchEventId: string, publishedAt: string): Promise<void>;
   listPublishedCatalogEventCodes?(): Promise<Array<{ eventCode: DecaEvent }>>;
 }
@@ -409,6 +410,20 @@ function requireDefaultStore(): DecaCatalogStore {
 
       return { id: data.id as string };
     },
+    async deleteAllCatalogScenarios() {
+      const { data, error } = await supabase
+        .from('generated_deca_catalog')
+        .delete()
+        .select('id');
+
+      if (error) {
+        throw new Error('Failed to delete DECA catalog scenarios');
+      }
+
+      return {
+        deletedCount: data?.length ?? 0,
+      };
+    },
     async publishBatchEventScenarios(batchEventId, publishedAt) {
       const { error } = await supabase
         .from('generated_deca_catalog')
@@ -451,6 +466,12 @@ function getPublishedCatalogEventCodesReader(
   store: DecaCatalogStore
 ): NonNullable<DecaCatalogStore['listPublishedCatalogEventCodes']> {
   return store.listPublishedCatalogEventCodes ?? requireDefaultStore().listPublishedCatalogEventCodes!;
+}
+
+function getDeleteAllCatalogScenariosWriter(
+  store: DecaCatalogStore
+): NonNullable<DecaCatalogStore['deleteAllCatalogScenarios']> {
+  return store.deleteAllCatalogScenarios ?? requireDefaultStore().deleteAllCatalogScenarios!;
 }
 
 function mapBatchRecord(row: DecaCatalogBatchRecord): DecaCatalogBatchRecord {
@@ -874,6 +895,13 @@ export async function getDecaCatalogSummary(
       emptyEvents: enrichedSupportedEvents.filter((event) => event.publishedCount === 0).length,
     },
   };
+}
+
+export async function deleteAllDecaCatalogScenarios(
+  dependencies: DecaCatalogGenerationDependencies = {}
+): Promise<{ deletedCount: number }> {
+  const store = dependencies.store ?? requireDefaultStore();
+  return getDeleteAllCatalogScenariosWriter(store)();
 }
 
 export async function runDecaCatalogGenerationBatch(params: {

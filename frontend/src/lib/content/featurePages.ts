@@ -183,7 +183,7 @@ export const featurePages: Record<FeaturePageSlug, FeaturePageContent> = {
       "Use one of the 300+ built in drills, bring your own, or generate a new tailored one.",
     metadataTitle: "Real World Practice Drills for Interviews, DECA Roleplays, and Presentations",
     metadataDescription:
-      "Explore how you can use PresentPro to practice with fresh real-world drills, for interview scenarios and DECA roleplay. Generate tailored scenarios for your actual needs.",
+      "Explore how you can use PresentPro to practice with fresh real-world drills, for interview scenarios and DECA roleplay. Generate tailored AI generated scenarios for your actual needs.",
     heroPanelTitle: "Drill library snapshot",
     heroPanelSummary: "",
     heroHighlights: [

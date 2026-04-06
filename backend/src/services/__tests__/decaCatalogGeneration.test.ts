@@ -93,6 +93,7 @@ jest.unstable_mockModule('../../config/decaRoleplaySeeds.js', () => {
 const {
   ADMIN_DECA_GENERATION_MODELS,
   createDecaCatalogBatch,
+  deleteAllDecaCatalogScenarios,
   enqueueDecaCatalogBatchGeneration,
   runDecaCatalogGenerationBatch,
 } = await import('../decaCatalogGeneration.js');
@@ -468,5 +469,20 @@ describe('decaCatalogGeneration', () => {
       status: 'failed',
       finishedAt: '2026-03-24T12:00:00.000Z',
     }));
+  });
+
+  it('deletes all generated catalog scenarios and returns the deleted count', async () => {
+    const deleteAllCatalogScenarios = jest.fn(async () => ({ deletedCount: 14 }));
+
+    const result = await deleteAllDecaCatalogScenarios({
+      store: {
+        deleteAllCatalogScenarios,
+      } as any,
+    });
+
+    expect(result).toEqual({
+      deletedCount: 14,
+    });
+    expect(deleteAllCatalogScenarios).toHaveBeenCalledTimes(1);
   });
 });

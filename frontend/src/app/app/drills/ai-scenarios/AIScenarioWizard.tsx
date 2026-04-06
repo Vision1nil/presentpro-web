@@ -493,7 +493,7 @@ export default function AIScenarioWizard() {
           {error && <p className={styles.error}>{error}</p>}
           {!error && (
             <p className={styles.helperText}>
-              The generator uses your selected interview examples or the backend-managed DECA seed set for the current event and topic preference.
+              Generate tailored AI generated scenarios
             </p>
           )}
         </div>
