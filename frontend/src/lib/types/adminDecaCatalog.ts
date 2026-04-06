@@ -89,12 +89,3 @@ export interface AdminDecaCatalogBatchProgress {
   updatedAt: string;
   events: AdminDecaCatalogBatchEventProgress[];
 }
-
-declare module '@/lib/services/api' {
-  export function getAdminDecaCatalogSummary(): Promise<AdminDecaCatalogSummaryResponse>;
-  export function startAdminDecaCatalogBatch(
-    request: AdminDecaCatalogStartRequest
-  ): Promise<AdminDecaCatalogStartResponse>;
-  export function deleteAllAdminDecaCatalogScenarios(): Promise<AdminDecaCatalogDeleteAllResponse>;
-  export function getAdminDecaCatalogBatch(batchId: string): Promise<AdminDecaCatalogBatchProgress>;
-}

@@ -598,6 +598,58 @@ describe('generateAIScenario runtime normalization', () => {
     expect(prompt).not.toContain('Human Resources Interview');
   });
 
+  it('matches instructional areas whose aliases normalize punctuation', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify({
+        type: 'deca',
+        title: 'Retail Product Refresh',
+        summary: 'Merchandising update plan',
+        performanceIndicators: [
+          'Analyze customer needs.',
+          'Recommend a product improvement.',
+          'Explain the value proposition clearly.',
+          'Support the recommendation with evidence.',
+          'Present the solution professionally.',
+        ],
+        eventSituation: {
+          role: 'Retail merchandising manager',
+          organization: 'Bullseye Stores',
+          context: ['A teen-focused product line is underperforming in stores.'],
+          task: 'Recommend a product and service strategy update.',
+          presentationSetup: 'Present your recommendation to the district manager.',
+        },
+        judgeRolePlay: {
+          role: 'District manager',
+          motivation: 'You want a focused plan that improves assortment performance.',
+          openingLine: 'Walk me through your product strategy recommendation.',
+          followUpQuestions: [
+            'Why does this change fit the target customer?',
+            'How would you measure whether it works?',
+          ],
+          closingLine: 'Thanks for the recommendation.',
+        },
+      }),
+      usageMetadata: { promptTokenCount: 11, candidatesTokenCount: 6 },
+    });
+
+    await generateAIScenario({
+      userId: 'user-2',
+      request: {
+        type: 'deca',
+        cluster: 'marketing',
+        eventCode: 'RMS',
+        eventName: 'Retail Merchandising Series',
+        seedTopic: 'Product/Service Management',
+        requestedPerformanceIndicators: [],
+      },
+    });
+
+    const prompt = mockGenerateText.mock.calls[0][0].contents as string;
+    expect(prompt).toContain('BULLSEYE Gen Z Teen Products');
+  });
+
   it('uses gpt-5.4-mini as the OpenAI fallback for standard DECA generation', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'openai',
