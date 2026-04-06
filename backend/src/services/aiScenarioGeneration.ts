@@ -6,6 +6,7 @@ import { recordGeminiUsageCost } from './geminiUsageCost.js';
 import { recordOpenAIUsageCost } from './openaiUsageCost.js';
 import { extractDecaRubricFromScenarioText } from './decaRubricExtraction.js';
 import { listDecaSeedsByEvent } from '../config/decaRoleplaySeeds.js';
+import { getDecaInstructionalAreas } from '../config/decaInstructionalAreas.js';
 import { buildInterviewScenarioPrompt } from '../prompts/aiScenarios/interview.js';
 import { buildDecaScenarioPrompt } from '../prompts/aiScenarios/deca.js';
 import {
@@ -214,7 +215,23 @@ export const DecaGenerationResponseSchema = DecaScenarioOutputSchema;
 
 function normalizeJson(text: string): unknown {
   const cleaned = text.replace(/```json\n?|\n?```/g, '').trim();
-  const parsed = JSON.parse(cleaned);
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
+
+    const trailingJsonMatch = /position (\d+)/i.exec(error.message);
+    const trailingPosition = trailingJsonMatch ? Number(trailingJsonMatch[1]) : Number.NaN;
+    if (!Number.isNaN(trailingPosition) && trailingPosition > 0 && trailingPosition <= cleaned.length) {
+      parsed = JSON.parse(cleaned.slice(0, trailingPosition).trimEnd());
+    } else {
+      throw error;
+    }
+  }
 
   if (Array.isArray(parsed) && parsed.length === 1) {
     return parsed[0];
@@ -379,23 +396,99 @@ function filterPerformanceIndicators(values: string[]): string[] {
   return values.filter((value) => !NON_PI_PATTERNS.some((pattern) => pattern.test(value)));
 }
 
+const DECA_PI_VERB_REWRITES: Array<[RegExp, string]> = [
+  [/^\s*assess\b/i, 'Evaluate'],
+  [/^\s*analyze\b/i, 'Review'],
+  [/^\s*analyse\b/i, 'Review'],
+  [/^\s*determine\b/i, 'Evaluate'],
+  [/^\s*identify\b/i, 'Recognize'],
+  [/^\s*develop\b/i, 'Create'],
+  [/^\s*recommend\b/i, 'Propose'],
+  [/^\s*communicate\b/i, 'Convey'],
+  [/^\s*explain\b/i, 'Outline'],
+  [/^\s*present\b/i, 'Share'],
+  [/^\s*use\b/i, 'Apply'],
+  [/^\s*create\b/i, 'Build'],
+  [/^\s*make\b/i, 'Formulate'],
+  [/^\s*support\b/i, 'Back up'],
+  [/^\s*address\b/i, 'Respond to'],
+  [/^\s*improve\b/i, 'Strengthen'],
+  [/^\s*implement\b/i, 'Carry out'],
+  [/^\s*evaluate\b/i, 'Review'],
+  [/^\s*review\b/i, 'Evaluate'],
+];
+
+const DECA_PI_PHRASE_REWRITES: Array<[RegExp, string]> = [
+  [/\bcompany learning needs\b/i, 'organizational training requirements'],
+  [/\blearning needs\b/i, 'training requirements'],
+  [/\bperformance indicators?\b/i, 'business priorities'],
+  [/\bclear evidence\b/i, 'specific evidence'],
+  [/\bstakeholder needs\b/i, 'stakeholder priorities'],
+  [/\blikely objections\b/i, 'likely concerns'],
+  [/\bpractical recommendation\b/i, 'practical course of action'],
+  [/\bactionable business solution\b/i, 'practical business solution'],
+  [/\bbusiness solution\b/i, 'business response'],
+  [/\bthe plan clearly and professionally\b/i, 'the plan clearly and confidently'],
+  [/\bcompany\b/i, 'organization'],
+  [/\blearning\b/i, 'training'],
+  [/\bneeds\b/i, 'requirements'],
+];
+
+function rewriteNonRequestedDecaPerformanceIndicator(value: string): string {
+  const normalizedValue = normalizeComparableText(value);
+  let rewritten = value.trim().replace(/[.!?,;:]+$/g, '');
+
+  for (const [pattern, replacement] of DECA_PI_PHRASE_REWRITES) {
+    rewritten = rewritten.replace(pattern, replacement);
+  }
+
+  for (const [pattern, replacement] of DECA_PI_VERB_REWRITES) {
+    if (pattern.test(rewritten)) {
+      rewritten = rewritten.replace(pattern, replacement);
+      break;
+    }
+  }
+
+  rewritten = rewritten.trim().replace(/\s+/g, ' ');
+
+  if (normalizeComparableText(rewritten) === normalizedValue) {
+    rewritten = `Review the ${rewritten.charAt(0).toLowerCase()}${rewritten.slice(1)}`;
+  }
+
+  rewritten = rewritten.charAt(0).toUpperCase() + rewritten.slice(1);
+
+  return rewritten.endsWith('.') ? rewritten : `${rewritten}.`;
+}
+
+function shouldRewriteDerivedDecaPerformanceIndicator(
+  value: string,
+  protectedComparables: Set<string>
+): boolean {
+  return protectedComparables.has(normalizeComparableText(value));
+}
+
 export function composeDecaPerformanceIndicators(params: {
   requested: string[];
   model: string[];
   hinted: string[];
 }): string[] {
   const requested = filterPerformanceIndicators(params.requested);
-  const model = filterPerformanceIndicators(params.model);
+  const requestedComparable = new Set(requested.map((value) => normalizeComparableText(value)));
   const hinted = filterPerformanceIndicators(params.hinted);
+  const protectedComparables = new Set(hinted.map((value) => normalizeComparableText(value)));
+  const model = filterPerformanceIndicators(params.model);
+  const derived = [...model, ...hinted]
+    .map((value) => (
+      shouldRewriteDerivedDecaPerformanceIndicator(value, protectedComparables)
+        ? rewriteNonRequestedDecaPerformanceIndicator(value)
+        : value.trim()
+    ))
+    .filter((value) => !requestedComparable.has(normalizeComparableText(value)));
 
-  if (requested.length > 0) {
-    return ensureDecaPerformanceIndicators(mergeRequestedAndHintedPerformanceIndicators(
-      requested,
-      [...model, ...hinted]
-    ));
-  }
-
-  return ensureDecaPerformanceIndicators(mergeRequestedAndHintedPerformanceIndicators(model, hinted));
+  return ensureDecaPerformanceIndicators([
+    ...requested,
+    ...derived,
+  ]);
 }
 
 function ensureDecaPerformanceIndicators(values: string[]): string[] {
@@ -550,7 +643,11 @@ function selectInternalDecaExamples(eventCode: string, seedTopic?: string): z.in
     : [];
   const selectedSeeds = topicMatchedSeeds.length > 0
     ? topicMatchedSeeds
-    : seeds;
+    : rankSeedsForInstructionalArea(
+      seeds,
+      eventCode as Parameters<typeof getDecaInstructionalAreas>[0],
+      seedTopic
+    );
 
   return selectedSeeds
     .slice(0, 3)
@@ -560,6 +657,95 @@ function selectInternalDecaExamples(eventCode: string, seedTopic?: string): z.in
       description: seed.description,
       pdfUrl: seed.pdfUrl,
     }));
+}
+
+const DECA_TOPIC_MATCH_ALIASES: Record<string, string[]> = {
+  'business law': ['business law', 'law', 'legal'],
+  'channel management': ['channel management', 'channel', 'distribution'],
+  communications: ['communications', 'communication'],
+  compliance: ['compliance', 'policy', 'regulation'],
+  'customer relations': ['customer relations', 'customer service', 'service'],
+  economics: ['economics', 'economic'],
+  'emotional intelligence': ['emotional intelligence', 'emotional', 'interpersonal'],
+  entrepreneurship: ['entrepreneurship', 'entrepreneurial'],
+  'financial analysis': ['financial analysis', 'financial', 'finance'],
+  'financial information management': ['financial information management', 'financial information', 'financial data'],
+  'human resources management': ['human resources management', 'human resources', 'human resource', 'hr', 'personnel', 'staff'],
+  'information management': ['information management', 'information', 'data'],
+  investing: ['investing', 'investment'],
+  'knowledge management': ['knowledge management', 'knowledge'],
+  'managing credit': ['managing credit', 'credit'],
+  'managing risk': ['managing risk', 'risk'],
+  'market planning': ['market planning', 'planning', 'market'],
+  marketing: ['marketing'],
+  'marketing information management': ['marketing information management', 'marketing information', 'market research'],
+  operations: ['operations', 'operation', 'process'],
+  pricing: ['pricing', 'price'],
+  'product service management': ['product service management', 'product service', 'product', 'service'],
+  'professional development': ['professional development', 'training', 'development'],
+  'project management': ['project management', 'project'],
+  promotion: ['promotion', 'promotional', 'promote'],
+  'quality management': ['quality management', 'quality'],
+  'risk management': ['risk management', 'risk'],
+  saving: ['saving', 'savings'],
+  selling: ['selling', 'sales', 'sell'],
+  spending: ['spending', 'spend'],
+  'strategic management': ['strategic management', 'strategic', 'strategy'],
+};
+
+function normalizeSeedMatchText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getInstructionalAreaSearchTerms(seedTopic: string): string[] {
+  const normalizedSeedTopic = normalizeSeedMatchText(seedTopic);
+  return DECA_TOPIC_MATCH_ALIASES[normalizedSeedTopic] ?? [normalizedSeedTopic];
+}
+
+function rankSeedsForInstructionalArea(
+  seeds: ReturnType<typeof listDecaSeedsByEvent>,
+  eventCode: Parameters<typeof getDecaInstructionalAreas>[0],
+  seedTopic?: string
+): ReturnType<typeof listDecaSeedsByEvent> {
+  if (!seedTopic?.trim()) {
+    return seeds;
+  }
+
+  const normalizedSeedTopic = normalizeSeedMatchText(seedTopic);
+  const availableInstructionalAreas = new Set(
+    getDecaInstructionalAreas(eventCode).map((topic) => normalizeSeedMatchText(topic))
+  );
+
+  if (!availableInstructionalAreas.has(normalizedSeedTopic)) {
+    return seeds;
+  }
+
+  const searchTerms = getInstructionalAreaSearchTerms(seedTopic);
+  const scoredSeeds = seeds
+    .map((seed, index) => {
+      const haystack = normalizeSeedMatchText([seed.title, seed.topic, seed.description].join(' '));
+      const score = searchTerms.reduce((total, term) => (
+        haystack.includes(term) ? total + term.length : total
+      ), 0);
+
+      return {
+        seed,
+        index,
+        score,
+      };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((left, right) => right.score - left.score || left.index - right.index);
+
+  if (scoredSeeds.length === 0) {
+    return seeds;
+  }
+
+  return scoredSeeds.map((entry) => entry.seed);
 }
 
 async function recordUsage(params: {

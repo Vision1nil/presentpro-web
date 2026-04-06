@@ -166,6 +166,135 @@ describe('generateAIScenario runtime normalization', () => {
     expect(scenario.performanceIndicators.slice(0, 2)).toEqual(['Requested PI', 'Model PI']);
   });
 
+  it('keeps user-requested DECA PI wording exact even when the model repeats it', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify({
+        type: 'deca',
+        title: 'Service Recovery Reset',
+        summary: 'Quick service recovery plan',
+        eventCode: 'HRM',
+        eventName: 'Human Resources Management',
+        cluster: 'businessManagementAdmin',
+        participantInstructions: ['Model-specific participant instruction.'],
+        twentyFirstCenturySkills: [
+          'Model-specific skill one.',
+          'Model-specific skill two.',
+          'Model-specific skill three.',
+          'Model-specific skill four.',
+        ],
+        performanceIndicators: ['Assess company learning needs.'],
+        eventSituation: {
+          role: 'Store manager',
+          organization: 'Summit Hospitality Group',
+          context: ['Guest satisfaction has declined after a service change.'],
+          task: 'Prepare a recovery plan for frontline teams.',
+          presentationSetup: 'Present your recommendations to the regional director.',
+        },
+        judgeRolePlay: {
+          role: 'Regional director',
+          motivation: 'You need a role-play response that is practical and specific.',
+          openingLine: 'Walk me through your recovery plan.',
+          followUpQuestions: [
+            'How would you reinforce the change with staff?',
+            'What would you measure after the first month?',
+          ],
+          closingLine: 'Thank you for your work today.',
+        },
+      }),
+      usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 6 },
+    });
+
+    const scenario = await generateAIScenario({
+      userId: 'user-requested-pi',
+      request: {
+        type: 'deca',
+        cluster: 'businessManagementAdmin',
+        eventCode: 'HRM',
+        eventName: 'Human Resources Management',
+        requestedPerformanceIndicators: ['Assess company learning needs.'],
+        selectedExamples: [
+          {
+            title: 'Hotel Clancy Post-Pandemic Training',
+            topic: 'Organizational Development',
+            description: 'Organizational development and customer relations focused scenario.',
+            pdfUrl: 'https://example.com/hrm.pdf',
+          },
+        ],
+      },
+    });
+
+    if (scenario.type !== 'deca') {
+      throw new Error('Expected DECA scenario');
+    }
+
+    expect(scenario.performanceIndicators[0]).toBe('Assess company learning needs.');
+    expect(scenario.performanceIndicators.filter((value) => value === 'Assess company learning needs.')).toHaveLength(1);
+  });
+
+  it('accepts DECA model output when valid JSON is followed by extra trailing text', async () => {
+    const decaPayload = JSON.stringify({
+      type: 'deca',
+      title: 'Service Recovery Reset',
+      summary: 'Quick service recovery plan',
+      eventCode: 'HRM',
+      eventName: 'Human Resources Management',
+      cluster: 'businessManagementAdmin',
+      performanceIndicators: ['Assess company learning needs.'],
+      eventSituation: {
+        role: 'Store manager',
+        organization: 'Summit Hospitality Group',
+        context: ['Guest satisfaction has declined after a service change.'],
+        task: 'Prepare a recovery plan for frontline teams.',
+        presentationSetup: 'Present your recommendations to the regional director.',
+      },
+      judgeRolePlay: {
+        role: 'Regional director',
+        motivation: 'You need a role-play response that is practical and specific.',
+        openingLine: 'Walk me through your recovery plan.',
+        followUpQuestions: [
+          'How would you reinforce the change with staff?',
+          'What would you measure after the first month?',
+        ],
+        closingLine: 'Thank you for your work today.',
+      },
+    });
+
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: `${decaPayload}\n\nAdditional note that should be ignored.`,
+      usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 6 },
+    });
+
+    const scenario = await generateAIScenario({
+      userId: 'user-trailing-json',
+      request: {
+        type: 'deca',
+        cluster: 'businessManagementAdmin',
+        eventCode: 'HRM',
+        eventName: 'Human Resources Management',
+        selectedExamples: [
+          {
+            title: 'Hotel Clancy Post-Pandemic Training',
+            topic: 'Organizational Development',
+            description: 'Organizational development and customer relations focused scenario.',
+            pdfUrl: 'https://example.com/hrm.pdf',
+          },
+        ],
+      },
+    });
+
+    expect(scenario.type).toBe('deca');
+    if (scenario.type !== 'deca') {
+      throw new Error('Expected DECA scenario');
+    }
+
+    expect(scenario.title).toBe('Service Recovery Reset');
+    expect(scenario.summary).toBe('Quick service recovery plan');
+  });
+
   it('replaces generic event-header titles with a scenario-specific title', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
@@ -416,7 +545,7 @@ describe('generateAIScenario runtime normalization', () => {
     expect(scenario.judgeRolePlay.followUpQuestions).toHaveLength(2);
   });
 
-  it('uses the requested DECA seed topic when selecting internal examples', async () => {
+  it('uses the requested DECA instructional area when selecting internal examples', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
       model: 'gemini-3-flash-preview',
@@ -459,7 +588,7 @@ describe('generateAIScenario runtime normalization', () => {
         cluster: 'businessManagementAdmin',
         eventCode: 'PBM',
         eventName: 'Principles of Business Management & Administration',
-        seedTopic: 'Effective Communication',
+        seedTopic: 'Communications',
         requestedPerformanceIndicators: [],
       },
     });
@@ -467,6 +596,58 @@ describe('generateAIScenario runtime normalization', () => {
     const prompt = mockGenerateText.mock.calls[0][0].contents as string;
     expect(prompt).toContain('Effective Communication');
     expect(prompt).not.toContain('Human Resources Interview');
+  });
+
+  it('matches instructional areas whose aliases normalize punctuation', async () => {
+    mockGenerateText.mockResolvedValue({
+      provider: 'gemini',
+      model: 'gemini-3-flash-preview',
+      text: JSON.stringify({
+        type: 'deca',
+        title: 'Retail Product Refresh',
+        summary: 'Merchandising update plan',
+        performanceIndicators: [
+          'Analyze customer needs.',
+          'Recommend a product improvement.',
+          'Explain the value proposition clearly.',
+          'Support the recommendation with evidence.',
+          'Present the solution professionally.',
+        ],
+        eventSituation: {
+          role: 'Retail merchandising manager',
+          organization: 'Bullseye Stores',
+          context: ['A teen-focused product line is underperforming in stores.'],
+          task: 'Recommend a product and service strategy update.',
+          presentationSetup: 'Present your recommendation to the district manager.',
+        },
+        judgeRolePlay: {
+          role: 'District manager',
+          motivation: 'You want a focused plan that improves assortment performance.',
+          openingLine: 'Walk me through your product strategy recommendation.',
+          followUpQuestions: [
+            'Why does this change fit the target customer?',
+            'How would you measure whether it works?',
+          ],
+          closingLine: 'Thanks for the recommendation.',
+        },
+      }),
+      usageMetadata: { promptTokenCount: 11, candidatesTokenCount: 6 },
+    });
+
+    await generateAIScenario({
+      userId: 'user-2',
+      request: {
+        type: 'deca',
+        cluster: 'marketing',
+        eventCode: 'RMS',
+        eventName: 'Retail Merchandising Series',
+        seedTopic: 'Product/Service Management',
+        requestedPerformanceIndicators: [],
+      },
+    });
+
+    const prompt = mockGenerateText.mock.calls[0][0].contents as string;
+    expect(prompt).toContain('BULLSEYE Gen Z Teen Products');
   });
 
   it('uses gpt-5.4-mini as the OpenAI fallback for standard DECA generation', async () => {

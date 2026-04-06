@@ -9,6 +9,7 @@ import { DECA_EVENT_METADATA, type DecaEvent } from '../config/decaRoleplaySeeds
 import {
   ADMIN_DECA_GENERATION_MODELS,
   createDecaCatalogBatch,
+  deleteAllDecaCatalogScenarios,
   enqueueDecaCatalogBatchGeneration,
   getDecaCatalogBatch,
   getDecaCatalogSummary,
@@ -312,6 +313,16 @@ adminRouter.get('/deca-catalog/summary', authMiddleware, requirePlatformAdmin, r
     res.json(summary);
   } catch (error) {
     console.error('[AdminDecaCatalog] Error loading summary:', error);
+    next(error);
+  }
+});
+
+adminRouter.delete('/deca-catalog/scenarios', authMiddleware, requirePlatformAdmin, defaultLimiter, async (_req, res, next) => {
+  try {
+    const result = await deleteAllDecaCatalogScenarios();
+    res.json(result);
+  } catch (error) {
+    console.error('[AdminDecaCatalog] Error deleting catalog scenarios:', error);
     next(error);
   }
 });
