@@ -36,6 +36,7 @@ const IMPORT_ERROR_LABELS: Record<string, string> = {
 
 const DEFAULT_CATALOG_COUNT_PER_EVENT = '5';
 const DEFAULT_CATALOG_MODEL_KEY = ADMIN_DECA_GENERATION_MODELS[0]?.key ?? 'gemini-3-flash-preview';
+const MAX_CATALOG_BATCH_EVENTS = 20;
 const TERMINAL_CATALOG_BATCH_STATUSES: AdminDecaCatalogBatchStatus[] = [
   'completed',
   'completed_partial',
@@ -312,7 +313,11 @@ export default function AdminClient() {
     }
 
     catalogSelectionInitializedRef.current = true;
-    setCatalogSelectedEventCodes(catalogSupportedEvents.map((event) => event.eventCode));
+    setCatalogSelectedEventCodes(
+      catalogSupportedEvents
+        .slice(0, MAX_CATALOG_BATCH_EVENTS)
+        .map((event) => event.eventCode)
+    );
   }, [activeTab, catalogSupportedEvents]);
 
   useEffect(() => {
@@ -447,9 +452,13 @@ export default function AdminClient() {
   };
 
   const handleCatalogSelectAll = () => {
-    setCatalogSelectedEventCodes(catalogSupportedEvents.map((event) => event.eventCode));
+    setCatalogSelectedEventCodes(
+      catalogSupportedEvents
+        .slice(0, MAX_CATALOG_BATCH_EVENTS)
+        .map((event) => event.eventCode)
+    );
     setCatalogStartError('');
-    setCatalogSummaryStatus('');
+    setCatalogSummaryStatus(`Select up to ${MAX_CATALOG_BATCH_EVENTS} event codes per batch.`);
   };
 
   const handleCatalogClearSelection = () => {
@@ -459,12 +468,22 @@ export default function AdminClient() {
   };
 
   const handleCatalogToggleEvent = (eventCode: DecaEvent) => {
-    setCatalogSelectedEventCodes((current) => (
-      current.includes(eventCode)
-        ? current.filter((value) => value !== eventCode)
-        : [...current, eventCode]
-    ));
-    setCatalogStartError('');
+    let reachedLimit = false;
+    setCatalogSelectedEventCodes((current) => {
+      if (current.includes(eventCode)) {
+        return current.filter((value) => value !== eventCode);
+      }
+
+      if (current.length >= MAX_CATALOG_BATCH_EVENTS) {
+        reachedLimit = true;
+        return current;
+      }
+
+      return [...current, eventCode];
+    });
+    setCatalogStartError(
+      reachedLimit ? `Select up to ${MAX_CATALOG_BATCH_EVENTS} event codes per batch.` : ''
+    );
     setCatalogSummaryStatus('');
   };
 
@@ -489,6 +508,11 @@ export default function AdminClient() {
   const handleStartCatalogBatch = async () => {
     if (!catalogSelectedEventCodes.length) {
       setCatalogStartError('Select at least one event code.');
+      return;
+    }
+
+    if (catalogSelectedEventCodes.length > MAX_CATALOG_BATCH_EVENTS) {
+      setCatalogStartError(`Select up to ${MAX_CATALOG_BATCH_EVENTS} event codes per batch.`);
       return;
     }
 

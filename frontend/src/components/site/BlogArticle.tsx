@@ -20,6 +20,12 @@ export function BlogArticle({ post, relatedPosts }: BlogArticleProps) {
             <div className={styles.meta}>
               <span>{post.category}</span>
               <span>{post.readingTime}</span>
+              <span>
+                By {post.author.name}
+                {post.author.credentials && (
+                  <span className={styles.credentials}> · {post.author.credentials}</span>
+                )}
+              </span>
             </div>
           </div>
         </div>

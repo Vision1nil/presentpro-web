@@ -22,12 +22,7 @@ const homepageMetadata = createPageMetadata({
   path: "/",
 });
 
-export const metadata: Metadata = {
-  ...homepageMetadata,
-  title: {
-    absolute: "PresentPro",
-  },
-};
+export const metadata: Metadata = homepageMetadata;
 
 function firstSearchParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] ?? "" : value ?? "";

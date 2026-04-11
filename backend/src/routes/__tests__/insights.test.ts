@@ -254,8 +254,8 @@ describe('Insights Routes', () => {
       expect(mockSelect).toHaveBeenCalledWith('created_at');
       expect(mockEq).toHaveBeenCalledWith('user_id', TEST_USER_ID);
       // With default timezoneOffset of 0, dates remain in UTC
-      expect(mockGte).toHaveBeenCalledWith('created_at', '2025-02-07T00:00:00.000Z');
-      expect(mockLt).toHaveBeenCalledWith('created_at', '2026-02-08T00:00:00.000Z');
+      expect(mockGte).toHaveBeenCalledWith('created_at', '2026-02-07T00:00:00.000Z');
+      expect(mockLt).toHaveBeenCalledWith('created_at', '2027-02-08T00:00:00.000Z');
     });
 
     it('supports custom days query parameter', async () => {

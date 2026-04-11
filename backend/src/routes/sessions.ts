@@ -1164,6 +1164,7 @@ sessionsRouter.patch('/:sessionId/speech-stats', authMiddleware, async (req, res
 sessionsRouter.post(
   '/:sessionId/video',
   authMiddleware,
+  videoUploadLimiter,
   uploadVideo.single('video'),
   async (req, res, next) => {
     try {

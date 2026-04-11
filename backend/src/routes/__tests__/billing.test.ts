@@ -1502,7 +1502,7 @@ describe('billing routes', () => {
           access_level: 'base',
           billing_status: 'active',
           interval: 'month',
-          current_period_end: '2025-12-01T00:00:00Z',
+          current_period_end: '2026-12-01T00:00:00Z',
           cancel_at_period_end: false,
           lifetime_granted_at: null,
         },

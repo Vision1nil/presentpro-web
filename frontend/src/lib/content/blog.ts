@@ -45,6 +45,10 @@ export type BlogPost = {
   sections: BlogSection[];
   faq: BlogFaq[];
   relatedSlugs: string[];
+  author: {
+    name: string;
+    credentials?: string;
+  };
 };
 
 export type BlogCategorySummary = {
@@ -57,10 +61,10 @@ export type BlogCategorySummary = {
 };
 
 const BLOG_TABLE_HEADER = "Category\tTitle\tKey Points\tStructure\tPriority";
-const BLOG_PUBLISHED_AT = "2026-04-03T00:00:00.000Z";
+const BLOG_BASE_DATE = "2026-03-15T00:00:00.000Z";
 const BLOG_IDEA_FALLBACK_ROW: BlogIdeaRow = {
   category: "Research & Trends",
-  title: "Top 2025 Presentation Statistics You Must Know Before Your Next Presentation",
+  title: "Top 2026 Presentation Statistics You Must Know Before Your Next Presentation",
   keyPoints: [
     "High-signal presentation benchmarks",
     "Virtual presentation adoption",
@@ -451,11 +455,13 @@ function estimateReadingTime(row: BlogIdeaRow): string {
 function buildPosts(): BlogPost[] {
   const ideas = parseIdeasTable();
   const optimizedIdeas = parseOptimizedIdeasMap();
-  const basePosts = ideas.map((row) => {
+  const basePosts = ideas.map((row, index) => {
     const optimized = optimizedIdeas.get(row.title);
     const title = optimized?.title ?? row.title;
     const slug = optimized?.slug ?? slugify(title);
     const titledRow = { ...row, title };
+    const publishedAt = new Date(BLOG_BASE_DATE);
+    publishedAt.setDate(publishedAt.getDate() + index * 2);
 
     return {
       slug,
@@ -463,7 +469,7 @@ function buildPosts(): BlogPost[] {
       category: row.category,
       categorySlug: slugify(row.category),
       priority: row.priority,
-      publishedAt: BLOG_PUBLISHED_AT,
+      publishedAt: publishedAt.toISOString(),
       description: buildDescription(titledRow),
       excerpt: buildExcerpt(titledRow),
       eyebrow: `${row.category} Guide`,
@@ -473,6 +479,10 @@ function buildPosts(): BlogPost[] {
       sections: buildSections(titledRow, optimized),
       faq: buildFaq(titledRow),
       relatedSlugs: [],
+      author: {
+        name: "Harshit Agrawal",
+        credentials: "Founder, PresentPro",
+      },
     } satisfies BlogPost;
   });
 

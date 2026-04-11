@@ -65,6 +65,12 @@
   color: var(--pp-text-muted);
 }
 
+.credentials {
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
 .articleShell {
   padding-top: 20px;
 }
