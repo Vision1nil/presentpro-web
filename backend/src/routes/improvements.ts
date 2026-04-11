@@ -100,6 +100,18 @@ function sanitizePlanChatContextForPrompt(context: PlanChatContext): PlanChatCon
   };
 }
 
+function serializePromptData(value: unknown): string {
+  return JSON.stringify(value, null, 2);
+}
+
+function buildTopicChatContextData(context: TopicChatContext): string {
+  return serializePromptData(sanitizeTopicChatContextForPrompt(context));
+}
+
+function buildPlanChatContextData(context: PlanChatContext): string {
+  return serializePromptData(sanitizePlanChatContextForPrompt(context));
+}
+
 function getPlanUsageFeatureKey(mode: ImprovementMode): FeatureUsageKey {
   return mode === 'deca'
     ? 'improvement_plan_create_deca'
@@ -834,7 +846,7 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
         };
 
         systemPrompt = buildTopicChatSystemPrompt({
-          context: sanitizeTopicChatContextForPrompt(context as TopicChatContext),
+          mode,
           isFirstMessage: true,
         });
       } else {
@@ -852,22 +864,10 @@ improvementsRouter.post('/chat', authMiddleware, coachLimiter, async (req, res, 
         };
 
         systemPrompt = buildPlanChatSystemPrompt({
-          context: sanitizePlanChatContextForPrompt(context as PlanChatContext),
+          mode,
           isFirstMessage: true,
         });
 
-        if (createNew && previousPlanOpeningMessage) {
-          systemPrompt = `${systemPrompt}
-
-You are regenerating this plan because the user explicitly asked for a new version.
-Generate a meaningfully different plan structure, wording, and ordering than the previous opening below while staying grounded in the same session evidence.
-Do not repeat phrases or section flow from the previous opening unless a detail is essential.
-
-${buildDelimitedDataBlock(
-  'PREVIOUS_OPENING_PLAN_DATA',
-  sanitizeUntrustedUserText(previousPlanOpeningMessage)
-)}`;
-        }
       }
 
       if (isPlanChat) {
@@ -893,9 +893,39 @@ ${buildDelimitedDataBlock(
         planUsageFeatureKey = planFeatureKey;
       }
 
+      const openingPromptParts = [
+        systemPrompt,
+        '',
+        chatType === 'topic'
+          ? buildDelimitedDataBlock(
+              'TOPIC_CHAT_CONTEXT_DATA',
+              buildTopicChatContextData(context as TopicChatContext)
+            )
+          : buildDelimitedDataBlock(
+              'PLAN_CHAT_CONTEXT_DATA',
+              buildPlanChatContextData(context as PlanChatContext)
+            ),
+      ];
+
+      if (chatType === 'plan' && createNew && previousPlanOpeningMessage) {
+        openingPromptParts.push(
+          '',
+          'You are regenerating this plan because the user explicitly asked for a new version.',
+          'Generate a meaningfully different plan structure, wording, and ordering than the previous opening below while staying grounded in the same session evidence.',
+          'Do not repeat phrases or section flow from the previous opening unless a detail is essential.',
+          '',
+          buildDelimitedDataBlock(
+            'PREVIOUS_OPENING_PLAN_DATA',
+            sanitizeUntrustedUserText(previousPlanOpeningMessage)
+          )
+        );
+      }
+
+      openingPromptParts.push('', 'Generate your opening message now.');
+
       const openingMessage = await generateModelText({
         model: chatType === 'plan' ? PLAN_CHAT_MODEL : TOPIC_CHAT_MODEL,
-        prompt: `${systemPrompt}\n\nGenerate your opening message now.`,
+        prompt: openingPromptParts.join('\n'),
         maxOutputTokens: 1800,
         thinkingBudget: CHAT_THINKING_BUDGET,
         systemInstruction: IMPROVEMENTS_SYSTEM_INSTRUCTION,
@@ -1020,17 +1050,11 @@ ${buildDelimitedDataBlock(
 
       const systemPrompt = chatRow.type === 'topic_chat'
         ? buildTopicChatSystemPrompt({
-            context: sanitizeTopicChatContextForPrompt(chatRow.context as TopicChatContext),
-            messageSummary: messageSummary?.content
-              ? sanitizeUntrustedUserText(messageSummary.content)
-              : undefined,
+            mode,
             isFirstMessage: false,
           })
         : buildPlanChatSystemPrompt({
-            context: sanitizePlanChatContextForPrompt(chatRow.context as PlanChatContext),
-            messageSummary: messageSummary?.content
-              ? sanitizeUntrustedUserText(messageSummary.content)
-              : undefined,
+            mode,
             isFirstMessage: false,
           });
 
@@ -1044,6 +1068,25 @@ ${buildDelimitedDataBlock(
 
       const responsePrompt = [
         systemPrompt,
+        '',
+        chatRow.type === 'topic_chat'
+          ? buildDelimitedDataBlock(
+              'TOPIC_CHAT_CONTEXT_DATA',
+              buildTopicChatContextData(chatRow.context as TopicChatContext)
+            )
+          : buildDelimitedDataBlock(
+              'PLAN_CHAT_CONTEXT_DATA',
+              buildPlanChatContextData(chatRow.context as PlanChatContext)
+            ),
+        ...(messageSummary?.content
+          ? [
+              '',
+              buildDelimitedDataBlock(
+                'CONVERSATION_SUMMARY_DATA',
+                sanitizeUntrustedUserText(messageSummary.content)
+              ),
+            ]
+          : []),
         '',
         buildDelimitedDataBlock(
           'CONVERSATION_HISTORY_DATA',

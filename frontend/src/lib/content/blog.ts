@@ -61,7 +61,7 @@ export type BlogCategorySummary = {
 };
 
 const BLOG_TABLE_HEADER = "Category\tTitle\tKey Points\tStructure\tPriority";
-const BLOG_BASE_DATE = "2026-03-15T00:00:00.000Z";
+const BLOG_PUBLISHED_AT = "2026-04-03T00:00:00.000Z";
 const BLOG_IDEA_FALLBACK_ROW: BlogIdeaRow = {
   category: "Research & Trends",
   title: "Top 2026 Presentation Statistics You Must Know Before Your Next Presentation",
@@ -455,13 +455,11 @@ function estimateReadingTime(row: BlogIdeaRow): string {
 function buildPosts(): BlogPost[] {
   const ideas = parseIdeasTable();
   const optimizedIdeas = parseOptimizedIdeasMap();
-  const basePosts = ideas.map((row, index) => {
+  const basePosts = ideas.map((row) => {
     const optimized = optimizedIdeas.get(row.title);
     const title = optimized?.title ?? row.title;
     const slug = optimized?.slug ?? slugify(title);
     const titledRow = { ...row, title };
-    const publishedAt = new Date(BLOG_BASE_DATE);
-    publishedAt.setDate(publishedAt.getDate() + index * 2);
 
     return {
       slug,
@@ -469,7 +467,7 @@ function buildPosts(): BlogPost[] {
       category: row.category,
       categorySlug: slugify(row.category),
       priority: row.priority,
-      publishedAt: publishedAt.toISOString(),
+      publishedAt: BLOG_PUBLISHED_AT,
       description: buildDescription(titledRow),
       excerpt: buildExcerpt(titledRow),
       eyebrow: `${row.category} Guide`,
