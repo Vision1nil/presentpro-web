@@ -143,7 +143,7 @@ describe('aiProvider.generateText', () => {
     );
   });
 
-  it('does not force json_object formatting when array JSON is requested', async () => {
+  it('uses a JSON schema response format when array JSON is requested from OpenAI', async () => {
     mockGetGeminiClient.mockReturnValue(null);
     mockOpenAIChatCreate.mockResolvedValue({
       usage: { prompt_tokens: 9, completion_tokens: 3 },
@@ -162,8 +162,15 @@ describe('aiProvider.generateText', () => {
     });
 
     expect(mockOpenAIChatCreate).toHaveBeenCalledWith(
-      expect.not.objectContaining({
-        response_format: { type: 'json_object' },
+      expect.objectContaining({
+        response_format: {
+          type: 'json_schema',
+          json_schema: expect.objectContaining({
+            schema: expect.objectContaining({
+              type: 'array',
+            }),
+          }),
+        },
       })
     );
   });

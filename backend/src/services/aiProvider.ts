@@ -121,6 +121,32 @@ function inferFilename(mimeType: string): string {
   return 'input.bin';
 }
 
+function buildOpenAIResponseFormat(config?: GenerateTextParams['config']): Record<string, unknown> {
+  if (config?.responseMimeType !== 'application/json') {
+    return {};
+  }
+
+  if (config.responseJsonShape === 'array') {
+    return {
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'array_response',
+          strict: true,
+          schema: {
+            type: 'array',
+            items: {},
+          },
+        },
+      },
+    };
+  }
+
+  return {
+    response_format: { type: 'json_object' as const },
+  };
+}
+
 function extractOpenAIText(completion: { choices?: Array<{ message?: { content?: unknown } }>; usage?: unknown }): string {
   const content = completion.choices?.[0]?.message?.content;
   if (typeof content === 'string') {
@@ -218,9 +244,7 @@ async function generateWithOpenAI(params: GenerateTextParams): Promise<AITextRes
     ...(params.config?.maxOutputTokens !== undefined
       ? { max_completion_tokens: params.config.maxOutputTokens }
       : {}),
-    ...(params.config?.responseMimeType === 'application/json' && params.config?.responseJsonShape !== 'array'
-      ? { response_format: { type: 'json_object' as const } }
-      : {}),
+    ...buildOpenAIResponseFormat(params.config),
   });
 
   return {

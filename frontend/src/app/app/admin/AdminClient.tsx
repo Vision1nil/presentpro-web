@@ -495,6 +495,8 @@ export default function AdminClient() {
       const summary = await getAdminDecaCatalogSummary();
       setCatalogSummary(summary);
       setCatalogSummaryError('');
+      setCatalogStartError('');
+      setCatalogBatchError('');
       setCatalogSummaryStatus(`Loaded ${summary.totals.supportedEvents} supported DECA events.`);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to load DECA catalog summary';

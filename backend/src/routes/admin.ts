@@ -79,6 +79,30 @@ interface UsageCostEventRow {
   estimated_cost_usd: number | string | null;
 }
 
+async function findAuthUserByEmail(
+  supabase: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
+  email: string
+): Promise<{ id: string; email?: string | null } | null> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const { data, error } = await supabase.rpc('get_auth_user_by_email', {
+    p_email: normalizedEmail,
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.id) {
+    return null;
+  }
+
+  return {
+    id: row.id,
+    email: row.email ?? null,
+  };
+}
+
 function parseIsoDateStart(date: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) {
@@ -198,8 +222,7 @@ export async function importUsersHandler(req: Request, res: Response, next: Next
     };
 
     try {
-      const { data: existingUser } = await supabase.auth.admin.listUsers();
-      const existing = existingUser?.users.find(u => u.email === row.email);
+      const existing = await findAuthUserByEmail(supabase, row.email);
       if (existing) {
         results.push({ status: 'failed', email: row.email, error: 'duplicate_email' });
         failed++;

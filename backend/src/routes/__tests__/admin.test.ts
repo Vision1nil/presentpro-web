@@ -8,6 +8,7 @@ const mockAdminCreateUser = jest.fn() as any;
 const mockAdminListUsers = jest.fn() as any;
 const mockAdminUpdateUser = jest.fn() as any;
 const mockAdminDeleteUser = jest.fn() as any;
+const mockRpc = jest.fn() as any;
 const mockMaybeSingle = jest.fn() as any;
 const mockSelect = jest.fn().mockReturnValue({
   eq: jest.fn().mockReturnValue({ maybeSingle: mockMaybeSingle }),
@@ -27,6 +28,7 @@ const mockSupabaseClient = {
     },
   },
   from: mockFrom,
+  rpc: mockRpc,
 } as any;
 
 jest.unstable_mockModule('../../middleware/auth.js', () => ({
@@ -54,6 +56,7 @@ describe('admin import-users', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockRpc.mockResolvedValue({ data: [], error: null });
     mockReq = {
       headers: {},
       user: { id: 'admin-123' },
@@ -137,10 +140,13 @@ describe('admin import-users', () => {
     );
   });
 
-  it.skip('fails duplicate email row and continues other rows', async () => {
-    mockAdminListUsers
-      .mockResolvedValueOnce({ users: [{ email: 'jane@test.com' }], error: null })
-      .mockResolvedValueOnce({ users: [], error: null });
+  it('fails duplicate email row and continues other rows', async () => {
+    mockRpc
+      .mockResolvedValueOnce({
+        data: [{ id: 'existing-user-123', email: 'jane@test.com', email_confirmed_at: null, confirmed_at: null }],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: [], error: null });
     mockAdminCreateUser.mockResolvedValueOnce({ data: { user: { id: 'new-user-456' } }, error: null });
 
     mockReq.body = {
@@ -160,6 +166,7 @@ describe('admin import-users', () => {
     expect(response.processed).toBe(2);
     expect(response.failed).toBe(1);
     expect(response.created).toBe(1);
+    expect(mockAdminCreateUser).toHaveBeenCalledTimes(1);
   });
 });
 
