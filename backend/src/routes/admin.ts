@@ -29,6 +29,8 @@ const ImportUserRowSchema = z.object({
 const ImportUsersRequestSchema = z.object({
   organization: z.string().min(1),
   rows: z.array(ImportUserRowSchema).min(1),
+  plan: z.enum(['base_monthly', 'premium_monthly']).optional(),
+  durationMonths: z.number().int().min(1).max(120).optional(),
 });
 
 const UsageSummaryQuerySchema = z.object({
@@ -77,6 +79,57 @@ interface UsageCostEventRow {
   user_id: string;
   source: string;
   estimated_cost_usd: number | string | null;
+}
+
+type ImportPlanCode = 'base_monthly' | 'premium_monthly';
+
+function getAccessLevelForImportPlan(plan: ImportPlanCode): 'base' | 'premium' {
+  return plan === 'premium_monthly' ? 'premium' : 'base';
+}
+
+function calculateEntitlementPeriod(durationMonths?: number): {
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+} {
+  if (!durationMonths) {
+    return {
+      currentPeriodStart: null,
+      currentPeriodEnd: null,
+    };
+  }
+
+  const start = new Date();
+  const end = new Date(start);
+  end.setUTCMonth(end.getUTCMonth() + durationMonths);
+
+  return {
+    currentPeriodStart: start.toISOString(),
+    currentPeriodEnd: end.toISOString(),
+  };
+}
+
+async function findAuthUserByEmail(
+  supabase: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
+  email: string
+): Promise<{ id: string; email?: string | null } | null> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const { data, error } = await supabase.rpc('get_auth_user_by_email', {
+    p_email: normalizedEmail,
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.id) {
+    return null;
+  }
+
+  return {
+    id: row.id,
+    email: row.email ?? null,
+  };
 }
 
 function parseIsoDateStart(date: string): Date | null {
@@ -172,6 +225,9 @@ export async function importUsersHandler(req: Request, res: Response, next: Next
   }
 
   const { organization, rows } = parsed.data;
+  const plan = parsed.data.plan ?? 'base_monthly';
+  const accessLevel = getAccessLevelForImportPlan(plan);
+  const entitlementPeriod = calculateEntitlementPeriod(parsed.data.durationMonths);
   const supabase = createSupabaseAdminClient();
   if (!supabase) {
     res.status(500).json({ error: 'Internal server error' });
@@ -198,8 +254,7 @@ export async function importUsersHandler(req: Request, res: Response, next: Next
     };
 
     try {
-      const { data: existingUser } = await supabase.auth.admin.listUsers();
-      const existing = existingUser?.users.find(u => u.email === row.email);
+      const existing = await findAuthUserByEmail(supabase, row.email);
       if (existing) {
         results.push({ status: 'failed', email: row.email, error: 'duplicate_email' });
         failed++;
@@ -246,10 +301,12 @@ export async function importUsersHandler(req: Request, res: Response, next: Next
 
       const { error: entitlementError } = await supabase.from('billing_entitlements').upsert({
         user_id: createdUserId,
-        plan_code: 'base_monthly',
-        access_level: 'base',
+        plan_code: plan,
+        access_level: accessLevel,
         billing_status: 'active',
         interval: 'month',
+        current_period_start: entitlementPeriod.currentPeriodStart,
+        current_period_end: entitlementPeriod.currentPeriodEnd,
       });
 
       if (entitlementError) {

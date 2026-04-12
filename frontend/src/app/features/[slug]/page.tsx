@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Footer } from "@/components/site/Footer";
 import { FeaturePage } from "@/components/site/FeaturePage";
+import { JsonLd } from "@/components/site/JsonLd";
 import { Topbar } from "@/components/site/Topbar";
 import { ButtonLink } from "@/components/ui/button-link";
 import {
@@ -9,6 +10,7 @@ import {
   getFeaturePageBySlug,
 } from "@/lib/content/featurePages";
 import { createPageMetadata } from "@/lib/seo/metadata";
+import { createBreadcrumbSchema, createCollectionPageSchema } from "@/lib/seo/schema";
 
 type FeaturePageRouteProps = {
   params: Promise<{
@@ -49,6 +51,20 @@ export default async function FeatureDetailPage({
 
   return (
     <div className="pp-grid-bg">
+      <JsonLd
+        data={createBreadcrumbSchema([
+          { name: "Home", path: "/" },
+          { name: "Features", path: "/features" },
+          { name: feature.metadataTitle, path: `/features/${feature.slug}` },
+        ])}
+      />
+      <JsonLd
+        data={createCollectionPageSchema({
+          title: feature.metadataTitle,
+          description: feature.metadataDescription,
+          path: `/features/${feature.slug}`,
+        })}
+      />
       <Topbar
         right={
           <ButtonLink href="/login" size="sm" prefetch={false}>

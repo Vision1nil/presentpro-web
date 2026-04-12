@@ -8,6 +8,7 @@ const mockAdminCreateUser = jest.fn() as any;
 const mockAdminListUsers = jest.fn() as any;
 const mockAdminUpdateUser = jest.fn() as any;
 const mockAdminDeleteUser = jest.fn() as any;
+const mockRpc = jest.fn() as any;
 const mockMaybeSingle = jest.fn() as any;
 const mockSelect = jest.fn().mockReturnValue({
   eq: jest.fn().mockReturnValue({ maybeSingle: mockMaybeSingle }),
@@ -27,6 +28,7 @@ const mockSupabaseClient = {
     },
   },
   from: mockFrom,
+  rpc: mockRpc,
 } as any;
 
 jest.unstable_mockModule('../../middleware/auth.js', () => ({
@@ -54,6 +56,7 @@ describe('admin import-users', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockRpc.mockResolvedValue({ data: [], error: null });
     mockReq = {
       headers: {},
       user: { id: 'admin-123' },
@@ -87,7 +90,6 @@ describe('admin import-users', () => {
   });
 
   it('creates user with email_confirm true and provisions base entitlement', async () => {
-    mockAdminListUsers.mockResolvedValue({ data: { users: [] }, error: null });
     mockAdminCreateUser.mockResolvedValue({ data: { user: { id: 'new-user-123' } }, error: null });
     mockUpsert.mockResolvedValue({ error: null });
 
@@ -106,6 +108,15 @@ describe('admin import-users', () => {
         terms_privacy_accepted_at: expect.any(String),
       }),
     });
+    expect(mockUpsert).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      user_id: 'new-user-123',
+      plan_code: 'base_monthly',
+      access_level: 'base',
+      billing_status: 'active',
+      interval: 'month',
+      current_period_start: null,
+      current_period_end: null,
+    }));
 
     expect(mockRes.json).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -117,7 +128,6 @@ describe('admin import-users', () => {
   });
 
   it('rolls back created auth user when entitlement provisioning fails', async () => {
-    mockAdminListUsers.mockResolvedValue({ data: { users: [] }, error: null });
     mockAdminCreateUser.mockResolvedValue({ data: { user: { id: 'new-user-123' } }, error: null });
     mockUpsert
       .mockResolvedValueOnce({ error: null })
@@ -137,10 +147,13 @@ describe('admin import-users', () => {
     );
   });
 
-  it.skip('fails duplicate email row and continues other rows', async () => {
-    mockAdminListUsers
-      .mockResolvedValueOnce({ users: [{ email: 'jane@test.com' }], error: null })
-      .mockResolvedValueOnce({ users: [], error: null });
+  it('fails duplicate email row and continues other rows', async () => {
+    mockRpc
+      .mockResolvedValueOnce({
+        data: [{ id: 'existing-user-123', email: 'jane@test.com', email_confirmed_at: null, confirmed_at: null }],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: [], error: null });
     mockAdminCreateUser.mockResolvedValueOnce({ data: { user: { id: 'new-user-456' } }, error: null });
 
     mockReq.body = {
@@ -160,6 +173,57 @@ describe('admin import-users', () => {
     expect(response.processed).toBe(2);
     expect(response.failed).toBe(1);
     expect(response.created).toBe(1);
+    expect(mockAdminCreateUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('provisions a premium entitlement with a bounded month duration', async () => {
+    mockAdminCreateUser.mockResolvedValue({ data: { user: { id: 'new-user-789' } }, error: null });
+    mockUpsert.mockResolvedValue({ error: null });
+
+    mockReq.body = {
+      organization: 'Eastlake DECA',
+      rows: [
+        { first_name: 'Priya', last_name: 'Lee', email: 'priya@test.com', password: 'password123', date_of_birth: '2000-01-04' },
+      ],
+      plan: 'premium_monthly',
+      durationMonths: 12,
+    };
+
+    const { importUsersHandler } = await import('../admin.js');
+    await importUsersHandler(mockReq as AuthenticatedRequest, mockRes as Response, mockNext);
+
+    expect(mockUpsert).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      user_id: 'new-user-789',
+      plan_code: 'premium_monthly',
+      access_level: 'premium',
+      billing_status: 'active',
+      interval: 'month',
+      current_period_start: expect.any(String),
+      current_period_end: expect.any(String),
+    }));
+
+    const entitlementInsert = mockUpsert.mock.calls[1][0] as {
+      current_period_start: string;
+      current_period_end: string;
+    };
+    expect(new Date(entitlementInsert.current_period_end).getTime())
+      .toBeGreaterThan(new Date(entitlementInsert.current_period_start).getTime());
+  });
+
+  it('returns 400 when duration exceeds the supported month cap', async () => {
+    mockReq.body = {
+      organization: 'Eastlake DECA',
+      rows: [
+        { first_name: 'John', last_name: 'Doe', email: 'john@test.com', password: 'password123', date_of_birth: '2000-01-01' },
+      ],
+      durationMonths: 121,
+    };
+
+    const { importUsersHandler } = await import('../admin.js');
+    await importUsersHandler(mockReq as AuthenticatedRequest, mockRes as Response, mockNext);
+
+    expect(mockRes.status).toHaveBeenCalledWith(400);
+    expect(mockAdminCreateUser).not.toHaveBeenCalled();
   });
 });
 

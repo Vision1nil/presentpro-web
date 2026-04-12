@@ -414,6 +414,7 @@ function requireDefaultStore(): DecaCatalogStore {
       const { data, error } = await supabase
         .from('generated_deca_catalog')
         .delete()
+        .not('id', 'is', null)
         .select('id');
 
       if (error) {

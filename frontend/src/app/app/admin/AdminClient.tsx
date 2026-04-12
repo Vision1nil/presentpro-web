@@ -36,6 +36,7 @@ const IMPORT_ERROR_LABELS: Record<string, string> = {
 
 const DEFAULT_CATALOG_COUNT_PER_EVENT = '5';
 const DEFAULT_CATALOG_MODEL_KEY = ADMIN_DECA_GENERATION_MODELS[0]?.key ?? 'gemini-3-flash-preview';
+const MAX_CATALOG_BATCH_EVENTS = 20;
 const TERMINAL_CATALOG_BATCH_STATUSES: AdminDecaCatalogBatchStatus[] = [
   'completed',
   'completed_partial',
@@ -225,6 +226,8 @@ export default function AdminClient() {
   const [importStatus, setImportStatus] = useState<string>('');
   const [importResults, setImportResults] = useState<ImportUsersResponse | null>(null);
   const [isImporting, setIsImporting] = useState(false);
+  const [importPlan, setImportPlan] = useState<'base_monthly' | 'premium_monthly'>('base_monthly');
+  const [importDurationMonths, setImportDurationMonths] = useState('');
 
   const [manualFirstNames, setManualFirstNames] = useState('');
   const [manualLastNames, setManualLastNames] = useState('');
@@ -312,7 +315,11 @@ export default function AdminClient() {
     }
 
     catalogSelectionInitializedRef.current = true;
-    setCatalogSelectedEventCodes(catalogSupportedEvents.map((event) => event.eventCode));
+    setCatalogSelectedEventCodes(
+      catalogSupportedEvents
+        .slice(0, MAX_CATALOG_BATCH_EVENTS)
+        .map((event) => event.eventCode)
+    );
   }, [activeTab, catalogSupportedEvents]);
 
   useEffect(() => {
@@ -389,6 +396,14 @@ export default function AdminClient() {
     setImportResults(null);
 
     try {
+      let durationMonths: number | undefined;
+      if (importDurationMonths.trim()) {
+        durationMonths = Number(importDurationMonths);
+        if (!Number.isInteger(durationMonths) || durationMonths < 1 || durationMonths > 120) {
+          throw new Error('Duration must be a whole number between 1 and 120 months');
+        }
+      }
+
       let rows: ImportUserRow[] = [];
 
       if (importMode === 'csv') {
@@ -413,7 +428,12 @@ export default function AdminClient() {
         throw new Error('No valid rows found to import');
       }
 
-      const response = await importUsers({ organization, rows });
+      const response = await importUsers({
+        organization,
+        rows,
+        plan: importPlan,
+        durationMonths,
+      });
       setImportResults(response);
       setImportStatus(`Import complete: ${response.created} created, ${response.failed} failed`);
     } catch (err) {
@@ -447,9 +467,13 @@ export default function AdminClient() {
   };
 
   const handleCatalogSelectAll = () => {
-    setCatalogSelectedEventCodes(catalogSupportedEvents.map((event) => event.eventCode));
+    setCatalogSelectedEventCodes(
+      catalogSupportedEvents
+        .slice(0, MAX_CATALOG_BATCH_EVENTS)
+        .map((event) => event.eventCode)
+    );
     setCatalogStartError('');
-    setCatalogSummaryStatus('');
+    setCatalogSummaryStatus(`Select up to ${MAX_CATALOG_BATCH_EVENTS} event codes per batch.`);
   };
 
   const handleCatalogClearSelection = () => {
@@ -459,12 +483,22 @@ export default function AdminClient() {
   };
 
   const handleCatalogToggleEvent = (eventCode: DecaEvent) => {
-    setCatalogSelectedEventCodes((current) => (
-      current.includes(eventCode)
-        ? current.filter((value) => value !== eventCode)
-        : [...current, eventCode]
-    ));
-    setCatalogStartError('');
+    let reachedLimit = false;
+    setCatalogSelectedEventCodes((current) => {
+      if (current.includes(eventCode)) {
+        return current.filter((value) => value !== eventCode);
+      }
+
+      if (current.length >= MAX_CATALOG_BATCH_EVENTS) {
+        reachedLimit = true;
+        return current;
+      }
+
+      return [...current, eventCode];
+    });
+    setCatalogStartError(
+      reachedLimit ? `Select up to ${MAX_CATALOG_BATCH_EVENTS} event codes per batch.` : ''
+    );
     setCatalogSummaryStatus('');
   };
 
@@ -476,6 +510,8 @@ export default function AdminClient() {
       const summary = await getAdminDecaCatalogSummary();
       setCatalogSummary(summary);
       setCatalogSummaryError('');
+      setCatalogStartError('');
+      setCatalogBatchError('');
       setCatalogSummaryStatus(`Loaded ${summary.totals.supportedEvents} supported DECA events.`);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to load DECA catalog summary';
@@ -489,6 +525,11 @@ export default function AdminClient() {
   const handleStartCatalogBatch = async () => {
     if (!catalogSelectedEventCodes.length) {
       setCatalogStartError('Select at least one event code.');
+      return;
+    }
+
+    if (catalogSelectedEventCodes.length > MAX_CATALOG_BATCH_EVENTS) {
+      setCatalogStartError(`Select up to ${MAX_CATALOG_BATCH_EVENTS} event codes per batch.`);
       return;
     }
 
@@ -603,6 +644,35 @@ export default function AdminClient() {
                 name="organization"
                 placeholder="e.g., Eastlake DECA"
                 required
+              />
+            </div>
+
+            <div className={styles.field}>
+              <label htmlFor="importPlan">Plan</label>
+              <select
+                id="importPlan"
+                name="plan"
+                value={importPlan}
+                onChange={(e) => setImportPlan(e.target.value as 'base_monthly' | 'premium_monthly')}
+              >
+                <option value="base_monthly">Base (Monthly)</option>
+                <option value="premium_monthly">Premium (Monthly)</option>
+              </select>
+            </div>
+
+            <div className={styles.field}>
+              <label htmlFor="importDuration">Duration (months, leave empty for no expiration)</label>
+              <input
+                type="number"
+                id="importDuration"
+                name="durationMonths"
+                min="1"
+                max="120"
+                step="1"
+                value={importDurationMonths}
+                onChange={(e) => setImportDurationMonths(e.target.value)}
+                placeholder="e.g., 6"
+                inputMode="numeric"
               />
             </div>
 

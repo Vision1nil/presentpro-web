@@ -43,6 +43,13 @@ jest.unstable_mockModule('../../middleware/auth.js', () => ({
   }),
 }));
 
+// Mock rate limiters
+const mockVideoUploadLimiter = jest.fn((req: any, _res: any, next: any) => next());
+jest.unstable_mockModule('../../middleware/rateLimit.js', () => ({
+  transcriptCheckpointLimiter: jest.fn((req: any, _res: any, next: any) => next()),
+  videoUploadLimiter: mockVideoUploadLimiter,
+}));
+
 // Mock billing usage service
 const mockGetBillingStatus = jest.fn() as MockFn;
 const mockReserveMonthlyUsageWithinLimits = jest.fn() as MockFn;
@@ -1378,6 +1385,15 @@ describe('Sessions Routes', () => {
   });
 
   describe('POST /v1/sessions/:sessionId/video', () => {
+    it('applies videoUploadLimiter middleware', async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+      mockVideoUploadLimiter.mockClear();
+
+      const res = await request(app).post(`/v1/sessions/${sessionId}/video`);
+
+      expect(mockVideoUploadLimiter).toHaveBeenCalled();
+    });
+
     it('requires a video file', async () => {
       const sessionId = '550e8400-e29b-41d4-a716-446655440000';
       const res = await request(app).post(`/v1/sessions/${sessionId}/video`);
