@@ -29,6 +29,8 @@ const ImportUserRowSchema = z.object({
 const ImportUsersRequestSchema = z.object({
   organization: z.string().min(1),
   rows: z.array(ImportUserRowSchema).min(1),
+  plan: z.enum(['base_monthly', 'premium_monthly']).optional(),
+  durationMonths: z.number().int().min(1).max(120).optional(),
 });
 
 const UsageSummaryQuerySchema = z.object({
@@ -77,6 +79,33 @@ interface UsageCostEventRow {
   user_id: string;
   source: string;
   estimated_cost_usd: number | string | null;
+}
+
+type ImportPlanCode = 'base_monthly' | 'premium_monthly';
+
+function getAccessLevelForImportPlan(plan: ImportPlanCode): 'base' | 'premium' {
+  return plan === 'premium_monthly' ? 'premium' : 'base';
+}
+
+function calculateEntitlementPeriod(durationMonths?: number): {
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+} {
+  if (!durationMonths) {
+    return {
+      currentPeriodStart: null,
+      currentPeriodEnd: null,
+    };
+  }
+
+  const start = new Date();
+  const end = new Date(start);
+  end.setUTCMonth(end.getUTCMonth() + durationMonths);
+
+  return {
+    currentPeriodStart: start.toISOString(),
+    currentPeriodEnd: end.toISOString(),
+  };
 }
 
 async function findAuthUserByEmail(
@@ -196,6 +225,9 @@ export async function importUsersHandler(req: Request, res: Response, next: Next
   }
 
   const { organization, rows } = parsed.data;
+  const plan = parsed.data.plan ?? 'base_monthly';
+  const accessLevel = getAccessLevelForImportPlan(plan);
+  const entitlementPeriod = calculateEntitlementPeriod(parsed.data.durationMonths);
   const supabase = createSupabaseAdminClient();
   if (!supabase) {
     res.status(500).json({ error: 'Internal server error' });
@@ -269,10 +301,12 @@ export async function importUsersHandler(req: Request, res: Response, next: Next
 
       const { error: entitlementError } = await supabase.from('billing_entitlements').upsert({
         user_id: createdUserId,
-        plan_code: 'base_monthly',
-        access_level: 'base',
+        plan_code: plan,
+        access_level: accessLevel,
         billing_status: 'active',
         interval: 'month',
+        current_period_start: entitlementPeriod.currentPeriodStart,
+        current_period_end: entitlementPeriod.currentPeriodEnd,
       });
 
       if (entitlementError) {

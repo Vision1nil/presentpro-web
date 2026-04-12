@@ -1664,6 +1664,8 @@ export interface ImportUserRow {
 export interface ImportUsersRequest {
   organization: string;
   rows: ImportUserRow[];
+  plan?: 'base_monthly' | 'premium_monthly';
+  durationMonths?: number;
 }
 
 export interface ImportUsersResponse {

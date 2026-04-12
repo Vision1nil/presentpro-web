@@ -226,6 +226,8 @@ export default function AdminClient() {
   const [importStatus, setImportStatus] = useState<string>('');
   const [importResults, setImportResults] = useState<ImportUsersResponse | null>(null);
   const [isImporting, setIsImporting] = useState(false);
+  const [importPlan, setImportPlan] = useState<'base_monthly' | 'premium_monthly'>('base_monthly');
+  const [importDurationMonths, setImportDurationMonths] = useState('');
 
   const [manualFirstNames, setManualFirstNames] = useState('');
   const [manualLastNames, setManualLastNames] = useState('');
@@ -394,6 +396,14 @@ export default function AdminClient() {
     setImportResults(null);
 
     try {
+      let durationMonths: number | undefined;
+      if (importDurationMonths.trim()) {
+        durationMonths = Number(importDurationMonths);
+        if (!Number.isInteger(durationMonths) || durationMonths < 1 || durationMonths > 120) {
+          throw new Error('Duration must be a whole number between 1 and 120 months');
+        }
+      }
+
       let rows: ImportUserRow[] = [];
 
       if (importMode === 'csv') {
@@ -418,7 +428,12 @@ export default function AdminClient() {
         throw new Error('No valid rows found to import');
       }
 
-      const response = await importUsers({ organization, rows });
+      const response = await importUsers({
+        organization,
+        rows,
+        plan: importPlan,
+        durationMonths,
+      });
       setImportResults(response);
       setImportStatus(`Import complete: ${response.created} created, ${response.failed} failed`);
     } catch (err) {
@@ -629,6 +644,35 @@ export default function AdminClient() {
                 name="organization"
                 placeholder="e.g., Eastlake DECA"
                 required
+              />
+            </div>
+
+            <div className={styles.field}>
+              <label htmlFor="importPlan">Plan</label>
+              <select
+                id="importPlan"
+                name="plan"
+                value={importPlan}
+                onChange={(e) => setImportPlan(e.target.value as 'base_monthly' | 'premium_monthly')}
+              >
+                <option value="base_monthly">Base (Monthly)</option>
+                <option value="premium_monthly">Premium (Monthly)</option>
+              </select>
+            </div>
+
+            <div className={styles.field}>
+              <label htmlFor="importDuration">Duration (months, leave empty for no expiration)</label>
+              <input
+                type="number"
+                id="importDuration"
+                name="durationMonths"
+                min="1"
+                max="120"
+                step="1"
+                value={importDurationMonths}
+                onChange={(e) => setImportDurationMonths(e.target.value)}
+                placeholder="e.g., 6"
+                inputMode="numeric"
               />
             </div>
 

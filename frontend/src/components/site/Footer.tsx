@@ -29,9 +29,6 @@ export function Footer({ className }: FooterProps) {
           </p>
 
           <div className={styles.links} aria-label="Footer links">
-            <Link className={styles.link} href="/blog">
-              Blog
-            </Link>
             <Link className={styles.link} href="/terms">
               Terms
             </Link>
