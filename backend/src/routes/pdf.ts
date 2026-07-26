@@ -110,7 +110,7 @@ pdfRouter.post(
 
         const result = await generateText({
           task: 'pdf-text-extract',
-          geminiModel: 'gemini-2.0-flash',
+          geminiModel: 'gemini-2.5-flash',
           contents: [
             {
               inlineData: {
@@ -274,7 +274,7 @@ ocrRouter.post('/', authMiddleware, pdfLimiter, async (req, res, next) => {
 
       const result = await generateText({
         task: 'pdf-ocr-extract',
-        geminiModel: 'gemini-2.0-flash',
+        geminiModel: 'gemini-2.5-flash',
         contents: [
           {
             inlineData: {

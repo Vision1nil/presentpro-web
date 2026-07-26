@@ -41,14 +41,14 @@ describe('aiProvider.generateText', () => {
 
     const result = await generateText({
       task: 'session-label',
-      geminiModel: 'gemini-2.0-flash',
+      geminiModel: 'gemini-2.5-flash',
       openaiModel: 'gpt-5-mini',
       contents: 'hello world',
     });
 
     expect(result).toEqual({
       provider: 'gemini',
-      model: 'gemini-2.0-flash',
+      model: 'gemini-2.5-flash',
       text: 'gemini result',
       usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
     });
@@ -64,7 +64,7 @@ describe('aiProvider.generateText', () => {
 
     const result = await generateText({
       task: 'session-label',
-      geminiModel: 'gemini-2.0-flash',
+      geminiModel: 'gemini-2.5-flash',
       openaiModel: 'gpt-5-mini',
       contents: 'hello world',
     });
@@ -86,7 +86,7 @@ describe('aiProvider.generateText', () => {
 
     const result = await generateText({
       task: 'session-label',
-      geminiModel: 'gemini-2.0-flash',
+      geminiModel: 'gemini-2.5-flash',
       openaiModel: 'gpt-5-mini',
       contents: 'hello world',
     });
@@ -104,7 +104,7 @@ describe('aiProvider.generateText', () => {
 
     await generateText({
       task: 'pdf-text-extract',
-      geminiModel: 'gemini-2.0-flash',
+      geminiModel: 'gemini-2.5-flash',
       openaiModel: 'gpt-5-mini',
       contents: [
         {
@@ -152,7 +152,7 @@ describe('aiProvider.generateText', () => {
 
     await generateText({
       task: 'coach-chat-suggestions',
-      geminiModel: 'gemini-2.5-flash-lite',
+      geminiModel: 'gemini-3.1-flash-lite',
       openaiModel: 'gpt-5-mini',
       contents: 'Return a JSON array.',
       config: {
@@ -185,7 +185,7 @@ describe('aiProvider.generateText', () => {
 
     const result = await generateText({
       task: 'improvements-chat',
-      geminiModel: 'gemini-3-flash-preview',
+      geminiModel: 'gemini-3.5-flash',
       openaiModel: 'gpt-5-mini',
       contents: 'hello world',
       config: {
@@ -207,7 +207,7 @@ describe('aiProvider.generateText', () => {
     await expect(() =>
       generateText({
         task: 'session-label',
-        geminiModel: 'gemini-2.0-flash',
+        geminiModel: 'gemini-2.5-flash',
         openaiModel: 'gpt-5-mini',
         contents: 'hello world',
       })
@@ -221,7 +221,7 @@ describe('aiProvider.generateText', () => {
     await expect(() =>
       generateText({
         task: 'session-label',
-        geminiModel: 'gemini-2.0-flash',
+        geminiModel: 'gemini-2.5-flash',
         openaiModel: 'gpt-5-mini',
         contents: 'hello world',
       })

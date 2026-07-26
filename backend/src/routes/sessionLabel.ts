@@ -26,7 +26,7 @@ sessionLabelRouter.post('/', authMiddleware, readLimiter, async (req, res, next)
 
     const result = await generateText({
       task: 'session-label',
-      geminiModel: 'gemini-2.0-flash',
+      geminiModel: 'gemini-2.5-flash',
       contents: `Create a brief, descriptive title (maximum 20 words) for a presentation practice session based on this topic description. Return only the title, no quotes or extra formatting.
 
 Topic: ${prompt.slice(0, 2000)}`

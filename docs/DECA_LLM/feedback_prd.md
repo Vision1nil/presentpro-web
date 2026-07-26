@@ -147,12 +147,12 @@ For any subject that is not DECA:
 ## Backend Implementation (Supabase Edge Function)
 
 ### LLM Provider (v1)
-Use **Gemini Flash** (your "Gemini 3 Flash") from inside the Supabase Edge Function.
+Use **Gemini Flash** (your "Gemini 3.5 Flash") from inside the Supabase Edge Function.
 
 - **No on-device key:** the iOS app never contains an LLM key.
 - **Env vars (Edge Function):**
   - `GEMINI_API_KEY` (required)
-  - `GEMINI_MODEL` (optional; default: `gemini-3-flash-preview`)
+  - `GEMINI_MODEL` (optional; default: `gemini-3.5-flash`)
 - **Model choice:** keep the model name configurable so we can switch Flash variants without app updates.
 
 ### Local vs Hosted (what changes)
@@ -178,7 +178,7 @@ In the Supabase dashboard:
 2. Go to **Project Settings** → **Edge Functions** (wording may vary; look for "Functions" / "Edge Functions").
 3. Add secrets:
    - `GEMINI_API_KEY` = your Gemini key
-   - (Optional) `GEMINI_MODEL` = `gemini-3-flash-preview` (only set this if you want to override the default)
+   - (Optional) `GEMINI_MODEL` = `gemini-3.5-flash` (only set this if you want to override the default)
 4. Save.
 
 Notes:

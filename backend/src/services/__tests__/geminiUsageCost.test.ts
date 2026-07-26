@@ -19,7 +19,7 @@ describe('recordGeminiUsageCost', () => {
     await recordGeminiUsageCost({
       userId: 'user-123',
       source: 'gemini_coach_chat_reply',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       usageMetadata: {
         promptTokenCount: 1_000,
         candidatesTokenCount: 500,
@@ -31,11 +31,11 @@ describe('recordGeminiUsageCost', () => {
       expect.objectContaining({
         userId: 'user-123',
         source: 'gemini_coach_chat_reply',
-        model: 'gemini-3-flash-preview',
+        model: 'gemini-3.5-flash',
         inputTokens: 1_000,
         outputTokens: 500,
         audioInputTokens: 0,
-        estimatedCostUsd: 0.002,
+        estimatedCostUsd: 0.006,
         meta: expect.objectContaining({
           sessionId: 'session-123',
           fallback_estimate: false,
@@ -51,7 +51,7 @@ describe('recordGeminiUsageCost', () => {
     await recordGeminiUsageCost({
       userId: 'user-456',
       source: 'gemini_session_label',
-      model: 'gemini-2.0-flash',
+      model: 'gemini-2.5-flash',
       usageMetadata: null,
     });
 
@@ -59,7 +59,7 @@ describe('recordGeminiUsageCost', () => {
       expect.objectContaining({
         userId: 'user-456',
         source: 'gemini_session_label',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         inputTokens: 0,
         outputTokens: 0,
         audioInputTokens: 0,
@@ -78,7 +78,7 @@ describe('recordGeminiUsageCost', () => {
     await recordGeminiUsageCost({
       userId: 'user-654',
       source: 'gemini_coach_chat_reply',
-      model: 'gemini-2.0-flash',
+      model: 'gemini-2.5-flash',
       usageMetadata: {
         promptTokenCount: 1200,
       },
@@ -88,7 +88,7 @@ describe('recordGeminiUsageCost', () => {
       expect.objectContaining({
         userId: 'user-654',
         source: 'gemini_coach_chat_reply',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         inputTokens: 1200,
         outputTokens: 0,
         meta: expect.objectContaining({
@@ -105,7 +105,7 @@ describe('recordGeminiUsageCost', () => {
     await recordGeminiUsageCost({
       userId: 'user-999',
       source: 'gemini_transcribe_fallback',
-      model: 'gemini-2.5-flash-lite',
+      model: 'gemini-3.1-flash-lite',
       usageMetadata: {
         promptTokenCount: 1_200,
         candidatesTokenCount: 300,
@@ -120,7 +120,7 @@ describe('recordGeminiUsageCost', () => {
       expect.objectContaining({
         userId: 'user-999',
         source: 'gemini_transcribe_fallback',
-        model: 'gemini-2.5-flash-lite',
+        model: 'gemini-3.1-flash-lite',
         inputTokens: 200,
         audioInputTokens: 1_000,
         outputTokens: 300,
@@ -131,7 +131,7 @@ describe('recordGeminiUsageCost', () => {
       })
     );
     const callArg = mockRecordUsageCostEvent.mock.calls[0]?.[0];
-    expect(callArg?.estimatedCostUsd).toBeCloseTo(0.00044, 12);
+    expect(callArg?.estimatedCostUsd).toBeCloseTo(0.001, 12);
   });
 
   it('marks unknown models as pricing_model_known=false', async () => {
@@ -165,7 +165,7 @@ describe('recordGeminiUsageCost', () => {
     await recordGeminiUsageCost({
       userId: 'user-222',
       source: 'gemini_coach_chat_reply',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       usageMetadata: {
         promptTokenCount: 1_000,
         candidatesTokenCount: 0,

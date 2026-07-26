@@ -20,7 +20,7 @@ jest.unstable_mockModule('../../middleware/rateLimit.js', () => ({
 jest.unstable_mockModule('../../env.js', () => ({
   env: () => ({
     GEMINI_API_KEY: 'test-key',
-    GEMINI_COACH_MODEL: 'gemini-2.0-flash',
+    GEMINI_COACH_MODEL: 'gemini-2.5-flash',
     SUPABASE_URL: 'https://test.supabase.co',
     SUPABASE_SECRET_KEY: 'test-secret',
   }),
@@ -121,7 +121,7 @@ describe('Coach Chat Routes', () => {
     mockHasTextGenerationProvider.mockReturnValue(true);
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-2.5-flash-lite',
+      model: 'gemini-3.1-flash-lite',
       text: '["How should I sharpen this answer?","What should I improve next?"]',
       usageMetadata: { promptTokenCount: 8, candidatesTokenCount: 4 },
     });
@@ -1064,7 +1064,7 @@ describe('Coach Chat Routes', () => {
         })
         .mockResolvedValueOnce({
           provider: 'gemini',
-          model: 'gemini-2.5-flash-lite',
+          model: 'gemini-3.1-flash-lite',
           text: '["How should I sharpen this answer?","What should I improve next?"]',
           usageMetadata: { promptTokenCount: 8, candidatesTokenCount: 4 },
         });

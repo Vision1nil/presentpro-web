@@ -180,7 +180,7 @@ describe('Transcribe Routes', () => {
       ASSEMBLY_AI_POLL_TIMEOUT_MS: 120000,
       TRANSCRIPTION_GEMINI_FALLBACK_ENABLED: true,
       GEMINI_API_KEY: 'gemini-test-key',
-      GEMINI_TRANSCRIBE_MODEL: 'gemini-2.0-flash',
+      GEMINI_TRANSCRIBE_MODEL: 'gemini-2.5-flash',
       ASSEMBLY_AI_STREAM_TOKEN_TTL_SECONDS: 60,
       ASSEMBLY_AI_STREAM_MAX_SESSION_SECONDS: 1500,
     });
@@ -458,13 +458,13 @@ describe('Transcribe Routes', () => {
         { text: 'transcript', timeOffsetSeconds: 0.6 },
       ]);
       expect(mockGenerateContent).toHaveBeenCalledWith(expect.objectContaining({
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
       }));
       expect(mockRecordGeminiUsageCost).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: 'test-user-id',
           source: 'gemini_transcribe_fallback',
-          model: 'gemini-2.0-flash',
+          model: 'gemini-2.5-flash',
         })
       );
     });
@@ -495,7 +495,7 @@ describe('Transcribe Routes', () => {
       mockEnv.mockReturnValue({
         TRANSCRIPTION_GEMINI_FALLBACK_ENABLED: true,
         GEMINI_API_KEY: 'gemini-test-key',
-        GEMINI_TRANSCRIBE_MODEL: 'gemini-2.0-flash',
+        GEMINI_TRANSCRIBE_MODEL: 'gemini-2.5-flash',
       });
       mockGenerateContent.mockResolvedValue({ text: 'Gemini only path transcript' });
 
@@ -514,7 +514,7 @@ describe('Transcribe Routes', () => {
         expect.objectContaining({
           userId: 'test-user-id',
           source: 'gemini_transcribe_fallback',
-          model: 'gemini-2.0-flash',
+          model: 'gemini-2.5-flash',
         })
       );
     });

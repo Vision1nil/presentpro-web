@@ -1,7 +1,7 @@
 export const RATES_PER_MILLION = {
-  'gemini-2.0-flash': { input: 0.10, output: 0.40 },
-  'gemini-2.5-flash-lite': { input: 0.10, audioInput: 0.30, output: 0.40 },
-  'gemini-3-flash-preview': { input: 0.50, output: 3.00 },
+  'gemini-2.5-flash': { input: 0.30, audioInput: 1.00, output: 2.50 },
+  'gemini-3.1-flash-lite': { input: 0.25, audioInput: 0.50, output: 1.50 },
+  'gemini-3.5-flash': { input: 1.50, output: 9.00 },
 } as const;
 
 export interface EstimateGeminiCostInput {

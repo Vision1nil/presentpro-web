@@ -88,7 +88,7 @@ describe('Coach Routes', () => {
     jest.clearAllMocks();
     mockEnv.mockReturnValue({
       GEMINI_API_KEY: 'test-api-key',
-      GEMINI_COACH_MODEL: 'gemini-2.0-flash',
+      GEMINI_COACH_MODEL: 'gemini-2.5-flash',
     });
     mockGetGeminiClient.mockReturnValue({
       models: {

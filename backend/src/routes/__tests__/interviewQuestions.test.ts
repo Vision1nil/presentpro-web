@@ -57,7 +57,7 @@ describe('Interview Questions Routes', () => {
     mockHasTextGenerationProvider.mockReturnValue(true);
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-2.0-flash',
+      model: 'gemini-2.5-flash',
       text: JSON.stringify(baseQuestions),
       usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
     });
@@ -77,7 +77,7 @@ describe('Interview Questions Routes', () => {
     it('falls back to original questions when model output is invalid JSON', async () => {
       mockGenerateText.mockResolvedValue({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         text: 'not valid json',
       });
 
@@ -94,7 +94,7 @@ describe('Interview Questions Routes', () => {
         expect.objectContaining({
           userId: 'test-user-id',
           source: 'gemini_interview_questions_tweak',
-          model: 'gemini-2.0-flash',
+          model: 'gemini-2.5-flash',
         })
       );
     });
@@ -103,7 +103,7 @@ describe('Interview Questions Routes', () => {
       const longQuestion = 'x'.repeat(700);
       mockGenerateText.mockResolvedValue({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         text: JSON.stringify([
           { text: `   ${longQuestion}   `, type: 'culture fit' },
           { text: 'How would you approach this migration?', type: 'technical deep dive' },
