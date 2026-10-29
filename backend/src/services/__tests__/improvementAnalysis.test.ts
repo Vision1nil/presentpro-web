@@ -143,7 +143,7 @@ describe('generateImprovementAnalysis usage-cost instrumentation', () => {
       expect.objectContaining({
         userId: 'user-1',
         source: 'gemini_improvement_analysis_aggregation',
-        model: 'gemini-2.5-flash-lite',
+        model: 'gemini-3.1-flash-lite',
       })
     );
     expect(sessionsQuery.eq).toHaveBeenCalledWith('is_demo', false);
@@ -186,7 +186,7 @@ describe('generateImprovementAnalysis usage-cost instrumentation', () => {
       expect.objectContaining({
         userId: 'user-2',
         source: 'gemini_improvement_analysis_repair',
-        model: 'gemini-2.5-flash-lite',
+        model: 'gemini-3.1-flash-lite',
       })
     );
   });

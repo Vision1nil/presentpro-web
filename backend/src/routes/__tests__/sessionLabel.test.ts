@@ -58,7 +58,7 @@ describe('Session Label Routes', () => {
     mockHasTextGenerationProvider.mockReturnValue(true);
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-2.0-flash',
+      model: 'gemini-2.5-flash',
       text: 'Marketing Strategy Overview',
       usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
     });
@@ -124,7 +124,7 @@ describe('Session Label Routes', () => {
         expect.objectContaining({
           userId: 'test-user-id',
           source: 'gemini_session_label',
-          model: 'gemini-2.0-flash',
+          model: 'gemini-2.5-flash',
         })
       );
     });
@@ -133,7 +133,7 @@ describe('Session Label Routes', () => {
       const longLabel = Array(25).fill('word').join(' ');
       mockGenerateText.mockResolvedValue({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         text: longLabel,
       });
 
@@ -148,7 +148,7 @@ describe('Session Label Routes', () => {
     it('strips leading quotes from label', async () => {
       mockGenerateText.mockResolvedValue({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         text: '"Quoted Label"',
       });
 
@@ -163,7 +163,7 @@ describe('Session Label Routes', () => {
     it('strips single quotes from label', async () => {
       mockGenerateText.mockResolvedValue({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         text: "'Single Quoted'",
       });
 
@@ -178,7 +178,7 @@ describe('Session Label Routes', () => {
     it('trims whitespace from label', async () => {
       mockGenerateText.mockResolvedValue({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         text: '  Whitespace Padded Label  ',
       });
 
@@ -204,7 +204,7 @@ describe('Session Label Routes', () => {
     it('returns default label when Gemini returns empty string', async () => {
       mockGenerateText.mockResolvedValue({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         text: '',
       });
 
@@ -219,7 +219,7 @@ describe('Session Label Routes', () => {
     it('returns default label when Gemini returns whitespace only', async () => {
       mockGenerateText.mockResolvedValue({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         text: '   ',
       });
 
@@ -235,7 +235,7 @@ describe('Session Label Routes', () => {
       const longPrompt = 'a'.repeat(3000);
       mockGenerateText.mockResolvedValue({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         text: 'Generated Label',
       });
 
@@ -277,7 +277,7 @@ describe('Session Label Routes', () => {
     it('handles special characters in prompt', async () => {
       mockGenerateText.mockResolvedValue({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         text: 'Special Characters Label',
       });
 
@@ -292,7 +292,7 @@ describe('Session Label Routes', () => {
     it('handles unicode characters in prompt', async () => {
       mockGenerateText.mockResolvedValue({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         text: 'Unicode Label',
       });
 
@@ -307,7 +307,7 @@ describe('Session Label Routes', () => {
     it('handles unicode characters in generated label', async () => {
       mockGenerateText.mockResolvedValue({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         text: 'Caf\u00e9 Culture Overview',
       });
 

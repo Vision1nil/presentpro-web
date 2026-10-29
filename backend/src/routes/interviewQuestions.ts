@@ -115,7 +115,7 @@ Return JSON array:
 
     const result = await generateText({
       task: 'interview-question-tweak',
-      geminiModel: 'gemini-2.0-flash',
+      geminiModel: 'gemini-2.5-flash',
       contents: prompt,
       config: {
         responseMimeType: 'application/json',

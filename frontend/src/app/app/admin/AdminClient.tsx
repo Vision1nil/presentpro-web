@@ -35,7 +35,7 @@ const IMPORT_ERROR_LABELS: Record<string, string> = {
 };
 
 const DEFAULT_CATALOG_COUNT_PER_EVENT = '5';
-const DEFAULT_CATALOG_MODEL_KEY = ADMIN_DECA_GENERATION_MODELS[0]?.key ?? 'gemini-3-flash-preview';
+const DEFAULT_CATALOG_MODEL_KEY = ADMIN_DECA_GENERATION_MODELS[0]?.key ?? 'gemini-3.5-flash';
 const MAX_CATALOG_BATCH_EVENTS = 20;
 const TERMINAL_CATALOG_BATCH_STATUSES: AdminDecaCatalogBatchStatus[] = [
   'completed',

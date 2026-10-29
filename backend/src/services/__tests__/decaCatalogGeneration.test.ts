@@ -105,9 +105,9 @@ describe('decaCatalogGeneration', () => {
 
   it('exposes the admin DECA model whitelist', () => {
     expect(ADMIN_DECA_GENERATION_MODELS.map((model: { key: string }) => model.key)).toEqual([
-      'gemini-3-flash-preview',
-      'gemini-3.1-pro',
-      'gemini-3.1-flash-lite-preview',
+      'gemini-3.5-flash',
+      'gemini-3.1-pro-preview',
+      'gemini-3.1-flash-lite',
       'gpt-5.4-mini',
       'gpt-5.4-nano',
     ]);

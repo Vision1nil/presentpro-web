@@ -16,9 +16,9 @@ import { extractDecaRubricFromScenarioText, DEFAULT_DECA_21ST_CENTURY_SKILLS } f
 import { getBillingStatus, getChatMessagesPerSessionLimit } from '../services/billingUsage.js';
 import { buildDemoRetentionExpiryIso, isDemoMountedRoute } from '../services/demoAccess.js';
 
-const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3-flash-preview';
-const INTERNAL_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
-// gemini-2.5-flash-lite enforces a minimum thinking budget of 512.
+const USER_VISIBLE_MODEL_FALLBACK = 'gemini-3.5-flash';
+const INTERNAL_ANALYSIS_MODEL = 'gemini-3.1-flash-lite';
+// gemini-3.1-flash-lite enforces a minimum thinking budget of 512.
 const INTERNAL_ANALYSIS_THINKING_BUDGET = 512;
 const MAX_SUBJECT_LENGTH = 20000;
 const SUGGESTED_QUESTION_MAX_CHARS = 100;

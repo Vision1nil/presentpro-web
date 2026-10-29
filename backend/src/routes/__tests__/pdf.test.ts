@@ -77,7 +77,7 @@ describe('PDF Routes', () => {
     mockHasTextGenerationProvider.mockReturnValue(true);
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-2.0-flash',
+      model: 'gemini-2.5-flash',
       text: 'Extracted via Gemini with sufficient content for the test to pass properly',
       usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
     });
@@ -153,7 +153,7 @@ describe('PDF Routes', () => {
         expect.objectContaining({
           userId: 'test-user-id',
           source: 'gemini_pdf_extract_fallback',
-          model: 'gemini-2.0-flash',
+          model: 'gemini-2.5-flash',
         })
       );
     });
@@ -177,7 +177,7 @@ describe('PDF Routes', () => {
       mockGetText.mockResolvedValue({ text: 'short' });
       mockGenerateText.mockResolvedValue({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-2.5-flash',
         text: '',
       });
 

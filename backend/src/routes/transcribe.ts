@@ -27,7 +27,7 @@ import { recordUsageCostEvent } from '../services/usageCostEvents.js';
 import { recordGeminiUsageCost } from '../services/geminiUsageCost.js';
 
 export const transcribeRouter = Router();
-const TRANSCRIBE_MODEL_FALLBACK = 'gemini-2.5-flash-lite';
+const TRANSCRIBE_MODEL_FALLBACK = 'gemini-3.1-flash-lite';
 const ALLOWED_AUDIO_TYPES = [
   'audio/webm',
   'audio/wav',

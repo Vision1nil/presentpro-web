@@ -34,9 +34,9 @@ const DEFAULT_DECA_FALLBACK_PERFORMANCE_INDICATORS = [
   'Address stakeholder needs and likely objections.',
 ] as const;
 const DECA_GENERATION_MODEL_KEYS = [
-  'gemini-3-flash-preview',
-  'gemini-3.1-pro',
-  'gemini-3.1-flash-lite-preview',
+  'gemini-3.5-flash',
+  'gemini-3.1-pro-preview',
+  'gemini-3.1-flash-lite',
   'gpt-5.4-mini',
   'gpt-5.4-nano',
 ] as const;
@@ -802,7 +802,7 @@ export async function generateAIScenario(params: {
     const prompt = buildInterviewScenarioPrompt(request);
     const result = await generateText({
       task: 'ai-scenario-generate-interview',
-      geminiModel: 'gemini-3-flash-preview',
+      geminiModel: 'gemini-3.5-flash',
       contents: prompt.userPrompt,
       config: {
         systemInstruction: prompt.systemInstruction,
@@ -855,7 +855,7 @@ export async function generateAIScenario(params: {
     hintedPerformanceIndicators,
   });
 
-  const decaModelKey = params.modelOverride ?? 'gemini-3-flash-preview';
+  const decaModelKey = params.modelOverride ?? 'gemini-3.5-flash';
   const shouldUseOpenAIOverride = decaModelKey.startsWith('gpt-');
 
   const result = await generateText({

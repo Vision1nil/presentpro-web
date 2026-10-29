@@ -29,7 +29,7 @@ interface CoachNoteData {
 }
 
 const INTERVIEW_SESSION_MODES = ['jobInterviewPrep', 'interview'];
-const IMPROVEMENT_ANALYSIS_MODEL = 'gemini-2.5-flash-lite';
+const IMPROVEMENT_ANALYSIS_MODEL = 'gemini-3.1-flash-lite';
 const ANALYSIS_THINKING_BUDGET = 2500;
 const REPAIR_THINKING_BUDGET = 2500;
 const ANALYSIS_MAX_OUTPUT_TOKENS = 5000;

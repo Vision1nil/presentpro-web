@@ -7,6 +7,7 @@
 import type { TranscriptToken } from '../types/practice';
 
 const TARGET_SAMPLE_RATE = 16000;
+const ASSEMBLYAI_STREAMING_MODEL = 'universal-streaming-english';
 const AUDIO_WORKLET_PROCESSOR_NAME = 'presentpro-pcm-forwarder';
 const WORKLET_CHUNK_SAMPLES = 3200;
 const AUDIO_WORKLET_SOURCE = `
@@ -205,7 +206,8 @@ export class LiveTranscriptService {
     this.resetTurnTracking();
     const wsUrl =
       `wss://streaming.assemblyai.com/v3/ws?token=${encodeURIComponent(token)}` +
-      `&sample_rate=${TARGET_SAMPLE_RATE}&encoding=pcm_s16le&format_turns=true`;
+      `&sample_rate=${TARGET_SAMPLE_RATE}&encoding=pcm_s16le&format_turns=true` +
+      `&speech_model=${ASSEMBLYAI_STREAMING_MODEL}`;
 
     return new Promise((resolve, reject) => {
       let settled = false;

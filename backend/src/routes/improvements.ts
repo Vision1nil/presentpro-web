@@ -63,9 +63,9 @@ const ChatRequestSchema = z.object({
   createNew: z.boolean().optional(),
 });
 
-const PLAN_CHAT_MODEL = 'gemini-3-flash-preview';
-const TOPIC_CHAT_MODEL = 'gemini-2.5-flash-lite';
-const SUGGESTION_MODEL = 'gemini-2.5-flash-lite';
+const PLAN_CHAT_MODEL = 'gemini-3.5-flash';
+const TOPIC_CHAT_MODEL = 'gemini-3.1-flash-lite';
+const SUGGESTION_MODEL = 'gemini-3.1-flash-lite';
 const CHAT_THINKING_BUDGET = 512;
 const ROLLING_SUMMARY_THINKING_BUDGET = 512;
 const SUGGESTION_MAX_OUTPUT_TOKENS = 180;
@@ -326,7 +326,7 @@ async function generateRollingSummary(
       ].join('\n');
 
   return generateModelText({
-    model: 'gemini-2.5-flash-lite',
+    model: 'gemini-3.1-flash-lite',
     prompt,
     maxOutputTokens: 150,
     thinkingBudget: ROLLING_SUMMARY_THINKING_BUDGET,

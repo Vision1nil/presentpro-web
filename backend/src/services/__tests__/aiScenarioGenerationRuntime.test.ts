@@ -37,7 +37,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('overrides interview metadata fields with the validated request values', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify({
         type: 'interview',
         title: 'Operating Model Tensions',
@@ -94,7 +94,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('overrides DECA metadata with fixed request-controlled values and defaults', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify({
         type: 'deca',
         title: 'Service Recovery Reset',
@@ -169,7 +169,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('keeps user-requested DECA PI wording exact even when the model repeats it', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify({
         type: 'deca',
         title: 'Service Recovery Reset',
@@ -263,7 +263,7 @@ describe('generateAIScenario runtime normalization', () => {
 
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: `${decaPayload}\n\nAdditional note that should be ignored.`,
       usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 6 },
     });
@@ -298,7 +298,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('replaces generic event-header titles with a scenario-specific title', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify({
         type: 'deca',
         title: 'HRM - Human Resources Management',
@@ -354,7 +354,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('uses caller-provided DECA examples when they are supplied', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify({
         title: 'Service Recovery Reset',
         summary: 'Custom service recovery plan',
@@ -410,7 +410,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('does not require the model to return DECA fixed sections that the server already owns', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify({
         title: 'Hotel Training Reset',
         summary: 'Hotel staff retraining outline',
@@ -473,7 +473,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('normalizes verbose DECA model output instead of failing validation', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify({
         title: 'Warehouse Retraining Reset',
         summary: 'Warehouse retraining rollout plan',
@@ -548,7 +548,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('uses the requested DECA instructional area when selecting internal examples', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify({
         type: 'deca',
         title: 'Training Reset for Returning Staff',
@@ -601,7 +601,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('matches instructional areas whose aliases normalize punctuation', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify({
         type: 'deca',
         title: 'Retail Product Refresh',
@@ -699,7 +699,7 @@ describe('generateAIScenario runtime normalization', () => {
 
     expect(mockGenerateText.mock.calls[0][0]).toEqual(
       expect.objectContaining({
-        geminiModel: 'gemini-3-flash-preview',
+        geminiModel: 'gemini-3.5-flash',
         openaiModel: 'gpt-5.4-mini',
       })
     );
@@ -708,7 +708,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('accepts a DECA response wrapped in a single-item array', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify([
         {
           title: 'Wrapped Roleplay',
@@ -765,7 +765,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('normalizes overlong DECA raw strings instead of rejecting them', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify({
         title: 'A'.repeat(220),
         summary: 'A'.repeat(120),
@@ -827,7 +827,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('trims long DECA narrative fields at readable boundaries', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify({
         title: 'Retention Strategy',
         summary: 'Customer retention improvement plan',
@@ -887,7 +887,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('does not record interview usage when the model output fails validation', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify({
         title: 'Broken Interview Output',
         description: 'Missing questions should fail validation.',
@@ -967,7 +967,7 @@ describe('generateAIScenario runtime normalization', () => {
   it('pads DECA performance indicators to exactly five when generation is sparse', async () => {
     mockGenerateText.mockResolvedValue({
       provider: 'gemini',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash',
       text: JSON.stringify({
         title: 'Hospitality Training Reset',
         summary: 'Hospitality training refresh plan',
