@@ -10,7 +10,7 @@ export function LandingWhyPresentPro() {
       aria-label="Why PresentPro"
     >
       <div className="pp-container">
-        <div className={styles.header}>
+        <div id="demo" className={styles.header}>
           <p className={styles.eyebrow}>Why PresentPro</p>
           <h2 className={styles.title}>Practice smarter than just recording yourself</h2>
           <p className={styles.lede}>
